@@ -306,6 +306,12 @@
     }
     if (r.view === "chapter" && readerState && readerState.r.view === "chapter" && readerState.slug === r.slug && $("#seferBody")) {
       current = Object.assign(current || {}, { c: r.c, v: r.v });
+      if (pendingAnchor && pendingAnchor.s === r.slug) {             // ← Back within the sefer on the page
+        const a = pendingAnchor; pendingAnchor = null; suppressOpen = false;
+        const el = win.bring(a.c, () => $(`#v-${a.s}-${a.c}-${a.v}`));
+        if (el) { window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - a.top); win.above(); win.note(); trackPosition(true); }
+        return;
+      }
       jumpWithinSefer(r.c, r.v);
       return;
     }
@@ -314,6 +320,7 @@
     if (veil) { await veilTo(true, 90); if (tok !== routeTok) return; }
     current = r;
     readerState = null;
+    if (r.view !== "chapter" && r.view !== "parsha") { pendingAnchor = null; restoreSel = null; suppressOpen = false; }   // (a place kept for the reader isn't carried on to the next one opened)
     $("#aliyahBtn").hidden = true; $("#topParsha").hidden = true; document.body.classList.remove("has-parsha");
     document.body.classList.toggle("home-view", r.view === "home");
     document.body.classList.remove("scroll-reader"); closeFind();
@@ -380,37 +387,66 @@
       <a href="#favourites" class="${on === "fav" ? "on" : ""}">${iconStar}<span class="en">Favourites</span><span class="he">מועדפים</span></a>
       <a href="#divrei-torah" class="${on === "dt" ? "on" : ""}">${iconScrollDoc}<span class="en">Divrei Torah</span><span class="he">דברי תורה</span></a>
     </nav>`;
-  /* ← Back: following a link (a source in a dvar Torah, a favourite, a dvar Torah from a pasuk) leaves a button to
-     return to the exact place it was followed from */
-  let BACK = null, backY = null;
-  function noteBack() {
-    if (!current) return;
-    const v = current.view;
-    let label = null;
-    if (v === "dvar") { const d = divrei.find((x) => x.id === current.id); label = d ? `Back to “${dvTitle(d)}”` : "Back to the dvar Torah"; }
-    else if (v === "favourites") label = "Back to favourites";
-    else if (v === "divrei") label = "Back to divrei Torah";
-    else if (v === "chapter" || v === "parsha") { const r = parseRoute(location.hash); label = r && r.slug && INDEX.books[r.slug] ? `Back to ${r.v ? refEn(r.slug, r.c, r.v) : `${book(r.slug).en} ${r.c || 1}`}` : "Back"; }
-    if (!label) return;
-    BACK = { hash: location.hash || "#", y: window.scrollY, label, from: v };
+  /* ← Back: following a link (a source in a dvar Torah, a favourite, a search result, a haftarah's "open in", a dvar
+     Torah from a pasuk) leaves a button in the top bar to return to the exact place it was followed from — in the
+     reader, the pasuk that was at the top of the screen, at the same height. Links followed one after another stack
+     up, so each tap goes back one step */
+  let BACKS = [], backY = null;
+  const backTop = () => BACKS[BACKS.length - 1] || null;
+  function hereNow() {
+    if (!current) return null;
+    const v = current.view, hash = location.hash || "#";
+    if (v === "dvar") { const d = divrei.find((x) => x.id === current.id); return { hash, from: v, y: window.scrollY, label: d ? `Back to “${dvTitle(d)}”` : "Back to the dvar Torah" }; }
+    if (v === "favourites") return { hash, from: v, y: window.scrollY, label: "Back to favourites" };
+    if (v === "divrei") return { hash, from: v, y: window.scrollY, label: "Back to divrei Torah" };
+    if (v !== "chapter" && v !== "parsha") return null;
+    // Scroll: the pasuk at the top of the screen and its height; Pages: the address already names the pasuk shown
+    const row = readerState && settings.view === "scroll" && !PG ? topRow() : null;
+    if (row) {
+      const s = row.dataset.s, c = +row.dataset.c, vv = +row.dataset.v;
+      const hs = row.closest(".haftarah"), hp = hs && INDEX.parshiot.find((x) => x.id === hs.dataset.p);
+      return { hash, from: v, anchor: { s, c, v: vv, top: Math.round(row.getBoundingClientRect().top) }, label: hp ? `Back to the haftarah of ${hp.en}` : `Back to ${refEn(s, c, vv)}` };
+    }
+    const r = parseRoute(hash);
+    const slug = r && (r.slug || (r.p && r.p.range[0]));
+    const label = r && r.haft && r.p ? `Back to the haftarah of ${r.p.en}`
+      : slug && INDEX.books[slug] ? `Back to ${r.v ? refEn(slug, r.c, r.v) : r.p && !r.c ? `Parashat ${r.p.en}` : `${book(slug).en} ${r.c || 1}`}` : "Back";
+    return { hash, from: v, label };
   }
-  // a dvar Torah opened from a pasuk, a favourite or a list leaves the way back too
+  function noteBack() {
+    const h = hereNow(); if (!h) return;
+    const t = backTop();
+    if (t && t.hash === h.hash && t.from === h.from) { BACKS[BACKS.length - 1] = h; return; }   // the same place again
+    BACKS.push(h); if (BACKS.length > 12) BACKS.shift();
+  }
+  // links that jump somewhere else (not the next perek, the tabs or the perek grid): note the way back first
+  const JUMPS = 'a[href^="#dvar-"]:not([href^="#dvar-new"]):not([href^="#dvar-edit"]):not(.dcard), .pcard[data-href], #searchResults a[href^="#"]:not([data-book]), .haft-head a[href^="#"], .pg-haft-head a[href^="#"], .pg-head a[href^="#"]';
   document.addEventListener("click", (e) => {
-    const a = e.target.closest && e.target.closest('a[href^="#dvar-"]');
-    if (a && !/^#dvar-(new|edit)/.test(a.getAttribute("href")) && current && /^(chapter|parsha|favourites)$/.test(current.view)) noteBack();
+    const a = e.target.closest && e.target.closest(JUMPS);
+    if (!a || e.target.closest("button, sup") || !current || !/^(chapter|parsha|favourites|divrei|dvar)$/.test(current.view)) return;
+    noteBack();
   }, true);
+  document.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.matches && e.target.matches(".pcard[data-href]")) noteBack(); }, true);
+  function goBack() {
+    const k = BACKS.pop(); if (!k) return;
+    if (k.anchor) { pendingAnchor = k.anchor; suppressOpen = true; } else backY = k.y;
+    if (location.hash === k.hash) route(); else location.hash = k.hash;
+  }
   function showBack() {
     let b = document.getElementById("backPill");
-    const on = !!BACK && current && current.view !== BACK.from && current.view !== "home";
+    if (current && current.view === "home") BACKS = [];
+    // a step that has been reached some other way (the page's own "← Divrei Torah", say) isn't offered any more
+    while (backTop() && current && backTop().hash === location.hash && backTop().from === current.view) BACKS.pop();
+    const t = backTop(), on = !!t && !!current && current.view !== "dvar-edit";
     document.body.classList.toggle("has-back", on);
-    if (!on) { if (b) b.hidden = true; if (BACK && current && current.view === "home") BACK = null; return; }
+    if (!on) { if (b) b.hidden = true; return; }
     if (!b) {
       b = document.createElement("button"); b.type = "button"; b.id = "backPill"; b.className = "back-pill";
-      b.addEventListener("click", () => { const k = BACK; if (!k) return; BACK = null; b.hidden = true; document.body.classList.remove("has-back"); backY = k.y; if (location.hash === k.hash) route(); else location.hash = k.hash; });
+      b.addEventListener("click", goBack);
       $(".topbar .brand").after(b);                       // in the top bar, beside the logo
     }
-    b.innerHTML = `<span aria-hidden="true">←</span> <span class="bp-t" dir="auto">${esc(BACK.label)}</span><span class="bp-s">Back</span>`;
-    b.title = BACK.label;
+    b.innerHTML = `<span aria-hidden="true">←</span> <span class="bp-t" dir="auto">${esc(t.label)}</span><span class="bp-s">Back</span>`;
+    b.title = t.label + (BACKS.length > 1 ? ` (and ${BACKS.length - 1} more step${BACKS.length > 2 ? "s" : ""} back)` : "");
     b.hidden = false;
   }
   /* opening a source from these pages: Scroll (a meforash other than Rashi only shows in Pages) */
@@ -1540,7 +1576,7 @@
       $(".dv-linksel").disabled = !selAB;
     });
     // the picker opens as a sheet at the foot of the screen, the words it links marked and kept in view above it
-    const closePanel = () => { panel.hidden = true; panel.innerHTML = ""; if (window.CSS && CSS.highlights) CSS.highlights.delete("dvpick"); };
+    const closePanel = () => { panel.hidden = true; panel.innerHTML = ""; panel.style.bottom = panel.style.maxHeight = ""; if (window.CSS && CSS.highlights) CSS.highlights.delete("dvpick"); };
     const revealPick = (a, b) => {
       const r = rangeAt(ed, live.nodes, a, b); if (!r) return;
       if (window.CSS && CSS.highlights && typeof Highlight !== "undefined") CSS.highlights.set("dvpick", new Highlight(r));
@@ -1636,14 +1672,52 @@
       };
       revealPick(a, b);
     };
-    // a name the finder marked to link ("Rashi", "the pasuk says") is linked by tapping it in the text
+    // a name the finder marked to link ("Rashi", "the pasuk says") is linked by tapping it in the text: the tap
+    // opens the picker straight away, without putting the caret there or bringing up the iPad's keyboard
+    const mentionAt = (x, y) => {
+      if (!mentions.length) return null;
+      live = richText(ed);
+      for (const m of mentions) {
+        const r = rangeAt(ed, live.nodes, m.a, m.b); if (!r) continue;
+        for (const rc of r.getClientRects()) if (x >= rc.left - 4 && x <= rc.right + 4 && y >= rc.top - 4 && y <= rc.bottom + 4) return m;
+      }
+      return null;
+    };
+    const linkMention = (m) => {
+      if (document.activeElement === ed) ed.blur();                    // the keyboard goes down, the sheet is seen
+      getSelection().removeAllRanges();
+      openPicker(m.a, m.b, m.kind === "c" ? { cid: m.cid } : {});
+    };
+    let tap = null, downM = null;
+    ed.addEventListener("touchstart", (e) => {
+      const t = e.touches[0]; tap = e.touches.length === 1 && t ? { x: t.clientX, y: t.clientY, at: Date.now(), m: mentionAt(t.clientX, t.clientY) } : null;
+    }, { passive: true });
+    ed.addEventListener("touchend", (e) => {
+      const t = e.changedTouches[0], k = tap; tap = null;
+      if (!k || !k.m || !t || Math.hypot(t.clientX - k.x, t.clientY - k.y) > 10 || Date.now() - k.at > 700) return;
+      e.preventDefault();                                              // no caret, no keyboard, no click after it
+      linkMention(k.m);
+    }, { passive: false });
+    ed.addEventListener("mousedown", (e) => { downM = e.button === 0 ? mentionAt(e.clientX, e.clientY) : null; if (downM) e.preventDefault(); });
     ed.addEventListener("click", () => {
+      if (downM) { const m = downM; downM = null; linkMention(m); return; }
+      // (the caret put inside one with the keyboard)
       const sel = getSelection(); if (!sel.rangeCount || !sel.isCollapsed) return;
       live = richText(ed);
       const at = offsetOf(ed, live.nodes, sel.anchorNode, sel.anchorOffset); if (at == null) return;
       const m = mentions.find((x) => at >= x.a && at <= x.b); if (!m) return;
       openPicker(m.a, m.b, m.kind === "c" ? { cid: m.cid } : {});
     });
+    // the sheet stays above the on-screen keyboard while the perek and pasuk are typed
+    const vv = window.visualViewport;
+    const fitSheet = () => {
+      if (!document.body.contains(ed)) { vv.removeEventListener("resize", fitSheet); vv.removeEventListener("scroll", fitSheet); return; }
+      if (panel.hidden) { panel.style.bottom = panel.style.maxHeight = ""; return; }
+      const kb = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+      panel.style.bottom = kb > 40 ? kb + "px" : "";
+      panel.style.maxHeight = kb > 40 ? Math.max(180, Math.round(vv.height * 0.8)) + "px" : "";
+    };
+    if (vv) { vv.addEventListener("resize", fitSheet); vv.addEventListener("scroll", fitSheet); }
     $(".dv-linksel", app).addEventListener("click", () => { if (selAB) openPicker(selAB[0], selAB[1]); });
     box.addEventListener("click", (e) => {
       const r = e.target.closest(".dv-rm");
@@ -3395,6 +3469,8 @@ ${d.text.slice(0, 16000)}`;
   function savePlace(row) {
     try {
       if (!row) { sessionStorage.removeItem("tanach:place"); return; }
+      // (not while the address already names another page — the moment between leaving the reader and the next page)
+      if (!/^(chapter|parsha)$/.test(parseRoute(location.hash).view)) return;
       const top = Math.round(row.getBoundingClientRect().top);
       sessionStorage.setItem("tanach:place", JSON.stringify({ hash: location.hash, view: settings.view, s: row.dataset.s, c: +row.dataset.c, v: +row.dataset.v, top, sel: readerState && readerState.sel, t: Date.now() }));
     } catch {}
