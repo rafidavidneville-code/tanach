@@ -15,13 +15,14 @@
   /* ───────── Commentaries registry (add more here later) ───────── */
   const COMMENTARIES = [
     { id: "rashi", he: "רש״י", en: "Rashi", dir: "data/rashi/", enDir: "data/rashi-en/" },
-    { id: "ibnezra", he: "אבן עזרא", heIntro: "הקדמת אבן עזרא", en: "Ibn Ezra", dir: "data/ibnezra/", enDir: "data/ibnezra-en/", introDir: "data/ibnezra-intro/", note: "Torah and much of Nach" },
+    { id: "ibnezra", he: "אבן עזרא", heIntro: "הקדמת אבן עזרא", en: "Ibn Ezra", dir: "data/ibnezra/", introDir: "data/ibnezra-intro/", note: "Torah and much of Nach" },
     { id: "ramban", he: "רמב״ן", en: "Ramban", dir: "data/ramban/", enDir: "data/ramban-en/", introDir: "data/ramban-intro/", enSrc: "Chavel" },
-    { id: "bachya", he: "רבנו בחיי", heIntro: "הקדמת רבנו בחיי", en: "Rabbeinu Bachya", dir: "data/bachya/", enDir: "data/bachya-en/", introDir: "data/bachya-intro/", enSrc: "Munk", note: "Torah" },
-    { id: "sforno", he: "ספורנו", heIntro: "הקדמת הספורנו", en: "Sforno", dir: "data/sforno/", enDir: "data/sforno-en/", introDir: "data/sforno-intro/", enSrc: "Munk", note: "Torah and Shir Hashirim" },
-    { id: "kliyakar", he: "כלי יקר", heIntro: "הקדמת כלי יקר", en: "Kli Yakar", dir: "data/kliyakar/", enDir: "data/kliyakar-en/", introDir: "data/kliyakar-intro/", note: "Torah" },
-    { id: "orhachaim", he: "אור החיים", heIntro: "הקדמת אור החיים", en: "Or HaChaim", dir: "data/orhachaim/", enDir: "data/orhachaim-en/", introDir: "data/orhachaim-intro/", enSrc: "Munk", note: "Torah" },
-    { id: "beishalevi", he: "בית הלוי", heIntro: "הקדמת בית הלוי", en: "Beit HaLevi", dir: "data/beishalevi/", enDir: "data/beishalevi-en/", introDir: "data/beishalevi-intro/", note: "Bereshit and Shemot" },
+    { id: "rashbam", he: "רשב״ם", en: "Rashbam", dir: "data/rashbam/", enDir: "data/rashbam-en/", enSrc: "Munk", note: "Torah" },
+    { id: "bachya", he: "רבנו בחיי", heIntro: "הקדמת רבנו בחיי", en: "Rabbeinu Bachya", dir: "data/bachya/", introDir: "data/bachya-intro/", note: "Torah" },
+    { id: "sforno", he: "ספורנו", heIntro: "הקדמת הספורנו", en: "Sforno", dir: "data/sforno/", introDir: "data/sforno-intro/", note: "Torah and Shir Hashirim" },
+    { id: "kliyakar", he: "כלי יקר", heIntro: "הקדמת כלי יקר", en: "Kli Yakar", dir: "data/kliyakar/", introDir: "data/kliyakar-intro/", note: "Torah" },
+    { id: "orhachaim", he: "אור החיים", heIntro: "הקדמת אור החיים", en: "Or HaChaim", dir: "data/orhachaim/", introDir: "data/orhachaim-intro/", note: "Torah" },
+    { id: "beishalevi", he: "בית הלוי", heIntro: "הקדמת בית הלוי", en: "Beit HaLevi", dir: "data/beishalevi/", introDir: "data/beishalevi-intro/", note: "Bereshit and Shemot" },
   ];
   const introName = (c) => c.heIntro || `הקדמת ה${c.he}`;
   /* Pages layout: each commentary can be switched on or off */
@@ -50,8 +51,8 @@
     mode: "side", nikkud: true, taamim: true, theme: "paper",
     rashiScript: true, rashiEn: true, rashiOpen: false, rashiLines: false, notes: true, copyFmt: "both",
     maftir: true, weekday: false, haftarah: true, haftCustom: "a", petuchot: true, sedarim: true, view: "scroll",
-    pg_rashi: true, pg_ibnezra: true, pg_ramban: true, pg_bachya: true, pg_sforno: true, pg_kliyakar: true, pg_orhachaim: true, pg_beishalevi: true,
-    pg_order: ["rashi", "ibnezra", "ramban", "bachya", "sforno", "kliyakar", "orhachaim", "beishalevi"],
+    pg_rashi: true, pg_ibnezra: true, pg_ramban: true, pg_rashbam: true, pg_bachya: true, pg_sforno: true, pg_kliyakar: true, pg_orhachaim: true, pg_beishalevi: true,
+    pg_order: ["rashi", "ibnezra", "ramban", "rashbam", "bachya", "sforno", "kliyakar", "orhachaim", "beishalevi"],
   };
   const settings = Object.assign({}, DEFAULTS, store.get("settings", {}));
   if (settings.inlineRashi) settings.rashiOpen = true;
@@ -990,7 +991,7 @@
        • "Rashi says", "the pasuk says", "כתב הרמב"ן" … with nothing to link to are returned as mentions, for the person
          to link by hand (as they can any words they select). Links made by hand (m: 1) are kept as they are. */
   const MEF_NAMES = [
-    ["rashi", /רש["״]?י|\bRashi\b/g], ["ramban", /(?:ה)?רמב["״]?ן|\bRamban\b|Nachmanides/g], ["ibnezra", /(?:ה)?אבן עזרא|ראב["״]?ע|\bIbn Ezra\b/g],
+    ["rashi", /רש["״]?י|\bRashi\b/g], ["ramban", /(?:ה)?רמב["״]?ן|\bRamban\b|Nachmanides/g], ["rashbam", /(?:ה)?רשב["״]?ם|\bRashbam\b/g], ["ibnezra", /(?:ה)?אבן עזרא|ראב["״]?ע|\bIbn Ezra\b/g],
     ["bachya", /רבינו בחיי|רבנו בחיי|\bBachya\b|\bBechaye\b/g], ["sforno", /(?:ה)?ספורנו|\bSe?[fp]orno\b/g], ["kliyakar", /(?:ה)?כלי יקר|\bK[e]?li Yakar\b/g],
     ["orhachaim", /(?:ה)?אור החיים|\bO[h]?r Ha[Cc]ha[iy]+m\b/g], ["beishalevi", /(?:ה)?בית הלוי|\bBei[ts] HaLevi\b/g],
   ];
@@ -2100,12 +2101,24 @@ ${d.text.slice(0, 16000)}`;
     const civil = new Date(date + "T12:00").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
     const hd = hdate.replace(RE_NIKKUD, "");
     const when = `<div class="wk-when"><span>${esc(civil)}${date === today ? " · today" : ""}</span><span class="he">שבת ${esc(hd)}</span></div>`;
+    // today's aliyah: Sunday Rishon … Friday Shishi, Shabbat Shevi'i (to the end of the parsha); by the Hebrew day
+    const dow = new Date(hday + "T12:00").getDay();
+    const todays = (ps) => ps.filter((p) => p.al && p.al.s[dow]).map((p) => {
+      const slug = p.range[0], [c, v] = p.al.s[dow], nx = p.al.s[dow + 1];
+      let ec = p.range[3], ev = p.range[4];
+      if (nx) { [ec, ev] = nx; if (--ev < 1) { ec -= 1; ev = book(slug).verses[ec - 1]; } }
+      const rg = `${book(slug).en} ${c}:${v}–${ec === c ? ev : ec + ":" + ev}`;
+      return `<a class="wk-today" href="#parsha-${p.id}-${c}-${v}" title="Open today's aliyah">
+          <span class="wk-t-en"><span class="wk-t-lbl">Today's aliyah</span> <b>${esc(ALIYAH_EN[dow])}</b>${ps.length > 1 ? ` · ${esc(p.en)}` : ""}<span class="wk-t-rg">${esc(rg)}</span></span>
+          <span class="wk-t-he he">עליית היום: <b>${esc(ALIYAH_HE[dow])}</b>${ps.length > 1 ? ` · ${esc(p.he)}` : ""}</span></a>`;
+    }).join("");
     const pshow = (ps) => {
       const first = ps[0], last = ps[ps.length - 1], b = book(first.range[0]);
       const rg = `${b.en} ${first.range[1]}:${first.range[2]}–${last.range[3]}:${last.range[4]}`;
-      return `<a class="wk-card" href="#parsha-${first.id}">
+      const td = todays(ps);
+      return `<div class="wk-box"><a class="wk-card${td ? " has-today" : ""}" href="#parsha-${first.id}">
           <div class="wk-name"><span class="he">פרשת ${ps.map((p) => esc(p.he)).join("־")}</span><span class="en">Parashat ${ps.map((p) => esc(p.en)).join("–")}</span></div>
-          ${when}<div class="wk-range">${esc(rg)}</div></a>
+          ${when}<div class="wk-range">${esc(rg)}</div></a>${td}</div>
         <div class="wk-links">${ps.length > 1 ? ps.map((p) => `<a class="chip" href="#parsha-${p.id}"><span class="he">${esc(p.he)}</span></a>`).join("") : ""}
           ${settings.haftarah ? `<a class="chip" href="#parsha-${last.id}-haftarah">Haftarah · <span class="he">הפטרה</span></a>` : ""}</div>`;
     };
@@ -2684,7 +2697,9 @@ ${d.text.slice(0, 16000)}`;
       const [, cid, key, p] = para.dataset.anchor.split(":"), on = isIntroFav(cid, PG.slug, key, +p);
       src.innerHTML = `${esc(ph.src)} <button type="button" class="tx-bm tx-fav ${on ? "on" : ""}" data-if="${cid}:${PG.slug}:${key}:${p}" aria-pressed="${on}" title="Add this paragraph to your favourites">${iconStar}<span>${on ? "Favourite" : "Add to favourites"}</span></button>`;
     } else src.textContent = ph.src;
-    if (ph.html) en.innerHTML = ph.html; else en.textContent = ph.en || "—";
+    const hebOnly = (cu || para) && !(commMeta(cu ? cu.dataset.cid : para.dataset.anchor.split(":")[1]) || {}).enDir;
+    if (hebOnly) en.innerHTML = `<span class="pg-hint">Hebrew only — no English for this meforash</span>`;
+    else if (ph.html) en.innerHTML = ph.html; else en.textContent = ph.en || "—";
     if (el && el.closest("#pgFlow")) { const pg = pageOf(el); if (pg !== PG.page) { PG.page = pg; pagerMove(); } }
   }
   function phraseStep(dir) {
