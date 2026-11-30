@@ -2879,7 +2879,7 @@ ${d.text.slice(0, 16000)}`;
     for (let v = from; v <= to; v++) {
       const key = `${slug}:${c}:${v}`;
       const mk = b.section === "torah" ? MARKS.get(key) : null;
-      if (mk && mk.parsha && !isParsha) { rows += `<div class="marker parsha"><span class="en">Parashat ${esc(mk.parsha.en)} · <a href="#parsha-${mk.parsha.id}">Read the parsha →</a></span><span class="he">פרשת ${esc(mk.parsha.he)}</span></div>`; const ib = introBtns(slug, mk.parsha.id, !(c === 1 && v === 1)) /* (the sefer's heading has its own) */; if (ib) rows += `<div class="intro-row">${ib}</div>`; }
+      if (mk && mk.parsha && !isParsha) { rows += `<div class="marker parsha"><span class="en">Parashat ${esc(mk.parsha.en)} · <a href="#parsha-${mk.parsha.id}">Read the parsha →</a></span><span class="he">פרשת ${esc(mk.parsha.he)}</span></div>`; const ib = introBtns(slug, mk.parsha.id, c === 1 && v === 1) /* the sefer's hakdamot only at its first parsha */; if (ib) rows += `<div class="intro-row">${ib}</div>`; }
       if (settings.sedarim && SEDER.has(key)) {
         const l = SEDER.get(key), star = l.endsWith("*") ? "*" : "";
         rows += `<div class="seder-tag"><span class="en">Seder ${parseGematria(l.replace("*", ""))}${star}</span><span class="he">סדר ${esc(l)}</span></div>`;
@@ -2958,7 +2958,7 @@ ${d.text.slice(0, 16000)}`;
             <h1>פרשת ${esc(r.p.he)}</h1>
             <div class="en-title">Parashat ${esc(r.p.en)}</div>
             <div class="meta">${esc(b.en)} ${pr[1]}:${pr[2]} – ${pr[3]}:${pr[4]}</div>
-            ${introBtns(slug, r.p.id, true)}
+            ${introBtns(slug, r.p.id, pr[1] === 1 && pr[2] === 1)}
             <div class="reader-tools" id="readerTools"></div>
           </header>
           <div class="verses">${rows}</div>
@@ -2993,6 +2993,7 @@ ${d.text.slice(0, 16000)}`;
     const b = book(slug);
     return `<section class="perek" id="perek-${slug}-${c}" data-c="${c}">
       <div class="chapter-head"><span>פרק ${gematria(c)}</span><small>${esc(b.en)} ${c}</small></div>
+      ${c === 1 && !(b.section === "torah" && MARKS.get(`${slug}:1:1`)?.parsha) ? (() => { const ib = introBtns(slug, null, true); return ib ? `<div class="intro-row">${ib}</div>` : ""; })() : ""}
       ${rowsHTML(slug, c, 1, b.verses[c - 1], text, r)}
     </section>`;
   }
@@ -3018,7 +3019,6 @@ ${d.text.slice(0, 16000)}`;
             <h1>${esc(b.he)}</h1>
             <div class="en-title">${esc(b.en)}</div>
             <div class="meta">${n} perakim · ${total} pesukim</div>
-            ${introBtns(slug, null, true)}
             <div class="reader-tools" id="readerTools"></div>
           </header>
           <div class="verses sefer" id="seferBody"></div>
