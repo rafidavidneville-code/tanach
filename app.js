@@ -50,7 +50,7 @@
   const DEFAULTS = {
     mode: "side", nikkud: true, taamim: true, theme: "paper",
     rashiScript: true, rashiEn: true, rashiOpen: false, rashiLines: false, notes: true, copyFmt: "both",
-    maftir: true, weekday: false, haftarah: true, haftCustom: "a", petuchot: true, sedarim: true, view: "scroll",
+    maftir: true, weekday: false, haftarah: true, haftCustom: "a", petuchot: true, sedarim: true, view: "scroll", listParsha: true, listSeder: true,
     pg_rashi: true, pg_ibnezra: true, pg_ramban: true, pg_rashbam: true, pg_bachya: true, pg_sforno: true, pg_kliyakar: true, pg_orhachaim: true, pg_beishalevi: true,
     pg_order: ["rashi", "ibnezra", "ramban", "rashbam", "bachya", "sforno", "kliyakar", "orhachaim", "beishalevi"],
   };
@@ -317,7 +317,7 @@
     if (veil) { await veilTo(true, 90); if (tok !== routeTok) return; }
     current = r;
     readerState = null;
-    if (r.view !== "chapter" && r.view !== "parsha") { pendingAnchor = null; restoreSel = null; suppressOpen = false; }   // (a place kept for the reader isn't carried on to the next one opened)
+    if (r.view !== "chapter" && r.view !== "parsha") { pendingAnchor = null; restoreSel = null; suppressOpen = false; syncTopLists(null); }   // (a place kept for the reader isn't carried on to the next one opened)
     $("#aliyahBtn").hidden = true; $("#topParsha").hidden = true; document.body.classList.remove("has-parsha");
     document.body.classList.toggle("home-view", r.view === "home");
     document.body.classList.remove("scroll-reader"); closeFind();
@@ -3472,7 +3472,62 @@ ${d.text.slice(0, 16000)}`;
     }
     return null;
   }
+  /* ── the parsha and sedarim lists on the top bar (Settings › Display can switch each off): the parsha / seder you're
+     in, and a tap opens the list to go to another. Shown for the sefer on the page — set with the page itself
+     (setPicker), so the bar's height never changes under a page already placed ── */
+  let listsSlug = null;
+  function syncTopLists(slug) {
+    const b = slug && INDEX && INDEX.books[slug] ? book(slug) : null;
+    const showP = !!(b && settings.listParsha && b.section === "torah");
+    const showS = !!(b && settings.listSeder && (b.sedarim || []).length);
+    const box = $("#topLists"); if (!box) return;
+    if ($("#parshaSelWrap").hidden !== !showP) $("#parshaSelWrap").hidden = !showP;
+    if ($("#sederSelWrap").hidden !== !showS) $("#sederSelWrap").hidden = !showS;
+    if (box.hidden !== !(showP || showS)) box.hidden = !(showP || showS);
+    if (document.body.classList.contains("has-lists") !== (showP || showS)) document.body.classList.toggle("has-lists", showP || showS);
+    if (document.body.classList.contains("list-parsha") !== showP) document.body.classList.toggle("list-parsha", showP);
+    if (showP && $("#parshaSel").options.length < 2) {
+      const torah = INDEX.sections.find((x) => x.id === "torah").groups.flatMap((g) => g.books);
+      $("#parshaSel").innerHTML = `<option value="" disabled>פרשה</option>` + torah.map((bs) => `<optgroup label="${esc(book(bs).he)}">${INDEX.parshiot.filter((p) => p.range[0] === bs)
+        .map((p) => `<option value="${p.id}">${esc(p.he)}</option>`).join("")}</optgroup>`).join("");
+    }
+    if (showS && $("#sederSel").dataset.slug !== slug) {
+      $("#sederSel").dataset.slug = slug;
+      $("#sederSel").innerHTML = `<option value="" disabled>סדר</option>` + b.sedarim.map(([c, v, l]) => `<option value="${c}:${v}">סדר ${esc(l)} · ${plainGem(c)}:${plainGem(v)}</option>`).join("");
+    }
+    if (slug !== listsSlug) { listsSlug = slug; updateTopLists(null); }
+  }
+  function updateTopLists(pos) {
+    const box = $("#topLists"); if (!box || box.hidden) return;
+    const set = (sel, lbl, val, text) => { if (sel.value !== val) sel.value = val; if (lbl.textContent !== text) lbl.textContent = text; };
+    if (!$("#parshaSelWrap").hidden) {
+      const p = pos ? (pos.pid ? INDEX.parshiot.find((x) => x.id === pos.pid) : INDEX.parshiot.find((x) => inParsha(x, pos))) : null;
+      set($("#parshaSel"), $("#parshaSelV"), p ? p.id : "", p ? `פרשת ${p.he}` : "פרשה");
+    }
+    if (!$("#sederSelWrap").hidden) {
+      let cur = null;
+      if (pos && !pos.haft && pos.s === listsSlug) for (const x of book(listsSlug).sedarim) if (!String(x[2]).endsWith("*") && cmpPos({ c: x[0], v: x[1] }, pos) <= 0) cur = x;
+      set($("#sederSel"), $("#sederSelV"), cur ? `${cur[0]}:${cur[1]}` : "", cur ? `סדר ${cur[2]}` : "סדר");
+    }
+  }
+  /* a parsha or seder picked from the lists: in Pages its page; in Scroll the same view (a parsha in the parsha view
+     opens that parsha), brought to the reading line and highlighted — nothing opened */
+  function goToPlace(s, c, v, p) {
+    const st = readerState; if (!st) return;
+    const go = (h) => { if (location.hash === h) route(); else location.hash = h; };
+    if (PG) { go(p ? `#parsha-${p.id}` : chapterHash(s, c, v)); return; }
+    if (st.r.view === "parsha") {
+      if (p) { go(`#parsha-${p.id}`); return; }
+      if (!inParsha(st.r.p, { s, c, v })) { go(chapterHash(s, c, v)); return; }
+    } else if (s !== st.slug) { go(chapterHash(s, c, v)); return; }
+    const el = st.r.view === "parsha" ? $(`#v-${s}-${c}-${v}`) : win.bring(c, () => $(`#v-${s}-${c}-${v}`));
+    if (!el) { go(chapterHash(s, c, v)); return; }
+    selectVerse(s, c, v, { scroll: true });
+    el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash");
+    win.above(); win.note(); trackPosition(true);
+  }
   function updateAliyahBtn(pos) {
+    updateTopLists(pos);
     const btn = $("#aliyahBtn"); if (!btn) return;
     const isTorah = readerState && book(readerState.slug).section === "torah";
     if (btn.hidden !== !isTorah) btn.hidden = !isTorah;
@@ -3486,7 +3541,7 @@ ${d.text.slice(0, 16000)}`;
     // the parsha you're in gets its own label on the top bar — in Pages, and in Scroll too where the bar has room
     // (tablets and wider), so the bar is the same in both layouts and doesn't change when you switch
     const wide = !window.matchMedia || matchMedia("(min-width: 561px)").matches;
-    const tp = $("#topParsha"), showP = !!(p && (PG || wide));
+    const tp = $("#topParsha"), showP = !!(p && (PG || wide)) && !document.body.classList.contains("list-parsha");   // (the parsha list shows it)
     if (tp.hidden !== !showP) tp.hidden = !showP;
     if (showP && tp.textContent !== `פרשת ${p.he}`) tp.textContent = `פרשת ${p.he}`;
     if (document.body.classList.contains("has-parsha") !== showP) document.body.classList.toggle("has-parsha", showP);
@@ -4411,6 +4466,7 @@ ${d.text.slice(0, 16000)}`;
 
   /* ───────── Picker ───────── */
   function setPicker(r) {
+    syncTopLists(r ? (r.view === "parsha" ? r.p.range[0] : r.slug) : null);
     const el = $("#pickerLabel");
     const html = !r ? `Choose a sefer` : r.view === "chapter" ? `<span class="he">${esc(book(r.slug).he)} ${gematria(r.c)}</span>` : `<span class="he">פרשת ${esc(r.p.he)}</span>`;
     if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
@@ -4620,7 +4676,9 @@ ${d.text.slice(0, 16000)}`;
         ${tog("rashiScript", "Rashi script")}</section>`);
     $("#settingsBody").innerHTML = `
       ${sec("Display", "תצוגה", `
-        ${seg("theme", [["paper", "Parchment"], ["white", "White"], ["dark", "Night"]])}`)}
+        ${seg("theme", [["paper", "Parchment"], ["white", "White"], ["dark", "Night"]])}
+        ${tog("listParsha", "Parsha list in the top bar")}
+        ${tog("listSeder", "Sedarim list in the top bar")}`)}
       ${scroll ? scrollBox + pagesBox : pagesBox + scrollBox}
       ${sec("Text", "טקסט", `
         ${tog("nikkud", "Nikkud")}
@@ -4893,6 +4951,12 @@ ${d.text.slice(0, 16000)}`;
       return;
     }
     if (key === "copyFmt") { updateCopyBar(); return; }
+    if (key === "listParsha" || key === "listSeder") {
+      // the top bar changes height on narrow screens: your place is kept
+      const slug = listsSlug; listsSlug = null; syncTopLists(slug); updateAliyahBtn(readerState && readerState.lastPos);
+      if (readerState && !PG && spot) restoreSpot(spot);
+      return;
+    }
     if (!readerState || !current || current.view === "home") return;
     if (PG && $(".pager")) {
       // Pages: only what the page shows is redrawn, and you stay on the same page and phrase
@@ -4929,6 +4993,8 @@ ${d.text.slice(0, 16000)}`;
     wireFind();
     $("#copyModeBtn").addEventListener("click", () => setCopyMode(!copyMode));
     $("#pgBack").addEventListener("click", () => closePages());
+    $("#parshaSel").addEventListener("change", (e) => { const p = INDEX.parshiot.find((x) => x.id === e.target.value); e.target.blur(); if (p) goToPlace(p.range[0], p.range[1], p.range[2], p); });
+    $("#sederSel").addEventListener("change", (e) => { const [c, v] = e.target.value.split(":").map(Number); e.target.blur(); if (c && listsSlug) goToPlace(listsSlug, c, v); });
     $("#aliyahBtn").addEventListener("click", openAliyahMenu);
     $("#copyExit").addEventListener("click", () => setCopyMode(false));
     $("#copySelBtn").addEventListener("pointerdown", (e) => { copyBtnDownAt = Date.now(); e.preventDefault(); });
