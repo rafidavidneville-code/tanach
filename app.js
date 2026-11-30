@@ -17,7 +17,7 @@
     { id: "rashi", he: "רש״י", en: "Rashi", dir: "data/rashi/", enDir: "data/rashi-en/" },
     { id: "ibnezra", he: "אבן עזרא", heIntro: "הקדמת אבן עזרא", en: "Ibn Ezra", dir: "data/ibnezra/", introDir: "data/ibnezra-intro/", note: "Torah and much of Nach" },
     { id: "ramban", he: "רמב״ן", en: "Ramban", dir: "data/ramban/", enDir: "data/ramban-en/", introDir: "data/ramban-intro/", enSrc: "Chavel" },
-    { id: "rashbam", he: "רשב״ם", en: "Rashbam", dir: "data/rashbam/", enDir: "data/rashbam-en/", enSrc: "Munk", note: "Torah" },
+    { id: "rashbam", he: "רשב״ם", en: "Rashbam", dir: "data/rashbam/", note: "Torah" },
     { id: "bachya", he: "רבנו בחיי", heIntro: "הקדמת רבנו בחיי", en: "Rabbeinu Bachya", dir: "data/bachya/", introDir: "data/bachya-intro/", note: "Torah" },
     { id: "sforno", he: "ספורנו", heIntro: "הקדמת הספורנו", en: "Sforno", dir: "data/sforno/", introDir: "data/sforno-intro/", note: "Torah and Shir Hashirim" },
     { id: "kliyakar", he: "כלי יקר", heIntro: "הקדמת כלי יקר", en: "Kli Yakar", dir: "data/kliyakar/", introDir: "data/kliyakar-intro/", note: "Torah" },
