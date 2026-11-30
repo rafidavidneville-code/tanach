@@ -2317,7 +2317,7 @@ ${d.text.slice(0, 16000)}`;
   const PG_GAP = 48;
   function leavePages() {
     if (!PG) return;
-    PG = null;
+    PG = null; pgFrom = null;                      // (Back from Pages has used it by now; leaving another way forgets it)
     document.body.classList.remove("pages-mode");
   }
   /* pasuk phrases: split at the major disjunctive ta'amim (etnachta, segol, zakef) */
@@ -2447,7 +2447,7 @@ ${d.text.slice(0, 16000)}`;
           <div class="pg-clip"><div class="pg-flow" id="pgFlow"></div></div>
         </div></div>
         <nav class="pg-nav">
-          <button type="button" class="pg-close" id="pgClose" aria-label="Close — back to the sefer" title="Back to the sefer (Esc)">${iconX}<span>סגור</span></button>
+          <span class="pg-nav-end"></span>
           <div class="pg-nav-mid">
             <button type="button" class="pg-btn" data-go="1" aria-label="Next pasuk" title="Next pasuk (↓)" dir="rtl"><span class="pg-w">הפסוק </span>הבא<svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true"><path d="M6.5 2L3.5 5l3 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
             <label class="pg-where" title="Go to a pasuk"><span class="he" id="pgWhere"></span><span class="pg-count" id="pgCount"></span><select id="pgJump" aria-label="Go to a pasuk"></select></label>
@@ -2623,6 +2623,7 @@ ${d.text.slice(0, 16000)}`;
   }
   /* the next (or previous) pasuk's place in the list — introductions are left out (they open from their button) */
   function pgNextIdx(dir, from = PG.idx) {
+    if (dir < 0 && from > 0 && PG.items[from].type !== "intro" && PG.items[from - 1].type === "intro") return from - 1;
     for (let i = from + dir; i >= 0 && i < PG.items.length; i += dir) if (PG.items[i].type !== "intro") return i;
     return -1;
   }
@@ -2753,15 +2754,16 @@ ${d.text.slice(0, 16000)}`;
       ref = `${introName(cm)} · ${sec.he || ""}`;
       on = isIntroFav(d.cid, s, d.key, +d.p);
     }
-    const dh = extractDH(heComm(heHtml)).dh;
     en = enClean(en);
     const pop = document.createElement("div"); pop.className = "dt-pop cm-pop"; pop.setAttribute("role", "dialog"); pop.setAttribute("aria-label", `${cm.en || ""} — translation`);
-    pop.innerHTML = `<div class="dtp-card cmp-card">
+    pop.innerHTML = `<div class="dtp-card cmp-card${en ? " two" : ""}">
         <button type="button" class="dtp-x" aria-label="Close">${iconX}</button>
         <div class="cmp-ref"><span class="he">${esc(ref)}</span><span class="en">${esc(cm.en || "")}${comm ? ` · ${esc(book(s).en)} ${c}:${v}` : ""}</span></div>
-        ${dh ? `<div class="cmp-dh he">${esc(dh)}</div>` : ""}
-        ${en ? `<div class="cmp-en">${en}</div><div class="cmp-src">Translation: ${esc(EN_SRC[d.cid] || cm.enSrc || "")}</div>`
-             : `<p class="cmp-none">No published English translation of ${esc(cm.en || "this meforash")} is used here — Hebrew only.</p>`}
+        <div class="cmp-cols${en ? "" : " he-only"}">
+          <div class="cmp-he" dir="rtl">${pgHebHTML(heHtml, false)}</div>
+          ${en ? `<div class="cmp-en" dir="ltr">${en}<div class="cmp-src">Translation: ${esc(EN_SRC[d.cid] || cm.enSrc || "")}</div></div>` : ""}
+        </div>
+        ${en ? "" : `<p class="cmp-none">No published English translation of ${esc(cm.en || "this meforash")} is used here — Hebrew only.</p>`}
         <div class="cmp-acts">
           ${comm ? `<button type="button" class="cmp-copy">${iconCopy}<span>Copy</span></button>` : ""}
           <button type="button" class="cmp-fav ${on ? "on" : ""}" aria-pressed="${on}">${iconStar}<span>${on ? "Favourite" : "Add to favourites"}</span></button>
@@ -2782,7 +2784,6 @@ ${d.text.slice(0, 16000)}`;
   function wirePager() {
     const pager = $("#pager"), vp = $(".pg-viewport", pager);
     $$(".pg-btn", pager).forEach((b) => b.addEventListener("click", () => pasukStep(+b.dataset.go)));
-    $("#pgClose").addEventListener("click", closePages);
     $("#pgJump").addEventListener("change", (e) => { const i = +e.target.value; if (PG && i >= 0 && i !== PG.idx) pagerShow(i, 0, i > PG.idx ? 1 : -1); });
     $("#pgStage").addEventListener("click", (e) => {
       if (PG.swiped) return;
@@ -2859,14 +2860,18 @@ ${d.text.slice(0, 16000)}`;
   /* parasha petucha / setuma at the end of a pasuk (the gaps in a Sefer Torah) */
   const psOf = (html) => { const m = /<span class="mam-spi-(pe|samekh)">[^<]*<\/span>\s*$/.exec(html || ""); return m ? m[1] : null; };
 
-  /* the button to a sefer's or a parsha's introductions (by the meforshim shown in Pages), under its heading */
-  function introBtn(slug, pid, seferToo) {
+  /* the buttons to the introductions (hakdamot) of the meforshim shown in Pages, under a heading: the parsha's own
+     (pid) and the sefer's (sefer) — every hakdama there is can be reached from any parsha */
+  const IB_ICON = `<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M12 6.5c-2-1.6-4.8-2-8-1.5v13c3.2-.5 6 0 8 1.5 2-1.5 4.8-2 8-1.5V5c-3.2-.5-6-.1-8 1.5zM12 6.5v13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>`;
+  function introBtns(slug, pid, sefer) {
     const cs = pgComms(slug).filter((c) => c.introDir);
-    let who = pid ? cs.filter((c) => ((INDEX.introParsha || {})[pid] || []).includes(c.id)) : [], key = null;
-    if (!who.length && (!pid || seferToo)) { who = cs.filter((c) => INDEX.intros && (INDEX.intros[c.id] || []).includes(slug)); key = "sefer"; }
-    if (!who.length) return "";
-    const lbl = who.length === 1 ? introName(who[0]) : who.length <= 3 ? `הקדמות · ${who.map((c) => c.he).join(", ")}` : `הקדמות · ${who.length} מפרשים`;
-    return `<button type="button" class="intro-btn" data-intro="${key || ""}" data-intro-p="${key ? "" : pid}" title="Read the introduction in Pages"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M12 6.5c-2-1.6-4.8-2-8-1.5v13c3.2-.5 6 0 8 1.5 2-1.5 4.8-2 8-1.5V5c-3.2-.5-6-.1-8 1.5zM12 6.5v13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg><span class="he">${esc(lbl)}</span></button>`;
+    const names = (who) => (who.length <= 3 ? who.map((c) => c.he).join(", ") : `${who.length} מפרשים`);
+    let out = "";
+    const pw = pid ? cs.filter((c) => ((INDEX.introParsha || {})[pid] || []).includes(c.id)) : [];
+    if (pw.length) out += `<button type="button" class="intro-btn" data-intro-p="${pid}" title="The hakdamot to this parsha, in Pages">${IB_ICON}<span class="he">${esc(pw.length === 1 ? `${introName(pw[0])} לפרשה` : `הקדמות לפרשה · ${names(pw)}`)}</span></button>`;
+    const sw = sefer ? cs.filter((c) => INDEX.intros && (INDEX.intros[c.id] || []).includes(slug)) : [];
+    if (sw.length) out += `<button type="button" class="intro-btn" data-intro="sefer" title="The hakdamot to the sefer, in Pages">${IB_ICON}<span class="he">${esc(sw.length === 1 ? `${introName(sw[0])} לספר ${book(slug).he}` : `הקדמות לספר ${book(slug).he} · ${names(sw)}`)}</span></button>`;
+    return out ? `<div class="intro-btns">${out}</div>` : "";
   }
   function rowsHTML(slug, c, from, to, text, r) {
     const b = book(slug), isParsha = r.view === "parsha";
@@ -2874,7 +2879,7 @@ ${d.text.slice(0, 16000)}`;
     for (let v = from; v <= to; v++) {
       const key = `${slug}:${c}:${v}`;
       const mk = b.section === "torah" ? MARKS.get(key) : null;
-      if (mk && mk.parsha && !isParsha) { rows += `<div class="marker parsha"><span class="en">Parashat ${esc(mk.parsha.en)} · <a href="#parsha-${mk.parsha.id}">Read the parsha →</a></span><span class="he">פרשת ${esc(mk.parsha.he)}</span></div>`; const ib = introBtn(slug, mk.parsha.id); if (ib) rows += `<div class="intro-row">${ib}</div>`; }
+      if (mk && mk.parsha && !isParsha) { rows += `<div class="marker parsha"><span class="en">Parashat ${esc(mk.parsha.en)} · <a href="#parsha-${mk.parsha.id}">Read the parsha →</a></span><span class="he">פרשת ${esc(mk.parsha.he)}</span></div>`; const ib = introBtns(slug, mk.parsha.id, !(c === 1 && v === 1)) /* (the sefer's heading has its own) */; if (ib) rows += `<div class="intro-row">${ib}</div>`; }
       if (settings.sedarim && SEDER.has(key)) {
         const l = SEDER.get(key), star = l.endsWith("*") ? "*" : "";
         rows += `<div class="seder-tag"><span class="en">Seder ${parseGematria(l.replace("*", ""))}${star}</span><span class="he">סדר ${esc(l)}</span></div>`;
@@ -2953,7 +2958,7 @@ ${d.text.slice(0, 16000)}`;
             <h1>פרשת ${esc(r.p.he)}</h1>
             <div class="en-title">Parashat ${esc(r.p.en)}</div>
             <div class="meta">${esc(b.en)} ${pr[1]}:${pr[2]} – ${pr[3]}:${pr[4]}</div>
-            ${introBtn(slug, r.p.id, pr[1] === 1 && pr[2] === 1)}
+            ${introBtns(slug, r.p.id, true)}
             <div class="reader-tools" id="readerTools"></div>
           </header>
           <div class="verses">${rows}</div>
@@ -3013,7 +3018,7 @@ ${d.text.slice(0, 16000)}`;
             <h1>${esc(b.he)}</h1>
             <div class="en-title">${esc(b.en)}</div>
             <div class="meta">${n} perakim · ${total} pesukim</div>
-            ${introBtn(slug)}
+            ${introBtns(slug, null, true)}
             <div class="reader-tools" id="readerTools"></div>
           </header>
           <div class="verses sefer" id="seferBody"></div>
@@ -4016,15 +4021,27 @@ ${d.text.slice(0, 16000)}`;
     e.preventDefault(); e.stopPropagation(); openIntro(b.dataset.introP || null);
   });
   /* Scroll → Pages on this pasuk (Pages is opened from a pasuk, and closed back to the same place) */
+  /* where in Scroll Pages was opened from: Back returns to exactly that place (the same view — parsha or sefer —, the
+     same pasuk at the same height, the same meforshim open), unless you've gone on to another pasuk in Pages */
+  let pgFrom = null;
+  function notePgFrom(at) {
+    const st = readerState, row = topRow();
+    const hs = row && row.closest(".haftarah");
+    pgFrom = { slug: st.slug, r: st.r, hash: location.hash, at,
+      anchor: row ? { s: row.dataset.s, c: +row.dataset.c, v: +row.dataset.v, hp: hs ? hs.dataset.p : null, top: Math.round(row.getBoundingClientRect().top) } : null,
+      open: new Set(st.open), haftFull: new Set(st.haftFull || []), haftChoice: Object.assign({}, st.haftChoice) };
+  }
   function openPagesAt(row) {
     if (!readerState || PG || layoutSwitch) return;
     const s = row.dataset.s, c = +row.dataset.c, v = +row.dataset.v, hs = row.closest(".haftarah");
+    notePgFrom({ s, c, v, pid: hs ? hs.dataset.p : null });
     switchPos = hs ? { s, c, v, haft: true, pid: hs.dataset.p, at: { s, c, v } } : { s, c, v };
     settings.view = "pages"; saveSettings(); afterSettingChange("view");
   }
   /* an introduction's button (under the sefer's or the parsha's heading) → it, in Pages */
   function openIntro(parsha) {
     if (!readerState || PG || layoutSwitch) return;
+    notePgFrom(null);
     switchPos = { intro: true, parsha: parsha || null };
     settings.view = "pages"; saveSettings(); afterSettingChange("view");
   }
@@ -4679,9 +4696,33 @@ ${d.text.slice(0, 16000)}`;
       } else current = { view: "chapter", slug, c: pos.c, v: pos.v };
       suppressOpen = true; return renderReader(current);
     } else {
-      // Pages → Scroll: put the same pasuk at the reading line, with nothing highlighted or opened
+      // Pages → Scroll: back where Pages was opened from — or, if you've gone on to another pasuk, that pasuk at the
+      // reading line
       const it = PG && PG.items[PG.idx];
       const top = Math.round(readLine(true) - 28);
+      const from = pgFrom && pgFrom.slug === slug ? pgFrom : null; pgFrom = null;
+      if (from) {
+        const tgt = it && it.type === "pasuk" ? { s: slug, c: it.c, v: it.v, pid: null } : it && it.type === "haft" ? { s: it.s, c: it.c, v: it.v, pid: it.pid } : null;
+        const same = !tgt || (!!from.at && tgt.s === from.at.s && tgt.c === from.at.c && tgt.v === from.at.v && tgt.pid === (from.at.pid || null));
+        const a = same ? from.anchor : { s: tgt.s, c: tgt.c, v: tgt.v, hp: tgt.pid, top };
+        if (a) {
+          const rp = from.r.view === "parsha" ? from.r.p : null;
+          const inP = rp && (same || (a.hp ? a.hp === rp.id : inParsha(rp, a)));
+          pendingOpen = from.open; pendingHaftFull = from.haftFull; pendingHaftChoice = from.haftChoice;
+          pendingAnchor = { s: a.s, c: a.c, v: a.v, top: a.top };
+          if (a.hp) { pendingHaftOpen = a.hp; pendingHaftFull.add(a.hp); }
+          if (inP) {
+            current = { view: "parsha", p: rp, c: null, v: null, haft: false };
+            history.replaceState(null, "", same ? from.hash : `#parsha-${rp.id}${a.hp ? "" : `-${a.c}-${a.v}`}`);
+          } else {
+            const hp = a.hp && INDEX.parshiot.find((x) => x.id === a.hp);
+            const c = hp ? hp.range[3] : a.c;
+            current = { view: "chapter", slug, c, v: null };
+            history.replaceState(null, "", same && from.r.view === "chapter" ? from.hash : chapterHash(slug, c, hp ? null : a.v));
+          }
+          suppressOpen = true; return renderReader(current);
+        }
+      }
       if (it && it.type === "haft") {
         // the haftarah card at the end of the parsha, opened, with the same haftarah pasuk at the top
         const p = INDEX.parshiot.find((x) => x.id === it.pid);
@@ -4887,6 +4928,7 @@ ${d.text.slice(0, 16000)}`;
     $("#settingsBtn").addEventListener("click", () => openSettings());
     wireFind();
     $("#copyModeBtn").addEventListener("click", () => setCopyMode(!copyMode));
+    $("#pgBack").addEventListener("click", () => closePages());
     $("#aliyahBtn").addEventListener("click", openAliyahMenu);
     $("#copyExit").addEventListener("click", () => setCopyMode(false));
     $("#copySelBtn").addEventListener("pointerdown", (e) => { copyBtnDownAt = Date.now(); e.preventDefault(); });
