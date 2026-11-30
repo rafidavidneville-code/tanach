@@ -135,12 +135,22 @@ body { padding-top: var(--topbar-h); }
 body.copy-mode .verse { cursor: pointer; }
 .verse.picked { background: color-mix(in srgb, var(--accent) 9%, transparent); box-shadow: inset 3px 0 0 var(--accent), inset -3px 0 0 var(--accent); }
 .verse.picked .n-he::after { content: " ✓"; color: var(--accent); font-weight: 700; }
+/* …and comments (dibburei hamatchil): tinted, nothing on the page moves */
 .pg-pasuk.picked { background: color-mix(in srgb, var(--accent) 8%, transparent); border-radius: 10px; }
-.pg-tools .pg-pick { display: none; gap: 4px; align-items: center; font: inherit; font-size: .78rem; font-weight: 600; padding: 3px 7px; }
-body.copy-mode .pg-tools .pg-pick { display: inline-flex; }
-.pg-pick .tick { opacity: 0; }
-.pg-pick.on { color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
-.pg-pick.on .tick { opacity: 1; }
+.pg-c.picked, .rrow.picked { background: color-mix(in srgb, var(--accent) 10%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 10%, transparent); border-radius: 6px; }
+body.copy-mode .pg-c, body.copy-mode .pg-pasuk, body.copy-mode .rrow { cursor: pointer; }
+/* Pages is all Hebrew: the copy bar too */
+.copybar .cb-he { display: none; }
+body.pages-mode .copybar .cb-l, body.pages-mode .copybar .cb-s, body.pages-mode .copybar .cb-en { display: none; }
+body.pages-mode .copybar .cb-he { display: inline; }
+body.pages-mode .copybar .cb-copy, body.pages-mode .copybar .cb-link { font-family: var(--f-he-display); font-size: .95rem; }
+/* in Pages the copy bar floats over the page, above its buttons — the page itself doesn't move */
+body.pages-mode.copy-mode { --bar-h: 0px; }
+body.pages-mode .copybar {
+  position: fixed; top: auto; bottom: calc(60px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
+  width: min(720px, calc(100% - 20px)); height: 46px; border-radius: 14px; box-shadow: 0 8px 26px rgba(0, 0, 0, .22); z-index: 40;
+}
+body.pages-mode .copybar-inner { direction: rtl; padding: 0 12px; }
 .copybar .icon-btn { color: var(--paper); width: 32px; height: 32px; }
 .copybar .icon-btn:hover { background: rgba(255,255,255,.15); color: var(--paper); }
 @media (max-width: 720px) {
@@ -346,6 +356,9 @@ html, body { overflow-anchor: none; }
 .v-btn.on { color: var(--accent); }
 .v-btn.on svg path { fill: currentColor; }
 .v-btn.fav-btn.on, .pg-tools .pg-fav.on { color: var(--gold); }
+/* the copy button is always there */
+.v-tools .unit-copy { opacity: .5; order: -1; }
+.verse:hover .v-tools .unit-copy, body.copy-mode .v-tools .unit-copy { opacity: 1; }
 .rashi-pill {
   display: inline-flex; align-items: center; gap: 3px; cursor: pointer;
   border: 1px solid color-mix(in srgb, var(--gold) 55%, transparent); background: transparent; color: var(--gold);
@@ -389,8 +402,11 @@ html, body { overflow-anchor: none; }
 .r-en { grid-area: en; direction: ltr; text-align: left; font-family: var(--f-en); font-size: calc(var(--en-size) * .94); line-height: 1.5; color: var(--ink-2); }
 .r-en b { color: var(--ink); font-weight: 600; }
 .rrow.no-en .r-he { grid-column: 1 / -1; }
-.rrow .c-copy { position: absolute; top: 8px; left: 0; width: 26px; height: 26px; border: 0; background: var(--card); border-radius: 6px; cursor: pointer; place-items: center; }
-body.copy-mode .rrow { padding-left: 30px; }
+/* each comment's copy button and star, always there: between the English and the Hebrew, or at the left edge */
+.rrow .c-tools { grid-area: gap; justify-self: center; align-self: start; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.rrow.no-en .c-tools, .rrow.lines .c-tools { position: absolute; top: 6px; left: 0; }
+.rrow .c-tools .c-copy { position: static; width: 28px; height: 28px; border: 0; background: transparent; border-radius: 7px; cursor: pointer; display: grid; place-items: center; color: var(--ink-3); opacity: .6; padding: 0; }
+.rrow .c-tools .c-copy:hover { opacity: 1; color: var(--accent); background: var(--paper-2); }
 
 .mode-he .rrow { grid-template-columns: minmax(0, 1fr) 3rem; grid-template-areas: "he gap"; }
 .mode-he .rrow .r-en { display: none; }
@@ -407,9 +423,8 @@ body.copy-mode .rrow { padding-left: 30px; }
 }
 @media (hover: none) { .v-btn { opacity: .55; } }
 
-/* unit copy buttons only exist in copy mode */
-.unit-copy { display: none !important; }
-body.copy-mode .unit-copy { display: grid !important; opacity: 1; color: var(--accent); }
+/* copy buttons on every pasuk and comment, always (in copy mode, in the accent colour) */
+body.copy-mode .unit-copy { opacity: 1; color: var(--accent); }
 body.copy-mode .verse { cursor: text; }
 body.copy-mode .v-he, body.copy-mode .v-en, body.copy-mode .c-he, body.copy-mode .c-en { user-select: text; -webkit-user-select: text; }
 body.copy-mode .verse:hover { background: transparent; }
@@ -473,7 +488,7 @@ sup.endFootnote { color: var(--ink-3); font-size: .62em; font-family: var(--f-ui
   position: absolute; top: 8px; left: -4px; width: 26px; height: 26px; border: 0; background: var(--card);
   border-radius: 6px; cursor: pointer; place-items: center;
 }
-body.copy-mode .comment, body.copy-mode .ir-c { padding-left: 26px; }
+.comment, .ir-c { padding-left: 26px; }
 
 .chapter-nav { display: flex; justify-content: space-between; gap: 12px; margin-top: 48px; }
 .chapter-nav a {
@@ -810,30 +825,25 @@ body.rashi-all .rdrop-head { padding-top: 8px; }
 /* ═════════ Pages layout ═════════ */
 body.pages-mode { overflow: hidden; height: 100vh; height: 100dvh; overscroll-behavior: none; }
 body.pages-mode .site-footer { display: none; }
+body.pages-mode .brand-en { display: none; }
 .pager {
   position: fixed; left: 0; right: 0; bottom: 0; top: calc(var(--topbar-h) + var(--bar-h));
   display: flex; flex-direction: column; background: var(--paper);
 }
 .pg-viewport { flex: 1; min-height: 0; padding: 10px 18px 6px; touch-action: pan-y pinch-zoom; overflow: hidden; }
 .pg-stage { height: 100%; display: flex; flex-direction: column; }
-.pg-stage.from-left { animation: pgFromLeft .26s ease; }
-.pg-stage.from-right { animation: pgFromRight .26s ease; }
-@keyframes pgFromLeft { from { transform: translateX(-36px); opacity: .25; } to { transform: none; opacity: 1; } }
-@keyframes pgFromRight { from { transform: translateX(36px); opacity: .25; } to { transform: none; opacity: 1; } }
+/* going to the next / previous pasuk: the old page slides off as the new one slides in (pgSlide) */
+.pg-viewport { position: relative; }
+.pg-ghost { position: absolute; pointer-events: none; z-index: 1; background: var(--paper); }
 .pg-top { flex: none; }
 .pg-clip { position: relative; flex: 1; min-height: 0; overflow: hidden; }
 /* columns run right-to-left like a sefer; each screen-width of columns is one page */
 .pg-flow {
   position: relative; height: 100%; direction: rtl; column-fill: auto; column-rule: 1px solid var(--rule);
-  transition: transform .3s ease; will-change: transform;
+  transition: transform .38s cubic-bezier(.22, .61, .36, 1); will-change: transform;
 }
 .pg-end { display: block; height: 1px; }
-.pg-flow .ph { cursor: pointer; border-radius: 4px; transition: background-color .12s; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
-.pg-flow .ph:hover { background: color-mix(in srgb, var(--hl) 55%, transparent); }
-.pg-flow .ph.on { background: var(--hl); box-shadow: 0 0 0 2px var(--hl); }
 .pg-head { display: flex; direction: rtl; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 2px; }
-.pg-head .en { direction: ltr; }
-.pg-head .en { font-size: .72rem; text-transform: uppercase; letter-spacing: .1em; color: var(--ink-3); }
 .pg-head .he { font-size: 1.05rem; font-weight: 700; color: var(--accent); }
 .pg-head .he small { font-weight: 500; color: var(--gold); font-size: .9rem; }
 /* the pasuk, set large between double rules like the main text of Mikraot Gedolot */
@@ -847,51 +857,68 @@ body.pages-mode .site-footer { display: none; }
 }
 .pg-cname + .pg-c { margin-top: 2px; }
 .pg-c + .pg-cname { margin-top: 14px; }
-.pg-cname .en { font-size: .62rem; text-transform: uppercase; letter-spacing: .12em; color: var(--ink-3); font-weight: 500; }
 .pg-cname .he { font-size: 1.12rem; font-weight: 700; color: var(--accent); }
 .pg-c, .pg-para { direction: rtl; text-align: justify; font-family: var(--f-rashi); font-size: calc(var(--rashi-size) * 1.05); line-height: 1.8; margin: 0 0 6px; orphans: 1; widows: 1; }
 .pg-subname { margin: 6px 0 4px; display: flex; justify-content: center; align-items: baseline; gap: 8px; break-after: avoid; font-weight: 600; }
 .pg-subname .he { font-size: 1rem; color: var(--ink-2); }
-.pg-subname .en { font-size: .66rem; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); }
 .rashi-plain .pg-c, .rashi-plain .pg-para { font-family: var(--f-he); }
 .pg-c b, .pg-para b { font-family: var(--f-he); font-weight: 700; color: var(--accent); }
 .pg-c + .pg-c { border-top: 1px dashed var(--rule-2); padding-top: 6px; }
+.pg-c > .cu-he { display: inline; }
+/* the copy button before each dibbur hamatchil */
+.pg-ccopy { display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; margin-inline-end: 3px; vertical-align: -5px; border: 0; border-radius: 6px;
+  background: transparent; color: var(--ink-3); opacity: .55; cursor: pointer; }
+.pg-ccopy svg { width: 14px; height: 14px; }
+.pg-ccopy:hover { opacity: 1; color: var(--accent); background: var(--paper-2); }
+body.copy-mode .pg-ccopy { opacity: 1; color: var(--accent); }
+/* the dibbur hamatchil: tap it for the translation */
+.pg-c b.dh { cursor: pointer; border-radius: 3px; text-decoration: underline dotted color-mix(in srgb, var(--accent) 45%, transparent); text-underline-offset: 5px; text-decoration-thickness: 1px; }
+.pg-c b.dh:hover, .pg-c b.dh:focus-visible { background: color-mix(in srgb, var(--hl) 60%, transparent); outline: none; }
+body.copy-mode .pg-c b.dh { text-decoration: none; }
+.pg-para.has-en { cursor: pointer; }
+.pg-c.flash, .pg-para.flash { animation: rowflash 1.6s ease; }
 .pg-title { margin: 2px 0 10px; padding-bottom: 6px; border-bottom: 3px double var(--rule); display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
-.pg-title .en { font-size: .72rem; text-transform: uppercase; letter-spacing: .1em; color: var(--ink-3); font-weight: 500; }
 .pg-title .he { font-size: 1.4rem; color: var(--accent); }
 .pg-none { direction: rtl; color: var(--ink-3); font-family: var(--f-he-display); margin-top: 14px; }
 
-.pg-trans {
-  flex: none; display: grid; grid-template-columns: 54px minmax(0, 1fr) 54px; align-items: stretch;
-  border-top: 1px solid var(--rule); background: var(--card); min-height: 92px; max-height: 30vh;
-}
-.pg-tx { padding: 8px 4px 10px; overflow: hidden; display: flex; flex-direction: column; justify-content: center; }
-.pg-tx-src { font-size: .64rem; text-transform: uppercase; letter-spacing: .12em; color: var(--gold); min-height: 1em; text-align: center; }
-.pg-tx-en { font-family: var(--f-en); font-size: calc(var(--en-size) * .98); line-height: 1.4; color: var(--ink); overflow: auto; text-align: center; }
-.pg-hint { color: var(--ink-3); font-style: italic; }
-/* translation arrows: big, at the strip's edges */
-.pg-step { border: 0; background: transparent; color: var(--accent); font-size: 2.6rem; line-height: 1; cursor: pointer; padding: 0 0 6px; }
-.pg-step:hover { background: var(--paper-2); }
 .pg-nav {
-  flex: none; display: flex; justify-content: center; align-items: center; gap: 8px;
-  height: 52px; padding: 0 10px env(safe-area-inset-bottom); border-top: 1px solid var(--rule); background: var(--paper);
+  flex: none; display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  height: calc(52px + env(safe-area-inset-bottom)); padding: 0 10px env(safe-area-inset-bottom); border-top: 1px solid var(--rule); background: var(--paper);
 }
+/* ✕ סגור at the left, the pasuk buttons in the middle */
+.pg-close, .pg-nav-end { flex: 1 1 0; min-width: 0; }
+.pg-close { display: inline-flex; align-items: center; justify-content: flex-start; gap: 4px; border: 0; background: none; color: var(--ink-2); cursor: pointer;
+  font-family: var(--f-he-display); font-size: .95rem; padding: 6px 4px; max-width: max-content; border-radius: 8px; }
+.pg-close svg { width: 15px; height: 15px; }
+.pg-close:hover { color: var(--accent); background: var(--paper-2); }
 .pg-btn {
   border: 1px solid var(--rule); background: var(--card); border-radius: 999px; padding: 7px 16px; cursor: pointer;
   font-family: var(--f-he-display); font-size: 1rem; color: var(--accent);
 }
+.pg-btn { display: inline-flex; align-items: center; gap: 6px; }
+.pg-btn svg { flex: none; }
 .pg-btn:disabled { opacity: .35; cursor: default; }
+.pg-btn:not(:disabled):active { transform: scale(.97); }
 /* page buttons in the middle, either side of where you are */
 .pg-nav-mid { display: flex; align-items: center; gap: 12px; }
-.pg-where { display: flex; flex-direction: column; align-items: center; line-height: 1.2; min-width: 96px; }
+.pg-where { position: relative; display: flex; flex-direction: column; align-items: center; line-height: 1.2; min-width: 96px;
+  padding: 3px 10px; border-radius: 10px; cursor: pointer; }
+.pg-where:hover { background: var(--paper-2); }
 .pg-where .he { font-weight: 700; }
+.pg-where .he::after { content: " ▾"; font-size: .7em; color: var(--ink-3); }
+/* the pasuk list: the native list, opened by tapping where you are */
+#pgJump { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 16px; direction: rtl; -webkit-appearance: none; appearance: none; }
 .pg-count { font-size: .72rem; color: var(--ink-3); }
 @media (max-width: 720px) {
   .pg-viewport { padding: 6px 10px 4px; }
   .pg-pasuk { font-size: calc(var(--he-size) * 1.02); padding: 6px 2px 8px; margin-bottom: 8px; }
-  .pg-trans { grid-template-columns: 46px minmax(0, 1fr) 46px; min-height: 84px; }
-  .pg-step { font-size: 2.4rem; }
-  .pg-nav-mid { gap: 8px; }
+  .pg-nav-mid { gap: 6px; }
+  .pg-btn { padding: 7px 11px; }
+  .pg-close span { display: none; }
+}
+@media (max-width: 480px) {
+  .pg-btn .pg-w { display: none; }
+  .pg-where { min-width: 76px; padding: 3px 4px; }
 }
 /* bookmark + copy beside the reference on every page */
 .pg-tools { display: inline-flex; gap: 2px; margin-inline: auto 8px; }
@@ -903,7 +930,6 @@ body.pages-mode .site-footer { display: none; }
 /* haftarah pages */
 .pg-haft-head { border-bottom: 1px solid var(--rule); padding-bottom: 4px; margin-bottom: 4px; }
 .pg-haft-head .haft-title { direction: rtl; }
-.pg-haft-head .haft-title .en { direction: ltr; }
 .pg-haft-head .haft-src { justify-content: flex-start; direction: rtl; }
 .pg-haft-head .haft-opts { margin: 4px 0; }
 /* top bar in Pages: the parsha in its own label */
@@ -921,9 +947,6 @@ body.pages-mode .site-footer { display: none; }
   }
 }
 /* Scroll / Pages switch in the top bar */
-.layout-btn .ic-scroll { display: none; }
-.layout-btn.is-pages .ic-pages { display: none; }
-.layout-btn.is-pages .ic-scroll { display: inline; }
 @media (max-width: 400px) {
   .topbar .icon-btn { width: 30px; }
   .nav-picker { max-width: 34vw; padding: 6px 8px; }
@@ -1018,14 +1041,12 @@ a.wk-card:hover { border-color: var(--gold); box-shadow: 0 2px 8px rgba(60, 40, 
 .wk-links .chip:hover { border-color: var(--accent); color: var(--accent); }
 
 /* a bookmark on each comment (Rashi dropdown), in the strip (Pages), and saved comments on Home */
-.rrow .c-bm { grid-area: gap; justify-self: center; align-self: start; width: 28px; height: 28px; margin-top: 1px; border: 0; border-radius: 7px;
+.rrow .c-bm { width: 28px; height: 28px; border: 0; border-radius: 7px;
   background: transparent; color: var(--ink-3); opacity: .5; cursor: pointer; display: grid; place-items: center; padding: 0; }
 .rrow .c-bm:hover { opacity: .9; }
 .rrow .c-bm.on, .tx-bm.on { color: var(--accent); opacity: 1; }
 .rrow .c-bm.on svg path, .tx-bm.on svg path { fill: currentColor; }
 .rrow.no-en, .rrow.lines { padding-left: 30px; }
-.rrow.no-en .c-bm, .rrow.lines .c-bm { position: absolute; top: 8px; left: 0; }
-body.copy-mode .rrow .c-bm { display: none; }
 .rrow.flash { animation: rowflash 1.6s ease; }
 @keyframes rowflash { 0%, 35% { background: color-mix(in srgb, var(--gold) 26%, transparent); } 100% { background: transparent; } }
 .tx-bm { display: inline-flex; align-items: center; gap: 3px; margin-inline-start: 8px; padding: 1px 7px 1px 4px; border: 1px solid var(--rule);
@@ -1276,3 +1297,31 @@ body.finding .nav-center { visibility: hidden; }
 .back-pill:hover { border-color: var(--gold); }
 body.has-back .brand .brand-en, body.has-back .brand .heb-date { display: none; }
 @media (max-width: 560px) { .back-pill { margin-left: 6px; padding: 5px 10px 5px 8px; } .back-pill .bp-t { display: none; } .back-pill .bp-s { display: inline; } }
+
+/* ── a comment's translation: the popup from its dibbur hamatchil (Pages) ── */
+.cmp-card { gap: 10px; }
+.cmp-ref { display: flex; flex-direction: column; gap: 1px; padding-right: 30px; }
+.cmp-ref .he { font-family: var(--f-he-display); font-size: 1.05rem; font-weight: 700; color: var(--accent); direction: rtl; text-align: right; }
+.cmp-ref .en { font-size: .72rem; text-transform: uppercase; letter-spacing: .1em; color: var(--ink-3); }
+.cmp-dh { direction: rtl; text-align: right; font-family: var(--f-he); font-weight: 700; font-size: 1.15rem; color: var(--ink); }
+.cmp-en { font-family: var(--f-en); font-size: calc(var(--en-size) * 1.02); line-height: 1.55; color: var(--ink); direction: ltr; text-align: left; }
+.cmp-en b { font-weight: 600; }
+.cmp-src { font-size: .74rem; color: var(--ink-3); letter-spacing: .02em; }
+.cmp-none { margin: 0; color: var(--ink-2); font-style: italic; font-size: .95rem; }
+.cmp-acts { display: flex; gap: 8px; flex-wrap: wrap; border-top: 1px solid var(--rule-2); padding-top: 10px; }
+.cmp-acts button { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--rule); background: var(--card); color: var(--ink-2); border-radius: 999px;
+  padding: 5px 12px; font: inherit; font-size: .86rem; cursor: pointer; }
+.cmp-acts button svg { width: 15px; height: 15px; }
+.cmp-acts button:hover { border-color: var(--accent); color: var(--accent); }
+.cmp-fav.on { color: var(--gold); border-color: var(--gold); }
+.cmp-fav.on svg path { fill: currentColor; }
+
+/* ── the introductions: a button under the sefer's or the parsha's heading (opens them in Pages) ── */
+.intro-btn { display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; padding: 5px 14px 5px 12px; border: 1px solid color-mix(in srgb, var(--gold) 55%, transparent);
+  border-radius: 999px; background: color-mix(in srgb, var(--gold) 9%, var(--paper)); color: color-mix(in srgb, var(--gold) 70%, var(--ink)); cursor: pointer; font: inherit; }
+.intro-btn .he { font-family: var(--f-he-display); font-size: 1rem; font-weight: 600; }
+.intro-btn:hover { border-color: var(--gold); background: color-mix(in srgb, var(--gold) 16%, var(--paper)); }
+.intro-row { display: flex; justify-content: flex-end; margin: -2px 0 10px; }
+.intro-row .intro-btn { margin-top: 0; }
+/* a pasuk in Scroll opens its page with one tap */
+body.scroll-reader:not(.copy-mode) .verse { cursor: pointer; }

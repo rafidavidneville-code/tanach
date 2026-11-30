@@ -54,10 +54,6 @@
     <a class="icon-btn fav-link" id="favLink" href="#favourites" aria-label="Favourites" title="Favourites">
       <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
     </a>
-    <button class="icon-btn layout-btn" id="layoutBtn" type="button" aria-label="Switch to Pages" title="Switch to Pages">
-      <svg class="ic-pages" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 6.5c-2-1.6-4.8-2-8-1.5v13c3.2-.5 6 0 8 1.5 2-1.5 4.8-2 8-1.5V5c-3.2-.5-6-.1-8 1.5zM12 6.5v13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
-      <svg class="ic-scroll" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 5h14M5 9.5h14M5 14h14M5 18.5h9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
-    </button>
     <button class="icon-btn" id="copyModeBtn" type="button" aria-label="Copy mode" aria-pressed="false" title="Copy mode">
       <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="8.5" y="8.5" width="11" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M15.5 5.5v-1a1.5 1.5 0 0 0-1.5-1.5H6A1.5 1.5 0 0 0 4.5 4.5V14A1.5 1.5 0 0 0 6 15.5h1" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
     </button>
@@ -72,10 +68,10 @@
 
 <div class="copybar" id="copybar" hidden>
   <div class="copybar-inner">
-    <span class="cb-title"><span class="he">מצב העתקה</span> Copy mode</span>
+    <span class="cb-title"><span class="he">מצב העתקה</span> <span class="cb-en">Copy mode</span></span>
     <div class="seg" role="group" aria-label="Copy format">
-      <button type="button" data-v="both"><span class="cb-l">Hebrew + English</span><span class="cb-s">He + En</span></button>
-      <button type="button" data-v="he"><span class="cb-l">Hebrew only</span><span class="cb-s">He</span></button>
+      <button type="button" data-v="both"><span class="cb-l">Hebrew + English</span><span class="cb-s">He + En</span><span class="cb-he">עברית + אנגלית</span></button>
+      <button type="button" data-v="he"><span class="cb-l">Hebrew only</span><span class="cb-s">He</span><span class="cb-he">עברית</span></button>
     </div>
     <span class="cb-preview" id="copyPreview"></span>
     <button class="cb-link" id="copyFill" type="button" hidden title="Select every pasuk between the first and the last selected">Fill in</button>

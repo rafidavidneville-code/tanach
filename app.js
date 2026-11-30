@@ -235,8 +235,6 @@
     document.body.classList.toggle("rashi-lines", !!settings.rashiLines);
     document.body.classList.toggle("ps-breaks", !!settings.petuchot);
     document.body.classList.toggle("rashi-all", !!settings.rashiOpen);
-    const lb = document.getElementById("layoutBtn");
-    if (lb) { const p = settings.view === "pages"; lb.classList.toggle("is-pages", p); lb.title = p ? "Switch to Scroll" : "Switch to Pages (one pasuk per page)"; lb.setAttribute("aria-label", lb.title); }
     ["side", "stack", "he", "en"].forEach((m) => document.body.classList.toggle("mode-" + m, settings.mode === m));
   }
   function saveSettings() { store.set("settings", settings); applySettings(); }
@@ -294,8 +292,6 @@
         closeAllDialogs(); renderReader(current); return;
       }
       if (PG && PG.slug === p.range[0] && $(".pager")) {
-        const i = PG.items.findIndex((it) => it.type === "intro" && it.parsha === p.id);
-        if (i >= 0) { pagerShow(i, 0); return; }
         pagerGoTo(p.range[1], p.range[2]); return;
       }
       current = { view: "chapter", slug: p.range[0], c: p.range[1], v: p.range[2], pgParsha: p.id };
@@ -1874,7 +1870,7 @@ ${d.text.slice(0, 16000)}`;
     pop.addEventListener("click", (e) => { if (e.target === pop || e.target.closest(".dtp-x") || e.target.closest(".dtp-go")) closeDvarPopup(); });
   }
   function closeDvarPopup() { $$(".dt-pop").forEach((x) => x.remove()); }
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeDvarPopup(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && $(".dt-pop")) { closeDvarPopup(); e.stopImmediatePropagation(); } });
   document.addEventListener("click", (e) => { const b = e.target.closest(".dt-chip [data-dt], .pg-dt"); if (!b) return; e.preventDefault(); e.stopPropagation(); dvarPopup((b.dataset.dts || b.dataset.dt).split(",")); }, true);
 
   /* ── Find in Scroll — the top bar's search box (or Ctrl / ⌘ F): the pesukim of this sefer (or this parsha) whose
@@ -2253,8 +2249,7 @@ ${d.text.slice(0, 16000)}`;
     const pc = pendingComment; if (!pc) return; pendingComment = null;
     if (PG) {
       const el = $(`#pgFlow .pg-c[data-cid="${pc.cid}"][data-i="${pc.i}"]`); if (!el) return;
-      const ph = $(".ph", el);
-      if (ph) showPhrase(+ph.dataset.p); else { const pg = pageOf(el); if (pg !== PG.page) { PG.page = pg; pagerMove(); } }
+      pgShowBlock(el);
       return;
     }
     const row = $(`#v-${pc.s}-${pc.c}-${pc.v}`); if (!row) return;
@@ -2415,7 +2410,7 @@ ${d.text.slice(0, 16000)}`;
     // everything for this sefer is loaded before the first page shows
     const intros = {};
     await Promise.all([loadLex(), fontsReady("pages"), ...comms.map(async (c) => {
-      await Promise.allSettled([loadComm(c.id, slug), loadCommEn(c.id, slug)]);
+      await Promise.allSettled([loadComm(c.id, slug), c.enDir ? loadCommEn(c.id, slug) : null]);
       if (c.introDir && INDEX.intros && (INDEX.intros[c.id] || []).includes(slug)) { try { intros[c.id] = await fetchJSON(c.introDir + slug + ".json"); } catch {} }
     })]);
     if (readerState === null || readerState.r !== r) return;
@@ -2432,17 +2427,14 @@ ${d.text.slice(0, 16000)}`;
       idx = at ? items.findIndex((it) => it.type === "haft" && it.pid === r.pgHaft && it.s === at.s && it.c === at.c && it.v === at.v) : -1;
       if (idx < 0) idx = items.findIndex((it) => it.type === "haft" && it.pid === r.pgHaft);
     } else if (r.pgParsha) {
-      idx = items.findIndex((it) => it.type === "intro" && it.parsha === r.pgParsha);
-      if (idx < 0 && r.c === 1 && r.v === 1) idx = 0;               // the sefer's first parsha: the sefer's introductions
-      if (idx < 0) idx = items.findIndex((it) => it.type === "pasuk" && it.c === r.c && it.v === r.v);
+      idx = items.findIndex((it) => it.type === "pasuk" && it.c === r.c && it.v === r.v);
     } else if (r.pgIntro) {
-      idx = items.findIndex((it) => it.type === "intro" && it.key === r.pgIntro.key);
+      idx = r.pgIntro.key ? items.findIndex((it) => it.type === "intro" && it.key === r.pgIntro.key) : -1;
       if (idx < 0 && r.pgIntro.parsha) idx = items.findIndex((it) => (it.type === "intro" && it.parsha === r.pgIntro.parsha) || (it.type === "pasuk" && it.c === r.c && it.v === r.v));
       if (idx < 0) idx = 0;
     }
     else if (r.v) idx = items.findIndex((it) => it.type === "pasuk" && it.c === r.c && it.v === r.v);
-    else if (r.c === 1) idx = 0;
-    else idx = items.findIndex((it) => it.type === "pasuk" && it.c === r.c);
+    else idx = items.findIndex((it) => it.type === "pasuk" && it.c === (r.c || 1));
     PG.idx = Math.max(0, idx);
     setPicker(r);
     app.textContent = "";
@@ -2454,23 +2446,20 @@ ${d.text.slice(0, 16000)}`;
           <div class="pg-top" id="pgTop"></div>
           <div class="pg-clip"><div class="pg-flow" id="pgFlow"></div></div>
         </div></div>
-        <div class="pg-trans" id="pgTrans" aria-live="polite">
-          <button type="button" class="pg-step" data-step="1" aria-label="Next phrase" title="Next phrase">‹</button>
-          <div class="pg-tx"><div class="pg-tx-src"></div><div class="pg-tx-en"></div></div>
-          <button type="button" class="pg-step" data-step="-1" aria-label="Previous phrase" title="Previous phrase">›</button>
-        </div>
         <nav class="pg-nav">
+          <button type="button" class="pg-close" id="pgClose" aria-label="Close — back to the sefer" title="Back to the sefer (Esc)">${iconX}<span>סגור</span></button>
           <div class="pg-nav-mid">
-            <button type="button" class="pg-btn" data-go="1" aria-label="Next page" dir="ltr"><span aria-hidden="true">‹</span> הבא</button>
-            <div class="pg-where"><span class="he" id="pgWhere"></span><span class="pg-count" id="pgCount"></span></div>
-            <button type="button" class="pg-btn" data-go="-1" aria-label="Previous page" dir="ltr">הקודם <span aria-hidden="true">›</span></button>
+            <button type="button" class="pg-btn" data-go="1" aria-label="Next pasuk" title="Next pasuk (↓)" dir="rtl"><span class="pg-w">הפסוק </span>הבא<svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true"><path d="M6.5 2L3.5 5l3 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+            <label class="pg-where" title="Go to a pasuk"><span class="he" id="pgWhere"></span><span class="pg-count" id="pgCount"></span><select id="pgJump" aria-label="Go to a pasuk"></select></label>
+            <button type="button" class="pg-btn" data-go="-1" aria-label="Previous pasuk" title="Previous pasuk (↑)" dir="rtl"><svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true"><path d="M3.5 2l3 3-3 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="pg-w">הפסוק </span>הקודם</button>
           </div>
+          <span class="pg-nav-end"></span>
         </nav>
       </div>`;
     wirePager();
     pagerShow(PG.idx, 0);
     showPendingComment();
-    if (PG.wantAnchor) { const el = $(`#pgStage .pg-para[data-anchor="${PG.wantAnchor}"] .ph`); PG.wantAnchor = null; if (el) showPhrase(+el.dataset.p); }
+    if (PG.wantAnchor) { const el = $(`#pgStage .pg-para[data-anchor="${PG.wantAnchor}"]`); PG.wantAnchor = null; if (el) pgShowBlock(el); }
     preloadForCopy();
   }
 
@@ -2513,9 +2502,9 @@ ${d.text.slice(0, 16000)}`;
     const ranges = haftRanges(p);
     const links = ranges.map((rg) => `<a href="${chapterHash(rg[0], rg[1], rg[2])}" title="Open in ${esc(book(rg[0]).en)}"><span class="he">${esc(rangeHe(rg))}</span> ↗</a>`).join(`<span class="plus">+</span>`);
     const chips = opts.length > 1 ? `<div class="haft-opts" role="group">${opts.map((o) =>
-      `<button type="button" class="haft-opt ${o.id === choice ? "on" : ""}" data-opt="${o.id}" data-pid="${p.id}"><span class="he">${esc(o.he)}</span><small>${esc(o.en)}</small></button>`).join("")}</div>` : "";
+      `<button type="button" class="haft-opt ${o.id === choice ? "on" : ""}" data-opt="${o.id}" data-pid="${p.id}"><span class="he">${esc(o.he)}</span></button>`).join("")}</div>` : "";
     return `<div class="pg-haft-head">
-        <div class="haft-title"><span class="he">הפטרת ${esc(p.he)}${opt.id !== "reg" ? ` · ${esc(opt.he)}` : ""}</span><span class="en">Haftarah · ${esc(p.en)}${opt.id !== "reg" ? ` · ${esc(opt.en)}` : ""}</span></div>
+        <div class="haft-title"><span class="he">הפטרת ${esc(p.he)}${opt.id !== "reg" ? ` · ${esc(opt.he)}` : ""}</span></div>
         ${it.first ? chips : ""}
         <div class="haft-src">${links}</div>
       </div>`;
@@ -2524,20 +2513,18 @@ ${d.text.slice(0, 16000)}`;
   /* Each page, like a page of Mikraot Gedolot: the pasuk set at the top, the meforshim flowing beneath it in columns.
      Returns { top, body } — the top repeats on every page of the pasuk, the body is paginated. */
   function pagerItemHTML(it) {
-    const reg = PG.phr = [];
     const b = book(PG.slug);
     if (it.type === "intro") {
       const pp = it.parsha && INDEX.parshiot.find((x) => x.id === it.parsha);
       const one = it.parts.length === 1 ? commMeta(it.parts[0].cid) : null;
       const he = one ? `${introName(one)} ל${pp ? `פרשת ${pp.he}` : b.he}` : `הקדמות ל${pp ? `פרשת ${pp.he}` : `ספר ${b.he}`}`;
-      const en = one ? `${one.en} · Introduction to ${pp ? `Parashat ${pp.en}` : b.en}` : `Introductions to ${pp ? `Parashat ${pp.en}` : b.en}`;
       return {
-        top: `<h2 class="pg-title"><span class="en">${esc(en)}</span><span class="he">${esc(he)}</span></h2>`,
+        top: `<h2 class="pg-title"><span class="he">${esc(he)}</span></h2>`,
         body: it.parts.map(({ cid, secs }) => {
           const c = commMeta(cid);
-          return `<h3 class="pg-cname"><span class="he">${esc(c.he)}</span><span class="en">${esc(c.en)}</span></h3>` + secs.map((sc) =>
-            `${secs.length > 1 ? `<h4 class="pg-subname"><span class="he">${esc(sc.he)}</span><span class="en">${esc(sc.en)}</span></h4>` : ""}
-            ${sc.he_p.map((p, i) => `<p class="pg-para" data-anchor="i:${cid}:${esc(sc.key)}:${i}">${phrasedComment(p, sc.en_p[i] || "", reg, `${c.en} · ${esc(sc.en)}`)}</p>`).join("")}`).join("");
+          return `<h3 class="pg-cname"><span class="he">${esc(c.he)}</span></h3>` + secs.map((sc) =>
+            `${secs.length > 1 ? `<h4 class="pg-subname"><span class="he">${esc(sc.he)}</span></h4>` : ""}
+            ${sc.he_p.map((p, i) => `<p class="pg-para${c.enDir && sc.en_p && sc.en_p[i] ? " has-en" : ""}" data-anchor="i:${cid}:${esc(sc.key)}:${i}" data-cid="${cid}" data-key="${esc(sc.key)}" data-p="${i}">${pgHebHTML(p, false)}</p>`).join("")}`).join("");
         }).join(""),
       };
     }
@@ -2548,9 +2535,9 @@ ${d.text.slice(0, 16000)}`;
         loadPlace(it.s).then(() => { if (PG && PG.items[PG.idx] === it) pagerShow(PG.idx, PG.page); });
         return { top: haftHeadHTML(p, it), body: `<div class="loading" style="padding:30px 0;font-size:1rem">טוען…</div>` };
       }
-      const top = haftHeadHTML(p, it) + `<div class="pg-head"><span class="he"><a href="${chapterHash(it.s, it.c, it.v)}" title="Open in ${esc(hb.en)}">${esc(hb.he)} ${plainGem(it.c)}:${plainGem(it.v)}</a></span>${pgTools(it.s, it.c, it.v)}<span class="en">${esc(hb.en)} ${it.c}:${it.v}</span></div>
-        <div class="pg-pasuk cu${picks.has(pickKey(it.s, it.c, it.v)) ? " picked" : ""}" data-kind="verse" data-s="${it.s}" data-c="${it.c}" data-v="${it.v}"><div class="cu-he">${phrasedPasuk(text.he[it.c - 1][it.v - 1], text.en[it.c - 1][it.v - 1], reg, "JPS")}</div></div>`;
-      return { top, body: commentaryBody(it.s, it.c, it.v, reg) };
+      const top = haftHeadHTML(p, it) + `<div class="pg-head"><span class="he"><a href="${chapterHash(it.s, it.c, it.v)}" title="Open in ${esc(hb.en)}">${esc(hb.he)} ${plainGem(it.c)}:${plainGem(it.v)}</a></span>${pgTools(it.s, it.c, it.v)}</div>
+        <div class="pg-pasuk cu${picks.has(pickKey(it.s, it.c, it.v)) ? " picked" : ""}" data-kind="verse" data-s="${it.s}" data-c="${it.c}" data-v="${it.v}"><div class="cu-he">${pasukPlainHTML(text.he[it.c - 1][it.v - 1])}</div></div>`;
+      return { top, body: commentaryBody(it.s, it.c, it.v) };
     }
     const { c, v } = it, s = PG.slug;
     const key = `${s}:${c}:${v}`;
@@ -2559,26 +2546,41 @@ ${d.text.slice(0, 16000)}`;
     if (mk && mk.parsha) tags.push(`פרשת ${esc(mk.parsha.he)}`);
     if (b.section === "torah") for (const p of INDEX.parshiot.filter((x) => x.range[0] === s)) for (const stp of aliyahStops(p)) if (stp.c === c && stp.v === v) tags.push(esc(stp.he));
     if (settings.sedarim && SEDER.has(key)) tags.push(`סדר ${esc(SEDER.get(key))}`);
-    const top = `<div class="pg-head"><span class="he">${esc(b.he)} ${plainGem(c)}:${plainGem(v)}${tags.length ? ` <small>· ${tags.join(" · ")}</small>` : ""}</span>${pgTools(s, c, v)}<span class="en">${esc(b.en)} ${c}:${v}</span></div>
-      <div class="pg-pasuk cu${picks.has(pickKey(s, c, v)) ? " picked" : ""}" data-kind="verse" data-s="${s}" data-c="${c}" data-v="${v}"><div class="cu-he">${phrasedPasuk(PG.text.he[c - 1][v - 1], PG.text.en[c - 1][v - 1], reg, "JPS")}</div></div>`;
-    return { top, body: commentaryBody(s, c, v, reg) };
+    const top = `<div class="pg-head"><span class="he">${esc(b.he)} ${plainGem(c)}:${plainGem(v)}${tags.length ? ` <small>· ${tags.join(" · ")}</small>` : ""}</span>${pgTools(s, c, v)}</div>
+      <div class="pg-pasuk cu${picks.has(pickKey(s, c, v)) ? " picked" : ""}" data-kind="verse" data-s="${s}" data-c="${c}" data-v="${v}"><div class="cu-he">${pasukPlainHTML(PG.text.he[c - 1][v - 1])}</div></div>`;
+    return { top, body: commentaryBody(s, c, v) };
   }
   function pgTools(s, c, v) {
-    return `<span class="pg-tools"><button type="button" class="pg-bm ${isBookmarked(s, c, v) ? "on" : ""}" data-s="${s}" data-c="${c}" data-v="${v}" aria-label="Bookmark" title="Bookmark">${iconBookmark}</button><button type="button" class="pg-fav ${isFav(s, c, v) ? "on" : ""}" data-s="${s}" data-c="${c}" data-v="${v}" aria-pressed="${isFav(s, c, v)}" aria-label="Favourite" title="Favourite">${iconStar}</button>${(() => { const ds = divrei.length ? dtLinksFor([`p:${s}:${c}:${v}`]) : []; return ds.length ? `<button type="button" class="pg-dt" data-dts="${ds.map((d) => d.id).join(",")}" title="${ds.length === 1 ? "A dvar Torah" : ds.length + " divrei Torah"} on this pasuk" aria-label="Divrei Torah on this pasuk">${iconScrollDoc}${ds.length > 1 ? `<span>${ds.length}</span>` : ""}</button>` : ""; })()}<button type="button" class="pg-copy" aria-label="Copy this pasuk" title="Copy this pasuk">${iconCopy}</button><button type="button" class="pg-pick ${picks.has(pickKey(s, c, v)) ? "on" : ""}" data-s="${s}" data-c="${c}" data-v="${v}" aria-pressed="${picks.has(pickKey(s, c, v))}" title="Select this pasuk to copy with others"><svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><rect x="3" y="3" width="14" height="14" rx="3.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path class="tick" d="M6.5 10.2l2.4 2.4 4.6-5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg><span>${picks.has(pickKey(s, c, v)) ? "Selected" : "Select"}</span></button></span>`;
+    return `<span class="pg-tools"><button type="button" class="pg-bm ${isBookmarked(s, c, v) ? "on" : ""}" data-s="${s}" data-c="${c}" data-v="${v}" aria-label="Bookmark" title="Bookmark">${iconBookmark}</button><button type="button" class="pg-fav ${isFav(s, c, v) ? "on" : ""}" data-s="${s}" data-c="${c}" data-v="${v}" aria-pressed="${isFav(s, c, v)}" aria-label="Favourite" title="Favourite">${iconStar}</button>${(() => { const ds = divrei.length ? dtLinksFor([`p:${s}:${c}:${v}`]) : []; return ds.length ? `<button type="button" class="pg-dt" data-dts="${ds.map((d) => d.id).join(",")}" title="${ds.length === 1 ? "A dvar Torah" : ds.length + " divrei Torah"} on this pasuk" aria-label="Divrei Torah on this pasuk">${iconScrollDoc}${ds.length > 1 ? `<span>${ds.length}</span>` : ""}</button>` : ""; })()}<button type="button" class="pg-copy" aria-label="Copy this pasuk" title="Copy this pasuk">${iconCopy}</button></span>`;
   }
-  function commentaryBody(s, c, v, reg) {
+  function commentaryBody(s, c, v) {
     let body = "";
     for (const cm of pgComms(s)) {
       const list = at(resolved.get(commUrl(cm.id, s)), c, v); if (!list.length) continue;
-      const enl = at(resolved.get(commEnUrl(cm.id, s)), c, v);
-      body += `<h3 class="pg-cname"><span class="he">${cm.he}</span><span class="en">${esc(cm.en)}</span></h3>
-        ${list.map((x, i) => { const al = alignOf(cm.id, s, c, v, i);
-          return `<div class="pg-c cu" data-anchor="c:${cm.id}:${i}" data-kind="comm" data-cid="${cm.id}" data-s="${s}" data-c="${c}" data-v="${v}" data-i="${i}"><div class="cu-he">${phrasedComment(x, enl[i] || "", reg, al && al.cl ? `${cm.en} · translated by Claude` : cm.enSrc ? `${cm.en} · ${cm.enSrc}` : cm.en, al)}</div></div>`; }).join("")}`;
+      body += `<h3 class="pg-cname"><span class="he">${cm.he}</span></h3>
+        ${list.map((x, i) => `<div class="pg-c cu${commPicks.has(cpKey(cm.id, s, c, v, i)) ? " picked" : ""}" data-anchor="c:${cm.id}:${i}" data-kind="comm" data-cid="${cm.id}" data-s="${s}" data-c="${c}" data-v="${v}" data-i="${i}"><button type="button" class="pg-ccopy" aria-label="Copy this comment" title="Copy this comment">${iconCopy}</button><div class="cu-he">${pgHebHTML(x, true)}</div></div>`).join("")}`;
     }
     return body || `<p class="pg-none">אין פירוש על פסוק זה</p>`;
   }
+  /* the pasuk as Pages sets it: its letters (nikkud / ta'amim as set), without the marks of the Scroll text */
+  function pasukPlainHTML(raw) {
+    const t = document.createElement("template"); t.innerHTML = raw || "";
+    return esc(heText(norm(cleanFrag(t.content).textContent)));
+  }
+  /* a comment (or an introduction's paragraph) as Pages sets it: its dibbur hamatchil in bold — tap it for the
+     translation — then the rest */
+  function pgHebHTML(heHtml, comm) {
+    const H = extractDH(heComm(heHtml));
+    return `${H.dh ? `<b class="dh"${comm ? ` role="button" tabindex="0" title="Translation"` : ""}>${esc(H.dh)}</b> ` : ""}${esc(H.rest)}`;
+  }
+  /* turn to the page a block of the page is on, and flash it */
+  function pgShowBlock(el) {
+    if (!PG || !el) return;
+    const pg = pageOf(el); if (pg !== PG.page) { PG.page = pg; pagerMove(); }
+    el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash");
+  }
 
-  function pagerLayout(keepPhrase) {
+  function pagerLayout() {
     if (!PG) return;
     const flow = $("#pgFlow"), clip = flow && flow.parentElement; if (!flow) return;
     const W = clip.clientWidth;
@@ -2587,7 +2589,6 @@ ${d.text.slice(0, 16000)}`;
     flow.style.columnWidth = colW + "px"; flow.style.columnGap = PG_GAP + "px"; flow.style.height = clip.clientHeight + "px";
     PG.W = W; PG.cols = cols;
     PG.pages = lastPage(flow) + 1;
-    if (keepPhrase && PG.active != null) { const el = flow.querySelector(`.ph[data-p="${PG.active}"]`); if (el) PG.page = pageOf(el); }
     PG.page = Math.min(PG.page, PG.pages - 1);
     pagerMove(false);
   }
@@ -2617,25 +2618,58 @@ ${d.text.slice(0, 16000)}`;
       : it.type === "haft" ? `הפטרה · ${book(it.s).he} ${plainGem(it.c)}:${plainGem(it.v)}`
       : `${b.he} ${plainGem(it.c)}:${plainGem(it.v)}`;
     $("#pgCount").textContent = PG.pages > 1 ? `${PG.page + 1} / ${PG.pages}` : "";
-    const bi = ORDER.indexOf(PG.slug);
-    $$(".pg-btn[data-go='-1']").forEach((x) => (x.disabled = PG.idx === 0 && PG.page === 0 && !nbBook(PG.slug, -1)));
-    $$(".pg-btn[data-go='1']").forEach((x) => (x.disabled = PG.idx === PG.items.length - 1 && PG.page === PG.pages - 1 && !nbBook(PG.slug, 1)));
+    $$(".pg-btn[data-go='-1']").forEach((x) => (x.disabled = pgNextIdx(-1) < 0 && !nbBook(PG.slug, -1)));
+    $$(".pg-btn[data-go='1']").forEach((x) => (x.disabled = pgNextIdx(1) < 0 && !nbBook(PG.slug, 1)));
+  }
+  /* the next (or previous) pasuk's place in the list — introductions are left out (they open from their button) */
+  function pgNextIdx(dir, from = PG.idx) {
+    for (let i = from + dir; i >= 0 && i < PG.items.length; i += dir) if (PG.items[i].type !== "intro") return i;
+    return -1;
+  }
+  /* the pasuk list under where you are: every pasuk of the sefer, perek by perek (and each haftarah where it's read),
+     opened at the pasuk you're on */
+  let jumpItems = null;
+  function fillJump() {
+    const sel = $("#pgJump"); if (!sel) return;
+    if (jumpItems !== PG.items || !sel.options.length) {
+      jumpItems = PG.items;
+      let html = "", grp = null;
+      PG.items.forEach((x, i) => {
+        if (x.type === "intro") return;
+        const g = x.type === "haft" ? `h:${x.pid}` : `c:${x.c}`;
+        if (g !== grp) {
+          if (grp) html += "</optgroup>";
+          grp = g;
+          const p = x.type === "haft" && INDEX.parshiot.find((y) => y.id === x.pid);
+          html += `<optgroup label="${p ? `הפטרת ${esc(p.he)}` : `פרק ${plainGem(x.c)}`}">`;
+        }
+        html += `<option value="${i}">${x.type === "haft" ? `${esc(book(x.s).he)} ${plainGem(x.c)}:${plainGem(x.v)}` : `${plainGem(x.c)}:${plainGem(x.v)}`}</option>`;
+      });
+      sel.innerHTML = html + (grp ? "</optgroup>" : "");
+    }
+    const it = PG.items[PG.idx];
+    sel.value = it.type === "intro" ? "" : String(PG.idx);
+  }
+  function pasukStep(dir) {
+    if (!PG) return;
+    const i = pgNextIdx(dir);
+    if (i >= 0) { pagerShow(i, 0, dir); return; }
+    if (dir > 0 && nbBook(PG.slug, 1)) location.hash = chapterHash(nbBook(PG.slug, 1), 1, 1);
+    else if (dir < 0 && nbBook(PG.slug, -1)) { const ps = nbBook(PG.slug, -1), pb = book(ps), lc = pb.verses.length; location.hash = chapterHash(ps, lc, pb.verses[lc - 1]); }
   }
   function pagerShow(idx, page, dir = 1) {
-    PG.idx = idx; PG.active = null;
+    const animate = PG.shown && !quietShow && idx !== PG.idx && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    PG.idx = idx; PG.shown = true;
     const flow = $("#pgFlow"), stage = $("#pgStage");
+    const ghost = animate ? pgGhost(stage) : null;
     const { top, body } = pagerItemHTML(PG.items[idx]);
     $("#pgTop").innerHTML = top;
     flow.innerHTML = body + `<span class="pg-end"></span>`;
-    stage.classList.remove("from-left", "from-right"); void stage.offsetWidth;
-    if (!quietShow) stage.classList.add(dir >= 0 ? "from-left" : "from-right");
     PG.page = 0; pagerLayout(false);
     PG.page = page === "last" ? PG.pages - 1 : Math.min(page || 0, PG.pages - 1);
     pagerMove(false);
-    showPhrase(null);
-    // the next pasuk's phrase matching, done while you read this one (turning the page is then quicker)
-    const nx = PG.items[idx + 1], slugNow = PG.slug;
-    if (nx && nx.type === "pasuk") idle(() => { if (PG && PG.slug === slugNow) warmPasuk(slugNow, nx.c, nx.v); }, 2000);
+    fillJump();
+    if (ghost) pgSlide(stage, ghost, dir);
     // where we are: address, picker, aliyah button, Continue reading
     const it = PG.items[idx];
     let pos;
@@ -2660,69 +2694,96 @@ ${d.text.slice(0, 16000)}`;
       const p = INDEX.parshiot.find((x) => inParsha(x, pos)); if (p) preloadParshaHaftarot(p);
     }
   }
+  /* swipe, wheel and the arrow keys: page by page, then on to the next (previous) pasuk */
   function pagerStep(dir) {
     if (!PG) return;
-    const bi = ORDER.indexOf(PG.slug);
-    if (dir > 0) {
-      if (PG.page < PG.pages - 1) { PG.page++; pagerMove(); }
-      else if (PG.idx < PG.items.length - 1) pagerShow(PG.idx + 1, 0);
-      else if (nbBook(PG.slug, 1)) location.hash = chapterHash(nbBook(PG.slug, 1), 1);               // on into the next sefer
-    } else {
-      if (PG.page > 0) { PG.page--; pagerMove(); }
-      else if (PG.idx > 0) pagerShow(PG.idx - 1, "last", -1);
-      else if (nbBook(PG.slug, -1)) { const ps = nbBook(PG.slug, -1), pb = book(ps), lc = pb.verses.length; location.hash = chapterHash(ps, lc, pb.verses[lc - 1]); }
-    }
+    if (dir > 0 && PG.page < PG.pages - 1) { PG.page++; pagerMove(); return; }
+    if (dir < 0 && PG.page > 0) { PG.page--; pagerMove(); return; }
+    const i = pgNextIdx(dir);
+    if (i >= 0) { pagerShow(i, dir > 0 ? 0 : "last", dir); return; }
+    pasukStep(dir);                                                     // on into the next (previous) sefer
+  }
+  /* the page as it is now, laid over the stage while the new one is put in its place */
+  function pgGhost(stage) {
+    const g = stage.cloneNode(true);
+    g.removeAttribute("id"); g.querySelectorAll("[id]").forEach((x) => x.removeAttribute("id"));
+    g.classList.add("pg-ghost"); g.setAttribute("aria-hidden", "true");
+    g.style.top = stage.offsetTop + "px"; g.style.left = stage.offsetLeft + "px";
+    g.style.width = stage.offsetWidth + "px"; g.style.height = stage.offsetHeight + "px";
+    stage.parentElement.append(g);
+    return g;
+  }
+  /* the old page goes one way and fades as the new one comes in from the other (next: from the left, like a sefer) */
+  function pgSlide(stage, ghost, dir) {
+    const d = dir >= 0 ? 1 : -1, ease = "cubic-bezier(.22,.61,.36,1)", ms = 340;
+    const go = (el, kf, done) => { const a = el.animate(kf, { duration: ms, easing: ease }); if (done) a.onfinish = a.oncancel = done; };
+    go(ghost, [{ transform: "none", opacity: 1 }, { transform: `translateX(${d * 70}px)`, opacity: 0 }], () => ghost.remove());
+    go(stage, [{ transform: `translateX(${-d * 70}px)`, opacity: 0 }, { transform: "none", opacity: 1 }]);
+    setTimeout(() => ghost.isConnected && ghost.remove(), ms + 200);
   }
   function pagerGoTo(c, v) {
     if (!PG) return;
     let i = v ? PG.items.findIndex((it) => it.type === "pasuk" && it.c === c && it.v === v)
-              : (c === 1 ? 0 : PG.items.findIndex((it) => it.type === "pasuk" && it.c === c));
+              : PG.items.findIndex((it) => it.type === "pasuk" && it.c === c);
     if (i < 0) i = PG.firstPasuk;
     closeAllDialogs();
-    pagerShow(i, 0);
+    pagerShow(i, 0, i >= PG.idx ? 1 : -1);
   }
-  function showPhrase(i) {
-    if (!PG) return;
-    $$("#pgStage .ph.on").forEach((x) => x.classList.remove("on"));
-    PG.active = i;
-    const src = $(".pg-tx-src"), en = $(".pg-tx-en");
-    if (i == null) { src.textContent = ""; en.innerHTML = `<span class="pg-hint">Tap any phrase to see its translation here</span>`; return; }
-    const el = $(`#pgStage .ph[data-p="${i}"]`); if (el) el.classList.add("on");
-    const ph = PG.phr[i];
-    const cu = el && el.closest(".pg-c"), para = !cu && el && el.closest(".pg-para");
-    if (cu) {
-      const d = cu.dataset, on = isCommFav(d.cid, d.s, +d.c, +d.v, +d.i);
-      src.innerHTML = `${esc(ph.src)} <button type="button" class="tx-bm tx-fav ${on ? "on" : ""}" data-cf="${d.cid}:${d.s}:${d.c}:${d.v}:${d.i}" aria-pressed="${on}" title="Add this comment to your favourites">${iconStar}<span>${on ? "Favourite" : "Add to favourites"}</span></button>`;
-    } else if (para) {
-      const [, cid, key, p] = para.dataset.anchor.split(":"), on = isIntroFav(cid, PG.slug, key, +p);
-      src.innerHTML = `${esc(ph.src)} <button type="button" class="tx-bm tx-fav ${on ? "on" : ""}" data-if="${cid}:${PG.slug}:${key}:${p}" aria-pressed="${on}" title="Add this paragraph to your favourites">${iconStar}<span>${on ? "Favourite" : "Add to favourites"}</span></button>`;
-    } else src.textContent = ph.src;
-    const hebOnly = (cu || para) && !(commMeta(cu ? cu.dataset.cid : para.dataset.anchor.split(":")[1]) || {}).enDir;
-    if (hebOnly) en.innerHTML = `<span class="pg-hint">Hebrew only — no English for this meforash</span>`;
-    else if (ph.html) en.innerHTML = ph.html; else en.textContent = ph.en || "—";
-    if (el && el.closest("#pgFlow")) { const pg = pageOf(el); if (pg !== PG.page) { PG.page = pg; pagerMove(); } }
+  /* ── the translation of a comment: tap its dibbur hamatchil (or an introduction's paragraph) — published English
+     only (Rashi: Metsudah / Judaica Press; Ramban: Chavel); the other meforshim are in Hebrew only ── */
+  const EN_SRC = { rashi: "Metsudah · Judaica Press", ramban: "Chavel" };
+  function enClean(html) {
+    const t = document.createElement("template"); t.innerHTML = html || "";
+    t.content.querySelectorAll("sup.footnote-marker, i.footnote, .footnote").forEach((n) => n.remove());
+    return t.innerHTML.trim();
   }
-  function phraseStep(dir) {
-    if (!PG) return;
-    const n = PG.phr.length;
-    let i = PG.active == null ? (dir > 0 ? firstPhraseOnPage() : firstPhraseOnPage()) : PG.active + dir;
-    if (i >= n) { if (PG.idx < PG.items.length - 1) { pagerShow(PG.idx + 1, 0); showPhrase(0); } return; }
-    if (i < 0) { if (PG.idx > 0) { pagerShow(PG.idx - 1, "last", -1); showPhrase(PG.phr.length - 1); } return; }
-    showPhrase(i);
+  function commPopup(el) {
+    closeDvarPopup();
+    const d = el.dataset, cm = commMeta(d.cid) || {}, comm = el.classList.contains("pg-c");
+    const s = comm ? d.s : PG.slug, c = +d.c, v = +d.v, i = +d.i;
+    let heHtml = "", en = "", ref = "", on = false;
+    if (comm) {
+      heHtml = at(resolved.get(commUrl(d.cid, s)), c, v)[i] || "";
+      en = cm.enDir ? at(resolved.get(commEnUrl(d.cid, s)), c, v)[i] || "" : "";
+      ref = `${cm.he} על ${book(s).he} ${plainGem(c)}:${plainGem(v)}`;
+      on = isCommFav(d.cid, s, c, v, i);
+    } else {
+      const sec = ((PG.intros[d.cid] || []).find((x) => x.key === d.key)) || {};
+      heHtml = (sec.he_p || [])[+d.p] || ""; en = cm.enDir ? (sec.en_p || [])[+d.p] || "" : "";
+      ref = `${introName(cm)} · ${sec.he || ""}`;
+      on = isIntroFav(d.cid, s, d.key, +d.p);
+    }
+    const dh = extractDH(heComm(heHtml)).dh;
+    en = enClean(en);
+    const pop = document.createElement("div"); pop.className = "dt-pop cm-pop"; pop.setAttribute("role", "dialog"); pop.setAttribute("aria-label", `${cm.en || ""} — translation`);
+    pop.innerHTML = `<div class="dtp-card cmp-card">
+        <button type="button" class="dtp-x" aria-label="Close">${iconX}</button>
+        <div class="cmp-ref"><span class="he">${esc(ref)}</span><span class="en">${esc(cm.en || "")}${comm ? ` · ${esc(book(s).en)} ${c}:${v}` : ""}</span></div>
+        ${dh ? `<div class="cmp-dh he">${esc(dh)}</div>` : ""}
+        ${en ? `<div class="cmp-en">${en}</div><div class="cmp-src">Translation: ${esc(EN_SRC[d.cid] || cm.enSrc || "")}</div>`
+             : `<p class="cmp-none">No published English translation of ${esc(cm.en || "this meforash")} is used here — Hebrew only.</p>`}
+        <div class="cmp-acts">
+          ${comm ? `<button type="button" class="cmp-copy">${iconCopy}<span>Copy</span></button>` : ""}
+          <button type="button" class="cmp-fav ${on ? "on" : ""}" aria-pressed="${on}">${iconStar}<span>${on ? "Favourite" : "Add to favourites"}</span></button>
+        </div>
+      </div>`;
+    document.body.append(pop);
+    pop.addEventListener("click", (e) => {
+      if (e.target === pop || e.target.closest(".dtp-x")) { closeDvarPopup(); return; }
+      if (e.target.closest(".cmp-copy")) { copyUnit(el); return; }
+      const fb = e.target.closest(".cmp-fav"); if (!fb) return;
+      if (comm) toggleCommFav(d.cid, s, c, v, i);
+      else { const it = PG.items[PG.idx]; toggleIntroFav(d.cid, s, d.key, +d.p, it && it.c, it && it.v); }
+      const now = comm ? isCommFav(d.cid, s, c, v, i) : isIntroFav(d.cid, s, d.key, +d.p);
+      fb.classList.toggle("on", now); fb.setAttribute("aria-pressed", String(now)); $("span", fb).textContent = now ? "Favourite" : "Add to favourites";
+    });
   }
-  function firstPhraseOnPage() {
-    if (PG.page === 0) return 0;
-    const els = $$("#pgFlow .ph"); const e = els.find((x) => pageOf(x) === PG.page); return e ? +e.dataset.p : 0;
-  }
+  function closePages() { if (!PG) return; closeDvarPopup(); settings.view = "scroll"; saveSettings(); afterSettingChange("view"); }
   function wirePager() {
     const pager = $("#pager"), vp = $(".pg-viewport", pager);
-    $$(".pg-btn", pager).forEach((b) => b.addEventListener("click", () => pagerStep(+b.dataset.go)));
-    $$(".pg-step", pager).forEach((b) => b.addEventListener("click", () => phraseStep(+b.dataset.step)));
-    $("#pgTrans").addEventListener("click", (e) => {
-      const b = e.target.closest(".tx-fav"); if (!b) return;
-      if (b.dataset.cf) { const [cid, s, c, v, i] = b.dataset.cf.split(":"); toggleCommFav(cid, s, +c, +v, +i); }
-      else { const [cid, s, key, p] = b.dataset.if.split(":"); const it = PG.items[PG.idx]; toggleIntroFav(cid, s, key, +p, it && it.c, it && it.v); }
-    });
+    $$(".pg-btn", pager).forEach((b) => b.addEventListener("click", () => pasukStep(+b.dataset.go)));
+    $("#pgClose").addEventListener("click", closePages);
+    $("#pgJump").addEventListener("change", (e) => { const i = +e.target.value; if (PG && i >= 0 && i !== PG.idx) pagerShow(i, 0, i > PG.idx ? 1 : -1); });
     $("#pgStage").addEventListener("click", (e) => {
       if (PG.swiped) return;
       const bm = e.target.closest(".pg-bm");
@@ -2731,8 +2792,8 @@ ${d.text.slice(0, 16000)}`;
       if (fv) { toggleFav(fv.dataset.s, +fv.dataset.c, +fv.dataset.v); return; }
       const cp = e.target.closest(".pg-copy");
       if (cp) { const u = $("#pgTop .pg-pasuk.cu"); if (u) copyUnit(u); return; }
-      const pk = e.target.closest(".pg-pick");
-      if (pk) { togglePick(pk.dataset.s, +pk.dataset.c, +pk.dataset.v); return; }
+      const cc = e.target.closest(".pg-ccopy");
+      if (cc) { copyUnit(cc.closest(".cu")); return; }
       const ho = e.target.closest(".haft-opt");
       if (ho) {
         const pid = ho.dataset.pid;
@@ -2744,8 +2805,16 @@ ${d.text.slice(0, 16000)}`;
         return;
       }
       if (window.getSelection && String(window.getSelection()).length > 1) return;
-      const ph = e.target.closest(".ph"); if (ph) showPhrase(+ph.dataset.p);
+      const cu = e.target.closest(".pg-c"), pp = e.target.closest(".pg-pasuk.cu");
+      if (copyMode) {                                                  // copy mode: a tap picks (nothing moves)
+        if (cu) toggleCommPick(cu.dataset.cid, cu.dataset.s, +cu.dataset.c, +cu.dataset.v, +cu.dataset.i);
+        else if (pp) togglePick(pp.dataset.s, +pp.dataset.c, +pp.dataset.v);
+        return;
+      }
+      if (cu && (e.target.closest("b.dh") || !$("b.dh", cu))) { commPopup(cu); return; }
+      const para = e.target.closest(".pg-para.has-en"); if (para) commPopup(para);
     });
+    $("#pgStage").addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && e.target.matches("b.dh")) { e.preventDefault(); const cu = e.target.closest(".pg-c"); if (cu) commPopup(cu); } });
     // swipe: like turning the pages of a Hebrew book — drag to the right for the next page
     let x0 = null, y0 = 0, dx = 0, horiz = null;
     vp.addEventListener("touchstart", (e) => { if (e.touches.length !== 1) return; x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; dx = 0; horiz = null; PG.swiped = false; }, { passive: true });
@@ -2779,8 +2848,9 @@ ${d.text.slice(0, 16000)}`;
     if (!PG || /input|textarea|select/i.test(document.activeElement.tagName) || !$$(".overlay").every((o) => o.hidden)) return;
     if (e.key === "ArrowLeft" || e.key === "PageDown" || e.key === " ") { e.preventDefault(); pagerStep(1); }
     else if (e.key === "ArrowRight" || e.key === "PageUp") { e.preventDefault(); pagerStep(-1); }
-    else if (e.key === "ArrowDown") { e.preventDefault(); phraseStep(1); }
-    else if (e.key === "ArrowUp") { e.preventDefault(); phraseStep(-1); }
+    else if (e.key === "ArrowDown") { e.preventDefault(); pasukStep(1); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); pasukStep(-1); }
+    else if (e.key === "Escape" && !$(".dt-pop")) { e.preventDefault(); closePages(); }
   });
 
   /* Masoretic sedarim keyed "slug:c:v" → label (e.g. "ג", "א*") */
@@ -2789,13 +2859,22 @@ ${d.text.slice(0, 16000)}`;
   /* parasha petucha / setuma at the end of a pasuk (the gaps in a Sefer Torah) */
   const psOf = (html) => { const m = /<span class="mam-spi-(pe|samekh)">[^<]*<\/span>\s*$/.exec(html || ""); return m ? m[1] : null; };
 
+  /* the button to a sefer's or a parsha's introductions (by the meforshim shown in Pages), under its heading */
+  function introBtn(slug, pid, seferToo) {
+    const cs = pgComms(slug).filter((c) => c.introDir);
+    let who = pid ? cs.filter((c) => ((INDEX.introParsha || {})[pid] || []).includes(c.id)) : [], key = null;
+    if (!who.length && (!pid || seferToo)) { who = cs.filter((c) => INDEX.intros && (INDEX.intros[c.id] || []).includes(slug)); key = "sefer"; }
+    if (!who.length) return "";
+    const lbl = who.length === 1 ? introName(who[0]) : who.length <= 3 ? `הקדמות · ${who.map((c) => c.he).join(", ")}` : `הקדמות · ${who.length} מפרשים`;
+    return `<button type="button" class="intro-btn" data-intro="${key || ""}" data-intro-p="${key ? "" : pid}" title="Read the introduction in Pages"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M12 6.5c-2-1.6-4.8-2-8-1.5v13c3.2-.5 6 0 8 1.5 2-1.5 4.8-2 8-1.5V5c-3.2-.5-6-.1-8 1.5zM12 6.5v13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg><span class="he">${esc(lbl)}</span></button>`;
+  }
   function rowsHTML(slug, c, from, to, text, r) {
     const b = book(slug), isParsha = r.view === "parsha";
     let rows = "";
     for (let v = from; v <= to; v++) {
       const key = `${slug}:${c}:${v}`;
       const mk = b.section === "torah" ? MARKS.get(key) : null;
-      if (mk && mk.parsha && !isParsha) rows += `<div class="marker parsha"><span class="en">Parashat ${esc(mk.parsha.en)} · <a href="#parsha-${mk.parsha.id}">Read the parsha →</a></span><span class="he">פרשת ${esc(mk.parsha.he)}</span></div>`;
+      if (mk && mk.parsha && !isParsha) { rows += `<div class="marker parsha"><span class="en">Parashat ${esc(mk.parsha.en)} · <a href="#parsha-${mk.parsha.id}">Read the parsha →</a></span><span class="he">פרשת ${esc(mk.parsha.he)}</span></div>`; const ib = introBtn(slug, mk.parsha.id); if (ib) rows += `<div class="intro-row">${ib}</div>`; }
       if (settings.sedarim && SEDER.has(key)) {
         const l = SEDER.get(key), star = l.endsWith("*") ? "*" : "";
         rows += `<div class="seder-tag"><span class="en">Seder ${parseGematria(l.replace("*", ""))}${star}</span><span class="he">סדר ${esc(l)}</span></div>`;
@@ -2874,6 +2953,7 @@ ${d.text.slice(0, 16000)}`;
             <h1>פרשת ${esc(r.p.he)}</h1>
             <div class="en-title">Parashat ${esc(r.p.en)}</div>
             <div class="meta">${esc(b.en)} ${pr[1]}:${pr[2]} – ${pr[3]}:${pr[4]}</div>
+            ${introBtn(slug, r.p.id, pr[1] === 1 && pr[2] === 1)}
             <div class="reader-tools" id="readerTools"></div>
           </header>
           <div class="verses">${rows}</div>
@@ -2933,6 +3013,7 @@ ${d.text.slice(0, 16000)}`;
             <h1>${esc(b.he)}</h1>
             <div class="en-title">${esc(b.en)}</div>
             <div class="meta">${n} perakim · ${total} pesukim</div>
+            ${introBtn(slug)}
             <div class="reader-tools" id="readerTools"></div>
           </header>
           <div class="verses sefer" id="seferBody"></div>
@@ -2993,22 +3074,7 @@ ${d.text.slice(0, 16000)}`;
       next();
     }, 700);
   }
-  /* the phrase matching of a pasuk's commentaries, done before it is needed (it is remembered) */
-  let warmKey = "";
-  function warmPasuk(s, c, v) {
-    if (!LEX || !s || !c || !v) return false;
-    const comms = pgComms(s);
-    if (!comms.every((cm) => resolved.has(commUrl(cm.id, s)) && (!cm.enDir || resolved.has(commEnUrl(cm.id, s))))) return false;
-    try { commentaryBody(s, c, v, []); } catch { return false; }
-    return true;
-  }
-  function warmTop() {
-    const st = readerState; if (!st || settings.view === "pages") return;
-    const row = (st.sel && $(`#v-${st.sel.s}-${st.sel.c}-${st.sel.v}`)) || topRow(); if (!row) return;
-    const k = `${row.dataset.s}:${row.dataset.c}:${row.dataset.v}`;
-    if (k === warmKey) return;
-    idle(() => { if (warmPasuk(row.dataset.s, +row.dataset.c, +row.dataset.v)) warmKey = k; }, 3000);   // remembered only once done
-  }
+  function warmTop() {}                          // (Pages no longer matches phrases: nothing to get ready ahead)
   /* a part just added to the page (a perek, or a parsha's pesukim) gets its aliyah headings, its haftarah and its
      Rashi in the same moment, so it goes in at its full size and never changes size after */
   function afterInsert(sections) {
@@ -3047,7 +3113,7 @@ ${d.text.slice(0, 16000)}`;
     function anchorAt() {
       if (!readerState || PG || !$(".reader")) return null;
       const row = topRow(); if (!row) return null;
-      const L = topLine() + 6;
+      const L = readLine();
       let el = row;
       const dd = row.querySelector(".rdrop"), he = row.querySelector(".v-he"), en = row.querySelector(".v-en");
       const textEnd = Math.max(he ? he.getBoundingClientRect().bottom : 0, en ? en.getBoundingClientRect().bottom : 0);
@@ -3191,12 +3257,23 @@ ${d.text.slice(0, 16000)}`;
 
   /* the reading line: just below the top bar (and the copy bar) */
   function topLine() { return $(".topbar").getBoundingClientRect().bottom + ($("#copybar").hidden ? 0 : $("#copybar").offsetHeight) + 8; }
-  /* where the reader is: the first pasuk under the top bar (binary search) */
+  /* the line you read at: a little above the middle of what shows under the bars — the pasuk there is the one you're on */
+  function readLine(raw) {
+    const t = topLine(), base = t + (innerHeight - t) * 0.4;
+    if (raw) return base;
+    // at the very top (or end) of the page the pesukim there can't be scrolled to the line: the line starts at the top
+    // bar and comes down to its place as you scroll (and goes on to the bottom at the end), so each pasuk has its turn
+    const above = window.scrollY, below = document.documentElement.scrollHeight - innerHeight - window.scrollY;
+    if (above < base - t) return t + above;
+    if (below < innerHeight - base) return base + (innerHeight - base - below);
+    return base;
+  }
+  /* where the reader is: the pasuk across the reading line (binary search) */
   function topRow() {
     const st = readerState; if (!st) return null;
     if (!st.rows || st.rowsDirty) { st.rows = $$(".reader .verse"); st.rowsDirty = false; }
     const rows = st.rows; if (!rows.length) return null;
-    const top = topLine();
+    const top = readLine() - 14;
     const sb = st.r.view === "chapter" && $("#seferBody");
     if (sb && sb.children.length > 1) {
       // a whole sefer: find the perek at the line first, then the pasuk in it
@@ -3212,7 +3289,7 @@ ${d.text.slice(0, 16000)}`;
       return rows[rows.length - 1];
     }
     let lo = 0, hi = rows.length - 1, ans = rows.length - 1;
-    // the first row with a real part of it below the bar (a sliver of the previous one doesn't count)
+    // the first row reaching below the reading line
     while (lo <= hi) { const mid = (lo + hi) >> 1; if (rows[mid].getBoundingClientRect().bottom > top + 14) { ans = mid; hi = mid - 1; } else lo = mid + 1; }
     return rows[ans];
   }
@@ -3812,18 +3889,17 @@ ${d.text.slice(0, 16000)}`;
   }
 
   const commBmBtn = (cid, s, c, v, i) => { const on = isCommFav(cid, s, c, v, i); return `<button class="c-bm c-fav ${on ? "on" : ""}" type="button" aria-pressed="${on}" aria-label="Favourite this ${esc(commMeta(cid).en)}" title="Add this comment to your favourites">${iconStar}</button>`; };
+  const commTools = (cid, s, c, v, i) => `<span class="c-tools"><button class="unit-copy c-copy" type="button" aria-label="Copy this comment" title="Copy this comment">${iconCopy}</button>${commBmBtn(cid, s, c, v, i)}</span>`;
   function commentRow(cid, s, c, v, i, he, en) {
     const showEn = settings.rashiEn && en;
     if (showEn && settings.rashiLines) {
-      return `<div class="rrow lines cu has-en" data-kind="comm" data-cid="${cid}" data-s="${s}" data-c="${c}" data-v="${v}" data-i="${i}">
-        <button class="unit-copy c-copy" type="button" aria-label="Copy this comment" title="Copy this comment">${iconCopy}</button>
-        ${commBmBtn(cid, s, c, v, i)}
+      return `<div class="rrow lines cu has-en${commPicks.has(cpKey(cid, s, c, v, i)) ? " picked" : ""}" data-kind="comm" data-cid="${cid}" data-s="${s}" data-c="${c}" data-v="${v}" data-i="${i}">
+        ${commTools(cid, s, c, v, i)}
         ${linesHTML(he, en, alignOf(cid, s, c, v, i))}
       </div>`;
     }
-    return `<div class="rrow cu ${showEn ? "has-en" : "no-en"}" data-kind="comm" data-cid="${cid}" data-s="${s}" data-c="${c}" data-v="${v}" data-i="${i}">
-      <button class="unit-copy c-copy" type="button" aria-label="Copy this comment" title="Copy this comment">${iconCopy}</button>
-      ${commBmBtn(cid, s, c, v, i)}
+    return `<div class="rrow cu ${showEn ? "has-en" : "no-en"}${commPicks.has(cpKey(cid, s, c, v, i)) ? " picked" : ""}" data-kind="comm" data-cid="${cid}" data-s="${s}" data-c="${c}" data-v="${v}" data-i="${i}">
+      ${commTools(cid, s, c, v, i)}
       ${showEn ? `<div class="r-en cu-en">${en}</div>` : ""}
       <div class="r-he cu-he">${heComm(he)}</div>
     </div>`;
@@ -3925,15 +4001,32 @@ ${d.text.slice(0, 16000)}`;
     if (fv) { e.stopPropagation(); toggleFav(s, c, v); return; }
     const cbm = e.target.closest(".c-bm");
     if (cbm) { e.stopPropagation(); const cr = cbm.closest(".rrow"); toggleCommFav(cr.dataset.cid, cr.dataset.s, +cr.dataset.c, +cr.dataset.v, +cr.dataset.i); return; }
-    if (e.target.closest(".dt-chip")) return;                      // a link to a dvar Torah
-    if (e.target.closest(".rashi-pill")) { toggleRashi(row); markSelected(s, c, v); return; }
-    if (e.target.closest(".rdrop")) return;                        // reading / selecting inside Rashi
+    if (e.target.closest(".dt-chip, a")) return;                   // a link (a dvar Torah, …)
+    if (e.target.closest(".rashi-pill")) { toggleRashi(row); return; }
     if (window.getSelection && String(window.getSelection()).length > 1) return; // selecting text
+    const cr = e.target.closest(".rdrop .rrow");
+    if (cr) { if (copyMode) toggleCommPick(cr.dataset.cid, cr.dataset.s, +cr.dataset.c, +cr.dataset.v, +cr.dataset.i); return; }
+    if (e.target.closest(".rdrop")) return;                        // reading inside the meforash
     if (copyMode) { togglePick(s, c, v); return; }                 // copy mode: a tap picks the pasuk (or lets it go)
-    // a second tap on the selected pasuk lets it go (and closes its Rashi)
-    if (row.classList.contains("selected")) { clearSelected(); toggleRashi(row, false); return; }
-    markSelected(s, c, v);
-    toggleRashi(row);
+    if (e.target.closest(".v-num")) return;
+    openPagesAt(row);                                              // one tap: the pasuk on its own page, with its meforshim
+  }
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest && e.target.closest(".intro-btn"); if (!b) return;
+    e.preventDefault(); e.stopPropagation(); openIntro(b.dataset.introP || null);
+  });
+  /* Scroll → Pages on this pasuk (Pages is opened from a pasuk, and closed back to the same place) */
+  function openPagesAt(row) {
+    if (!readerState || PG || layoutSwitch) return;
+    const s = row.dataset.s, c = +row.dataset.c, v = +row.dataset.v, hs = row.closest(".haftarah");
+    switchPos = hs ? { s, c, v, haft: true, pid: hs.dataset.p, at: { s, c, v } } : { s, c, v };
+    settings.view = "pages"; saveSettings(); afterSettingChange("view");
+  }
+  /* an introduction's button (under the sefer's or the parsha's heading) → it, in Pages */
+  function openIntro(parsha) {
+    if (!readerState || PG || layoutSwitch) return;
+    switchPos = { intro: true, parsha: parsha || null };
+    settings.view = "pages"; saveSettings(); afterSettingChange("view");
   }
   function clearSelected() {
     $$(".verse.selected").forEach((x) => x.classList.remove("selected"));
@@ -3958,7 +4051,7 @@ ${d.text.slice(0, 16000)}`;
     if (scroll) pasukToTop(row);
   }
   function pasukToTop(row) {
-    const top = $(".topbar").getBoundingClientRect().bottom + ($("#copybar").hidden ? 0 : $("#copybar").offsetHeight) + 10;
+    const top = readLine(true) - 28;                   // at the reading line, the pesukim before it above
     window.scrollTo(0, Math.max(0, Math.round(row.getBoundingClientRect().top + window.scrollY - top)));
     win.note();
   }
@@ -4127,6 +4220,13 @@ ${d.text.slice(0, 16000)}`;
   /* ── several pesukim picked for copying (copy mode: tap pesukim; in Pages, "Select" on the page) ── */
   const picks = new Map();                       // "s:c:v" → {s, c, v}
   const pickKey = (s, c, v) => `${s}:${c}:${v}`;
+  const commPicks = new Map();                   // "cid:s:c:v:i" → {cid, s, c, v, i} — comments (dibburei hamatchil)
+  const cpKey = (cid, s, c, v, i) => `${cid}:${s}:${c}:${v}:${i}`;
+  function toggleCommPick(cid, s, c, v, i) {
+    const k = cpKey(cid, s, c, v, i);
+    if (commPicks.has(k)) commPicks.delete(k); else commPicks.set(k, { cid, s, c, v, i });
+    paintPicks(); updateCopyBar();
+  }
   function togglePick(s, c, v) {
     const k = pickKey(s, c, v);
     if (picks.has(k)) picks.delete(k); else picks.set(k, { s, c, v });
@@ -4135,14 +4235,14 @@ ${d.text.slice(0, 16000)}`;
   function paintPicks() {
     $$(".verse.picked").forEach((x) => { if (!picks.has(pickKey(x.dataset.s, +x.dataset.c, +x.dataset.v))) x.classList.remove("picked"); });
     for (const p of picks.values()) { const row = $(`#v-${p.s}-${p.c}-${p.v}`); if (row) row.classList.add("picked"); }
+    $$(".rrow.cu, .pg-c.cu").forEach((x) => { const d = x.dataset; x.classList.toggle("picked", commPicks.has(cpKey(d.cid, d.s, +d.c, +d.v, +d.i))); });
     const pp = $("#pgTop .pg-pasuk.cu");
     if (pp) {
       const on = picks.has(pickKey(pp.dataset.s, +pp.dataset.c, +pp.dataset.v));
       pp.classList.toggle("picked", on);
-      const b = $("#pgTop .pg-pick"); if (b) { b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); const sp = $("span", b); if (sp) sp.textContent = on ? "Selected" : "Select"; }
     }
   }
-  function clearPicks() { picks.clear(); paintPicks(); updateCopyBar(); }
+  function clearPicks() { picks.clear(); commPicks.clear(); paintPicks(); updateCopyBar(); }
   /* the picked pesukim between the first and the last picked one of each sefer, all of them */
   function fillPicks() {
     const bySefer = new Map();
@@ -4165,16 +4265,21 @@ ${d.text.slice(0, 16000)}`;
     }
     return false;
   };
+  /* the picked pesukim and comments in the order of the Tanach: a pasuk, then its comments (meforshim in order) */
   function picksBlocks() {
-    const order = Object.keys(INDEX.books);
-    const units = [...picks.values()].sort((a, b) => order.indexOf(a.s) - order.indexOf(b.s) || a.c - b.c || a.v - b.v)
-      .map((p) => ({ kind: "verse", s: p.s, c: p.c, v: p.v, heSel: null, enSel: null }));
+    const order = Object.keys(INDEX.books), co = COMMENTARIES.map((x) => x.id);
+    const units = [...[...picks.values()].map((p) => ({ kind: "verse", s: p.s, c: p.c, v: p.v, heSel: null, enSel: null })),
+      ...[...commPicks.values()].map((p) => ({ kind: "comm", cid: p.cid, s: p.s, c: p.c, v: p.v, i: p.i, heSel: null, enSel: null }))]
+      .sort((a, b) => order.indexOf(a.s) - order.indexOf(b.s) || a.c - b.c || a.v - b.v
+        || (a.kind === b.kind ? (a.kind === "comm" ? co.indexOf(a.cid) - co.indexOf(b.cid) || a.i - b.i : 0) : a.kind === "verse" ? -1 : 1));
     return buildBlocks(units);
   }
+  const picksCount = () => picks.size + commPicks.size;
   function copyPicks() {
-    const slugs = [...new Set([...picks.values()].map((p) => p.s))];
-    if (slugs.every((x) => resolved.has(textUrl(x)))) { copyBlocks(picksBlocks()); return; }
-    Promise.allSettled(slugs.map((x) => loadText(x))).then(() => copyBlocks(picksBlocks()));
+    const slugs = [...new Set([...picks.values(), ...commPicks.values()].map((p) => p.s))];
+    const ready = () => slugs.every((x) => resolved.has(textUrl(x))) && [...commPicks.values()].every((p) => resolved.has(commUrl(p.cid, p.s)) && (!commMeta(p.cid).enDir || resolved.has(commEnUrl(p.cid, p.s))));
+    if (ready()) { copyBlocks(picksBlocks()); return; }
+    Promise.allSettled([...slugs.map((x) => loadText(x)), ...[...commPicks.values()].flatMap((p) => [loadComm(p.cid, p.s), commMeta(p.cid).enDir ? loadCommEn(p.cid, p.s) : null])]).then(() => copyBlocks(picksBlocks()));
   }
 
   let pendingCopy = null;
@@ -4206,7 +4311,7 @@ ${d.text.slice(0, 16000)}`;
     if (!blocks.length) { toast("Select some text first"); return; }
     const out = formatCopy(blocks);
     const ok = await writeClipboard(out);
-    toast(ok ? `Copied ${out.label}` : "Couldn't reach the clipboard — try the Copy key or menu");
+    toast(ok ? (PG ? `הועתק · ${out.label}` : `Copied ${out.label}`) : PG ? "ההעתקה לא הצליחה" : "Couldn't reach the clipboard — try the Copy key or menu");
   }
 
   function copyUnit(el) {
@@ -4258,14 +4363,20 @@ ${d.text.slice(0, 16000)}`;
     const btn = $("#copySelBtn");
     let label = "";
     if (savedRange) { try { const bl = buildBlocks(unitsFromRange(savedRange)); if (bl.length) label = formatCopy(bl).label; } catch {} }
-    const usePicks = !label && picks.size > 0;
+    const n = picksCount(), usePicks = !label && n > 0;
     if (usePicks) { try { const bl = picksBlocks(); label = bl.map((b) => blockRef(b).plain).join(" · "); } catch { label = ""; } }
     btn.disabled = !label;
-    btn.innerHTML = usePicks ? (picks.size > 1 ? `Copy ${picks.size}<span class="cb-l"> pesukim</span>` : `Copy<span class="cb-l"> pasuk</span>`) : "Copy";
-    $("#copyFill").hidden = !(usePicks && picksGaps());
-    $("#copyClear").hidden = !picks.size;
-    const hint = PG ? "Select pesukim on their pages, or tap the copy icon" : "Tap pesukim to select them, or select text";
-    const pv = $("#copyPreview"); pv.textContent = label || hint; pv.dir = label ? "rtl" : "ltr";
+    const he = !!PG;                                   // Pages is all Hebrew
+    if (he) btn.innerHTML = `העתק${usePicks && n > 1 ? ` ${n}` : ""}`;
+    else {
+      const what = !commPicks.size ? (n > 1 ? " pesukim" : " pasuk") : !picks.size ? (n > 1 ? " comments" : " comment") : "";
+      btn.innerHTML = usePicks ? (n > 1 ? `Copy ${n}<span class="cb-l">${what}</span>` : `Copy<span class="cb-l">${what}</span>`) : "Copy";
+    }
+    $("#copyFill").textContent = he ? "השלם" : "Fill in"; $("#copyClear").textContent = he ? "נקה" : "Clear";
+    $("#copyFill").hidden = !(usePicks && picks.size > 1 && picksGaps());
+    $("#copyClear").hidden = !n;
+    const hint = he ? "הקש על פסוק או על דיבור המתחיל לבחירה" : "Tap pesukim or comments to select them, or select text";
+    const pv = $("#copyPreview"); pv.textContent = label || hint; pv.dir = label || he ? "rtl" : "ltr";
     $$("#copybar .seg button").forEach((b) => b.classList.toggle("on", b.dataset.v === settings.copyFmt));
   }
 
@@ -4276,10 +4387,9 @@ ${d.text.slice(0, 16000)}`;
     $("#copyModeBtn").classList.toggle("active", on);
     $("#copyModeBtn").setAttribute("aria-pressed", String(on));
     savedRange = null;
-    if (!on) { picks.clear(); paintPicks(); }
+    if (!on) { picks.clear(); commPicks.clear(); paintPicks(); }
     updateCopyBar();
-    if (on) { preloadForCopy(); toast("Copy mode on — tap pesukim to select them"); }
-    if (PG) requestAnimationFrame(() => pagerLayout(true));
+    if (on) { preloadForCopy(); toast(PG ? "מצב העתקה — הקש על פסוקים ודיבורי המתחיל" : "Copy mode on — tap pesukim or comments to select them"); }
   }
 
   /* ───────── Picker ───────── */
@@ -4493,7 +4603,6 @@ ${d.text.slice(0, 16000)}`;
         ${tog("rashiScript", "Rashi script")}</section>`);
     $("#settingsBody").innerHTML = `
       ${sec("Display", "תצוגה", `
-        ${seg("view", [["scroll", "Scroll"], ["pages", "Pages · פסוק לעמוד"]])}
         ${seg("theme", [["paper", "Parchment"], ["white", "White"], ["dark", "Night"]])}`)}
       ${scroll ? scrollBox + pagesBox : pagesBox + scrollBox}
       ${sec("Text", "טקסט", `
@@ -4556,14 +4665,12 @@ ${d.text.slice(0, 16000)}`;
     const pos = switchPos || switchTarget(); switchPos = null;
     const slug = readerState.slug;
     if (settings.view === "pages") {
-      // Scroll → Pages: open on the pasuk at the top of the screen (or its haftarah page)
-      // (on the haftarah: its page for the same haftarah pasuk)
-      // — or, when the top of the screen is above the first pasuk (the sefer's or the parsha's title is showing),
-      // at the beginning of the introductions
-      const rp = readerState.r.view === "parsha" ? readerState.r.p : null;
-      const first = rp ? $(`#v-${slug}-${rp.range[1]}-${rp.range[2]}`) : $(`#v-${slug}-1-1`);
-      if (!readerState.sel && first && first.getBoundingClientRect().top >= topLine() - 2) {
-        current = rp ? { view: "chapter", slug, c: rp.range[1], v: rp.range[2], pgParsha: rp.id } : { view: "chapter", slug, c: 1, v: null };
+      // Scroll → Pages: open on the pasuk tapped (on the haftarah: its page for the same haftarah pasuk) — or on
+      // an introduction, from its button
+      if (pos.intro) {
+        const p = pos.parsha && INDEX.parshiot.find((x) => x.id === pos.parsha);
+        current = p ? { view: "chapter", slug, c: p.range[1], v: p.range[2], pgIntro: { key: null, parsha: p.id } }
+          : { view: "chapter", slug, c: 1, v: null, pgIntro: { key: "sefer" } };
         suppressOpen = true; return renderReader(current);
       }
       if (pos.haft && pos.pid) {
@@ -4572,9 +4679,9 @@ ${d.text.slice(0, 16000)}`;
       } else current = { view: "chapter", slug, c: pos.c, v: pos.v };
       suppressOpen = true; return renderReader(current);
     } else {
-      // Pages → Scroll: put the same pasuk at the top of the screen, with nothing highlighted or opened
+      // Pages → Scroll: put the same pasuk at the reading line, with nothing highlighted or opened
       const it = PG && PG.items[PG.idx];
-      const top = $(".topbar").getBoundingClientRect().bottom + ($("#copybar").hidden ? 0 : $("#copybar").offsetHeight) + 10;
+      const top = Math.round(readLine(true) - 28);
       if (it && it.type === "haft") {
         // the haftarah card at the end of the parsha, opened, with the same haftarah pasuk at the top
         const p = INDEX.parshiot.find((x) => x.id === it.pid);
@@ -4671,10 +4778,9 @@ ${d.text.slice(0, 16000)}`;
       // everything the other layout needs is in memory first (the page you're on stays as it is meanwhile); then
       // the swap is made in one go — the next frame shows the other layout at the same place. No sheet fades over
       // the page (that was a blink of its own), and nothing is seen half drawn.
-      const pos = settings.view === "pages" && readerState && !PG ? (switchPos = switchTarget()) : null;
+      if (settings.view === "pages" && readerState && !PG) switchPos = switchPos || switchTarget();
       await Promise.allSettled(jobs);
       mark("data");
-      if (pos && !pos.haft && warmKey !== `${pos.s}:${pos.c}:${pos.v}`) warmPasuk(pos.s, pos.c, pos.v);
       clearTimeout(slow);
       mark("hidden");
       await update();
@@ -4700,28 +4806,16 @@ ${d.text.slice(0, 16000)}`;
     : id.type === "haft" ? it.pid === id.pid && it.s === id.s && it.c === id.c && it.v === id.v : it.c === id.c && it.v === id.v);
   function pagerSpot() {
     const spot = { ident: itemIdent(PG.items[PG.idx]), page: PG.page };
-    const first = $$("#pgFlow .ph").find((x) => pageOf(x) === PG.page);
-    const bl = first && first.closest("[data-anchor]");
-    if (bl) { spot.block = bl.dataset.anchor; spot.k = $$(".ph", bl).indexOf(first); }
-    if (PG.active != null) {
-      const el = $(`#pgStage .ph[data-p="${PG.active}"]`), ab = el && el.closest("[data-anchor]");
-      if (ab) spot.active = { block: ab.dataset.anchor, k: $$(".ph", ab).indexOf(el) };
-      else if (el && el.closest("#pgTop")) spot.active = { top: true, k: $$("#pgTop .ph").indexOf(el) };
-    }
+    const first = $$("#pgFlow [data-anchor]").find((x) => pageOf(x) === PG.page);
+    if (first) spot.block = first.dataset.anchor;
     return spot;
   }
   function pagerReanchor(spot) {
     pagerLayout(false);
     let pg = spot.page;
     const bl = spot.block && $(`#pgFlow [data-anchor="${spot.block}"]`);
-    if (bl) { const phs = $$(".ph", bl); const ph = phs[Math.min(spot.k || 0, phs.length - 1)]; if (ph) pg = pageOf(ph); }
+    if (bl) pg = pageOf(bl);
     PG.page = Math.max(0, Math.min(pg, PG.pages - 1)); pagerMove(false);
-    if (spot.active) {
-      let el = null;
-      if (spot.active.top) el = $$("#pgTop .ph")[spot.active.k];
-      else { const ab = $(`#pgFlow [data-anchor="${spot.active.block}"]`); if (ab) el = $$(".ph", ab)[spot.active.k]; }
-      if (el) showPhrase(+el.dataset.p);
-    }
   }
   /* redraw the current page in place (optionally rebuilding the list of pages first) */
   function pagerRefresh(spot, rebuild) {
@@ -4793,10 +4887,6 @@ ${d.text.slice(0, 16000)}`;
     $("#settingsBtn").addEventListener("click", () => openSettings());
     wireFind();
     $("#copyModeBtn").addEventListener("click", () => setCopyMode(!copyMode));
-    $("#layoutBtn").addEventListener("click", () => {
-      settings.view = settings.view === "pages" ? "scroll" : "pages"; saveSettings();
-      afterSettingChange("view");
-    });
     $("#aliyahBtn").addEventListener("click", openAliyahMenu);
     $("#copyExit").addEventListener("click", () => setCopyMode(false));
     $("#copySelBtn").addEventListener("pointerdown", (e) => { copyBtnDownAt = Date.now(); e.preventDefault(); });
@@ -4805,7 +4895,7 @@ ${d.text.slice(0, 16000)}`;
     $("#copyClear").addEventListener("click", clearPicks);
     $("#copySelBtn").addEventListener("click", () => {
       const r = selectionInContent(window.getSelection()) || savedRange;
-      if (!r && picks.size) { copyPicks(); return; }
+      if (!r && picksCount()) { copyPicks(); return; }
       if (!r) { toast("Select some text first"); return; }
       if (readerState && !copyReady(readerState.slug)) { preloadForCopy().then(() => copyBlocks(buildBlocks(unitsFromRange(r)))); return; }
       copyBlocks(buildBlocks(unitsFromRange(r)));
