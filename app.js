@@ -51,9 +51,31 @@
     : COMMENTARIES.filter((c) => c.id === ((readerState && readerState.tab) || "rashi") && avail(c, slug));
 
   /* ───────── Storage (safe) ───────── */
+  /* your account (see "Accounts" further on): what is kept, and this device's sign-in — declared before anything is
+     stored, since every store.set notes its change */
+  const CLOUD = { apiKey: "", projectId: "" };
+  const SYNCED = {
+    favourites: { list: true, id: (f) => (f.kind === "intro" ? `i:${f.cid}:${f.b}:${f.key}:${f.p}` : f.cid ? `c:${f.cid}:${f.b}:${f.c}:${f.v}:${f.i}` : `p:${f.b}:${f.c}:${f.v}`), ts: (f) => f.t || 0 },
+    bookmarks: { list: true, id: (b) => (b.cid ? `c:${b.cid}:${b.b}:${b.c}:${b.v}:${b.i}` : `p:${b.b}:${b.c}:${b.v}`), ts: (b) => b.t || 0 },
+    divrei: { list: true, id: (d) => d.id, ts: (d) => d.u || d.t || 0 },
+    mytx: { map: true, ts: (x) => (x && x.t) || 0 },
+    pairs: { pairs: true },
+    settings: { whole: true },
+    last: { whole: true, lazy: true },        // (where you are reading: sent with the next sync, not on every move)
+  };
+  let acct = (() => { try { return JSON.parse(localStorage.getItem("tanach:acct") || "null"); } catch { return null; } })();
+  let syncMeta = (() => { try { return JSON.parse(localStorage.getItem("tanach:syncmeta") || "{}"); } catch { return {}; } })();
+  let cloudApplying = false, cloudTimer = 0, cloudBusy = false, cloudState = "";
+  const saveAcct = () => { try { if (acct) localStorage.setItem("tanach:acct", JSON.stringify(acct)); else localStorage.removeItem("tanach:acct"); } catch {} };
+  const saveMeta = () => { try { localStorage.setItem("tanach:syncmeta", JSON.stringify(syncMeta)); } catch {} };
+  const cloudReady = () => !!(CLOUD.apiKey && CLOUD.projectId);
   const store = {
     get(k, d) { try { const v = localStorage.getItem("tanach:" + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
-    set(k, v) { try { localStorage.setItem("tanach:" + k, JSON.stringify(v)); } catch {} },
+    set(k, v) {
+      let prev = null; try { prev = localStorage.getItem("tanach:" + k); } catch {}
+      try { localStorage.setItem("tanach:" + k, JSON.stringify(v)); } catch {}
+      cloudNote(k, prev, v);                                   // your account: note the change and send it on
+    },
   };
 
   const DEFAULTS = {
@@ -4885,6 +4907,165 @@ ${d.text.slice(0, 16000)}`;
   }
 
   /* ───────── Settings dialog ───────── */
+  /* ───────── Accounts: your things on all your devices ─────────
+     Sign in with an email and a password (Firebase Authentication) and your favourites, bookmarks, divrei Torah, your
+     own translations and linked phrases, your settings and where you were reading are kept in your account
+     (Firestore: users/<uid>/stores/<name>, each { json: "{ data, tomb, t }" }) and merged with each device's own.
+     You stay signed in (the refresh token is kept in this browser). Lists are merged item by item (the newer copy
+     wins; a removal is remembered as a "tombstone" so it isn't brought back); settings and the reading place go by
+     whichever changed last. Nothing happens until CLOUD has a Firebase project's web config (public by design — the
+     database rules let each person read and write only their own data). */
+  /* the items of a store as {id → item} (pairs: one per linked phrase) */
+  function itemsOf(k, v) {
+    const S = SYNCED[k], out = new Map();
+    if (S.list) (v || []).forEach((x) => x && out.set(S.id(x), x));
+    else if (S.map) Object.entries(v || {}).forEach(([id, x]) => out.set(id, x));
+    else if (S.pairs) Object.entries(v || {}).forEach(([key, ps]) => (ps || []).forEach((p) => out.set(`${key}|${p.id}`, p)));
+    return out;
+  }
+  function fromItems(k, m) {
+    const S = SYNCED[k];
+    if (S.list) return [...m.values()];
+    if (S.map) return Object.fromEntries(m);
+    const o = {}; for (const [id, p] of m) { const key = id.slice(0, id.lastIndexOf("|")); (o[key] = o[key] || []).push(p); } return o;
+  }
+  const tsOf = (k, x) => (SYNCED[k].ts ? SYNCED[k].ts(x) : (x && x.t) || 0);
+  function cloudNote(k, prevRaw, v) {
+    if (!SYNCED[k] || cloudApplying) return;
+    const m = (syncMeta[k] = syncMeta[k] || { t: 0, tomb: {} }); m.t = Date.now();
+    if (!SYNCED[k].whole) {   // what was removed is remembered, so another device's copy doesn't bring it back
+      let prev = null; try { prev = JSON.parse(prevRaw); } catch {}
+      const now = itemsOf(k, v);
+      for (const id of itemsOf(k, prev).keys()) if (!now.has(id)) m.tomb[id] = Date.now();
+      for (const id of now.keys()) delete m.tomb[id];
+    }
+    saveMeta();
+    if (acct && cloudReady() && !SYNCED[k].lazy) { clearTimeout(cloudTimer); cloudTimer = setTimeout(() => cloudSync(), 1500); }
+  }
+  async function fbAuth(path, body) {
+    const r = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:${path}?key=${CLOUD.apiKey}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const j = await r.json(); if (!r.ok) throw new Error((j.error && j.error.message) || "ERROR"); return j;
+  }
+  async function idToken() {
+    if (!acct) throw new Error("SIGNED_OUT");
+    if (acct.idToken && acct.exp > Date.now() + 60000) return acct.idToken;
+    const r = await fetch(`https://securetoken.googleapis.com/v1/token?key=${CLOUD.apiKey}`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: `grant_type=refresh_token&refresh_token=${encodeURIComponent(acct.refreshToken)}` });
+    const j = await r.json();
+    if (!r.ok) { if (/TOKEN_EXPIRED|USER_DISABLED|USER_NOT_FOUND|INVALID_REFRESH_TOKEN/.test((j.error && j.error.message) || "")) { acct = null; saveAcct(); } throw new Error((j.error && j.error.message) || "TOKEN"); }
+    acct.idToken = j.id_token; acct.refreshToken = j.refresh_token; acct.exp = Date.now() + (+j.expires_in || 3600) * 1000; saveAcct();
+    return acct.idToken;
+  }
+  const docsUrl = () => `https://firestore.googleapis.com/v1/projects/${CLOUD.projectId}/databases/(default)/documents/users/${acct.uid}/stores`;
+  async function cloudPull() {
+    const r = await fetch(`${docsUrl()}?pageSize=50`, { headers: { Authorization: `Bearer ${await idToken()}` } });
+    if (r.status === 404) return {};
+    const j = await r.json(); if (!r.ok) throw new Error((j.error && j.error.message) || "PULL");
+    const out = {};
+    for (const d of j.documents || []) { const k = d.name.split("/").pop(); try { out[k] = JSON.parse(d.fields.json.stringValue); } catch {} }
+    return out;
+  }
+  async function cloudPush(k, payload) {
+    const r = await fetch(`${docsUrl()}/${k}?updateMask.fieldPaths=json`, { method: "PATCH", headers: { Authorization: `Bearer ${await idToken()}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ fields: { json: { stringValue: JSON.stringify(payload) } } }) });
+    if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error((j.error && j.error.message) || "PUSH"); }
+  }
+  /* bring this device and the account together: merge each store, keep the result here, send it back */
+  async function cloudSync(quiet = true) {
+    if (!acct || !cloudReady() || cloudBusy) return;
+    cloudBusy = true; cloudState = "syncing"; paintAcct();
+    try {
+      const remote = await cloudPull();
+      const changed = [];
+      for (const k of Object.keys(SYNCED)) {
+        const S = SYNCED[k], m = (syncMeta[k] = syncMeta[k] || { t: 0, tomb: {} }), rm = remote[k];
+        const local = store.get(k, S.list ? [] : S.whole ? null : {});
+        let merged, tomb = Object.assign({}, m.tomb);
+        if (S.whole) {
+          merged = rm && (rm.t || 0) > (m.t || 0) ? rm.data : local;
+          if (k === "settings" && merged && local) merged = Object.assign({}, merged, { view: local.view });   // the layout stays per device
+        } else {
+          for (const [id, t] of Object.entries((rm && rm.tomb) || {})) tomb[id] = Math.max(tomb[id] || 0, t);
+          const L = itemsOf(k, local), R = itemsOf(k, rm && rm.data), M = new Map();
+          for (const [id, x] of R) M.set(id, x);
+          for (const [id, x] of L) if (!M.has(id) || tsOf(k, x) >= tsOf(k, M.get(id))) M.set(id, x);
+          for (const [id, x] of [...M]) if (tomb[id] != null && tomb[id] >= tsOf(k, x)) M.delete(id);
+          const cut = Date.now() - 180 * 864e5;                  // tombstones older than half a year are forgotten
+          for (const id of Object.keys(tomb)) if (tomb[id] < cut) delete tomb[id];
+          merged = fromItems(k, M);
+        }
+        const t = Math.max(m.t || 0, (rm && rm.t) || 0);
+        if (JSON.stringify(merged) !== JSON.stringify(local)) { cloudApplying = true; try { store.set(k, merged); } finally { cloudApplying = false; } changed.push(k); }
+        m.tomb = tomb; m.t = t;
+        if (!rm || JSON.stringify(rm.data) !== JSON.stringify(merged) || JSON.stringify(rm.tomb || {}) !== JSON.stringify(tomb)) await cloudPush(k, { data: merged, tomb, t: t || Date.now() });
+      }
+      saveMeta();
+      acct.synced = Date.now(); saveAcct(); cloudState = "";
+      if (changed.length) cloudTookIn(changed);
+      if (!quiet) toast(changed.length ? "Synced — brought in what changed on your other devices" : "Synced");
+    } catch (e) {
+      cloudState = "error"; if (!quiet) toast(`Couldn't sync: ${String(e.message || e).replace(/_/g, " ").toLowerCase()}`);
+    } finally { cloudBusy = false; paintAcct(); }
+  }
+  /* what came in from the account: into the app's own lists, and onto the screen */
+  function cloudTookIn(keys) {
+    if (keys.includes("favourites")) favourites = store.get("favourites", []);
+    if (keys.includes("bookmarks")) bookmarks = store.get("bookmarks", []);
+    if (keys.includes("divrei")) { divrei = store.get("divrei", []); DT_INDEX = null; }
+    if (keys.includes("mytx")) myTx = store.get("mytx", {});
+    if (keys.includes("pairs")) myPairs = store.get("pairs", {});
+    if (keys.includes("settings")) { const view = settings.view; Object.assign(settings, store.get("settings", {}), { view }); applySettings(); }
+    if (PG) pagerRefresh(pagerSpot());
+    else if (readerState) {
+      $$(".verse[data-s]").forEach((r) => syncMarks(r.dataset.s, +r.dataset.c, +r.dataset.v));
+      $$(".rrow.cu").forEach((r) => { const d = r.dataset, on = isCommFav(d.cid, d.s, +d.c, +d.v, +d.i); $$(".c-fav", r).forEach((b) => b.classList.toggle("on", on)); });
+    } else if (!$("#app .dv-edit")) route();             // (never while writing a dvar Torah)
+  }
+  const FB_ERR = { EMAIL_EXISTS: "There's already an account with this email — sign in instead.", EMAIL_NOT_FOUND: "No account with this email.", INVALID_PASSWORD: "That password isn't right.",
+    INVALID_LOGIN_CREDENTIALS: "The email or the password isn't right.", INVALID_EMAIL: "That isn't an email address.", MISSING_PASSWORD: "Type a password.", TOO_MANY_ATTEMPTS_TRY_LATER: "Too many tries — wait a little and try again.",
+    USER_DISABLED: "This account is switched off." };
+  const fbErr = (e) => { const m = String(e.message || e); return FB_ERR[m.split(" ")[0].replace(/:$/, "")] || (/WEAK_PASSWORD/.test(m) ? "The password needs at least 6 characters." : m.replace(/_/g, " ").toLowerCase()); };
+  async function cloudSignIn(email, password, create) {
+    const j = await fbAuth(create ? "signUp" : "signInWithPassword", { email, password, returnSecureToken: true });
+    acct = { email: j.email, uid: j.localId, idToken: j.idToken, refreshToken: j.refreshToken, exp: Date.now() + (+j.expiresIn || 3600) * 1000 }; saveAcct();
+    await cloudSync(false);
+  }
+  function cloudSignOut() { acct = null; saveAcct(); paintAcct(); toast("Signed out — what's on this device stays here"); }
+  function acctHTML() {
+    if (!cloudReady()) return `<p class="set-note">Accounts aren't switched on for this site yet.</p>`;
+    if (acct) return `<div class="acct-in"><div><b>${esc(acct.email)}</b><div class="set-note acct-st">${cloudState === "syncing" ? "Syncing…" : cloudState === "error" ? "Couldn't sync — will try again" : acct.synced ? `Synced ${new Date(acct.synced).toLocaleString()}` : ""}</div></div>
+        <div class="acct-btns"><button type="button" class="acct-sync">Sync now</button><button type="button" class="acct-out">Sign out</button></div></div>`;
+    return `<form class="acct-form" autocomplete="on">
+        <input type="email" name="email" class="acct-email" placeholder="Email" autocomplete="username" required>
+        <input type="password" name="password" class="acct-pw" placeholder="Password (6+ characters)" autocomplete="current-password" required minlength="6">
+        <div class="acct-btns"><button type="submit" class="acct-signin">Sign in</button><button type="button" class="acct-create">Create account</button><button type="button" class="acct-forgot">Forgot password?</button></div>
+        <p class="set-note acct-msg">Keep your favourites, bookmarks, divrei Torah, your translations and settings on all your devices.</p></form>`;
+  }
+  function paintAcct() { const b = $("#acctBox"); if (b) { b.innerHTML = acctHTML(); wireAcct(b); } }
+  function wireAcct(b) {
+    const msg = (t) => { const m = $(".acct-msg", b); if (m) m.textContent = t; };
+    const go = async (create) => {
+      const email = $(".acct-email", b).value.trim(), pw = $(".acct-pw", b).value;
+      if (!email || !pw) { msg("Type your email and a password."); return; }
+      msg(create ? "Creating your account…" : "Signing in…");
+      try { await cloudSignIn(email, pw, create); toast(create ? "Your account is ready" : "Signed in"); } catch (e) { msg(fbErr(e)); }
+    };
+    const f = $(".acct-form", b);
+    if (f) {
+      f.addEventListener("submit", (e) => { e.preventDefault(); go(false); });
+      $(".acct-create", b).addEventListener("click", () => go(true));
+      $(".acct-forgot", b).addEventListener("click", async () => {
+        const email = $(".acct-email", b).value.trim(); if (!email) { msg("Type your email first."); return; }
+        try { await fbAuth("sendOobCode", { requestType: "PASSWORD_RESET", email }); msg("A link to set a new password is on its way to your email."); } catch (e) { msg(fbErr(e)); }
+      });
+    }
+    const sy = $(".acct-sync", b); if (sy) sy.addEventListener("click", () => cloudSync(false));
+    const so = $(".acct-out", b); if (so) so.addEventListener("click", cloudSignOut);
+  }
+  // keep in step: when the app opens, when you come back to it, and every few minutes while it's open
+  if (acct) setTimeout(() => cloudSync(), 1200);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && acct) cloudSync(); });
+  setInterval(() => { if (acct && document.visibilityState === "visible") cloudSync(); }, 4 * 60 * 1000);
+
   function renderSettings() {
     const body = $("#settingsBody"), keepTop = body.scrollTop;
     requestAnimationFrame(() => { body.scrollTop = keepTop; });
@@ -4933,6 +5114,7 @@ ${d.text.slice(0, 16000)}`;
         ${tog("rashiLines", "Line by line")}
         ${tog("rashiScript", "Rashi script")}</section>`);
     $("#settingsBody").innerHTML = `
+      ${sec("Account", "חשבון", `<div id="acctBox">${acctHTML()}</div>`, "account")}
       ${sec("Display", "תצוגה", `
         ${seg("theme", [["paper", "Parchment"], ["white", "White"], ["dark", "Night"]])}
         ${tog("listPasuk", "Pasuk list in the top bar")}
@@ -4951,6 +5133,7 @@ ${d.text.slice(0, 16000)}`;
       ${sec("Copying", "העתקה", seg("copyFmt", [["both", "Hebrew + English"], ["he", "Hebrew only"]]))}
       ${sec("Offline", "ללא חיבור", `<a class="set-link" href="#offline">Download sefarim for offline reading →</a>`)}`;
     // remember only what the reader opens or closes (drawing the panel also fires "toggle")
+    wireAcct($("#acctBox"));
     $$("#settingsBody details.mode-box > summary").forEach((sm) => sm.addEventListener("click", () => { const d = sm.parentElement; modeBoxOpen[d.dataset.mode] = !d.open; }));
     $$("#settingsBody .ord-btn").forEach((btn) => btn.addEventListener("click", () => {
       const ids = pgOrdered().map((c) => c.id), id = btn.closest(".pg-row").dataset.id;

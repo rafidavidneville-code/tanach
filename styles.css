@@ -1422,3 +1422,13 @@ body.copy-mode .ph-mine { text-decoration: none; }
 .pgp-x svg { width: 14px; height: 14px; }
 .pgp-he { font-family: var(--f-he); font-size: 1rem; color: var(--ink-2); text-align: right; }
 .pgp-en { font-family: var(--f-en); font-size: calc(var(--en-size) * 1.02); line-height: 1.45; color: var(--ink); }
+
+/* ── Settings › Account ── */
+.acct-form { display: grid; gap: 8px; }
+.acct-form input { font: inherit; font-size: 16px; padding: 8px 11px; border: 1px solid var(--rule); border-radius: 10px; background: var(--paper); color: var(--ink); }
+.acct-btns { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.acct-btns button { border: 1px solid var(--rule); background: var(--card); color: var(--ink-2); border-radius: 999px; padding: 6px 14px; font: inherit; font-size: .9rem; cursor: pointer; }
+.acct-btns .acct-signin, .acct-btns .acct-sync { background: var(--accent); border-color: var(--accent); color: #fff; }
+.acct-btns .acct-forgot { border: 0; background: none; color: var(--accent); padding: 6px 4px; text-decoration: underline; }
+.acct-in { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+.acct-st { margin: 2px 0 0; }
