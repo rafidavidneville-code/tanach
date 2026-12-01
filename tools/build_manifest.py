@@ -1,6 +1,10 @@
 """data/manifest.json: every data file with its size and a short content hash.
 The offline page uses it for sizes, and to notice when a downloaded file has changed."""
-import hashlib, json, os, time
+import hashlib, json, os, sys, time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import build_counts  # noqa: E402  (the per-pasuk comment counts, kept in step with the data)
+build_counts.build()
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # the repo root
 files = {}

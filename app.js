@@ -81,7 +81,7 @@
   const DEFAULTS = {
     mode: "side", nikkud: true, taamim: true, theme: "paper",
     rashiScript: true, rashiEn: true, rashiOpen: false, rashiLines: false, notes: true, copyFmt: "both",
-    maftir: true, weekday: false, haftarah: true, haftCustom: "a", petuchot: true, sedarim: true, view: "scroll", myPhrases: true, listPasuk: true, listParsha: true, listSeder: true,
+    maftir: true, weekday: false, haftarah: true, haftCustom: "a", petuchot: true, sedarim: true, view: "scroll", myPhrases: true, mfStrip: true, listPasuk: true, listParsha: true, listSeder: true,
     pg_rashi: true, pg_ibnezra: true, pg_ramban: true, pg_rashbam: true, pg_bachya: true, pg_sforno: true, pg_kliyakar: true, pg_orhachaim: true, pg_beishalevi: true, pg_malbim: true, pg_guraryeh: true, pg_midrash: true,
     pg_order: ["rashi", "ibnezra", "ramban", "rashbam", "bachya", "sforno", "kliyakar", "orhachaim", "beishalevi", "malbim", "guraryeh", "midrash"],
   };
@@ -178,6 +178,10 @@
   const commEnUrl = (cid, slug) => commMeta(cid).enDir + slug + ".json";
   const loadText = (slug) => fetchJSON(textUrl(slug));
   const loadComm = (cid, slug) => fetchJSON(commUrl(cid, slug));
+  /* how many comments each meforash has on each pasuk of a sefer (tools/build_counts.py): {cid: [[n per pasuk] per
+     perek]} — for Scroll's strip of meforshim under each pasuk */
+  const countsUrl = (slug) => `data/counts/${slug}.json`;
+  const countsIn = (slug) => !settings.mfStrip || resolved.has(countsUrl(slug)) || MISSING.has(countsUrl(slug));
   /* each phrase of a commentary matched to its English ahead of time (scripts/align — word links learned from all the
      translations, checked against comments aligned by hand); loaded with the English */
   const alignUrl = (cid, slug) => `data/align/${cid}/${slug}.json`;
@@ -285,6 +289,7 @@
     if (!s || s === "home") return { view: "home" };
     if (s === "offline") return { view: "offline" };
     if (s === "favourites" || s === "favorites") return { view: "favourites" };
+    if (s === "account") return { view: "account" };
     if (s === "divrei-torah") return { view: "divrei" };
     if (s === "dvar-new") return { view: "dvar-edit", id: null };
     let d = s.match(/^dvar-edit-([a-z0-9]+)$/); if (d) return { view: "dvar-edit", id: d[1] };
@@ -356,6 +361,7 @@
     if (r.view === "home") renderHome();
     else if (r.view === "offline") renderOffline();
     else if (r.view === "favourites") work = renderFavPage();
+    else if (r.view === "account") renderAccountPage();
     else if (r.view === "divrei") renderDivreiPage();
     else if (r.view === "dvar") renderDvarPage(r.id);
     else if (r.view === "dvar-edit") renderDvarEdit(r.id);
@@ -428,6 +434,7 @@
     if (v === "dvar") { const d = divrei.find((x) => x.id === current.id); return { hash, from: v, y: window.scrollY, label: d ? `Back to “${dvTitle(d)}”` : "Back to the dvar Torah" }; }
     if (v === "favourites") return { hash, from: v, y: window.scrollY, label: "Back to favourites" };
     if (v === "divrei") return { hash, from: v, y: window.scrollY, label: "Back to divrei Torah" };
+    if (v === "account") return { hash, from: v, y: window.scrollY, label: "Back to your account" };
     if (v !== "chapter" && v !== "parsha") return null;
     // Scroll: the pasuk at the top of the screen and its height; Pages: the address already names the pasuk shown
     const row = readerState && settings.view === "scroll" && !PG ? topRow() : null;
@@ -449,10 +456,10 @@
     BACKS.push(h); if (BACKS.length > 12) BACKS.shift();
   }
   // links that jump somewhere else (not the next perek, the tabs or the perek grid): note the way back first
-  const JUMPS = 'a[href^="#dvar-"]:not([href^="#dvar-new"]):not([href^="#dvar-edit"]):not(.dcard), .pcard[data-href], #searchResults a[href^="#"]:not([data-book]), .haft-head a[href^="#"], .pg-haft-head a[href^="#"], .pg-head a[href^="#"], #favLink';   // (the ⭐ on the top bar: back from the favourites to the reader)
+  const JUMPS = 'a[href^="#dvar-"]:not([href^="#dvar-new"]):not([href^="#dvar-edit"]):not(.dcard), .pcard[data-href], #searchResults a[href^="#"]:not([data-book]), .haft-head a[href^="#"], .pg-haft-head a[href^="#"], .pg-head a[href^="#"], #favLink, #acctLink, #moreMenu a[href^="#"]';   // (the ⭐ and the profile icon on the top bar: back to the reader)
   document.addEventListener("click", (e) => {
     const a = e.target.closest && e.target.closest(JUMPS);
-    if (!a || e.target.closest("button, sup") || !current || !/^(chapter|parsha|favourites|divrei|dvar)$/.test(current.view)) return;
+    if (!a || e.target.closest("button, sup") || !current || !/^(chapter|parsha|favourites|divrei|dvar|offline)$/.test(current.view)) return;
     noteBack();
   }, true);
   document.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.matches && e.target.matches(".pcard[data-href]")) noteBack(); }, true);
@@ -2022,6 +2029,7 @@ ${d.text.slice(0, 16000)}`;
           <div class="home-tools">
             <a href="#favourites">${iconStar}<span>Favourites</span></a>
             <a href="#divrei-torah">${iconScrollDoc}<span>Divrei Torah</span></a>
+            <a href="#account">${iconUser}<span>${acct ? esc(acct.email) : "Account"}</span></a>
             <button type="button" data-hsearch><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span>Find a sefer, parsha or pasuk</span></button>
             <button type="button" data-hsettings><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="16" cy="7" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="10" cy="17" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8"/></svg><span>Settings</span></button>
           </div>
@@ -2319,6 +2327,10 @@ ${d.text.slice(0, 16000)}`;
   const iconBookmark = `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M6.5 3.5h11v17l-5.5-4-5.5 4z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>`;
   const iconStar = `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
   const iconCopy = `<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><rect x="8.5" y="8.5" width="11" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M15.5 5.5v-1a1.5 1.5 0 0 0-1.5-1.5H6A1.5 1.5 0 0 0 4.5 4.5V14A1.5 1.5 0 0 0 6 15.5h1" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>`;
+  const iconUser = `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="8.6" r="3.7" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M4.6 20c.9-3.7 3.9-5.8 7.4-5.8s6.5 2.1 7.4 5.8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>`;
+  const iconPen = `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4.5 19.5l1-4.2L15.8 5a2 2 0 0 1 2.9 0l.3.3a2 2 0 0 1 0 2.9L8.7 18.5z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M13.8 7l3.2 3.2" stroke="currentColor" stroke-width="1.6"/></svg>`;
+  const iconLinkP = `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1.2 1.2M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.2-1.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`;
+  const iconSliders = `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="16" cy="7" r="2.2" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="10" cy="17" r="2.2" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>`;
 
   function segmentsFor(r) {
     if (r.view === "chapter") return [{ slug: r.slug, c: r.c, from: 1, to: book(r.slug).verses[r.c - 1] }];
@@ -2902,7 +2914,7 @@ ${d.text.slice(0, 16000)}`;
     en = enClean(en);
     const src = comm && clOf(d.cid, s, c, v, i) ? "Claude (AI), from the Hebrew" : enSrcFor(d.cid, s) || cm.enSrc || "";
     const noneMsg = cm.enDir ? `No English translation of this ${comm ? "comment" : "paragraph"}.` : `${cm.en || "This meforash"} is in Hebrew only.`;
-    let showPub = false, editing = false, linking = false, pend = { h: null, e: null };
+    let showPub = false, editing = false, linking = false, pend = { h: null, e: null }, cand = { h: null, e: null };
     const pop = document.createElement("div"); pop.className = "dt-pop cm-pop"; pop.setAttribute("role", "dialog"); pop.setAttribute("aria-label", `${cm.en || ""} — translation`);
     pop.innerHTML = `<div class="dtp-card cmp-card two">
         <button type="button" class="dtp-x" aria-label="Close">${iconX}</button>
@@ -2947,14 +2959,17 @@ ${d.text.slice(0, 16000)}`;
       $(".cmp-linkbtn span", pop).textContent = linking ? "✓ Done linking" : "⇄ Link phrases";
       if (!linking) return;
       const hp = pend.h, ep = pend.e;
-      bar.innerHTML = `<div class="cl-hint">Select Hebrew words, then the English that translates them — or type the English yourself. Tap a coloured phrase to unlink it.</div>
-        <div class="cl-sel"><span class="cl-h he" dir="rtl">${hp ? esc(hp.t) : "— Hebrew —"}</span><span class="cl-arrow">⇄</span><span class="cl-e" dir="ltr">${ep ? esc(ep.t) : "— English —"}</span></div>
+      const slot = (side, p, lbl, dir) => `<div class="cl-slot cl-slot-${side}${p ? " full" : ""}"><span class="cl-${side}${side === "h" ? " he" : ""}" dir="${dir}">${p ? esc(p.t) : `<span class="cl-ph">${lbl}</span>`}</span>
+          ${p ? `<button type="button" class="cl-clear" data-side="${side}" aria-label="Clear the ${lbl}">×</button>` : ""}<button type="button" class="cl-pick${cand[side] ? " ready" : ""}" data-side="${side}">Select</button></div>`;
+      bar.innerHTML = `<div class="cl-hint">Highlight some Hebrew words and tap <b>Select</b>, then highlight the English that translates them and tap its <b>Select</b> — or type the English yourself. Tap a coloured phrase to unlink it.</div>
+        <div class="cl-sel">${slot("e", ep, "English", "ltr")}<span class="cl-arrow">⇄</span>${slot("h", hp, "Hebrew", "rtl")}</div>
         <div class="cl-acts"><button type="button" class="cl-link" ${hp && ep ? "" : "disabled"}>Link</button><button type="button" class="cl-type" ${hp ? "" : "disabled"}>Type the English…</button></div>
         <div class="cl-typebox" hidden><input type="text" class="cl-input" dir="ltr" placeholder="Your English for the Hebrew words"><button type="button" class="cl-typesave">Save</button></div>`;
     }
     const redraw = () => { drawHe(); drawEn(); drawBar(); };
     redraw();
-    // a selection in either column (while linking) is what will be linked
+    // while linking, what you highlight in either column is held until you tap that side's Select (its button lights up)
+    const markReady = () => $$(".cl-pick", bar).forEach((b) => b.classList.toggle("ready", !!cand[b.dataset.side]));
     const onSel = () => {
       if (!linking || !document.body.contains(pop)) return;
       const sel = window.getSelection(); if (!sel || sel.isCollapsed || !sel.rangeCount) return;
@@ -2962,16 +2977,26 @@ ${d.text.slice(0, 16000)}`;
       if (!col) return;
       const { list, text } = textNodes(col);
       const off = (node, o) => { const x = list.find((q) => q.n === node); return x ? x.a + o : null; };
-      const a = off(r.startContainer, r.startOffset), b = off(r.endContainer, r.endOffset);
+      let a = off(r.startContainer, r.startOffset), b = off(r.endContainer, r.endOffset);
       if (a == null || b == null || b <= a) return;
+      // whole words: a highlight that catches part of a word takes all of it (less fiddly with a finger)
+      const inWord = (ch) => !!ch && !/[\s\u05BE\u05C0\u05C3.,;:!?()[\]{}"“”—–\-/]/.test(ch);
+      while (a < b && !inWord(text[a])) a++;
+      while (b > a && !inWord(text[b - 1])) b--;
+      while (a > 0 && inWord(text[a - 1])) a--;
+      while (b < text.length && inWord(text[b])) b++;
       const ph = phraseOf(text, a, b, col === heCol ? NH : NE); if (!ph) return;
-      if (col === heCol) pend.h = ph; else pend.e = ph;
-      drawBar();
+      cand[col === heCol ? "h" : "e"] = ph; markReady();
     };
+    // starting a new highlight in a column lets go of the one held for it
+    [heCol, enCol].forEach((col) => col.addEventListener("pointerdown", () => { if (linking) { cand[col === heCol ? "h" : "e"] = null; markReady(); } }));
+    // tapping Select mustn't take the highlight away first
+    bar.addEventListener("pointerdown", (e) => { if (e.target.closest(".cl-pick")) e.preventDefault(); });
+    bar.addEventListener("mousedown", (e) => { if (e.target.closest(".cl-pick")) e.preventDefault(); });
     document.addEventListener("selectionchange", onSel);
     const obs = new MutationObserver(() => { if (!document.body.contains(pop)) { document.removeEventListener("selectionchange", onSel); obs.disconnect(); if (PG && pop._changed) pagerRefresh(pagerSpot()); } });
     obs.observe(document.body, { childList: true });
-    const addPair = (pr) => { (myPairs[key] = myPairs[key] || []).push(Object.assign({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), t: Date.now() }, pr)); saveMyPairs(); pop._changed = true; pend = { h: null, e: null }; window.getSelection().removeAllRanges(); redraw(); };
+    const addPair = (pr) => { (myPairs[key] = myPairs[key] || []).push(Object.assign({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), t: Date.now() }, pr)); saveMyPairs(); pop._changed = true; pend = { h: null, e: null }; cand = { h: null, e: null }; window.getSelection().removeAllRanges(); redraw(); };
     pop.addEventListener("click", (e) => {
       if (e.target === pop || e.target.closest(".dtp-x")) { closeDvarPopup(); return; }
       if (e.target.closest(".cmp-copy")) { copyUnit(el); return; }
@@ -2984,7 +3009,14 @@ ${d.text.slice(0, 16000)}`;
         saveMyTx(); editing = false; showPub = false; drawEn(); toast(t ? "Your translation is saved" : "Your translation is removed"); return;
       }
       if (e.target.closest(".cmp-del")) { delete myTx[key]; saveMyTx(); editing = false; drawEn(); toast("Your translation is removed"); return; }
-      if (e.target.closest(".cmp-linkbtn")) { linking = !linking; editing = false; pend = { h: null, e: null }; drawEn(); drawBar(); return; }
+      if (e.target.closest(".cmp-linkbtn")) { linking = !linking; editing = false; pend = { h: null, e: null }; cand = { h: null, e: null }; drawEn(); drawBar(); return; }
+      const pk = e.target.closest(".cl-pick");
+      if (pk) {
+        const side = pk.dataset.side;
+        if (!cand[side]) { const h = $(".cl-hint", bar); if (h) h.textContent = side === "h" ? "First highlight some words in the Hebrew, then tap Select." : "First highlight the words in the English, then tap Select."; return; }
+        pend[side] = cand[side]; cand[side] = null; window.getSelection().removeAllRanges(); drawBar(); return;
+      }
+      const cl = e.target.closest(".cl-clear"); if (cl) { pend[cl.dataset.side] = null; drawBar(); return; }
       if (e.target.closest(".cl-link")) { if (pend.h && pend.e) addPair({ hn: pend.h.n, hk: pend.h.k, ht: pend.h.t, en: pend.e.n, ek: pend.e.k, et: pend.e.t }); return; }
       if (e.target.closest(".cl-type")) { const tb = $(".cl-typebox", bar); tb.hidden = false; $(".cl-input", tb).focus(); return; }
       if (e.target.closest(".cl-typesave")) { const t = $(".cl-input", bar).value.trim(); if (t && pend.h) addPair({ hn: pend.h.n, hk: pend.h.k, ht: pend.h.t, en: "", ek: 0, et: t, own: true }); return; }
@@ -4250,6 +4282,7 @@ ${d.text.slice(0, 16000)}`;
     const st = readerState; if (!st) return false;
     const cid = st.tab, meta = commMeta(cid);
     if (settings.rashiLines && settings.rashiEn && !LEX && !force) return false;
+    if (!force && !slugs.every(countsIn)) return false;
     const out = {};
     for (const s of slugs) {
       if (!avail(meta, s)) { out[s] = { data: null, enData: null }; continue; }
@@ -4265,7 +4298,7 @@ ${d.text.slice(0, 16000)}`;
     const st = readerState; if (!st) return;
     if (commSync(slugs)) return;
     const cid = st.tab, meta = commMeta(cid);
-    await Promise.all([settings.rashiLines && settings.rashiEn ? loadLex() : null, ...slugs.map((s) => avail(meta, s)
+    await Promise.all([settings.rashiLines && settings.rashiEn ? loadLex() : null, ...slugs.map((s) => countsIn(s) ? null : fetchJSON(countsUrl(s)).catch(() => null)), ...slugs.map((s) => avail(meta, s)
       ? Promise.allSettled([loadComm(cid, s), settings.rashiEn && meta.enDir ? loadCommEn(cid, s) : null]) : null)]);
     if (readerState === st) commSync(slugs, true);
   }
@@ -4293,7 +4326,8 @@ ${d.text.slice(0, 16000)}`;
     const s = row.dataset.s, c = +row.dataset.c, v = +row.dataset.v;
     const cm = st.comm[s]; if (!cm) return;
     const list = at(cm.data, c, v), enl = at(cm.enData, c, v);
-    $(".rashi-pill", row)?.remove(); $(".rdrop", row)?.remove();
+    $(".rashi-pill", row)?.remove(); $(".rdrop", row)?.remove(); $(".mf-strip", row)?.remove();
+    const mf = mfStripHTML(s, c, v); if (mf) $(".v-en", row).insertAdjacentHTML("afterend", mf);
     row.classList.toggle("has-rashi", list.length > 0);
     const open = list.length > 0 && isOpen(s, c, v);
     row.classList.toggle("open", open);
@@ -4305,6 +4339,16 @@ ${d.text.slice(0, 16000)}`;
     }
   }
 
+  /* Scroll: under each pasuk, the meforshim switched on for Pages that comment on it, each with how many dibburei
+     hamatchil it has there (Settings › Scroll mode › Meforshim, settings.mfStrip); a tap opens the pasuk in Pages at
+     that meforash */
+  function mfStripHTML(s, c, v) {
+    if (!settings.mfStrip) return "";
+    const n = resolved.get(countsUrl(s)); if (!n) return "";
+    const on = pgComms(s).map((cm) => [cm, (n[cm.id] && n[cm.id][c - 1] && n[cm.id][c - 1][v - 1]) || 0]).filter((x) => x[1] > 0);
+    if (!on.length) return "";
+    return `<div class="mf-strip no-copy" dir="rtl">${on.map(([cm, k]) => `<button type="button" class="mf" data-cid="${cm.id}" title="${esc(cmEn(cm, s))}: ${k} comment${k > 1 ? "s" : ""} — open in Pages"><span class="he">${esc(cmHe(cm, s))}</span><span class="n">${k}</span></button>`).join("")}</div>`;
+  }
   function toggleRashi(row, force) {
     const st = readerState; if (!st || !row.classList.contains("has-rashi")) return;
     const key = `${row.dataset.s}:${row.dataset.c}:${row.dataset.v}`;
@@ -4331,6 +4375,8 @@ ${d.text.slice(0, 16000)}`;
     if (fv) { e.stopPropagation(); toggleFav(s, c, v); return; }
     const cbm = e.target.closest(".c-bm");
     if (cbm) { e.stopPropagation(); const cr = cbm.closest(".rrow"); toggleCommFav(cr.dataset.cid, cr.dataset.s, +cr.dataset.c, +cr.dataset.v, +cr.dataset.i); return; }
+    const mfb = e.target.closest(".mf-strip .mf");
+    if (mfb && !copyMode) { e.stopPropagation(); pendingComment = { cid: mfb.dataset.cid, s, c, v, i: 0 }; openPagesAt(row); return; }
     if (e.target.closest(".dt-chip, a")) return;                   // a link (a dvar Torah, …)
     if (e.target.closest(".rashi-pill")) { toggleRashi(row); return; }
     if (window.getSelection && String(window.getSelection()).length > 1) return; // selecting text
@@ -5033,14 +5079,46 @@ ${d.text.slice(0, 16000)}`;
   function acctHTML() {
     if (!cloudReady()) return `<p class="set-note">Accounts aren't switched on for this site yet.</p>`;
     if (acct) return `<div class="acct-in"><div><b>${esc(acct.email)}</b><div class="set-note acct-st">${cloudState === "syncing" ? "Syncing…" : cloudState === "error" ? "Couldn't sync — will try again" : acct.synced ? `Synced ${new Date(acct.synced).toLocaleString()}` : ""}</div></div>
-        <div class="acct-btns"><button type="button" class="acct-sync">Sync now</button><button type="button" class="acct-out">Sign out</button></div></div>`;
+        <div class="acct-btns"><button type="button" class="acct-sync">Sync now</button><button type="button" class="acct-pwchange">Change password</button><button type="button" class="acct-out">Sign out</button></div>
+        <p class="set-note acct-msg"></p></div>`;
     return `<form class="acct-form" autocomplete="on">
         <input type="email" name="email" class="acct-email" placeholder="Email" autocomplete="username" required>
         <input type="password" name="password" class="acct-pw" placeholder="Password (6+ characters)" autocomplete="current-password" required minlength="6">
         <div class="acct-btns"><button type="submit" class="acct-signin">Sign in</button><button type="button" class="acct-create">Create account</button><button type="button" class="acct-forgot">Forgot password?</button></div>
         <p class="set-note acct-msg">Keep your favourites, bookmarks, divrei Torah, your translations and settings on all your devices.</p></form>`;
   }
-  function paintAcct() { const b = $("#acctBox"); if (b) { b.innerHTML = acctHTML(); wireAcct(b); } }
+  function paintAcct() {
+    const b = $("#acctBox"); if (b) { b.innerHTML = acctHTML(); wireAcct(b); }
+    const k = $("#acctKept"); if (k) k.innerHTML = acctKeptHTML();
+    markAcctLink();
+  }
+  function markAcctLink() {
+    const l = $("#acctLink"); if (!l) return;
+    l.classList.toggle("in", !!acct); l.title = acct ? `Account · ${acct.email}` : "Account"; l.setAttribute("aria-label", l.title);
+  }
+  /* what an account keeps, with how many of each are on this device */
+  function acctKeptHTML() {
+    const nPairs = Object.values(myPairs || {}).reduce((t, l) => t + (Array.isArray(l) ? l.length : 0), 0);
+    const rows = [[iconStar, "Favourites", "מועדפים", favourites.length, "#favourites"], [iconBookmark, "Bookmarks", "סימניות", bookmarks.length, "#"],
+      [iconScrollDoc, "Divrei Torah", "דברי תורה", divrei.length, "#divrei-torah"], [iconPen, "Your translations", "התרגומים שלי", Object.keys(myTx || {}).length, ""],
+      [iconLinkP, "Linked phrases", "ביטויים מקושרים", nPairs, ""], [iconSliders, "Settings", "הגדרות", "", ""]];
+    return `<ul class="acct-kept">${rows.map(([ic, en, he, n, href]) => `<li>${href ? `<a href="${href}">` : "<span>"}${ic}<span class="en">${en}</span><span class="he">${he}</span>${n !== "" ? `<small>${n}</small>` : ""}${href ? "</a>" : "</span>"}</li>`).join("")}</ul>`;
+  }
+  /* #account — signing in and out, kept apart from Settings; the profile icon on the top bar opens it */
+  function renderAccountPage() {
+    leavePages(); setPicker(null);
+    document.title = "Account — Tanach Reader";
+    $("#app").innerHTML = `<div class="home acct-page">
+        <section class="hero off-hero"><h1 class="off-h1">חשבון</h1><p class="sub">Account</p>
+          <p class="intro">Sign in with your email and a password to keep what you save the same on all your devices.</p></section>
+        <section class="section"><div class="acct-card" id="acctBox">${acctHTML()}</div></section>
+        <section class="section"><div class="section-head"><h2>Kept in your account</h2><span class="he">נשמר בחשבון</span></div>
+          <div id="acctKept">${acctKeptHTML()}</div>
+          <p class="set-note acct-foot">Each device keeps its own copy too, so everything works offline; when you're signed in, changes go both ways the next time the device is online. Signing out leaves what's on this device here.</p></section>
+      </div>`;
+    wireAcct($("#acctBox"));
+    window.scrollTo(0, 0);
+  }
   function wireAcct(b) {
     const msg = (t) => { const m = $(".acct-msg", b); if (m) m.textContent = t; };
     const go = async (create) => {
@@ -5060,6 +5138,10 @@ ${d.text.slice(0, 16000)}`;
     }
     const sy = $(".acct-sync", b); if (sy) sy.addEventListener("click", () => cloudSync(false));
     const so = $(".acct-out", b); if (so) so.addEventListener("click", cloudSignOut);
+    const pc = $(".acct-pwchange", b);
+    if (pc) pc.addEventListener("click", async () => {
+      try { await fbAuth("sendOobCode", { requestType: "PASSWORD_RESET", email: acct.email }); msg(`A link to set a new password is on its way to ${acct.email}.`); } catch (e) { msg(fbErr(e)); }
+    });
   }
   // keep in step: when the app opens, when you come back to it, and every few minutes while it's open
   if (acct) setTimeout(() => cloudSync(), 1200);
@@ -5112,9 +5194,11 @@ ${d.text.slice(0, 16000)}`;
         ${tog("rashiOpen", "Always open")}
         ${tog("rashiEn", "English")}
         ${tog("rashiLines", "Line by line")}
-        ${tog("rashiScript", "Rashi script")}</section>`);
+        ${tog("rashiScript", "Rashi script")}</section>
+      <section class="set-sec"><h3><span class="en">Meforshim</span><span class="he">מפרשים</span></h3>
+        ${tog("mfStrip", "Under each pasuk, the meforshim on it and how many dibburei hamatchil")}
+        <p class="set-note">The meforshim switched on in Pages mode. Tap one to open the pasuk in Pages at it.</p></section>`);
     $("#settingsBody").innerHTML = `
-      ${sec("Account", "חשבון", `<div id="acctBox">${acctHTML()}</div>`, "account")}
       ${sec("Display", "תצוגה", `
         ${seg("theme", [["paper", "Parchment"], ["white", "White"], ["dark", "Night"]])}
         ${tog("listPasuk", "Pasuk list in the top bar")}
@@ -5133,7 +5217,6 @@ ${d.text.slice(0, 16000)}`;
       ${sec("Copying", "העתקה", seg("copyFmt", [["both", "Hebrew + English"], ["he", "Hebrew only"]]))}
       ${sec("Offline", "ללא חיבור", `<a class="set-link" href="#offline">Download sefarim for offline reading →</a>`)}`;
     // remember only what the reader opens or closes (drawing the panel also fires "toggle")
-    wireAcct($("#acctBox"));
     $$("#settingsBody details.mode-box > summary").forEach((sm) => sm.addEventListener("click", () => { const d = sm.parentElement; modeBoxOpen[d.dataset.mode] = !d.open; }));
     $$("#settingsBody .ord-btn").forEach((btn) => btn.addEventListener("click", () => {
       const ids = pgOrdered().map((c) => c.id), id = btn.closest(".pg-row").dataset.id;
@@ -5418,6 +5501,7 @@ ${d.text.slice(0, 16000)}`;
       renderReaderTools(); repaintComm(spot);
     }
     else if (key === "haftarah" || key === "haftCustom") rerenderKeepingPlace();
+    else if (key === "mfStrip" || (key.startsWith("pg_") && settings.mfStrip)) repaintComm(spot);   // the strip of meforshim under each pasuk
     else keep();                                                      // layout and font choices: same pasuk, same height on screen
   }
 
@@ -5425,6 +5509,35 @@ ${d.text.slice(0, 16000)}`;
   function openDialog(sel) { closeAllDialogs(); $(sel).hidden = false; document.body.style.overflow = "hidden"; }
   function closeAllDialogs() { $$(".overlay").forEach((o) => (o.hidden = true)); document.body.style.overflow = ""; }
 
+  /* phones (≤560px): find, favourites, account and settings go into a ⋯ menu, so the top bar always fits */
+  function closeMore() { const m = $("#moreMenu"), b = $("#moreBtn"); if (m && !m.hidden) { m.hidden = true; b && b.setAttribute("aria-expanded", "false"); } }
+  function wireMore() {
+    const btn = $("#moreBtn"), m = $("#moreMenu"); if (!btn || !m) return;
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (!m.hidden) { closeMore(); return; }
+      const finding = document.body.classList.contains("scroll-reader");
+      m.innerHTML = `${finding ? `<button type="button" role="menuitem" data-mm="find"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 5h9M5 9.5h6M5 14h4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="15.5" cy="14.5" r="4" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M18.5 17.5l2.5 2.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg><span class="en">Find in this sefer</span><span class="he">חיפוש בספר</span></button>` : ""}
+        <a href="#favourites" role="menuitem">${iconStar}<span class="en">Favourites</span><span class="he">מועדפים</span></a>
+        <a href="#account" role="menuitem" class="${acct ? "in" : ""}">${iconUser}<span class="en">${acct ? esc(acct.email) : "Account"}</span><span class="he">חשבון</span></a>
+        <button type="button" role="menuitem" data-mm="settings">${iconSliders}<span class="en">Settings</span><span class="he">הגדרות</span></button>`;
+      const r = btn.getBoundingClientRect();
+      m.style.top = Math.round(r.bottom + 4) + "px"; m.style.right = Math.max(6, Math.round(innerWidth - r.right)) + "px";
+      m.hidden = false; btn.setAttribute("aria-expanded", "true");
+    });
+    m.addEventListener("click", (e) => {
+      const it = e.target.closest("[role=menuitem]"); if (!it) return;
+      closeMore();
+      if (it.dataset.mm === "find") $("#findOpen").click();
+      else if (it.dataset.mm === "settings") openSettings();
+    });
+    // a tap outside only closes the menu (it doesn't also open the pasuk under it)
+    let swallowUntil = 0;
+    document.addEventListener("pointerdown", (e) => { if (!m.hidden && !e.target.closest("#moreMenu, #moreBtn")) { closeMore(); swallowUntil = Date.now() + 700; } }, true);
+    document.addEventListener("click", (e) => { if (Date.now() < swallowUntil) { swallowUntil = 0; e.preventDefault(); e.stopPropagation(); } }, true);
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeMore(); });
+    window.addEventListener("hashchange", closeMore); window.addEventListener("resize", closeMore);
+  }
   function wireChrome() {
     $("#pickerBtn").addEventListener("click", () => {
       const s = current && (current.slug || (current.p && current.p.range[0]));
@@ -5433,6 +5546,7 @@ ${d.text.slice(0, 16000)}`;
     $("#pickerBack").addEventListener("click", showBooks);
     $("#searchBtn").addEventListener("click", () => { openDialog("#searchOverlay"); $("#searchInput").value = ""; renderSearch(); setTimeout(() => $("#searchInput").focus(), 30); });
     $("#settingsBtn").addEventListener("click", () => openSettings());
+    markAcctLink(); wireMore();
     wireFind();
     $("#copyModeBtn").addEventListener("click", () => setCopyMode(!copyMode));
     $("#pgBack").addEventListener("click", () => closePages());
@@ -5518,7 +5632,7 @@ ${d.text.slice(0, 16000)}`;
   }
   /* what can be downloaded for a sefer */
   const DL_KINDS = () => [
-    { id: "text", en: "Tanach text", sub: "Hebrew + English", he: "מקרא", files: (s) => [`data/text/${s}.json`, "data/search/he.json", "data/translit.json"] },
+    { id: "text", en: "Tanach text", sub: "Hebrew + English", he: "מקרא", files: (s) => [`data/text/${s}.json`, "data/search/he.json", "data/translit.json", ...(INDEX.comm && Object.values(INDEX.comm).some((l) => l.includes(s)) ? [`data/counts/${s}.json`] : [])] },
     ...COMMENTARIES.map((c) => ({ id: c.id, en: c.en, sub: c.note ? `with English · ${c.note} only` : "with English", he: c.he,
       files: (s) => avail(c, s) ? [c.dir + s + ".json", c.enDir && c.enDir + s + ".json", c.introDir && INDEX.intros && (INDEX.intros[c.id] || []).includes(s) && c.introDir + s + ".json", hasAlign(c.id, s) && alignUrl(c.id, s), hasCl(c.id, s) && clUrl(c.id, s)].filter(Boolean) : [] })),
   ];

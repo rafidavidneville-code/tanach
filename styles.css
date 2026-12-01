@@ -1130,7 +1130,7 @@ body.home-view .hero { padding-top: 34px; }
 .sp-search input { width: 100%; box-sizing: border-box; padding: 11px 14px; border: 1px solid var(--rule); border-radius: 12px; background: var(--card);
   font: inherit; font-size: 1rem; color: var(--ink); }
 .sp-search input:focus { outline: none; border-color: var(--gold); }
-.sp-filters { display: grid; gap: 8px; margin: 10px 0 14px; }
+.sp-filters { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 10px 0 14px; }   /* (a long option in a list mustn't widen the page) */
 .sp-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .sp-chips button { border: 1px solid var(--rule); background: var(--card); color: var(--ink-2); border-radius: 999px; padding: 4px 12px; font: inherit; font-size: .85rem; cursor: pointer; }
 .sp-chips button .he { font-family: var(--f-he-display); }
@@ -1400,9 +1400,21 @@ body.scroll-reader:not(.copy-mode) .verse { cursor: pointer; }
 .cmp-link { flex: none; border: 1px solid var(--rule-2); border-radius: 12px; padding: 10px 12px; background: var(--paper-2); display: grid; gap: 8px; font-size: .9rem; }
 .cmp-link[hidden] { display: none; }
 .cl-hint { color: var(--ink-3); font-size: .82rem; }
-.cl-sel { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 8px; align-items: center; }
+.cl-sel { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 8px; align-items: stretch; }
+.cl-sel > .cl-arrow { align-self: center; }
+/* each side: what you picked (or a greyed "Hebrew" / "English"), and its Select button */
+.cl-slot { display: flex; align-items: center; gap: 6px; min-height: 40px; padding: 5px 6px 5px 10px; border: 1px solid var(--rule); border-radius: 10px; background: var(--card); }
+.cl-slot-h { flex-direction: row-reverse; padding: 5px 10px 5px 6px; }
+.cl-slot > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .cl-h { text-align: right; font-family: var(--f-he); font-size: 1.05rem; }
 .cl-e { font-family: var(--f-en); }
+.cl-ph { color: var(--ink-3); opacity: .7; font-family: var(--f-ui); font-size: .88rem; }
+.cl-pick { flex: none; border: 1px solid var(--rule); background: var(--paper-2); color: var(--ink-2); border-radius: 999px; padding: 5px 12px; font: inherit; font-size: .84rem; cursor: pointer;
+  -webkit-user-select: none; user-select: none; touch-action: manipulation; }
+.cl-pick.ready { background: var(--accent); border-color: var(--accent); color: #fff; }
+.cl-clear { flex: none; width: 26px; height: 26px; border: 0; border-radius: 50%; background: none; color: var(--ink-3); font-size: 1.1rem; line-height: 1; cursor: pointer; }
+.cl-clear:hover { background: var(--paper-2); color: var(--ink); }
+@media (max-width: 640px) { .cl-sel { grid-template-columns: minmax(0, 1fr); } .cl-sel > .cl-arrow { display: none; } .cl-slot-h { order: -1; } }
 .cl-arrow { color: var(--ink-3); }
 .cl-acts, .cl-typebox { display: flex; gap: 8px; flex-wrap: wrap; }
 .cl-typebox[hidden] { display: none; }
@@ -1432,3 +1444,46 @@ body.copy-mode .ph-mine { text-decoration: none; }
 .acct-btns .acct-forgot { border: 0; background: none; color: var(--accent); padding: 6px 4px; text-decoration: underline; }
 .acct-in { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
 .acct-st { margin: 2px 0 0; }
+
+/* Scroll: the meforshim on each pasuk (switched on for Pages) with how many dibburei hamatchil — a tap opens Pages there */
+.verse .mf-strip { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 5px; padding: 7px 0 0; direction: rtl; }
+.mf-strip .mf { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 0; padding-inline: 8px 4px; border: 1px solid var(--rule); border-radius: 999px;
+  background: transparent; color: var(--ink-2); font-family: var(--f-he-display); font-size: .8rem; line-height: 1.25; cursor: pointer; transition: border-color .15s, color .15s; }
+.mf-strip .mf .n { display: inline-grid; place-items: center; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px; background: var(--paper-2);
+  color: var(--ink-2); font-family: var(--f-ui); font-size: .64rem; font-weight: 600; }
+.mf-strip .mf:hover { border-color: var(--gold); color: var(--accent); }
+.mf-strip .mf:hover .n { background: var(--gold); color: var(--paper); }
+body.copy-mode .mf-strip .mf { cursor: inherit; }
+@media (max-width: 560px) { .mf-strip .mf { font-size: .76rem; } }
+
+/* the profile icon on the top bar (a dot when signed in) and the #account page */
+.acct-link { position: relative; }
+.acct-link.in::after { content: ""; position: absolute; top: 7px; right: 7px; width: 7px; height: 7px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 0 2px var(--paper); }
+.acct-page .acct-card { max-width: 520px; margin: 0 auto; background: var(--card); border: 1px solid var(--rule); border-radius: 14px; padding: 16px 18px; }
+.acct-page .acct-form input { font-size: 16px; }
+.acct-page .acct-msg:empty { display: none; }
+.acct-in .acct-msg { flex-basis: 100%; margin: 0; }
+.acct-kept { list-style: none; margin: 0 auto; padding: 0; max-width: 520px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.acct-kept li > a, .acct-kept li > span { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border: 1px solid var(--rule); border-radius: 10px; color: var(--ink-2); text-decoration: none; }
+.acct-kept li > a:hover { border-color: var(--gold); color: var(--accent); }
+.acct-kept svg { color: var(--gold); flex-shrink: 0; }
+.acct-kept .he { font-family: var(--f-he-display); color: var(--ink-3); font-size: .9rem; margin-inline-start: auto; }
+.acct-kept small { font-variant-numeric: tabular-nums; color: var(--ink-3); min-width: 1.5em; text-align: end; }
+.acct-foot { max-width: 520px; margin: 12px auto 0; text-align: center; }
+@media (max-width: 480px) { .acct-kept { grid-template-columns: 1fr; } }
+
+/* phones: find, favourites, account and settings live in a ⋯ menu, so the top bar always fits */
+.topbar-actions .more-btn { display: none; }
+@media (max-width: 560px) {
+  .topbar-actions .more-btn { display: inline-grid; }
+  .topbar-actions #findOpen, .topbar-actions #favLink, .topbar-actions #acctLink, .topbar-actions #settingsBtn { display: none !important; }
+}
+.more-menu { position: fixed; z-index: 60; min-width: 220px; max-width: calc(100vw - 12px); padding: 6px; border-radius: 14px; background: var(--card); border: 1px solid var(--rule);
+  box-shadow: 0 12px 32px rgba(40, 28, 10, .18); display: grid; gap: 2px; }
+.more-menu[hidden] { display: none; }
+.more-menu > a, .more-menu > button { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 0; border-radius: 9px; background: none; color: var(--ink);
+  font: inherit; font-size: .95rem; text-decoration: none; text-align: start; cursor: pointer; }
+.more-menu > a:hover, .more-menu > button:hover, .more-menu > a:focus-visible, .more-menu > button:focus-visible { background: var(--paper-2); }
+.more-menu svg { color: var(--gold); flex-shrink: 0; }
+.more-menu .en { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.more-menu .he { margin-inline-start: auto; padding-inline-start: 12px; font-family: var(--f-he-display); color: var(--ink-3); font-size: .9rem; }
