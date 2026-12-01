@@ -871,6 +871,13 @@ body.pages-mode .brand-en { display: none; }
 .pg-ccopy svg { width: 14px; height: 14px; }
 .pg-ccopy:hover { opacity: 1; color: var(--accent); background: var(--paper-2); }
 body.copy-mode .pg-ccopy { opacity: 1; color: var(--accent); }
+/* …and the star (this comment in the favourites), gold when it is one */
+.pg-cfav { display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; margin-inline-end: 3px; vertical-align: -5px; border: 0; border-radius: 6px;
+  background: transparent; color: var(--ink-3); opacity: .55; cursor: pointer; }
+.pg-cfav svg { width: 14px; height: 14px; }
+.pg-cfav:hover { opacity: 1; color: var(--gold); background: var(--paper-2); }
+.pg-cfav.on { opacity: 1; color: var(--gold); }
+.pg-cfav.on svg path { fill: currentColor; }
 /* the dibbur hamatchil: tap it for the translation */
 .pg-c b.dh { cursor: pointer; border-radius: 3px; text-decoration: underline dotted color-mix(in srgb, var(--accent) 45%, transparent); text-underline-offset: 5px; text-decoration-thickness: 1px; }
 .pg-c b.dh:hover, .pg-c b.dh:focus-visible { background: color-mix(in srgb, var(--hl) 60%, transparent); outline: none; }

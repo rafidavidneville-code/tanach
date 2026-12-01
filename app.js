@@ -351,8 +351,8 @@
   const isIntroFav = (cid, s, key, p) => favourites.some((f) => f.kind === "intro" && f.cid === cid && f.b === s && f.key === key && f.p === p);
   function toggleCommFav(cid, s, c, v, i) {
     const m = commMeta(cid);
-    if (isCommFav(cid, s, c, v, i)) { favourites = favourites.filter((f) => !(f.cid === cid && f.kind !== "intro" && f.b === s && f.c === c && f.v === v && f.i === i)); toast("Removed from favourites"); }
-    else { favourites.push({ b: s, c, v, cid, i, t: Date.now() }); toast(`★ ${m ? m.en : cid} on ${refEn(s, c, v)} added to favourites`); }
+    if (isCommFav(cid, s, c, v, i)) { favourites = favourites.filter((f) => !(f.cid === cid && f.kind !== "intro" && f.b === s && f.c === c && f.v === v && f.i === i)); toast(PG ? "הוסר מהמועדפים" : "Removed from favourites"); }
+    else { favourites.push({ b: s, c, v, cid, i, t: Date.now() }); toast(PG ? `★ ${m ? m.he : cid} על ${book(s).he} ${plainGem(c)}:${plainGem(v)} — נוסף למועדפים` : `★ ${m ? m.en : cid} on ${refEn(s, c, v)} added to favourites`); }
     store.set("favourites", favourites); syncCommMarks(cid, s, c, v, i);
   }
   function toggleIntroFav(cid, s, key, p, c, v) {
@@ -367,6 +367,7 @@
     const on = isCommFav(cid, s, c, v, i);
     $$(`.rrow[data-cid="${cid}"][data-s="${s}"][data-c="${c}"][data-v="${v}"][data-i="${i}"] .c-bm`).forEach((b) => { b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); });
     $$(`.tx-fav[data-cf="${cid}:${s}:${c}:${v}:${i}"]`).forEach((b) => setTxFav(b, on));
+    $$(`.pg-c[data-cid="${cid}"][data-s="${s}"][data-c="${c}"][data-v="${v}"][data-i="${i}"] .pg-cfav`).forEach((b) => { b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); });
   }
   // what used to be a comment bookmark is a favourite now
   (() => {
@@ -2558,11 +2559,16 @@ ${d.text.slice(0, 16000)}`;
     for (const cm of pgComms(s)) {
       const list = at(resolved.get(commUrl(cm.id, s)), c, v); if (!list.length) continue;
       body += `<h3 class="pg-cname"><span class="he">${cm.he}</span></h3>
-        ${list.map((x, i) => `<div class="pg-c cu${commPicks.has(cpKey(cm.id, s, c, v, i)) ? " picked" : ""}" data-anchor="c:${cm.id}:${i}" data-kind="comm" data-cid="${cm.id}" data-s="${s}" data-c="${c}" data-v="${v}" data-i="${i}"><button type="button" class="pg-ccopy" aria-label="Copy this comment" title="Copy this comment">${iconCopy}</button><div class="cu-he">${pgHebHTML(x, true)}</div></div>`).join("")}`;
+        ${list.map((x, i) => `<div class="pg-c cu${commPicks.has(cpKey(cm.id, s, c, v, i)) ? " picked" : ""}" data-anchor="c:${cm.id}:${i}" data-kind="comm" data-cid="${cm.id}" data-s="${s}" data-c="${c}" data-v="${v}" data-i="${i}"><button type="button" class="pg-ccopy" aria-label="Copy this comment" title="Copy this comment">${iconCopy}</button>${pgCFav(cm.id, s, c, v, i)}<div class="cu-he">${pgHebHTML(x, true)}</div></div>`).join("")}`;
     }
     return body || `<p class="pg-none">אין פירוש על פסוק זה</p>`;
   }
   /* the pasuk as Pages sets it: its letters (nikkud / ta'amim as set), without the marks of the Scroll text */
+  /* the star before each dibbur hamatchil: this comment in the favourites */
+  function pgCFav(cid, s, c, v, i) {
+    const on = isCommFav(cid, s, c, v, i);
+    return `<button type="button" class="pg-cfav${on ? " on" : ""}" aria-pressed="${on}" aria-label="Favourite this comment" title="Add this comment to your favourites">${iconStar}</button>`;
+  }
   function pasukPlainHTML(raw) {
     const t = document.createElement("template"); t.innerHTML = raw || "";
     return esc(heText(norm(cleanFrag(t.content).textContent)));
@@ -2804,6 +2810,8 @@ ${d.text.slice(0, 16000)}`;
       if (cp) { const u = $("#pgTop .pg-pasuk.cu"); if (u) copyUnit(u); return; }
       const cc = e.target.closest(".pg-ccopy");
       if (cc) { copyUnit(cc.closest(".cu")); return; }
+      const cf = e.target.closest(".pg-cfav");
+      if (cf) { const d = cf.closest(".pg-c").dataset; toggleCommFav(d.cid, d.s, +d.c, +d.v, +d.i); return; }
       const ho = e.target.closest(".haft-opt");
       if (ho) {
         const pid = ho.dataset.pid;
