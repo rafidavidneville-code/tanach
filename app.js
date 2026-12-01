@@ -59,6 +59,7 @@
     bookmarks: { list: true, id: (b) => (b.cid ? `c:${b.cid}:${b.b}:${b.c}:${b.v}:${b.i}` : `p:${b.b}:${b.c}:${b.v}`), ts: (b) => b.t || 0 },
     divrei: { list: true, id: (d) => d.id, ts: (d) => d.u || d.t || 0 },
     mytx: { map: true, ts: (x) => (x && x.t) || 0 },
+    myhe: { map: true, ts: (x) => (x && x.t) || 0 },
     pairs: { pairs: true },
     settings: { whole: true },
     last: { whole: true, lazy: true },        // (where you are reading: sent with the next sync, not on every move)
@@ -2570,7 +2571,7 @@ ${d.text.slice(0, 16000)}`;
           const c = commMeta(cid);
           return `<h3 class="pg-cname"><span class="he">${esc(cmHe(c, it.s || PG.slug))}</span></h3>` + secs.map((sc) =>
             `${secs.length > 1 ? `<h4 class="pg-subname"><span class="he">${esc(sc.he)}</span></h4>` : ""}
-            ${sc.he_p.map((p, i) => `<p class="pg-para${c.enDir && sc.en_p && sc.en_p[i] ? " has-en" : ""}" data-anchor="i:${cid}:${esc(sc.key)}:${i}" data-cid="${cid}" data-key="${esc(sc.key)}" data-p="${i}">${markMine(`i:${cid}:${PG.slug}:${sc.key}:${i}`, pgHebHTML(p, false))}</p>`).join("")}`).join("");
+            ${sc.he_p.map((p, i) => `<p class="pg-para${c.enDir && sc.en_p && sc.en_p[i] ? " has-en" : ""}" data-anchor="i:${cid}:${esc(sc.key)}:${i}" data-cid="${cid}" data-key="${esc(sc.key)}" data-p="${i}">${(() => { const k = `i:${cid}:${PG.slug}:${sc.key}:${i}`, mh = myHeOf(k); return markMine(k, pgHebHTML(mh || p, false, !!mh)); })()}</p>`).join("")}`).join("");
         }).join(""),
       };
     }
@@ -2604,7 +2605,7 @@ ${d.text.slice(0, 16000)}`;
     for (const cm of pgComms(s)) {
       const list = at(resolved.get(commUrl(cm.id, s)), c, v); if (!list.length) continue;
       body += `<h3 class="pg-cname"><span class="he">${esc(cmHe(cm, s))}</span></h3>
-        ${list.map((x, i) => `<div class="pg-c cu${commPicks.has(cpKey(cm.id, s, c, v, i)) ? " picked" : ""}" data-anchor="c:${cm.id}:${i}" data-kind="comm" data-cid="${cm.id}" data-s="${s}" data-c="${c}" data-v="${v}" data-i="${i}"><button type="button" class="pg-ccopy" aria-label="Copy this comment" title="Copy this comment">${iconCopy}</button>${pgCFav(cm.id, s, c, v, i)}<div class="cu-he">${markMine(`c:${cm.id}:${s}:${c}:${v}:${i}`, pgHebHTML(x, true))}</div></div>`).join("")}`;
+        ${list.map((x, i) => `<div class="pg-c cu${commPicks.has(cpKey(cm.id, s, c, v, i)) ? " picked" : ""}" data-anchor="c:${cm.id}:${i}" data-kind="comm" data-cid="${cm.id}" data-s="${s}" data-c="${c}" data-v="${v}" data-i="${i}"><button type="button" class="pg-ccopy" aria-label="Copy this comment" title="Copy this comment">${iconCopy}</button>${pgCFav(cm.id, s, c, v, i)}<div class="cu-he">${(() => { const k = `c:${cm.id}:${s}:${c}:${v}:${i}`, mh = myHeOf(k); return markMine(k, pgHebHTML(mh || x, true, !!mh)); })()}</div></div>`).join("")}`;
     }
     return body || `<p class="pg-none">אין פירוש על פסוק זה</p>`;
   }
@@ -2624,11 +2625,13 @@ ${d.text.slice(0, 16000)}`;
      (its <br>s; a later paragraph's own opening words, in bold in the source, stay bold) — nothing split that isn't */
   const PP = `<span class="pp" aria-hidden="true"></span>`;
   const RE_BR = /(?:\s*<br\s*\/?>\s*)+/i;
-  function pgHebHTML(heHtml, comm) {
+  function pgHebHTML(heHtml, comm, keepBold) {
     const parts = String(heHtml || "").split(RE_BR).filter((x) => x.replace(/<[^>]+>/g, "").trim());
-    const H = extractDH(heComm(parts[0] || ""));
-    const head = `${H.dh ? `<b class="dh"${comm ? ` role="button" tabindex="0" title="Translation"` : ""}>${esc(H.dh)}</b> ` : ""}${esc(H.rest)}`;
-    return [head, ...parts.slice(1).map((x) => { const X = extractDH(heComm(x)); return `${X.dh ? `<b class="sdh">${esc(X.dh)}</b> ` : ""}${esc(X.rest)}`; })].join(PP);
+    // (your own layout of the Hebrew: bold anywhere in it is shown, not only at the start)
+    const R = (X) => (keepBold ? esc(X.rest).replace(/\uE000/g, "<b>").replace(/\uE001/g, "</b>") : esc(X.rest));
+    const H = extractDH(heComm(parts[0] || ""), keepBold);
+    const head = `${H.dh ? `<b class="dh"${comm ? ` role="button" tabindex="0" title="Translation"` : ""}>${esc(H.dh)}</b> ` : ""}${R(H)}`;
+    return [head, ...parts.slice(1).map((x) => { const X = extractDH(heComm(x), keepBold); return `${X.dh ? `<b class="sdh">${esc(X.dh)}</b> ` : ""}${R(X)}`; })].join(PP);
   }
   /* turn to the page a block of the page is on, and flash it */
   function pgShowBlock(el) {
@@ -2773,10 +2776,26 @@ ${d.text.slice(0, 16000)}`;
     }
   }
   /* swipe, wheel and the arrow keys: page by page, then on to the next (previous) pasuk */
-  function pagerStep(dir) {
+  /* which parsha a page belongs to (a haftarah to its own parsha; the sefer's introductions to its first) */
+  function pgParshaOf(it) {
+    if (!it) return null;
+    if (it.type === "haft") return it.pid;
+    if (it.type === "intro") { if (it.parsha) return it.parsha; const f = INDEX.parshiot.find((p) => p.range[0] === PG.slug); return f ? f.id : null; }
+    const p = parshiotAt(PG.slug, it.c, it.v)[0]; return p ? p.id : null;
+  }
+  function pagerStep(dir, swipe) {
     if (!PG) return;
     if (dir > 0 && PG.page < PG.pages - 1) { PG.page++; pagerMove(); return; }
     if (dir < 0 && PG.page > 0) { PG.page--; pagerMove(); return; }
+    // a swipe back stops at the start of the parsha (the buttons still go on back)
+    if (swipe && dir < 0 && book(PG.slug).section === "torah") {
+      const i = pgNextIdx(-1), here = pgParshaOf(PG.items[PG.idx]);
+      if (i < 0 || pgParshaOf(PG.items[i]) !== here) {
+        pagerMove();
+        const p = INDEX.parshiot.find((x) => x.id === here); toast(p ? `תחילת פרשת ${p.he}` : "תחילת הפרשה");
+        return;
+      }
+    }
     const i = pgNextIdx(dir);
     if (i >= 0) { pagerShow(i, dir > 0 ? 0 : "last", dir); return; }
     pasukStep(dir);                                                     // on into the next (previous) sefer
@@ -2836,6 +2855,42 @@ ${d.text.slice(0, 16000)}`;
      key: "c:cid:s:c:v:i" for a comment, "i:cid:s:key:p" for an introduction paragraph. Kept with your account. */
   let myTx = store.get("mytx", {}), myPairs = store.get("pairs", {});
   const saveMyTx = () => store.set("mytx", myTx), saveMyPairs = () => store.set("pairs", myPairs);
+  /* your layout of a comment's Hebrew (store "myhe", key → {he, t}): only its paragraph breaks, punctuation and bold
+     can differ from the source — the words, letters and vowels are checked to be the same (heSig) */
+  let myHe = store.get("myhe", {});
+  const saveMyHe = () => store.set("myhe", myHe);
+  const myHeOf = (key) => (myHe[key] && myHe[key].he) || null;
+  const heSig = (t) => String(t || "").replace(/[^\u0591-\u05BD\u05BF\u05C1\u05C2\u05C4\u05C5\u05C7\u05D0-\u05EAa-zA-Z0-9]/g, "");
+  /* the source HTML as the editor shows it: text, bold and paragraph breaks only */
+  function heEditHTML(html) {
+    const t = document.createElement("template"); t.innerHTML = html || "";
+    t.content.querySelectorAll("sup, i.footnote, .footnote").forEach((n) => n.remove());
+    const walk = (node) => [...node.childNodes].map((n) => n.nodeType === 3 ? esc(n.data) : n.nodeName === "BR" ? "<br>" : /^(B|STRONG)$/.test(n.nodeName) ? `<b>${walk(n)}</b>` : walk(n)).join("");
+    return walk(t.content).replace(/(\s*<br>\s*)+/g, "<br>").replace(/^(<br>)+|(<br>)+$/g, "");
+  }
+  /* what's in the editor, back to the stored form: bold as the page shows it, a <br> between paragraphs */
+  function heEditSerialize(ed) {
+    const toks = [];
+    const blockish = (n) => n.nodeType === 1 && /^(DIV|P)$/.test(n.nodeName);
+    const walk = (node) => {
+      for (const n of node.childNodes) {
+        if (n.nodeType === 3) { if (n.data) toks.push({ t: n.data, b: parseInt(getComputedStyle(n.parentElement).fontWeight, 10) >= 600 }); }
+        else if (n.nodeName === "BR") toks.push({ br: true });
+        else if (blockish(n)) { if (toks.length) toks.push({ br: true }); walk(n); }
+        else if (n.nodeType === 1) walk(n);
+      }
+    };
+    walk(ed);
+    let out = "", inB = false;
+    for (const k of toks) {
+      if (k.br) { if (inB) { out += "</b>"; inB = false; } out += "<br>"; continue; }
+      const bold = k.b && k.t.trim() ? true : k.t.trim() ? false : inB;
+      if (bold && !inB) { out += "<b>"; inB = true; } else if (!bold && inB) { out += "</b>"; inB = false; }
+      out += esc(k.t);
+    }
+    if (inB) out += "</b>";
+    return out.replace(/\u00A0/g, " ").replace(/(\s*<br>\s*)+/g, "<br>").replace(/^(<br>)+|(<br>)+$/g, "").replace(/<b>(\s*)<\/b>/g, "$1").replace(/<\/b>(\s*)<b>/g, "$1");
+  }
   const txKeyOf = (comm, d, s) => (comm ? `c:${d.cid}:${s}:${+d.c}:${+d.v}:${+d.i}` : `i:${d.cid}:${s}:${d.key}:${+d.p}`);
   const mineHTML = (t) => esc(String(t || "").trim()).split(/\n\s*\n/).map((x) => x.replace(/\n/g, "<br>")).join(PP);
   const NH = (ch) => (/[\u05D0-\u05EA]/.test(ch) ? ch : ""), NE = (ch) => (/[a-z0-9\u00C0-\u024F]/i.test(ch) ? ch.toLowerCase() : "");
@@ -2989,11 +3044,12 @@ ${d.text.slice(0, 16000)}`;
       });
     }
     const seq = mineSeq(), i = seq.findIndex((x) => x.key === P.key && x.n === n);
+    const big = !P.loading && ((sg.en || "").length > 300 || heTxt.split(/\s+/).length > 45);   // too much for the strip
     st.innerHTML = `<button type="button" class="pgp-step" data-d="1" aria-label="Next phrase" ${i < seq.length - 1 ? "" : "disabled"}>‹</button>
       <div class="pgp-mid">
         <div class="pgp-top"><span class="pgp-src">${esc(label)}</span><button type="button" class="pgp-open" title="Open the whole comment, to link or edit phrases">⇄ Open</button><button type="button" class="pgp-x" aria-label="Close">${iconX}</button></div>
         <div class="pgp-he he" dir="rtl">${esc(heTxt)}</div>
-        <div class="pgp-en" dir="ltr">${P.loading ? `<span class="pgp-none">…</span>` : sg.en ? esc(sg.en) : `<span class="pgp-none">No English for these words yet — link them with ⇄ Open.</span>`}</div>
+        <div class="pgp-en" dir="ltr">${P.loading ? `<span class="pgp-none">…</span>` : big ? `<span class="pgp-none">A long stretch —</span> <button type="button" class="pgp-open pgp-big">open it in the popup</button>` : sg.en ? esc(sg.en) : `<span class="pgp-none">No English for these words yet — link them with ⇄ Open.</span>`}</div>
       </div>
       <button type="button" class="pgp-step" data-d="-1" aria-label="Previous phrase" ${i > 0 ? "" : "disabled"}>›</button>`;
     st.hidden = false;
@@ -3048,14 +3104,19 @@ ${d.text.slice(0, 16000)}`;
           <button type="button" class="cmp-edit"><span>✎ My translation</span></button>
           <button type="button" class="cmp-linkbtn"><span>⇄ Link phrases</span></button>
           <button type="button" class="cmp-revall" hidden><span>↺ Revert all</span></button>
+          <button type="button" class="cmp-heedit"><span>✎ Hebrew layout</span></button>
+          <button type="button" class="cmp-herev" hidden><span>↺ Revert Hebrew</span></button>
         </div>
       </div>`;
     document.body.append(pop);
     const heCol = $(".cmp-he", pop), enCol = $(".cmp-en", pop), bar = $(".cmp-link", pop);
     const pairs = () => myPairs[key] || [];
     const mine = () => myTx[key] && myTx[key].en ? myTx[key] : null;
+    const curHe = () => myHeOf(key) || heHtml;
+    let heEditing = false, heGood = "";
     function drawHe() {
-      heCol.innerHTML = pgHebHTML(heHtml, false);
+      if (heEditing) { drawHeEditor(); return; }
+      heCol.innerHTML = pgHebHTML(curHe(), false, !!myHeOf(key));
       pairs().forEach((pr, k) => { const r = findPhrase(textNodes(heCol).text, pr.hn, pr.hk, NH); if (r) wrapRange(heCol, r[0], r[1], () => { const m = document.createElement("mark"); m.className = `pair p${k % 6}${pairEdited(pr) ? " ed" : ""}`; m.dataset.pid = pr.id; return m; }); });
     }
     function drawEn() {
@@ -3093,7 +3154,45 @@ ${d.text.slice(0, 16000)}`;
     // the Revert all button, while this comment has any of your own English
     const edCount = () => pairs().filter(pairEdited).length;
     const paintRevAll = () => { const b = $(".cmp-revall", pop); if (b) b.hidden = !(edCount() || mine()); };
-    const redraw = () => { drawHe(); drawEn(); drawBar(); paintRevAll(); };
+    const redraw = () => { drawHe(); drawEn(); drawBar(); paintRevAll(); paintHeBtns(); };
+    const paintHeBtns = () => {
+      const r = $(".cmp-herev", pop); if (r) r.hidden = !myHeOf(key) || heEditing;
+      const e = $(".cmp-heedit span", pop); if (e) e.textContent = heEditing ? "✕ Close Hebrew layout" : "✎ Hebrew layout";
+    };
+    /* the Hebrew editor: paragraph breaks (Enter or ¶), punctuation and bold (B) — anything that would change a word is refused */
+    const PUNCT = /^[\s.,:;!?"'״׳()[\]{}\-–—…־׀׃·]*$/;
+    const origSig = heSig((() => { const d = document.createElement("div"); d.innerHTML = heEditHTML(heHtml); return d.textContent; })());
+    function drawHeEditor() {
+      heCol.innerHTML = `<div class="he-tools no-tx"><button type="button" class="he-b" title="Bold — select words first"><b>B</b></button><button type="button" class="he-para" title="A new paragraph where the cursor is">¶</button><span class="he-hint">Paragraphs, punctuation and bold only — the words stay as they are.</span></div>
+        <div class="he-ed" contenteditable="true" dir="rtl" spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off">${heEditHTML(curHe())}</div>
+        <div class="he-acts no-tx"><button type="button" class="he-save">Save</button><button type="button" class="he-cancel">Cancel</button></div>`;
+      const ed = $(".he-ed", heCol); heGood = ed.innerHTML;
+      const hint = (t) => { const h = $(".he-hint", heCol); if (h) { h.textContent = t; h.classList.add("warn"); clearTimeout(h._t); h._t = setTimeout(() => { h.textContent = "Paragraphs, punctuation and bold only — the words stay as they are."; h.classList.remove("warn"); }, 2600); } };
+      const touchesWords = (e) => {
+        const rs = e.getTargetRanges ? e.getTargetRanges() : [];
+        for (const sr of rs) { const r = document.createRange(); try { r.setStart(sr.startContainer, sr.startOffset); r.setEnd(sr.endContainer, sr.endOffset); } catch { return true; } if (heSig(r.toString())) return true; }
+        if (!rs.length) { const sel = getSelection(); if (sel.rangeCount && !sel.isCollapsed && heSig(sel.toString())) return true; }
+        return false;
+      };
+      ed.addEventListener("beforeinput", (e) => {
+        const t = e.inputType || "";
+        if (t === "historyUndo" || t === "historyRedo" || t === "formatBold") return;
+        if (t.startsWith("format")) { e.preventDefault(); return; }
+        if (t === "insertParagraph" || t === "insertLineBreak") { if (touchesWords(e)) { e.preventDefault(); hint("That would change the words."); } return; }
+        if (t.startsWith("insert")) {
+          const data = e.data != null ? e.data : e.dataTransfer ? e.dataTransfer.getData("text/plain") : "";
+          if (!PUNCT.test(data || "") || touchesWords(e)) { e.preventDefault(); hint("Only punctuation can be typed here — the words can't be changed."); }
+          return;
+        }
+        if (t.startsWith("delete") && touchesWords(e)) { e.preventDefault(); hint("Words can't be deleted — only punctuation and paragraph breaks."); }
+      });
+      // anything that got past (a keyboard's own correction, say) is undone
+      ed.addEventListener("input", () => { if (heSig(ed.textContent) !== origSig) { ed.innerHTML = heGood; hint("That would change the words — undone."); } else heGood = ed.innerHTML; });
+      ed.addEventListener("paste", (e) => { const t = (e.clipboardData && e.clipboardData.getData("text/plain")) || ""; if (!PUNCT.test(t)) { e.preventDefault(); hint("Only punctuation can be pasted."); } });
+      const keep = (e) => { if (e.target.closest(".he-b, .he-para")) e.preventDefault(); };   // the buttons mustn't take the cursor away
+      $(".he-tools", heCol).addEventListener("pointerdown", keep); $(".he-tools", heCol).addEventListener("mousedown", keep);
+      ed.focus();
+    }
     redraw();
     // while linking, what you highlight in either column is held until you tap that side's Select (its button lights up)
     const markReady = () => { $$(".cl-pick", bar).forEach((b) => b.classList.toggle("ready", !!cand[b.dataset.side])); const t = $(".cl-type", bar); if (t) t.disabled = !(pend.h || cand.h); };
@@ -3154,6 +3253,21 @@ ${d.text.slice(0, 16000)}`;
     }
     pop.addEventListener("click", (e) => {
       if (e.target === pop || e.target.closest(".dtp-x")) { closeDvarPopup(); return; }
+      if (e.target.closest(".cmp-heedit")) { heEditing = !heEditing; if (heEditing) { linking = false; editing = false; drawEn(); drawBar(); } drawHe(); paintHeBtns(); return; }
+      if (e.target.closest(".he-cancel")) { heEditing = false; drawHe(); paintHeBtns(); return; }
+      if (e.target.closest(".he-b")) { try { document.execCommand("styleWithCSS", false, false); } catch {} document.execCommand("bold"); return; }
+      if (e.target.closest(".he-para")) { const ed = $(".he-ed", heCol); if (ed && ed.contains(getSelection().anchorNode)) document.execCommand("insertParagraph"); return; }
+      if (e.target.closest(".he-save")) {
+        const ed = $(".he-ed", heCol); if (!ed) return;
+        const out = heEditSerialize(ed);
+        if (heSig((() => { const d = document.createElement("div"); d.innerHTML = out; return d.textContent; })()) !== origSig) { toast("The words changed — not saved"); return; }
+        if (out === heEditHTML(heHtml)) delete myHe[key]; else myHe[key] = { he: out, t: Date.now() };
+        saveMyHe(); heEditing = false; pop._changed = true; redraw(); toast(myHe[key] ? "Your Hebrew layout is saved" : "Back to the original Hebrew"); return;
+      }
+      if (e.target.closest(".cmp-herev")) {
+        if (!confirm(`Go back to the original Hebrew of this ${comm ? "dibbur hamatchil" : "paragraph"} — its paragraphs, punctuation and bold as in the source?`)) return;
+        delete myHe[key]; saveMyHe(); pop._changed = true; redraw(); toast("Back to the original Hebrew"); return;
+      }
       if (e.target.closest(".cmp-copy")) { copyUnit(el); return; }
       if (e.target.closest(".cmp-swap")) { showPub = !showPub; drawEn(); return; }
       if (e.target.closest(".cmp-edit")) { editing = true; linking = false; drawEn(); drawBar(); return; }
@@ -3164,7 +3278,7 @@ ${d.text.slice(0, 16000)}`;
         saveMyTx(); editing = false; showPub = false; drawEn(); toast(t ? "Your translation is saved" : "Your translation is removed"); return;
       }
       if (e.target.closest(".cmp-del")) { delete myTx[key]; saveMyTx(); editing = false; drawEn(); toast("Your translation is removed"); return; }
-      if (e.target.closest(".cmp-linkbtn")) { linking = !linking; editing = false; pend = { h: null, e: null }; cand = { h: null, e: null }; drawEn(); drawBar(); return; }
+      if (e.target.closest(".cmp-linkbtn")) { if (heEditing) { heEditing = false; drawHe(); paintHeBtns(); } linking = !linking; editing = false; pend = { h: null, e: null }; cand = { h: null, e: null }; drawEn(); drawBar(); return; }
       const pk = e.target.closest(".cl-pick");
       if (pk) {
         const side = pk.dataset.side;
@@ -3302,7 +3416,7 @@ ${d.text.slice(0, 16000)}`;
     vp.addEventListener("touchend", () => {
       if (x0 == null) return;
       x0 = null;
-      if (horiz && Math.abs(dx) > 45) { PG.swiped = true; setTimeout(() => PG && (PG.swiped = false), 60); pagerStep(dx > 0 ? 1 : -1); }
+      if (horiz && Math.abs(dx) > 45) { PG.swiped = true; setTimeout(() => PG && (PG.swiped = false), 60); pagerStep(dx > 0 ? 1 : -1, true); }
       else pagerMove();
     });
     // desktop: wheel / trackpad turn pages too
@@ -4458,7 +4572,7 @@ ${d.text.slice(0, 16000)}`;
     const meta = commMeta(cid);
     return `<div class="rdrop">
       <div class="rdrop-head no-copy"><span class="en">${esc(meta.en)}</span><span class="he">${meta.he}</span></div>
-      ${list.map((x, i) => commentRow(cid, s, c, v, i, x, enl[i])).join("")}
+      ${list.map((x, i) => commentRow(cid, s, c, v, i, myHeOf(`c:${cid}:${s}:${c}:${v}:${i}`) || x, enl[i])).join("")}
     </div>`;
   }
 
@@ -4695,7 +4809,7 @@ ${d.text.slice(0, 16000)}`;
   }
 
   function commData(u) {
-    const he = at(resolved.get(commUrl(u.cid, u.s)), u.c, u.v)[u.i] || "";
+    const he = myHeOf(`c:${u.cid}:${u.s}:${u.c}:${u.v}:${u.i}`) || at(resolved.get(commUrl(u.cid, u.s)), u.c, u.v)[u.i] || "";
     const mine = myTx[`c:${u.cid}:${u.s}:${u.c}:${u.v}:${u.i}`];
     let en = mine && mine.en ? mineHTML(mine.en) : at(resolved.get(commEnUrl(u.cid, u.s)), u.c, u.v)[u.i] || "";
     const eds = (myPairs[`c:${u.cid}:${u.s}:${u.c}:${u.v}:${u.i}`] || []).filter((p) => p.my != null);
@@ -5248,6 +5362,7 @@ ${d.text.slice(0, 16000)}`;
     if (keys.includes("bookmarks")) bookmarks = store.get("bookmarks", []);
     if (keys.includes("divrei")) { divrei = store.get("divrei", []); DT_INDEX = null; }
     if (keys.includes("mytx")) myTx = store.get("mytx", {});
+    if (keys.includes("myhe")) myHe = store.get("myhe", {});
     if (keys.includes("pairs")) myPairs = store.get("pairs", {});
     if (keys.includes("settings")) { const view = settings.view; Object.assign(settings, store.get("settings", {}), { view }); applySettings(); }
     if (PG) pagerRefresh(pagerSpot());
@@ -5291,7 +5406,7 @@ ${d.text.slice(0, 16000)}`;
     const nPairs = Object.values(myPairs || {}).reduce((t, l) => t + (Array.isArray(l) ? l.length : 0), 0);
     const rows = [[iconStar, "Favourites", "מועדפים", favourites.length, "#favourites"], [iconBookmark, "Bookmarks", "סימניות", bookmarks.length, "#"],
       [iconScrollDoc, "Divrei Torah", "דברי תורה", divrei.length, "#divrei-torah"], [iconPen, "Your translations", "התרגומים שלי", Object.keys(myTx || {}).length, ""],
-      [iconLinkP, "Linked phrases", "ביטויים מקושרים", nPairs, ""], [iconSliders, "Settings", "הגדרות", "", ""]];
+      [iconLinkP, "Linked phrases", "ביטויים מקושרים", nPairs, ""], [iconPen, "Your Hebrew layouts", "עיצוב העברית", Object.keys(myHe || {}).length, ""], [iconSliders, "Settings", "הגדרות", "", ""]];
     return `<ul class="acct-kept">${rows.map(([ic, en, he, n, href]) => `<li>${href ? `<a href="${href}">` : "<span>"}${ic}<span class="en">${en}</span><span class="he">${he}</span>${n !== "" ? `<small>${n}</small>` : ""}${href ? "</a>" : "</span>"}</li>`).join("")}</ul>`;
   }
   /* #account — signing in and out, kept apart from Settings; the profile icon on the top bar opens it */
