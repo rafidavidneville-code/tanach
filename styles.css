@@ -1432,22 +1432,17 @@ mark.pair.on { outline: 2px solid var(--accent); }
 body.copy-mode .ph-mine { text-decoration: none; }
 .pg-phrase { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(60px + env(safe-area-inset-bottom)); width: min(820px, calc(100% - 16px)); z-index: 35;
   background: var(--card); border: 1px solid var(--rule); border-radius: 14px; box-shadow: 0 8px 26px rgba(0, 0, 0, .2);
-  display: grid; grid-template-columns: 52px minmax(0, 1fr) 52px; align-items: stretch; max-height: 34vh; overflow: hidden; }
+  display: grid; grid-template-columns: 52px minmax(0, 1fr) 52px; align-items: stretch; overflow: hidden; }
 .pg-phrase.top { bottom: auto; top: 8px; }
 .pg-phrase[hidden] { display: none; }
 .pgp-step { border: 0; background: transparent; color: var(--accent); font-size: 2.5rem; line-height: 1; cursor: pointer; padding: 0 0 6px; }
 .pgp-step:hover:not(:disabled) { background: var(--paper-2); }
 .pgp-step:disabled { opacity: .25; cursor: default; }
-.pgp-mid { min-width: 0; display: flex; flex-direction: column; gap: 3px; padding: 6px 2px 10px; overflow: hidden; }
-.pgp-top { display: flex; align-items: center; gap: 6px; }
-.pgp-src { flex: 1; min-width: 0; font-size: .64rem; text-transform: uppercase; letter-spacing: .12em; color: var(--gold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pgp-open { border: 1px solid var(--rule); background: var(--paper); color: var(--ink-2); border-radius: 999px; padding: 2px 9px; font: inherit; font-size: .74rem; cursor: pointer; white-space: nowrap; }
-.pgp-open:hover { border-color: var(--gold); color: var(--accent); }
-.pgp-x { flex: none; width: 26px; height: 26px; border: 0; background: none; color: var(--ink-3); cursor: pointer; display: grid; place-items: center; padding: 0; }
-.pgp-x svg { width: 14px; height: 14px; }
-.pgp-he { font-family: var(--f-he); font-size: .98rem; color: var(--ink-2); text-align: right; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.pgp-en { font-family: var(--f-en); font-size: calc(var(--en-size) * 1.0); line-height: 1.42; color: var(--ink); text-align: center; overflow: auto; min-height: 0; }
+/* only the English: up to about four lines (less on a short screen) — more than that doesn't go in the bar */
+.pgp-en { align-self: center; font-family: var(--f-en); font-size: var(--en-size); line-height: 1.42; color: var(--ink); text-align: center;
+  padding: 10px 4px; max-height: min(calc(4 * 1.42em + 20px), 24vh); overflow: hidden; }
 .pgp-none { color: var(--ink-3); font-style: italic; font-size: .9em; }
+.pgp-open.pgp-msg { border: 0; background: none; color: var(--accent); font: inherit; font-family: var(--f-ui); font-size: .92rem; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: color-mix(in srgb, var(--accent) 40%, transparent); padding: 4px 6px; }
 @media (max-width: 560px) { .pg-phrase { grid-template-columns: 40px minmax(0, 1fr) 40px; } .pgp-step { font-size: 2.1rem; } }
 
 /* ── Settings › Account ── */
@@ -1534,8 +1529,6 @@ mark.pair.ed { text-decoration: underline dotted var(--accent); text-decoration-
 .cs-acts button { border: 1px solid var(--rule); background: var(--card); color: var(--ink-2); border-radius: 999px; padding: 6px 14px; font: inherit; font-size: .9rem; cursor: pointer; }
 .cs-acts .cs-revert { background: var(--accent); border-color: var(--accent); color: #fff; }
 
-/* the strip, for a stretch too long to show: a button to the popup */
-.pgp-open.pgp-big { font-size: .9rem; padding: 4px 12px; color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
 /* your Hebrew layout: the editor in the popup (paragraph breaks, punctuation, bold) */
 .cmp-acts .cmp-heedit, .cmp-acts .cmp-herev { font-family: var(--f-ui); }
 .cmp-acts .cmp-herev { color: var(--accent); }

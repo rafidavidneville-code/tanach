@@ -3045,15 +3045,16 @@ ${d.text.slice(0, 16000)}`;
       });
     }
     const seq = mineSeq(), i = seq.findIndex((x) => x.key === P.key && x.n === n);
-    const big = !P.loading && ((sg.en || "").length > 300 || heTxt.split(/\s+/).length > 45);   // too much for the strip
+    // the bar holds only the English (its ‹ › at the two ends); English that doesn't fit in it comfortably isn't
+    // squeezed in — the bar offers the popup instead
     st.innerHTML = `<button type="button" class="pgp-step" data-d="1" aria-label="Next phrase" title="${i < seq.length - 1 ? "Next phrase (←)" : "On to the next pasuk (←)"}">‹</button>
-      <div class="pgp-mid">
-        <div class="pgp-top"><span class="pgp-src">${esc(label)}</span><button type="button" class="pgp-open" title="Open the whole comment, to link or edit phrases">⇄ Open</button><button type="button" class="pgp-x" aria-label="Close">${iconX}</button></div>
-        <div class="pgp-he he" dir="rtl">${esc(heTxt)}</div>
-        <div class="pgp-en" dir="ltr">${P.loading ? `<span class="pgp-none">…</span>` : big ? `<span class="pgp-none">A long stretch —</span> <button type="button" class="pgp-open pgp-big">open it in the popup</button>` : sg.en ? esc(sg.en) : `<span class="pgp-none">No English for these words yet — link them with ⇄ Open.</span>`}</div>
-      </div>
+      <div class="pgp-en" dir="ltr" title="${esc(label)}">${P.loading ? `<span class="pgp-none">…</span>` : sg.en ? esc(sg.en) : `<button type="button" class="pgp-open pgp-msg">No English for these words yet — open the popup to link them</button>`}</div>
       <button type="button" class="pgp-step" data-d="-1" aria-label="Previous phrase" title="${i > 0 ? "Previous phrase (→)" : "Back to the previous pasuk (→)"}">›</button>`;
+    st.setAttribute("aria-label", heTxt);
     st.hidden = false;
+    const enBox = $(".pgp-en", st);
+    if (!P.loading && sg.en && enBox.scrollHeight > enBox.clientHeight + 2)
+      enBox.innerHTML = `<button type="button" class="pgp-open pgp-msg">Too long for the bar — open it in the popup</button>`;
     // out from under the strip: if the piece is behind it, the strip goes to the top of the page
     st.classList.remove("top");
     const sr = st.getBoundingClientRect();
