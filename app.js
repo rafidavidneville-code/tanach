@@ -3561,13 +3561,10 @@ ${d.text.slice(0, 16000)}`;
     const al = pos && pos.haft ? "הפטרה" : st && st.he ? st.he : "עליה";
     // only what changed is written: the bar is not redrawn on every scroll
     if (lbl.textContent !== al) lbl.textContent = al;
-    // the parsha you're in gets its own label on the top bar — in Pages, and in Scroll too where the bar has room
-    // (tablets and wider), so the bar is the same in both layouts and doesn't change when you switch
-    const wide = !window.matchMedia || matchMedia("(min-width: 561px)").matches;
-    const tp = $("#topParsha"), showP = !!(p && (PG || wide)) && !document.body.classList.contains("list-parsha");   // (the parsha list shows it)
-    if (tp.hidden !== !showP) tp.hidden = !showP;
-    if (showP && tp.textContent !== `פרשת ${p.he}`) tp.textContent = `פרשת ${p.he}`;
-    if (document.body.classList.contains("has-parsha") !== showP) document.body.classList.toggle("has-parsha", showP);
+    // the parsha you're in is shown by the parsha list (Settings › Display); switched off, there's no parsha on the
+    // top bar (the old separate parsha label, #topParsha, isn't used any more)
+    if (!$("#topParsha").hidden) $("#topParsha").hidden = true;
+    if (document.body.classList.contains("has-parsha")) document.body.classList.remove("has-parsha");
     const title = p ? `${pos && pos.haft ? "Haftarah" : st && st.en ? st.en : ""} · Parashat ${p.en} — jump to an aliyah` : "Jump to an aliyah";
     if (btn.title !== title) btn.title = title;
   }
