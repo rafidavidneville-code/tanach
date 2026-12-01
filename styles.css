@@ -893,8 +893,10 @@ body.copy-mode .pg-c b.dh { text-decoration: none; }
 .pg-back:hover { border-color: var(--accent); }
 body.pages-mode .pg-back { display: inline-flex; }
 body.pages-mode .back-pill { display: none; }
+@media (max-width: 900px) { body.pages-mode .brand { display: none; } }
+/* phones: in the reader the top bar's date gives way to the perek picker (Home shows the date) */
+@media (max-width: 560px) { body.has-lists .heb-date { display: none !important; } }
 @media (max-width: 560px) {
-  body.pages-mode .brand { display: none; }
   .pg-back { margin-left: 0; padding: 5px 10px 5px 6px; }
 }
 .pg-btn {
@@ -950,6 +952,12 @@ body.pages-mode .back-pill { display: none; }
 .tl-sel .tl-v { font-size: .95rem; }
 .tl-sel::after { content: "▾"; font-size: .7rem; color: var(--ink-3); }
 .tl-sel:hover { border-color: var(--ink-3); color: var(--ink); }
+/* the pasuk list sits beside the perek picker (on wide screens the lists are laid out with the other top-bar buttons) */
+@media (min-width: 701px) {
+  .top-lists { display: contents; }
+  .nav-picker { order: 1; } .tl-pasuk { order: 2; } .nav-aliyah { order: 3; } .top-parsha { order: 4; } #parshaSelWrap { order: 5; } #sederSelWrap { order: 6; }
+}
+@media (max-width: 1000px) { .tl-pasuk .tl-w { display: none; } }
 .tl-sel select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 16px; direction: rtl; -webkit-appearance: none; appearance: none; }
 /* with the lists on, the English name beside the logo gives way on tablets, so the perek picker keeps its room */
 @media (max-width: 1000px) { body.has-lists .brand-en { display: none; } }

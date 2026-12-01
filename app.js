@@ -50,7 +50,7 @@
   const DEFAULTS = {
     mode: "side", nikkud: true, taamim: true, theme: "paper",
     rashiScript: true, rashiEn: true, rashiOpen: false, rashiLines: false, notes: true, copyFmt: "both",
-    maftir: true, weekday: false, haftarah: true, haftCustom: "a", petuchot: true, sedarim: true, view: "scroll", listParsha: true, listSeder: true,
+    maftir: true, weekday: false, haftarah: true, haftCustom: "a", petuchot: true, sedarim: true, view: "scroll", listPasuk: true, listParsha: true, listSeder: true,
     pg_rashi: true, pg_ibnezra: true, pg_ramban: true, pg_rashbam: true, pg_bachya: true, pg_sforno: true, pg_kliyakar: true, pg_orhachaim: true, pg_beishalevi: true,
     pg_order: ["rashi", "ibnezra", "ramban", "rashbam", "bachya", "sforno", "kliyakar", "orhachaim", "beishalevi"],
   };
@@ -417,7 +417,7 @@
     BACKS.push(h); if (BACKS.length > 12) BACKS.shift();
   }
   // links that jump somewhere else (not the next perek, the tabs or the perek grid): note the way back first
-  const JUMPS = 'a[href^="#dvar-"]:not([href^="#dvar-new"]):not([href^="#dvar-edit"]):not(.dcard), .pcard[data-href], #searchResults a[href^="#"]:not([data-book]), .haft-head a[href^="#"], .pg-haft-head a[href^="#"], .pg-head a[href^="#"]';
+  const JUMPS = 'a[href^="#dvar-"]:not([href^="#dvar-new"]):not([href^="#dvar-edit"]):not(.dcard), .pcard[data-href], #searchResults a[href^="#"]:not([data-book]), .haft-head a[href^="#"], .pg-haft-head a[href^="#"], .pg-head a[href^="#"], #favLink';   // (the ⭐ on the top bar: back from the favourites to the reader)
   document.addEventListener("click", (e) => {
     const a = e.target.closest && e.target.closest(JUMPS);
     if (!a || e.target.closest("button, sup") || !current || !/^(chapter|parsha|favourites|divrei|dvar)$/.test(current.view)) return;
@@ -3311,6 +3311,7 @@ ${d.text.slice(0, 16000)}`;
     st.lastPos = pos; saveLast(pos); updateAliyahBtn(pos);
     savePlace(row);
     warmTop();
+    if (st.r.view === "parsha" && !pos.haft && pos.s === st.slug && (force || pos.c !== st.curC)) { st.curC = pos.c; setPicker({ view: "chapter", slug: st.slug, c: pos.c }); }
     if (st.r.view === "chapter" && !pos.haft && (force || pos.c !== st.curC)) {
       st.curC = pos.c; current.c = pos.c;
       setPicker({ view: "chapter", slug: st.slug, c: pos.c });
@@ -3480,11 +3481,14 @@ ${d.text.slice(0, 16000)}`;
     const b = slug && INDEX && INDEX.books[slug] ? book(slug) : null;
     const showP = !!(b && settings.listParsha && b.section === "torah");
     const showS = !!(b && settings.listSeder && (b.sedarim || []).length);
+    const showV = !!(b && settings.listPasuk);
     const box = $("#topLists"); if (!box) return;
+    if ($("#pasukSelWrap").hidden !== !showV) $("#pasukSelWrap").hidden = !showV;
     if ($("#parshaSelWrap").hidden !== !showP) $("#parshaSelWrap").hidden = !showP;
     if ($("#sederSelWrap").hidden !== !showS) $("#sederSelWrap").hidden = !showS;
-    if (box.hidden !== !(showP || showS)) box.hidden = !(showP || showS);
-    if (document.body.classList.contains("has-lists") !== (showP || showS)) document.body.classList.toggle("has-lists", showP || showS);
+    const any = showP || showS || showV;
+    if (box.hidden !== !any) box.hidden = !any;
+    if (document.body.classList.contains("has-lists") !== any) document.body.classList.toggle("has-lists", any);
     if (document.body.classList.contains("list-parsha") !== showP) document.body.classList.toggle("list-parsha", showP);
     if (showP && $("#parshaSel").options.length < 2) {
       const torah = INDEX.sections.find((x) => x.id === "torah").groups.flatMap((g) => g.books);
@@ -3504,6 +3508,17 @@ ${d.text.slice(0, 16000)}`;
       const p = pos ? (pos.pid ? INDEX.parshiot.find((x) => x.id === pos.pid) : INDEX.parshiot.find((x) => inParsha(x, pos))) : null;
       set($("#parshaSel"), $("#parshaSelV"), p ? p.id : "", p ? `פרשת ${p.he}` : "פרשה");
     }
+    if (!$("#pasukSelWrap").hidden) {
+      // the perek you're in (in a haftarah, the haftarah's), its pesukim in the list
+      const at = pos && (pos.at || pos), sel = $("#pasukSel");
+      const key = at && INDEX.books[at.s] ? `${at.s}:${at.c}` : "";
+      if (sel.dataset.key !== key) {
+        sel.dataset.key = key;
+        const n = key ? book(at.s).verses[at.c - 1] : 0;
+        sel.innerHTML = `<option value="" disabled>פסוק</option>` + Array.from({ length: n }, (_, i) => `<option value="${i + 1}">${plainGem(i + 1)}</option>`).join("");
+      }
+      set(sel, $("#pasukSelV"), key ? String(at.v) : "", key ? plainGem(at.v) : "");
+    }
     if (!$("#sederSelWrap").hidden) {
       let cur = null;
       if (pos && !pos.haft && pos.s === listsSlug) for (const x of book(listsSlug).sedarim) if (!String(x[2]).endsWith("*") && cmpPos({ c: x[0], v: x[1] }, pos) <= 0) cur = x;
@@ -3515,12 +3530,20 @@ ${d.text.slice(0, 16000)}`;
   function goToPlace(s, c, v, p) {
     const st = readerState; if (!st) return;
     const go = (h) => { if (location.hash === h) route(); else location.hash = h; };
-    if (PG) { go(p ? `#parsha-${p.id}` : chapterHash(s, c, v)); return; }
-    if (st.r.view === "parsha") {
+    if (PG) {
       if (p) { go(`#parsha-${p.id}`); return; }
-      if (!inParsha(st.r.p, { s, c, v })) { go(chapterHash(s, c, v)); return; }
-    } else if (s !== st.slug) { go(chapterHash(s, c, v)); return; }
-    const el = st.r.view === "parsha" ? $(`#v-${s}-${c}-${v}`) : win.bring(c, () => $(`#v-${s}-${c}-${v}`));
+      const it0 = PG.items[PG.idx], inHaft = it0 && it0.type === "haft" ? it0.pid : null;
+      let i = PG.items.findIndex((it) => it.c === c && it.v === v && (it.type === "pasuk" ? PG.slug === s : it.type === "haft" && it.s === s && it.pid === inHaft));
+      if (i < 0) i = PG.items.findIndex((it) => it.c === c && it.v === v && (it.type === "pasuk" ? PG.slug === s : it.type === "haft" && it.s === s));
+      if (i >= 0) { if (i !== PG.idx) pagerShow(i, 0, i > PG.idx ? 1 : -1); return; }
+      go(chapterHash(s, c, v)); return;
+    }
+    const here = $(`#v-${s}-${c}-${v}`);
+    if (st.r.view === "parsha") {
+      if (p && p.id !== st.r.p.id) { go(`#parsha-${p.id}`); return; }
+      if (!here) { const q = INDEX.parshiot.find((x) => inParsha(x, { s, c, v })); go(q ? `#parsha-${q.id}-${c}-${v}` : chapterHash(s, c, v)); return; }
+    } else if (s !== st.slug && !here) { go(chapterHash(s, c, v)); return; }
+    const el = here || win.bring(c, () => $(`#v-${s}-${c}-${v}`));
     if (!el) { go(chapterHash(s, c, v)); return; }
     selectVerse(s, c, v, { scroll: true });
     el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash");
@@ -4468,7 +4491,8 @@ ${d.text.slice(0, 16000)}`;
   function setPicker(r) {
     syncTopLists(r ? (r.view === "parsha" ? r.p.range[0] : r.slug) : null);
     const el = $("#pickerLabel");
-    const html = !r ? `Choose a sefer` : r.view === "chapter" ? `<span class="he">${esc(book(r.slug).he)} ${gematria(r.c)}</span>` : `<span class="he">פרשת ${esc(r.p.he)}</span>`;
+    const html = !r ? `Choose a sefer` : r.view === "chapter" ? `<span class="he">${esc(book(r.slug).he)} ${gematria(r.c)}</span>`
+      : `<span class="he">${esc(book(r.p.range[0]).he)} ${gematria(r.c || r.p.range[1])}</span>`;   // a parsha: the perek you're in (the parsha list shows the parsha)
     if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
   }
   function openPicker(slug) { openDialog("#pickerOverlay"); if (slug) showChapters(slug); else showBooks(); }
@@ -4677,6 +4701,7 @@ ${d.text.slice(0, 16000)}`;
     $("#settingsBody").innerHTML = `
       ${sec("Display", "תצוגה", `
         ${seg("theme", [["paper", "Parchment"], ["white", "White"], ["dark", "Night"]])}
+        ${tog("listPasuk", "Pasuk list in the top bar")}
         ${tog("listParsha", "Parsha list in the top bar")}
         ${tog("listSeder", "Sedarim list in the top bar")}`)}
       ${scroll ? scrollBox + pagesBox : pagesBox + scrollBox}
@@ -4951,7 +4976,7 @@ ${d.text.slice(0, 16000)}`;
       return;
     }
     if (key === "copyFmt") { updateCopyBar(); return; }
-    if (key === "listParsha" || key === "listSeder") {
+    if (key === "listPasuk" || key === "listParsha" || key === "listSeder") {
       // the top bar changes height on narrow screens: your place is kept
       const slug = listsSlug; listsSlug = null; syncTopLists(slug); updateAliyahBtn(readerState && readerState.lastPos);
       if (readerState && !PG && spot) restoreSpot(spot);
@@ -4994,6 +5019,10 @@ ${d.text.slice(0, 16000)}`;
     $("#copyModeBtn").addEventListener("click", () => setCopyMode(!copyMode));
     $("#pgBack").addEventListener("click", () => closePages());
     $("#parshaSel").addEventListener("change", (e) => { const p = INDEX.parshiot.find((x) => x.id === e.target.value); e.target.blur(); if (p) goToPlace(p.range[0], p.range[1], p.range[2], p); });
+    $("#pasukSel").addEventListener("change", (e) => {
+      const v = +e.target.value, [ps, pc] = (e.target.dataset.key || "").split(":"); e.target.blur();
+      if (v && ps) goToPlace(ps, +pc, v);
+    });
     $("#sederSel").addEventListener("change", (e) => { const [c, v] = e.target.value.split(":").map(Number); e.target.blur(); if (c && listsSlug) goToPlace(listsSlug, c, v); });
     $("#aliyahBtn").addEventListener("click", openAliyahMenu);
     $("#copyExit").addEventListener("click", () => setCopyMode(false));
