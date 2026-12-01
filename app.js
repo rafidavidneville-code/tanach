@@ -53,7 +53,7 @@
   /* ───────── Storage (safe) ───────── */
   /* your account (see "Accounts" further on): what is kept, and this device's sign-in — declared before anything is
      stored, since every store.set notes its change */
-  const CLOUD = { apiKey: "", projectId: "" };
+  const CLOUD = { apiKey: "AIzaSyD45BCoobOYMp7_lvHB3DSCWC0ZDpcusXc", projectId: "accounts-for-ai-websites" };
   const SYNCED = {
     favourites: { list: true, id: (f) => (f.kind === "intro" ? `i:${f.cid}:${f.b}:${f.key}:${f.p}` : f.cid ? `c:${f.cid}:${f.b}:${f.c}:${f.v}:${f.i}` : `p:${f.b}:${f.c}:${f.v}`), ts: (f) => f.t || 0 },
     bookmarks: { list: true, id: (b) => (b.cid ? `c:${b.cid}:${b.b}:${b.c}:${b.v}:${b.i}` : `p:${b.b}:${b.c}:${b.v}`), ts: (b) => b.t || 0 },
@@ -4910,7 +4910,7 @@ ${d.text.slice(0, 16000)}`;
   /* ───────── Accounts: your things on all your devices ─────────
      Sign in with an email and a password (Firebase Authentication) and your favourites, bookmarks, divrei Torah, your
      own translations and linked phrases, your settings and where you were reading are kept in your account
-     (Firestore: users/<uid>/stores/<name>, each { json: "{ data, tomb, t }" }) and merged with each device's own.
+     (Firestore: users/<uid>/tanach/<name>, each { json: "{ data, tomb, t }" }) and merged with each device's own.
      You stay signed in (the refresh token is kept in this browser). Lists are merged item by item (the newer copy
      wins; a removal is remembered as a "tombstone" so it isn't brought back); settings and the reading place go by
      whichever changed last. Nothing happens until CLOUD has a Firebase project's web config (public by design — the
@@ -4955,7 +4955,7 @@ ${d.text.slice(0, 16000)}`;
     acct.idToken = j.id_token; acct.refreshToken = j.refresh_token; acct.exp = Date.now() + (+j.expires_in || 3600) * 1000; saveAcct();
     return acct.idToken;
   }
-  const docsUrl = () => `https://firestore.googleapis.com/v1/projects/${CLOUD.projectId}/databases/(default)/documents/users/${acct.uid}/stores`;
+  const docsUrl = () => `https://firestore.googleapis.com/v1/projects/${CLOUD.projectId}/databases/(default)/documents/users/${acct.uid}/tanach`;
   async function cloudPull() {
     const r = await fetch(`${docsUrl()}?pageSize=50`, { headers: { Authorization: `Bearer ${await idToken()}` } });
     if (r.status === 404) return {};
