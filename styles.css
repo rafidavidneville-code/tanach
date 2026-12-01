@@ -1387,3 +1387,38 @@ body.has-back .brand .brand-en, body.has-back .brand .heb-date { display: none; 
 .intro-row { display: flex; justify-content: flex-end; margin: -2px 0 10px; }
 /* a pasuk in Scroll opens its page with one tap */
 body.scroll-reader:not(.copy-mode) .verse { cursor: pointer; }
+
+/* ── your translation and linked phrases (the translation window) ── */
+.cmp-acts .cmp-edit, .cmp-acts .cmp-linkbtn { font-family: var(--f-ui); }
+.cmp-ta { width: 100%; min-height: 220px; height: calc(100% - 46px); resize: vertical; font: inherit; font-family: var(--f-en); font-size: calc(var(--en-size) * 1.02); line-height: 1.5;
+  padding: 10px 12px; border: 1px solid var(--rule); border-radius: 10px; background: var(--paper); color: var(--ink); box-sizing: border-box; }
+.cmp-ta-acts { display: flex; gap: 8px; margin-top: 8px; }
+.cmp-ta-acts button, .cl-acts button, .cl-typebox button { border: 1px solid var(--rule); background: var(--card); color: var(--ink-2); border-radius: 999px; padding: 5px 14px; font: inherit; font-size: .88rem; cursor: pointer; }
+.cmp-ta-acts .cmp-save, .cl-acts .cl-link, .cl-typebox button { background: var(--accent); border-color: var(--accent); color: #fff; }
+.cl-acts button:disabled { opacity: .4; cursor: default; }
+.cmp-swap { border: 0; background: none; color: var(--accent); font: inherit; padding: 0; cursor: pointer; text-decoration: underline; }
+.cmp-link { flex: none; border: 1px solid var(--rule-2); border-radius: 12px; padding: 10px 12px; background: var(--paper-2); display: grid; gap: 8px; font-size: .9rem; }
+.cmp-link[hidden] { display: none; }
+.cl-hint { color: var(--ink-3); font-size: .82rem; }
+.cl-sel { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 8px; align-items: center; }
+.cl-h { text-align: right; font-family: var(--f-he); font-size: 1.05rem; }
+.cl-e { font-family: var(--f-en); }
+.cl-arrow { color: var(--ink-3); }
+.cl-acts, .cl-typebox { display: flex; gap: 8px; flex-wrap: wrap; }
+.cl-typebox[hidden] { display: none; }
+.cl-input { flex: 1; min-width: 160px; font: inherit; padding: 5px 10px; border: 1px solid var(--rule); border-radius: 8px; background: var(--paper); color: var(--ink); }
+mark.pair { color: inherit; border-radius: 3px; padding: 0 1px; cursor: pointer; }
+mark.pair.p0 { background: rgba(255, 200, 60, .38); } mark.pair.p1 { background: rgba(120, 200, 255, .38); } mark.pair.p2 { background: rgba(150, 230, 140, .4); }
+mark.pair.p3 { background: rgba(255, 150, 190, .38); } mark.pair.p4 { background: rgba(200, 160, 255, .38); } mark.pair.p5 { background: rgba(255, 170, 100, .38); }
+mark.pair.on { outline: 2px solid var(--accent); }
+/* Pages: your linked phrases, and the strip with the English of the one tapped */
+.ph-mine { text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--gold) 75%, transparent); text-decoration-thickness: 2px; text-underline-offset: 6px; cursor: pointer; border-radius: 3px; }
+.ph-mine.on { background: color-mix(in srgb, var(--hl) 85%, transparent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--hl) 85%, transparent); }
+body.copy-mode .ph-mine { text-decoration: none; }
+.pg-phrase { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(60px + env(safe-area-inset-bottom)); width: min(760px, calc(100% - 20px)); z-index: 35;
+  background: var(--card); border: 1px solid var(--rule); border-radius: 14px; box-shadow: 0 8px 26px rgba(0, 0, 0, .2); padding: 10px 40px 12px 14px; display: grid; gap: 4px; max-height: 32vh; overflow: auto; }
+.pg-phrase[hidden] { display: none; }
+.pgp-x { position: absolute; top: 6px; right: 6px; width: 28px; height: 28px; border: 0; background: none; color: var(--ink-3); cursor: pointer; }
+.pgp-x svg { width: 14px; height: 14px; }
+.pgp-he { font-family: var(--f-he); font-size: 1rem; color: var(--ink-2); text-align: right; }
+.pgp-en { font-family: var(--f-en); font-size: calc(var(--en-size) * 1.02); line-height: 1.45; color: var(--ink); }

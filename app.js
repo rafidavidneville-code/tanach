@@ -59,7 +59,7 @@
   const DEFAULTS = {
     mode: "side", nikkud: true, taamim: true, theme: "paper",
     rashiScript: true, rashiEn: true, rashiOpen: false, rashiLines: false, notes: true, copyFmt: "both",
-    maftir: true, weekday: false, haftarah: true, haftCustom: "a", petuchot: true, sedarim: true, view: "scroll", listPasuk: true, listParsha: true, listSeder: true,
+    maftir: true, weekday: false, haftarah: true, haftCustom: "a", petuchot: true, sedarim: true, view: "scroll", myPhrases: true, listPasuk: true, listParsha: true, listSeder: true,
     pg_rashi: true, pg_ibnezra: true, pg_ramban: true, pg_rashbam: true, pg_bachya: true, pg_sforno: true, pg_kliyakar: true, pg_orhachaim: true, pg_beishalevi: true, pg_malbim: true, pg_guraryeh: true, pg_midrash: true,
     pg_order: ["rashi", "ibnezra", "ramban", "rashbam", "bachya", "sforno", "kliyakar", "orhachaim", "beishalevi", "malbim", "guraryeh", "midrash"],
   };
@@ -2536,7 +2536,7 @@ ${d.text.slice(0, 16000)}`;
           const c = commMeta(cid);
           return `<h3 class="pg-cname"><span class="he">${esc(cmHe(c, it.s || PG.slug))}</span></h3>` + secs.map((sc) =>
             `${secs.length > 1 ? `<h4 class="pg-subname"><span class="he">${esc(sc.he)}</span></h4>` : ""}
-            ${sc.he_p.map((p, i) => `<p class="pg-para${c.enDir && sc.en_p && sc.en_p[i] ? " has-en" : ""}" data-anchor="i:${cid}:${esc(sc.key)}:${i}" data-cid="${cid}" data-key="${esc(sc.key)}" data-p="${i}">${pgHebHTML(p, false)}</p>`).join("")}`).join("");
+            ${sc.he_p.map((p, i) => `<p class="pg-para${c.enDir && sc.en_p && sc.en_p[i] ? " has-en" : ""}" data-anchor="i:${cid}:${esc(sc.key)}:${i}" data-cid="${cid}" data-key="${esc(sc.key)}" data-p="${i}">${markMine(`i:${cid}:${PG.slug}:${sc.key}:${i}`, pgHebHTML(p, false))}</p>`).join("")}`).join("");
         }).join(""),
       };
     }
@@ -2570,7 +2570,7 @@ ${d.text.slice(0, 16000)}`;
     for (const cm of pgComms(s)) {
       const list = at(resolved.get(commUrl(cm.id, s)), c, v); if (!list.length) continue;
       body += `<h3 class="pg-cname"><span class="he">${esc(cmHe(cm, s))}</span></h3>
-        ${list.map((x, i) => `<div class="pg-c cu${commPicks.has(cpKey(cm.id, s, c, v, i)) ? " picked" : ""}" data-anchor="c:${cm.id}:${i}" data-kind="comm" data-cid="${cm.id}" data-s="${s}" data-c="${c}" data-v="${v}" data-i="${i}"><button type="button" class="pg-ccopy" aria-label="Copy this comment" title="Copy this comment">${iconCopy}</button>${pgCFav(cm.id, s, c, v, i)}<div class="cu-he">${pgHebHTML(x, true)}</div></div>`).join("")}`;
+        ${list.map((x, i) => `<div class="pg-c cu${commPicks.has(cpKey(cm.id, s, c, v, i)) ? " picked" : ""}" data-anchor="c:${cm.id}:${i}" data-kind="comm" data-cid="${cm.id}" data-s="${s}" data-c="${c}" data-v="${v}" data-i="${i}"><button type="button" class="pg-ccopy" aria-label="Copy this comment" title="Copy this comment">${iconCopy}</button>${pgCFav(cm.id, s, c, v, i)}<div class="cu-he">${markMine(`c:${cm.id}:${s}:${c}:${v}:${i}`, pgHebHTML(x, true))}</div></div>`).join("")}`;
     }
     return body || `<p class="pg-none">אין פירוש על פסוק זה</p>`;
   }
@@ -2705,6 +2705,7 @@ ${d.text.slice(0, 16000)}`;
     PG.idx = idx; PG.shown = true;
     const flow = $("#pgFlow"), stage = $("#pgStage");
     const ghost = animate ? pgGhost(stage) : null;
+    hideMinePhrase();
     const { top, body } = pagerItemHTML(PG.items[idx]);
     $("#pgTop").innerHTML = top;
     flow.innerHTML = body + `<span class="pg-end"></span>`;
@@ -2791,10 +2792,79 @@ ${d.text.slice(0, 16000)}`;
     t.content.querySelectorAll("sup.footnote-marker, i.footnote, .footnote").forEach((n) => n.remove());
     return t.innerHTML.trim().split(RE_BR).filter((x) => x.replace(/<[^>]+>/g, "").trim()).join(PP);   // the translation's own paragraphs
   }
+  /* ── Your own translations and linked phrases ──
+     myTx:    key → { en, t }  — your English for a whole comment / introduction paragraph (shown instead of the
+              published one in the window, and used when copying)
+     myPairs: key → [{ id, hn, hk, ht, en, ek, et, own, t }] — a Hebrew phrase you linked to its English: found again by
+              its letters (hn, nikkud and punctuation ignored, the hk-th time they occur), the English likewise (en/ek)
+              or typed by you (own). In Pages (Settings › Pages, on by default) these phrases are marked; tap one for
+              its English in a strip at the foot of the page — the phrase-by-phrase translation, for what you linked.
+     key: "c:cid:s:c:v:i" for a comment, "i:cid:s:key:p" for an introduction paragraph. Kept with your account. */
+  let myTx = store.get("mytx", {}), myPairs = store.get("pairs", {});
+  const saveMyTx = () => store.set("mytx", myTx), saveMyPairs = () => store.set("pairs", myPairs);
+  const txKeyOf = (comm, d, s) => (comm ? `c:${d.cid}:${s}:${+d.c}:${+d.v}:${+d.i}` : `i:${d.cid}:${s}:${d.key}:${+d.p}`);
+  const mineHTML = (t) => esc(String(t || "").trim()).split(/\n\s*\n/).map((x) => x.replace(/\n/g, "<br>")).join(PP);
+  const NH = (ch) => (/[\u05D0-\u05EA]/.test(ch) ? ch : ""), NE = (ch) => (/[a-z0-9\u00C0-\u024F]/i.test(ch) ? ch.toLowerCase() : "");
+  function normMap(text, f) { let n = "", map = []; for (let k = 0; k < text.length; k++) { const x = f(text[k]); if (x) { n += x; map.push(k); } } return { n, map }; }
+  /* the text nodes of an element (leaving out what isn't the text: buttons, the source line), with their offsets */
+  function textNodes(root) {
+    const out = []; let pos = 0;
+    const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.parentElement.closest("button, .cmp-src, .no-tx") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
+    let n; while ((n = w.nextNode())) { out.push({ n, a: pos }); pos += n.data.length; }
+    return { list: out, text: out.map((x) => x.n.data).join("") };
+  }
+  /* where a phrase is: its letters, the k-th time they occur → [start, end) in the element's text */
+  function findPhrase(text, needle, k, f) {
+    if (!needle) return null;
+    const { n, map } = normMap(text, f);
+    let at = -1; for (let j = 0; j <= (k || 0); j++) { at = n.indexOf(needle, at + 1); if (at < 0) return null; }
+    return [map[at], map[at + needle.length - 1] + 1];
+  }
+  function phraseOf(text, a, b, f) {          // a selection → { n: its letters, k: which time they occur, t: as shown }
+    const pre = normMap(text.slice(0, a), f).n, sel = normMap(text.slice(a, b), f).n;
+    if (!sel) return null;
+    const all = normMap(text, f).n; let k = 0, at = -1;
+    while ((at = all.indexOf(sel, at + 1)) >= 0 && at < pre.length) k++;
+    return { n: sel, k, t: text.slice(a, b).trim() };
+  }
+  /* wrap [a, b) of an element's text in <mark>/<span>s, one per text node it crosses */
+  function wrapRange(root, a, b, make) {
+    for (const { n, a: off } of textNodes(root).list) {
+      const L = n.data.length, s0 = Math.max(a, off), e0 = Math.min(b, off + L);
+      if (s0 >= e0) continue;
+      let node = n;
+      if (s0 > off) node = node.splitText(s0 - off);
+      if (e0 < off + L) node.splitText(e0 - s0);
+      const w = make(); node.parentNode.insertBefore(w, node); w.append(node);
+    }
+  }
+  /* a comment's Hebrew HTML with your linked phrases marked (Pages) */
+  function markMine(key, html) {
+    const ps = myPairs[key]; if (!ps || !ps.length || !settings.myPhrases) return html;
+    const t = document.createElement("div"); t.innerHTML = html;
+    for (const pr of ps) {
+      const r = findPhrase(textNodes(t).text, pr.hn, pr.hk, NH); if (!r) continue;
+      wrapRange(t, r[0], r[1], () => { const sp = document.createElement("span"); sp.className = "ph-mine"; sp.dataset.key = key; sp.dataset.pid = pr.id; return sp; });
+    }
+    return t.innerHTML;
+  }
+  /* the strip at the foot of Pages with a linked phrase's English */
+  function showMinePhrase(sp) {
+    const pr = (myPairs[sp.dataset.key] || []).find((x) => x.id === sp.dataset.pid); if (!pr) return;
+    $$(".ph-mine.on").forEach((x) => x.classList.remove("on"));
+    $$(`.ph-mine[data-pid="${pr.id}"]`).forEach((x) => x.classList.add("on"));
+    let st = $("#pgPhrase");
+    if (!st) { st = document.createElement("div"); st.id = "pgPhrase"; st.className = "pg-phrase"; $("#pager").append(st); }
+    st.innerHTML = `<button type="button" class="pgp-x" aria-label="Close">${iconX}</button><div class="pgp-he he" dir="rtl">${esc(pr.ht)}</div><div class="pgp-en" dir="ltr">${esc(pr.et || "")}</div>`;
+    st.hidden = false;
+    $(".pgp-x", st).addEventListener("click", hideMinePhrase);
+  }
+  function hideMinePhrase() { const st = $("#pgPhrase"); if (st) st.hidden = true; $$(".ph-mine.on").forEach((x) => x.classList.remove("on")); }
+
   function commPopup(el) {
-    closeDvarPopup();
+    closeDvarPopup(); hideMinePhrase();
     const d = el.dataset, cm = commMeta(d.cid) || {}, comm = el.classList.contains("pg-c");
-    const s = comm ? d.s : PG.slug, c = +d.c, v = +d.v, i = +d.i;
+    const s = comm ? d.s : PG.slug, c = +d.c, v = +d.v, i = +d.i, key = txKeyOf(comm, d, s);
     let heHtml = "", en = "", ref = "", on = false;
     if (comm) {
       heHtml = at(resolved.get(commUrl(d.cid, s)), c, v)[i] || "";
@@ -2808,24 +2878,109 @@ ${d.text.slice(0, 16000)}`;
       on = isIntroFav(d.cid, s, d.key, +d.p);
     }
     en = enClean(en);
+    const src = comm && clOf(d.cid, s, c, v, i) ? "Claude (AI), from the Hebrew" : enSrcFor(d.cid, s) || cm.enSrc || "";
+    const noneMsg = cm.enDir ? `No English translation of this ${comm ? "comment" : "paragraph"}.` : `${cm.en || "This meforash"} is in Hebrew only.`;
+    let showPub = false, editing = false, linking = false, pend = { h: null, e: null };
     const pop = document.createElement("div"); pop.className = "dt-pop cm-pop"; pop.setAttribute("role", "dialog"); pop.setAttribute("aria-label", `${cm.en || ""} — translation`);
-    pop.innerHTML = `<div class="dtp-card cmp-card${en ? " two" : ""}">
+    pop.innerHTML = `<div class="dtp-card cmp-card two">
         <button type="button" class="dtp-x" aria-label="Close">${iconX}</button>
         <div class="cmp-ref"><span class="he">${esc(ref)}</span><span class="en">${esc(cmEn(cm, s) || "")}${comm ? ` · ${esc(book(s).en)} ${c}:${v}` : ""}</span></div>
-        <div class="cmp-cols${en ? "" : " he-only"}">
-          <div class="cmp-he" dir="rtl">${pgHebHTML(heHtml, false)}</div>
-          ${en ? `<div class="cmp-en" dir="ltr">${en}<div class="cmp-src">Translation: ${esc(comm && clOf(d.cid, s, c, v, i) ? "Claude (AI), from the Hebrew" : enSrcFor(d.cid, s) || cm.enSrc || "")}</div></div>` : ""}
-        </div>
-        ${en ? "" : `<p class="cmp-none">${cm.enDir ? `No English translation of this ${comm ? "comment" : "paragraph"}.` : `${esc(cm.en || "This meforash")} is in Hebrew only.`}</p>`}
+        <div class="cmp-cols"><div class="cmp-he" dir="rtl"></div><div class="cmp-en" dir="ltr"></div></div>
+        <div class="cmp-link" hidden></div>
         <div class="cmp-acts">
           ${comm ? `<button type="button" class="cmp-copy">${iconCopy}<span>Copy</span></button>` : ""}
           <button type="button" class="cmp-fav ${on ? "on" : ""}" aria-pressed="${on}">${iconStar}<span>${on ? "Favourite" : "Add to favourites"}</span></button>
+          <button type="button" class="cmp-edit"><span>✎ My translation</span></button>
+          <button type="button" class="cmp-linkbtn"><span>⇄ Link phrases</span></button>
         </div>
       </div>`;
     document.body.append(pop);
+    const heCol = $(".cmp-he", pop), enCol = $(".cmp-en", pop), bar = $(".cmp-link", pop);
+    const pairs = () => myPairs[key] || [];
+    const mine = () => myTx[key] && myTx[key].en ? myTx[key] : null;
+    function drawHe() {
+      heCol.innerHTML = pgHebHTML(heHtml, false);
+      pairs().forEach((pr, k) => { const r = findPhrase(textNodes(heCol).text, pr.hn, pr.hk, NH); if (r) wrapRange(heCol, r[0], r[1], () => { const m = document.createElement("mark"); m.className = `pair p${k % 6}`; m.dataset.pid = pr.id; return m; }); });
+    }
+    function drawEn() {
+      if (editing) {
+        enCol.innerHTML = `<textarea class="cmp-ta" dir="ltr" placeholder="Type your English for this ${comm ? "comment" : "paragraph"}…"></textarea>
+          <div class="cmp-ta-acts"><button type="button" class="cmp-save">Save</button><button type="button" class="cmp-cancel">Cancel</button>${mine() ? `<button type="button" class="cmp-del">Remove mine</button>` : ""}</div>`;
+        const ta = $(".cmp-ta", enCol);
+        ta.value = mine() ? mine().en : en ? (() => { const t = document.createElement("div"); t.innerHTML = en.split(PP).join("\n\n"); return t.textContent; })() : "";
+        ta.focus(); return;
+      }
+      const m = mine(), usePub = !m || showPub;
+      enCol.innerHTML = usePub
+        ? (en ? `${en}<div class="cmp-src">Translation: ${esc(src)}${m ? ` · <button type="button" class="cmp-swap">show mine</button>` : ""}</div>` : `<p class="cmp-none no-tx">${esc(noneMsg)} Tap ✎ My translation to write your own.</p>`)
+        : `${mineHTML(m.en)}<div class="cmp-src">Your translation${en ? ` · <button type="button" class="cmp-swap">show the published one</button>` : ""}</div>`;
+      pairs().forEach((pr, k) => {
+        if (pr.own || !pr.en) return;
+        const r = findPhrase(textNodes(enCol).text, pr.en, pr.ek, NE);
+        if (r) wrapRange(enCol, r[0], r[1], () => { const mk = document.createElement("mark"); mk.className = `pair p${k % 6}`; mk.dataset.pid = pr.id; return mk; });
+      });
+    }
+    function drawBar() {
+      bar.hidden = !linking;
+      $(".cmp-linkbtn span", pop).textContent = linking ? "✓ Done linking" : "⇄ Link phrases";
+      if (!linking) return;
+      const hp = pend.h, ep = pend.e;
+      bar.innerHTML = `<div class="cl-hint">Select Hebrew words, then the English that translates them — or type the English yourself. Tap a coloured phrase to unlink it.</div>
+        <div class="cl-sel"><span class="cl-h he" dir="rtl">${hp ? esc(hp.t) : "— Hebrew —"}</span><span class="cl-arrow">⇄</span><span class="cl-e" dir="ltr">${ep ? esc(ep.t) : "— English —"}</span></div>
+        <div class="cl-acts"><button type="button" class="cl-link" ${hp && ep ? "" : "disabled"}>Link</button><button type="button" class="cl-type" ${hp ? "" : "disabled"}>Type the English…</button></div>
+        <div class="cl-typebox" hidden><input type="text" class="cl-input" dir="ltr" placeholder="Your English for the Hebrew words"><button type="button" class="cl-typesave">Save</button></div>`;
+    }
+    const redraw = () => { drawHe(); drawEn(); drawBar(); };
+    redraw();
+    // a selection in either column (while linking) is what will be linked
+    const onSel = () => {
+      if (!linking || !document.body.contains(pop)) return;
+      const sel = window.getSelection(); if (!sel || sel.isCollapsed || !sel.rangeCount) return;
+      const r = sel.getRangeAt(0), col = r.commonAncestorContainer.nodeType === 1 ? r.commonAncestorContainer.closest(".cmp-he, .cmp-en") : r.commonAncestorContainer.parentElement.closest(".cmp-he, .cmp-en");
+      if (!col) return;
+      const { list, text } = textNodes(col);
+      const off = (node, o) => { const x = list.find((q) => q.n === node); return x ? x.a + o : null; };
+      const a = off(r.startContainer, r.startOffset), b = off(r.endContainer, r.endOffset);
+      if (a == null || b == null || b <= a) return;
+      const ph = phraseOf(text, a, b, col === heCol ? NH : NE); if (!ph) return;
+      if (col === heCol) pend.h = ph; else pend.e = ph;
+      drawBar();
+    };
+    document.addEventListener("selectionchange", onSel);
+    const obs = new MutationObserver(() => { if (!document.body.contains(pop)) { document.removeEventListener("selectionchange", onSel); obs.disconnect(); if (PG && pop._changed) pagerRefresh(pagerSpot()); } });
+    obs.observe(document.body, { childList: true });
+    const addPair = (pr) => { (myPairs[key] = myPairs[key] || []).push(Object.assign({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), t: Date.now() }, pr)); saveMyPairs(); pop._changed = true; pend = { h: null, e: null }; window.getSelection().removeAllRanges(); redraw(); };
     pop.addEventListener("click", (e) => {
       if (e.target === pop || e.target.closest(".dtp-x")) { closeDvarPopup(); return; }
       if (e.target.closest(".cmp-copy")) { copyUnit(el); return; }
+      if (e.target.closest(".cmp-swap")) { showPub = !showPub; drawEn(); return; }
+      if (e.target.closest(".cmp-edit")) { editing = true; linking = false; drawEn(); drawBar(); return; }
+      if (e.target.closest(".cmp-cancel")) { editing = false; drawEn(); return; }
+      if (e.target.closest(".cmp-save")) {
+        const t = $(".cmp-ta", enCol).value.trim();
+        if (t) myTx[key] = { en: t, t: Date.now() }; else delete myTx[key];
+        saveMyTx(); editing = false; showPub = false; drawEn(); toast(t ? "Your translation is saved" : "Your translation is removed"); return;
+      }
+      if (e.target.closest(".cmp-del")) { delete myTx[key]; saveMyTx(); editing = false; drawEn(); toast("Your translation is removed"); return; }
+      if (e.target.closest(".cmp-linkbtn")) { linking = !linking; editing = false; pend = { h: null, e: null }; drawEn(); drawBar(); return; }
+      if (e.target.closest(".cl-link")) { if (pend.h && pend.e) addPair({ hn: pend.h.n, hk: pend.h.k, ht: pend.h.t, en: pend.e.n, ek: pend.e.k, et: pend.e.t }); return; }
+      if (e.target.closest(".cl-type")) { const tb = $(".cl-typebox", bar); tb.hidden = false; $(".cl-input", tb).focus(); return; }
+      if (e.target.closest(".cl-typesave")) { const t = $(".cl-input", bar).value.trim(); if (t && pend.h) addPair({ hn: pend.h.n, hk: pend.h.k, ht: pend.h.t, en: "", ek: 0, et: t, own: true }); return; }
+      const mk = e.target.closest("mark.pair");
+      if (mk) {
+        const pr = pairs().find((x) => x.id === mk.dataset.pid); if (!pr) return;
+        if (linking) {
+          if (confirm(`Unlink “${pr.ht}” ⇄ “${pr.et}”?`)) { myPairs[key] = pairs().filter((x) => x.id !== pr.id); if (!myPairs[key].length) delete myPairs[key]; saveMyPairs(); pop._changed = true; redraw(); }
+        } else {
+          // tap a linked phrase: its partner lights up (and the English for a typed one shows in the bar)
+          $$("mark.pair.on", pop).forEach((x) => x.classList.remove("on"));
+          $$(`mark.pair[data-pid="${pr.id}"]`, pop).forEach((x) => x.classList.add("on"));
+          const other = $$(`mark.pair[data-pid="${pr.id}"]`, mk.closest(".cmp-he") ? enCol : heCol)[0];
+          if (other) other.scrollIntoView({ block: "nearest", behavior: "smooth" });
+          else if (pr.own) { bar.hidden = false; bar.innerHTML = `<div class="cl-sel"><span class="cl-h he" dir="rtl">${esc(pr.ht)}</span><span class="cl-arrow">⇄</span><span class="cl-e" dir="ltr">${esc(pr.et)}</span></div>`; }
+        }
+        return;
+      }
       const fb = e.target.closest(".cmp-fav"); if (!fb) return;
       if (comm) toggleCommFav(d.cid, s, c, v, i);
       else { const it = PG.items[PG.idx]; toggleIntroFav(d.cid, s, d.key, +d.p, it && it.c, it && it.v); }
@@ -2882,8 +3037,11 @@ ${d.text.slice(0, 16000)}`;
         else if (pp) togglePick(pp.dataset.s, +pp.dataset.c, +pp.dataset.v);
         return;
       }
+      const ph = e.target.closest(".ph-mine");
+      if (ph) { showMinePhrase(ph); return; }
+      hideMinePhrase();
       if (cu && (e.target.closest("b.dh") || !$("b.dh", cu))) { commPopup(cu); return; }
-      const para = e.target.closest(".pg-para.has-en"); if (para) commPopup(para);
+      const para = e.target.closest(".pg-para"); if (para) commPopup(para);
     });
     $("#pgStage").addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && e.target.matches("b.dh")) { e.preventDefault(); const cu = e.target.closest(".pg-c"); if (cu) commPopup(cu); } });
     // swipe: like turning the pages of a Hebrew book — drag to the right for the next page
@@ -4282,7 +4440,8 @@ ${d.text.slice(0, 16000)}`;
 
   function commData(u) {
     const he = at(resolved.get(commUrl(u.cid, u.s)), u.c, u.v)[u.i] || "";
-    const en = at(resolved.get(commEnUrl(u.cid, u.s)), u.c, u.v)[u.i] || "";
+    const mine = myTx[`c:${u.cid}:${u.s}:${u.c}:${u.v}:${u.i}`];
+    const en = mine && mine.en ? mineHTML(mine.en) : at(resolved.get(commEnUrl(u.cid, u.s)), u.c, u.v)[u.i] || "";
     return { he, en };
   }
 
@@ -4758,6 +4917,9 @@ ${d.text.slice(0, 16000)}`;
             ${tog("pg_" + c.id, `<span class="tg2"><span class="he">${c.he}</span><small>${c.en}${c.note ? ` · ${c.note} only` : ""}</small></span>`)}
           </div>`).join("")}</div>
         <p class="set-note">Shown on each page in this order, top to bottom (right to left across the columns).</p></section>
+      <section class="set-sec"><h3><span class="en">Your linked phrases</span><span class="he">התרגום שלי</span></h3>
+        ${tog("myPhrases", "Mark the phrases you linked to their English — tap one for its translation")}
+        <p class="set-note">Link phrases, or write your own translation, in the window that opens from a dibbur hamatchil.</p></section>
       <section class="set-sec"><h3><span class="en">Letters</span><span class="he">כתב</span></h3>${tog("rashiScript", "Rashi script for the meforshim")}</section>`);
     const scrollBox = box("scroll", "Scroll mode", "מצב גלילה", `
       <section class="set-sec mb-wide"><h3><span class="en">Text layout</span><span class="he">פריסה</span></h3>
@@ -5048,6 +5210,7 @@ ${d.text.slice(0, 16000)}`;
       return;
     }
     if (key === "copyFmt") { updateCopyBar(); return; }
+    if (key === "myPhrases") { hideMinePhrase(); if (PG) pagerRefresh(pagerSpot()); return; }
     if (key === "listPasuk" || key === "listParsha" || key === "listSeder") {
       // the top bar changes height on narrow screens: your place is kept
       const slug = listsSlug; listsSlug = null; syncTopLists(slug); updateAliyahBtn(readerState && readerState.lastPos);
