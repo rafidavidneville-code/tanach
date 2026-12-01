@@ -2583,9 +2583,15 @@ ${d.text.slice(0, 16000)}`;
   }
   /* a comment (or an introduction's paragraph) as Pages sets it: its dibbur hamatchil in bold — tap it for the
      translation — then the rest */
+  /* a comment's Hebrew as Pages shows it: its dibbur hamatchil, then the text — in the paragraphs the source has
+     (its <br>s; a later paragraph's own opening words, in bold in the source, stay bold) — nothing split that isn't */
+  const PP = `<span class="pp" aria-hidden="true"></span>`;
+  const RE_BR = /(?:\s*<br\s*\/?>\s*)+/i;
   function pgHebHTML(heHtml, comm) {
-    const H = extractDH(heComm(heHtml));
-    return `${H.dh ? `<b class="dh"${comm ? ` role="button" tabindex="0" title="Translation"` : ""}>${esc(H.dh)}</b> ` : ""}${esc(H.rest)}`;
+    const parts = String(heHtml || "").split(RE_BR).filter((x) => x.replace(/<[^>]+>/g, "").trim());
+    const H = extractDH(heComm(parts[0] || ""));
+    const head = `${H.dh ? `<b class="dh"${comm ? ` role="button" tabindex="0" title="Translation"` : ""}>${esc(H.dh)}</b> ` : ""}${esc(H.rest)}`;
+    return [head, ...parts.slice(1).map((x) => { const X = extractDH(heComm(x)); return `${X.dh ? `<b class="sdh">${esc(X.dh)}</b> ` : ""}${esc(X.rest)}`; })].join(PP);
   }
   /* turn to the page a block of the page is on, and flash it */
   function pgShowBlock(el) {
@@ -2761,7 +2767,7 @@ ${d.text.slice(0, 16000)}`;
   function enClean(html) {
     const t = document.createElement("template"); t.innerHTML = html || "";
     t.content.querySelectorAll("sup.footnote-marker, i.footnote, .footnote").forEach((n) => n.remove());
-    return t.innerHTML.trim();
+    return t.innerHTML.trim().split(RE_BR).filter((x) => x.replace(/<[^>]+>/g, "").trim()).join(PP);   // the translation's own paragraphs
   }
   function commPopup(el) {
     closeDvarPopup();
