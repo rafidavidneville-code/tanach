@@ -1424,16 +1424,33 @@ mark.pair.p0 { background: rgba(255, 200, 60, .38); } mark.pair.p1 { background:
 mark.pair.p3 { background: rgba(255, 150, 190, .38); } mark.pair.p4 { background: rgba(200, 160, 255, .38); } mark.pair.p5 { background: rgba(255, 170, 100, .38); }
 mark.pair.on { outline: 2px solid var(--accent); }
 /* Pages: your linked phrases, and the strip with the English of the one tapped */
-.ph-mine { text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--gold) 75%, transparent); text-decoration-thickness: 2px; text-underline-offset: 6px; cursor: pointer; border-radius: 3px; }
-.ph-mine.on { background: color-mix(in srgb, var(--hl) 85%, transparent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--hl) 85%, transparent); }
+/* My Translation: the pieces of a comment you've linked phrases in — your phrases underlined, what's between them plain;
+   the piece shown is highlighted, and its English is in the strip with ‹ › at its two ends (like the Gemara on Mercava) */
+.ph-mine { cursor: pointer; border-radius: 4px; transition: background-color .12s; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.ph-mine.ln, .ph-mine.ed { text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--gold) 75%, transparent); text-decoration-thickness: 2px; text-underline-offset: 6px; }
+.ph-mine.ed { text-decoration-style: dotted; text-decoration-color: var(--accent); }
+@media (hover: hover) { .ph-mine:hover { background: color-mix(in srgb, var(--hl) 55%, transparent); } }
+.ph-mine.on { background: var(--hl); box-shadow: 0 0 0 2px var(--hl); }
 body.copy-mode .ph-mine { text-decoration: none; }
-.pg-phrase { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(60px + env(safe-area-inset-bottom)); width: min(760px, calc(100% - 20px)); z-index: 35;
-  background: var(--card); border: 1px solid var(--rule); border-radius: 14px; box-shadow: 0 8px 26px rgba(0, 0, 0, .2); padding: 10px 40px 12px 14px; display: grid; gap: 4px; max-height: 32vh; overflow: auto; }
+.pg-phrase { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(60px + env(safe-area-inset-bottom)); width: min(820px, calc(100% - 16px)); z-index: 35;
+  background: var(--card); border: 1px solid var(--rule); border-radius: 14px; box-shadow: 0 8px 26px rgba(0, 0, 0, .2);
+  display: grid; grid-template-columns: 52px minmax(0, 1fr) 52px; align-items: stretch; max-height: 34vh; overflow: hidden; }
+.pg-phrase.top { bottom: auto; top: 8px; }
 .pg-phrase[hidden] { display: none; }
-.pgp-x { position: absolute; top: 6px; right: 6px; width: 28px; height: 28px; border: 0; background: none; color: var(--ink-3); cursor: pointer; }
+.pgp-step { border: 0; background: transparent; color: var(--accent); font-size: 2.5rem; line-height: 1; cursor: pointer; padding: 0 0 6px; }
+.pgp-step:hover:not(:disabled) { background: var(--paper-2); }
+.pgp-step:disabled { opacity: .25; cursor: default; }
+.pgp-mid { min-width: 0; display: flex; flex-direction: column; gap: 3px; padding: 6px 2px 10px; overflow: hidden; }
+.pgp-top { display: flex; align-items: center; gap: 6px; }
+.pgp-src { flex: 1; min-width: 0; font-size: .64rem; text-transform: uppercase; letter-spacing: .12em; color: var(--gold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pgp-open { border: 1px solid var(--rule); background: var(--paper); color: var(--ink-2); border-radius: 999px; padding: 2px 9px; font: inherit; font-size: .74rem; cursor: pointer; white-space: nowrap; }
+.pgp-open:hover { border-color: var(--gold); color: var(--accent); }
+.pgp-x { flex: none; width: 26px; height: 26px; border: 0; background: none; color: var(--ink-3); cursor: pointer; display: grid; place-items: center; padding: 0; }
 .pgp-x svg { width: 14px; height: 14px; }
-.pgp-he { font-family: var(--f-he); font-size: 1rem; color: var(--ink-2); text-align: right; }
-.pgp-en { font-family: var(--f-en); font-size: calc(var(--en-size) * 1.02); line-height: 1.45; color: var(--ink); }
+.pgp-he { font-family: var(--f-he); font-size: .98rem; color: var(--ink-2); text-align: right; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.pgp-en { font-family: var(--f-en); font-size: calc(var(--en-size) * 1.0); line-height: 1.42; color: var(--ink); text-align: center; overflow: auto; min-height: 0; }
+.pgp-none { color: var(--ink-3); font-style: italic; font-size: .9em; }
+@media (max-width: 560px) { .pg-phrase { grid-template-columns: 40px minmax(0, 1fr) 40px; } .pgp-step { font-size: 2.1rem; } }
 
 /* ── Settings › Account ── */
 .acct-form { display: grid; gap: 8px; }

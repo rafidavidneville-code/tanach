@@ -2900,27 +2900,121 @@ ${d.text.slice(0, 16000)}`;
       }
     }
   }
+  /* My Translation (Settings › Pages, settings.myPhrases): a comment or paragraph you've linked phrases in is read like
+     the Gemara on Mercava — every part of it can be tapped for its English in the strip under the page, and ‹ › go
+     on piece by piece. The pieces are your linked phrases and, between them, whatever is left, in one piece each */
   function markMine(key, html) {
     const ps = myPairs[key]; if (!ps || !ps.length || !settings.myPhrases) return html;
     const t = document.createElement("div"); t.innerHTML = html;
-    for (const pr of ps) {
-      const r = findPhrase(textNodes(t).text, pr.hn, pr.hk, NH); if (!r) continue;
-      wrapRange(t, r[0], r[1], () => { const sp = document.createElement("span"); sp.className = "ph-mine"; sp.dataset.key = key; sp.dataset.pid = pr.id; return sp; });
-    }
+    const { text } = textNodes(t), HEB = /[\u05D0-\u05EA]/;
+    const rs = []; for (const pr of ps) { const r = findPhrase(text, pr.hn, pr.hk, NH); if (r) rs.push([r[0], r[1], pr]); }
+    if (!rs.length) return html;
+    rs.sort((a, b) => a[0] - b[0]);
+    const segs = []; let at = 0;
+    const gap = (a, b) => { while (a < b && /\s/.test(text[a])) a++; while (b > a && /\s/.test(text[b - 1])) b--; if (HEB.test(text.slice(a, b))) segs.push([a, b, null]); };
+    for (const [a, b, pr] of rs) { if (a < at) continue; gap(at, a); segs.push([a, b, pr]); at = b; }
+    gap(at, text.length);
+    segs.forEach(([a, b, pr], n) => wrapRange(t, a, b, () => {
+      const sp = document.createElement("span");
+      sp.className = "ph-mine " + (!pr ? "gap" : pairEdited(pr) ? "ed" : "ln"); sp.dataset.key = key; sp.dataset.n = n; if (pr) sp.dataset.pid = pr.id;
+      return sp;
+    }));
     return t.innerHTML;
   }
-  /* the strip at the foot of Pages with a linked phrase's English */
-  function showMinePhrase(sp) {
-    const pr = (myPairs[sp.dataset.key] || []).find((x) => x.id === sp.dataset.pid); if (!pr) return;
-    $$(".ph-mine.on").forEach((x) => x.classList.remove("on"));
-    $$(`.ph-mine[data-pid="${pr.id}"]`).forEach((x) => x.classList.add("on"));
-    let st = $("#pgPhrase");
-    if (!st) { st = document.createElement("div"); st.id = "pgPhrase"; st.className = "pg-phrase"; $("#pager").append(st); }
-    st.innerHTML = `<button type="button" class="pgp-x" aria-label="Close">${iconX}</button><div class="pgp-he he" dir="rtl">${esc(pr.ht)}</div><div class="pgp-en" dir="ltr">${esc(pairMine(pr) != null ? pairMine(pr) : pr.et || "")}</div>`;
-    st.hidden = false;
-    $(".pgp-x", st).addEventListener("click", hideMinePhrase);
+  /* the English a comment's pieces are read against: your translation of the whole comment if you wrote one, else the published */
+  function mineEnHtml(host, key) {
+    const m = myTx[key]; if (m && m.en) return { html: mineHTML(m.en), yours: true };
+    const d = host.dataset, cm = commMeta(d.cid); if (!cm || !cm.enDir) return { html: "" };
+    if (host.classList.contains("pg-c")) {
+      const url = commEnUrl(d.cid, d.s); if (!resolved.has(url) && !MISSING.has(url)) return null;   // not loaded yet
+      return { html: enClean(at(resolved.get(url), +d.c, +d.v)[+d.i] || "") };
+    }
+    const sec = ((PG.intros[d.cid] || []).find((x) => x.key === d.key)) || {};
+    return { html: enClean((sec.en_p || [])[+d.p] || "") };
   }
-  function hideMinePhrase() { const st = $("#pgPhrase"); if (st) st.hidden = true; $$(".ph-mine.on").forEach((x) => x.classList.remove("on")); }
+  /* each piece's English: a linked phrase — its English (yours, if you typed it); between them — the English between
+     theirs, in one stretch */
+  function minePieces(host) {
+    const els = $$(".ph-mine", host); if (!els.length) return null;
+    const key = els[0].dataset.key, list = myPairs[key] || [], segs = [], byN = new Map();
+    for (const x of els) {
+      const n = +x.dataset.n;
+      if (!byN.has(n)) { byN.set(n, segs.length); segs.push({ n, key, pr: x.dataset.pid ? list.find((p) => p.id === x.dataset.pid) || null : null, els: [] }); }
+      segs[byN.get(n)].els.push(x);
+    }
+    const src = mineEnHtml(host, key); if (!src) return { key, segs, loading: true };
+    const div = document.createElement("div"); div.innerHTML = src.html; $$(".pp", div).forEach((x) => x.replaceWith(" "));
+    const { text } = textNodes(div), rng = new Map();
+    for (const sg of segs) if (sg.pr && !sg.pr.own && sg.pr.en) { const r = findPhrase(text, sg.pr.en, sg.pr.ek, NE); if (r) rng.set(sg.n, r); }
+    segs.forEach((sg, k) => {
+      if (sg.pr) { const m = pairMine(sg.pr); sg.en = m != null ? m : sg.pr.et || ""; sg.yours = pairEdited(sg.pr) || src.yours; return; }
+      let a = 0, b = text.length;
+      for (let j = k - 1; j >= 0; j--) { const r = rng.get(segs[j].n); if (r) { a = r[1]; break; } }
+      for (let j = k + 1; j < segs.length; j++) { const r = rng.get(segs[j].n); if (r) { b = r[0]; break; } }
+      sg.span = `${a}:${b}`; sg.en = b > a ? text.slice(a, b).replace(/\s+/g, " ").replace(/^[\s.,;:)\]—–-]+/, "").trim() : ""; sg.yours = src.yours;
+    });
+    // the English in another order than the Hebrew can leave a stretch with nothing between its neighbours' English:
+    // it then reads with the next stretch that has English (or the one before) — the two light up together
+    const gaps = segs.filter((x) => !x.pr);
+    gaps.forEach((g, k) => {
+      if (/[a-z0-9]/i.test(g.en)) return;
+      const o = gaps.slice(k + 1).find((x) => /[a-z0-9]/i.test(x.en)) || gaps.slice(0, k).reverse().find((x) => /[a-z0-9]/i.test(x.en));
+      if (o) { g.span = o.span; g.en = o.en; }
+    });
+    return { key, segs };
+  }
+  let MINE_AT = null;                                  // the piece shown: {key, n}
+  function showMinePhrase(sp) {
+    if (!PG) return;
+    const host = sp.closest(".pg-c, .pg-para"); if (!host) return;
+    const P = minePieces(host); if (!P) return;
+    const n = +sp.dataset.n, sg = P.segs.find((x) => x.n === n); if (!sg) return;
+    if (P.loading) { const d = host.dataset; loadCommEn(d.cid, d.s).then(() => { if (sp.isConnected) showMinePhrase(sp); }, () => {}); }
+    MINE_AT = { key: P.key, n };
+    $$(".ph-mine.on").forEach((x) => x.classList.remove("on"));
+    // a stretch between your phrases that another of yours (with no English picked) splits in two reads as one: both light up
+    const lit = sg.pr ? sg.els : P.segs.filter((x) => !x.pr && x.span === sg.span).flatMap((x) => x.els);
+    lit.forEach((x) => x.classList.add("on"));
+    const cm = commMeta(host.dataset.cid) || {}, s = host.dataset.s || PG.slug;
+    const label = sg.yours ? "Your translation" : [cmEn(cm, s), enSrcFor(host.dataset.cid, s) || cm.enSrc].filter(Boolean).join(" · ");
+    const parts = []; for (const x of (sg.pr ? sg.els : lit)) { const k = x.dataset.n; if (parts.length && parts[parts.length - 1][0] === k) parts[parts.length - 1][1] += x.textContent; else parts.push([k, x.textContent]); }
+    const heTxt = parts.map((x) => x[1].replace(/\s+/g, " ").trim()).join(" … ");
+    let st = $("#pgPhrase");
+    if (!st) {
+      st = document.createElement("div"); st.id = "pgPhrase"; st.className = "pg-phrase"; st.setAttribute("aria-live", "polite"); $("#pager").append(st);
+      st.addEventListener("click", (e) => {
+        if (e.target.closest(".pgp-x")) { hideMinePhrase(); return; }
+        const step = e.target.closest(".pgp-step"); if (step) { stepMine(+step.dataset.d); return; }
+        if (e.target.closest(".pgp-open")) { const el = MINE_AT && [...$$("#pgFlow .ph-mine")].find((x) => x.dataset.key === MINE_AT.key); const h = el && el.closest(".pg-c, .pg-para"); hideMinePhrase(); if (h) commPopup(h); }
+      });
+    }
+    const seq = mineSeq(), i = seq.findIndex((x) => x.key === P.key && x.n === n);
+    st.innerHTML = `<button type="button" class="pgp-step" data-d="1" aria-label="Next phrase" ${i < seq.length - 1 ? "" : "disabled"}>‹</button>
+      <div class="pgp-mid">
+        <div class="pgp-top"><span class="pgp-src">${esc(label)}</span><button type="button" class="pgp-open" title="Open the whole comment, to link or edit phrases">⇄ Open</button><button type="button" class="pgp-x" aria-label="Close">${iconX}</button></div>
+        <div class="pgp-he he" dir="rtl">${esc(heTxt)}</div>
+        <div class="pgp-en" dir="ltr">${P.loading ? `<span class="pgp-none">…</span>` : sg.en ? esc(sg.en) : `<span class="pgp-none">No English for these words yet — link them with ⇄ Open.</span>`}</div>
+      </div>
+      <button type="button" class="pgp-step" data-d="-1" aria-label="Previous phrase" ${i > 0 ? "" : "disabled"}>›</button>`;
+    st.hidden = false;
+    // out from under the strip: if the piece is behind it, the strip goes to the top of the page
+    st.classList.remove("top");
+    const sr = st.getBoundingClientRect();
+    if (lit.some((x) => { const r = x.getBoundingClientRect(); return r.width && r.bottom > sr.top && r.top < sr.bottom; })) st.classList.add("top");
+  }
+  /* every piece on this pasuk's pages, in reading order */
+  function mineSeq() {
+    const out = [], seen = new Set();
+    for (const x of $$("#pgFlow .ph-mine")) { const id = x.dataset.key + "|" + x.dataset.n; if (!seen.has(id)) { seen.add(id); out.push({ key: x.dataset.key, n: +x.dataset.n, el: x }); } }
+    return out;
+  }
+  function stepMine(d) {
+    const seq = mineSeq(); if (!MINE_AT || !seq.length) return;
+    const i = seq.findIndex((x) => x.key === MINE_AT.key && x.n === MINE_AT.n), nx = seq[i + d]; if (!nx) return;
+    const pg = pageOf(nx.el); if (pg !== PG.page) { PG.page = pg; pagerMove(); }
+    showMinePhrase(nx.el);
+  }
+  function hideMinePhrase() { const st = $("#pgPhrase"); if (st) st.hidden = true; MINE_AT = null; $$(".ph-mine.on").forEach((x) => x.classList.remove("on")); }
 
   function commPopup(el) {
     closeDvarPopup(); hideMinePhrase();
@@ -3186,7 +3280,7 @@ ${d.text.slice(0, 16000)}`;
         return;
       }
       const ph = e.target.closest(".ph-mine");
-      if (ph) { showMinePhrase(ph); return; }
+      if (ph) { if (ph.classList.contains("on")) hideMinePhrase(); else showMinePhrase(ph); return; }   // tapped again: the strip goes
       hideMinePhrase();
       if (cu && (e.target.closest("b.dh") || !$("b.dh", cu))) { commPopup(cu); return; }
       const para = e.target.closest(".pg-para"); if (para) commPopup(para);
@@ -5276,9 +5370,9 @@ ${d.text.slice(0, 16000)}`;
             ${tog("pg_" + c.id, `<span class="tg2"><span class="he">${c.he}</span><small>${c.en}${c.note ? ` · ${c.note} only` : ""}</small></span>`)}
           </div>`).join("")}</div>
         <p class="set-note">Shown on each page in this order, top to bottom (right to left across the columns).</p></section>
-      <section class="set-sec"><h3><span class="en">Your linked phrases</span><span class="he">התרגום שלי</span></h3>
-        ${tog("myPhrases", "Mark the phrases you linked to their English — tap one for its translation")}
-        <p class="set-note">Link phrases, or write your own translation, in the window that opens from a dibbur hamatchil.</p></section>
+      <section class="set-sec"><h3><span class="en">My Translation</span><span class="he">התרגום שלי</span></h3>
+        ${tog("myPhrases", "My Translation")}
+        <p class="set-note">Like the Gemara on Mercava: in meforshim where you've linked phrases, tap any part for its English in a strip under the page, and go on with ‹ ›. Your phrases are pieces of their own; what's between them is one piece. Link phrases in the window that opens from a dibbur hamatchil (or ⇄ Open in the strip).</p></section>
       <section class="set-sec"><h3><span class="en">Letters</span><span class="he">כתב</span></h3>${tog("rashiScript", "Rashi script for the meforshim")}</section>`);
     const scrollBox = box("scroll", "Scroll mode", "מצב גלילה", `
       <section class="set-sec mb-wide"><h3><span class="en">Text layout</span><span class="he">פריסה</span></h3>
