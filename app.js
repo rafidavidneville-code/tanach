@@ -23,6 +23,8 @@
     { id: "kliyakar", he: "כלי יקר", heIntro: "הקדמת כלי יקר", en: "Kli Yakar", dir: "data/kliyakar/", enDir: "data/kliyakar-en/", introDir: "data/kliyakar-intro/", note: "Torah" },
     { id: "orhachaim", he: "אור החיים", heIntro: "הקדמת אור החיים", en: "Or HaChaim", dir: "data/orhachaim/", enDir: "data/orhachaim-en/", introDir: "data/orhachaim-intro/", enSrc: "Munk", note: "Torah" },
     { id: "beishalevi", he: "בית הלוי", heIntro: "הקדמת בית הלוי", en: "Beit HaLevi", dir: "data/beishalevi/", enDir: "data/beishalevi-en/", introDir: "data/beishalevi-intro/", note: "Bereshit and Shemot" },
+    { id: "malbim", he: "מלבי״ם", en: "Malbim", dir: "data/malbim/", enDir: "data/malbim-en/", note: "Torah" },
+    { id: "guraryeh", he: "גור אריה", en: "Gur Aryeh (Maharal)", dir: "data/guraryeh/", enDir: "data/guraryeh-en/", note: "Torah — the Maharal on Rashi" },
     // the midrash on each sefer — Midrash Rabbah on the Torah and the Megillot, Midrash Tehillim, Mishlei, Shmuel — under
     // its own name in each sefer (INDEX.midrashTitles); each section starts with its number, in bold
     { id: "midrash", he: "מדרש", en: "Midrash", midrash: true, heIntro: "פתיחתא", dir: "data/midrash/", enDir: "data/midrash-en/", introDir: "data/midrash-intro/", note: "Midrash Rabbah · Tehillim · Mishlei · Shmuel" },
@@ -58,8 +60,8 @@
     mode: "side", nikkud: true, taamim: true, theme: "paper",
     rashiScript: true, rashiEn: true, rashiOpen: false, rashiLines: false, notes: true, copyFmt: "both",
     maftir: true, weekday: false, haftarah: true, haftCustom: "a", petuchot: true, sedarim: true, view: "scroll", listPasuk: true, listParsha: true, listSeder: true,
-    pg_rashi: true, pg_ibnezra: true, pg_ramban: true, pg_rashbam: true, pg_bachya: true, pg_sforno: true, pg_kliyakar: true, pg_orhachaim: true, pg_beishalevi: true, pg_midrash: true,
-    pg_order: ["rashi", "ibnezra", "ramban", "rashbam", "bachya", "sforno", "kliyakar", "orhachaim", "beishalevi", "midrash"],
+    pg_rashi: true, pg_ibnezra: true, pg_ramban: true, pg_rashbam: true, pg_bachya: true, pg_sforno: true, pg_kliyakar: true, pg_orhachaim: true, pg_beishalevi: true, pg_malbim: true, pg_guraryeh: true, pg_midrash: true,
+    pg_order: ["rashi", "ibnezra", "ramban", "rashbam", "bachya", "sforno", "kliyakar", "orhachaim", "beishalevi", "malbim", "guraryeh", "midrash"],
   };
   const settings = Object.assign({}, DEFAULTS, store.get("settings", {}));
   if (settings.inlineRashi) settings.rashiOpen = true;
@@ -998,6 +1000,7 @@
     ["rashi", /רש["״]?י|\bRashi\b/g], ["ramban", /(?:ה)?רמב["״]?ן|\bRamban\b|Nachmanides/g], ["rashbam", /(?:ה)?רשב["״]?ם|\bRashbam\b/g], ["ibnezra", /(?:ה)?אבן עזרא|ראב["״]?ע|\bIbn Ezra\b/g],
     ["bachya", /רבינו בחיי|רבנו בחיי|\bBachya\b|\bBechaye\b/g], ["sforno", /(?:ה)?ספורנו|\bSe?[fp]orno\b/g], ["kliyakar", /(?:ה)?כלי יקר|\bK[e]?li Yakar\b/g],
     ["orhachaim", /(?:ה)?אור החיים|\bO[h]?r Ha[Cc]ha[iy]+m\b/g], ["beishalevi", /(?:ה)?בית הלוי|\bBei[ts] HaLevi\b/g],
+    ["malbim", /(?:ה)?מלבי["״]?ם|\bMalbim\b/g], ["guraryeh", /(?:ה)?גור אריה|(?:ה)?מהר["״]?ל|\bGur Aryeh\b|\bMaharal\b/g],
     ["midrash", /(?:ב|ה|וה|כ)?מדרש(?: רבה| תהלים| תהילים| משלי| שמואל)?|(?:בראשית|שמות|ויקרא|במדבר|דברים|שיר השירים|רות|איכה|קהלת|אסתר) רבה|(?<![א-ת])(?:ב["״]ר|שמו["״]ר|ויק["״]ר|במ["״]ר|דב["״]ר|שהש["״]ר|איכ["״]ר|קה["״]ר|אס["״]ר)(?![א-ת])|\b(?:the\s+)?Midrash(?:\s+(?:Rabbah|Tehillim|Mishlei|Shmuel))?\b|\b(?:Bereshit|Bereishit|Breishit|Genesis|Shemot|Exodus|Vayikra|Leviticus|Bamidbar|Numbers|Devarim|Deuteronomy|Shir HaShirim|Song of Songs|Ruth|Rut|Eichah|Eikhah|Lamentations|Kohelet|Ecclesiastes|Esther) Rabb?ah\b/g],
   ];
   const PASUK_SAYS = /(?:ה)?(?:פסוק|כתוב|נביא|תורה)\s+(?:אומר|אומרת|כותב|כותבת|מספר|מספרת)|כתוב בתורה|שנאמר|דכתיב|כדכתיב|כמו שכתוב|כמ["״]ש|\b(?:the\s+)?(?:pasuk|passuk|possuk|posuk|verse|navi|prophet|torah|chumash)\s+(?:says|states|writes|tells us|teaches|describes|relates)\b|\bas (?:it|the verse) (?:says|states|is written|is stated)\b/gi;
@@ -2609,9 +2612,27 @@ ${d.text.slice(0, 16000)}`;
     // the columns stop a little above the page's foot, so the nikkud and ta'amim under the last line are never cut
     flow.style.columnWidth = colW + "px"; flow.style.columnGap = PG_GAP + "px"; flow.style.height = Math.max(0, clip.clientHeight - PG_FOOT) + "px";
     PG.W = W; PG.cols = cols; PG.clipH = clip.clientHeight;
+    pgKeepHeads(flow, colW);
     PG.pages = lastPage(flow) + 1;
     PG.page = Math.min(PG.page, PG.pages - 1);
     pagerMove(false);
+  }
+  /* a meforash's name (or an introduction's sub-heading) never stands alone at the foot of a column: when the first
+     line of what it heads falls in the next column, the heading starts that column too */
+  function pgKeepHeads(flow, colW) {
+    const hs = [...flow.querySelectorAll(".pg-cname, .pg-subname")];
+    hs.forEach((h) => { if (h.style.breakBefore) { h.style.breakBefore = ""; h.style.webkitColumnBreakBefore = ""; } });
+    const colOf = (r) => Math.floor((flow.getBoundingClientRect().right - (r.left + r.right) / 2) / (colW + PG_GAP));   // RTL: 0 = rightmost
+    for (const h of hs) {
+      const nx = h.nextElementSibling; if (!nx) continue;
+      const hr = h.getBoundingClientRect();
+      const rg = document.createRange(); rg.selectNodeContents(nx);
+      const first = [...rg.getClientRects()].find((q) => q.width > 0 && q.height > 0);
+      if (!first) continue;
+      if (colOf(first) !== colOf(hr)) {
+        h.style.breakBefore = "column"; h.style.webkitColumnBreakBefore = "always";
+      }
+    }
   }
   function lastPage(flow) {
     let el = flow.lastElementChild;
@@ -2759,6 +2780,7 @@ ${d.text.slice(0, 16000)}`;
     orhachaim: "Eliyahu Munk (Sefaria Community Translation or Metsudah where Munk has none)",
     ibnezra: "Strickman & Silver (Torah) · Friedländer (Yeshayahu) · elsewhere Sefaria Community Translation, Metsudah, Feuer, Wikisource",
     kliyakar: "Sefaria Community Translation · Metsudah · Mike Feuer",
+    malbim: "Sefaria Community Translation · Metsudah", guraryeh: "Sefaria Community Translation · Metsudah",
   };
   const enSrcFor = (cid, s) => cid === "midrash" ? (/רבה$/.test((midT(s) || [""])[0]) ? "The Sefaria Midrash Rabbah, 2022 (CC-BY)" : "Sefaria Community Translation · Mike Feuer")
     : cid !== "ibnezra" ? EN_SRC[cid]

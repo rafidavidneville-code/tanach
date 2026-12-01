@@ -13,6 +13,8 @@ A static site: open `index.html` through any web server. All data is in `data/`;
 - Rabbeinu Bachya: Hebrew via Sefaria; English — Eliyahu Munk, 1998 (CC-BY), via Sefaria; Bereshit — translated by Claude (AI) from the Hebrew
 - Sforno: Hebrew via Sefaria (Torah; Shir Hashirim — Warsaw 1875); English — Eliyahu Munk, HaChut Hameshulash (CC-BY), via Sefaria (Bereshit 1:1–2:3 translated by Claude)
 - Kli Yakar: Hebrew — On Your Way (public domain), via Sefaria; English, in part — Sefaria Community Translation (CC0), Metsudah Yalkut / Sifsei Chachomim Chumash (CC-BY), Rabbi Mike Feuer, Jerusalem Anthology (CC-BY)
+- Malbim on the Torah: Hebrew — Wikisource and Vilna Romm 1892 (Bereshit), Mikraei Kodesh Vilna 1891 (Shemot, Bamidbar, Devarim), Wikisource (Vayikra — HaTorah VeHaMitzvah, placed on the pesukim by Sefaria's links); English, in part — Sefaria Community Translation (CC0), Metsudah Yalkut / Sifsei Chachomim Chumash (CC-BY)
+- Gur Aryeh (the Maharal on Rashi): Hebrew — Machon Yerushalayim 1989–1995 (public domain per Sefaria); English, in part — Sefaria Community Translation (CC0), Metsudah (CC-BY)
 - Midrash (shown in Pages under its own name in each sefer), via Sefaria — each section placed on the pasuk it expounds by Sefaria's links:
   - Midrash Rabbah — Bereshit, Shemot, Vayikra, Bamidbar, Devarim, Shir HaShirim, Rut, Eichah, Kohelet and Esther Rabbah (the petichtot of Rut, Eichah and Esther Rabbah as introductions): Hebrew — Torat Emet; English — The Sefaria Midrash Rabbah, 2022 (CC-BY), with the Sefaria Community Translation (CC0)
   - Midrash Tehillim: Hebrew — On Your Way; English — Sefaria Community Translation (CC0), Rabbi Mike Feuer, Jerusalem Anthology (CC-BY)
