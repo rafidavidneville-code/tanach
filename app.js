@@ -15,14 +15,14 @@
   /* ───────── Commentaries registry (add more here later) ───────── */
   const COMMENTARIES = [
     { id: "rashi", he: "רש״י", en: "Rashi", dir: "data/rashi/", enDir: "data/rashi-en/" },
-    { id: "ibnezra", he: "אבן עזרא", heIntro: "הקדמת אבן עזרא", en: "Ibn Ezra", dir: "data/ibnezra/", introDir: "data/ibnezra-intro/", note: "Torah and much of Nach" },
+    { id: "ibnezra", he: "אבן עזרא", heIntro: "הקדמת אבן עזרא", en: "Ibn Ezra", dir: "data/ibnezra/", enDir: "data/ibnezra-en/", introDir: "data/ibnezra-intro/", note: "Torah and much of Nach" },
     { id: "ramban", he: "רמב״ן", en: "Ramban", dir: "data/ramban/", enDir: "data/ramban-en/", introDir: "data/ramban-intro/", enSrc: "Chavel" },
-    { id: "rashbam", he: "רשב״ם", en: "Rashbam", dir: "data/rashbam/", note: "Torah" },
-    { id: "bachya", he: "רבנו בחיי", heIntro: "הקדמת רבנו בחיי", en: "Rabbeinu Bachya", dir: "data/bachya/", introDir: "data/bachya-intro/", note: "Torah" },
-    { id: "sforno", he: "ספורנו", heIntro: "הקדמת הספורנו", en: "Sforno", dir: "data/sforno/", introDir: "data/sforno-intro/", note: "Torah and Shir Hashirim" },
-    { id: "kliyakar", he: "כלי יקר", heIntro: "הקדמת כלי יקר", en: "Kli Yakar", dir: "data/kliyakar/", introDir: "data/kliyakar-intro/", note: "Torah" },
-    { id: "orhachaim", he: "אור החיים", heIntro: "הקדמת אור החיים", en: "Or HaChaim", dir: "data/orhachaim/", introDir: "data/orhachaim-intro/", note: "Torah" },
-    { id: "beishalevi", he: "בית הלוי", heIntro: "הקדמת בית הלוי", en: "Beit HaLevi", dir: "data/beishalevi/", introDir: "data/beishalevi-intro/", note: "Bereshit and Shemot" },
+    { id: "rashbam", he: "רשב״ם", en: "Rashbam", dir: "data/rashbam/", enDir: "data/rashbam-en/", enSrc: "Munk", note: "Torah" },
+    { id: "bachya", he: "רבנו בחיי", heIntro: "הקדמת רבנו בחיי", en: "Rabbeinu Bachya", dir: "data/bachya/", enDir: "data/bachya-en/", introDir: "data/bachya-intro/", enSrc: "Munk", note: "Torah" },
+    { id: "sforno", he: "ספורנו", heIntro: "הקדמת הספורנו", en: "Sforno", dir: "data/sforno/", enDir: "data/sforno-en/", introDir: "data/sforno-intro/", enSrc: "Munk", note: "Torah and Shir Hashirim" },
+    { id: "kliyakar", he: "כלי יקר", heIntro: "הקדמת כלי יקר", en: "Kli Yakar", dir: "data/kliyakar/", enDir: "data/kliyakar-en/", introDir: "data/kliyakar-intro/", note: "Torah" },
+    { id: "orhachaim", he: "אור החיים", heIntro: "הקדמת אור החיים", en: "Or HaChaim", dir: "data/orhachaim/", enDir: "data/orhachaim-en/", introDir: "data/orhachaim-intro/", enSrc: "Munk", note: "Torah" },
+    { id: "beishalevi", he: "בית הלוי", heIntro: "הקדמת בית הלוי", en: "Beit HaLevi", dir: "data/beishalevi/", enDir: "data/beishalevi-en/", introDir: "data/beishalevi-intro/", note: "Bereshit and Shemot" },
   ];
   const introName = (c) => c.heIntro || `הקדמת ה${c.he}`;
   /* Pages layout: each commentary can be switched on or off */
@@ -2732,7 +2732,16 @@ ${d.text.slice(0, 16000)}`;
   }
   /* ── the translation of a comment: tap its dibbur hamatchil (or an introduction's paragraph) — published English
      only (Rashi: Metsudah / Judaica Press; Ramban: Chavel); the other meforshim are in Hebrew only ── */
-  const EN_SRC = { rashi: "Metsudah · Judaica Press", ramban: "Chavel" };
+  /* where each meforash's English comes from (shown under it in the translation window) */
+  const EN_SRC = {
+    rashi: "Metsudah · Judaica Press", ramban: "Charles B. Chavel", rashbam: "Eliyahu Munk", bachya: "Eliyahu Munk", sforno: "Eliyahu Munk",
+    orhachaim: "Eliyahu Munk (Sefaria Community Translation or Metsudah where Munk has none)",
+    ibnezra: "Strickman & Silver (Torah) · Friedländer (Yeshayahu) · elsewhere Sefaria Community Translation, Metsudah, Feuer, Wikisource",
+    kliyakar: "Sefaria Community Translation · Metsudah · Mike Feuer",
+  };
+  const enSrcFor = (cid, s) => cid !== "ibnezra" ? EN_SRC[cid]
+    : book(s).section === "torah" ? "H. Norman Strickman & Arthur M. Silver (some comments Jay F. Shachter)"
+    : s === "isaiah" ? "M. Friedländer" : "Sefaria Community Translation · Metsudah · Mike Feuer · Wikisource";
   function enClean(html) {
     const t = document.createElement("template"); t.innerHTML = html || "";
     t.content.querySelectorAll("sup.footnote-marker, i.footnote, .footnote").forEach((n) => n.remove());
@@ -2761,9 +2770,9 @@ ${d.text.slice(0, 16000)}`;
         <div class="cmp-ref"><span class="he">${esc(ref)}</span><span class="en">${esc(cm.en || "")}${comm ? ` · ${esc(book(s).en)} ${c}:${v}` : ""}</span></div>
         <div class="cmp-cols${en ? "" : " he-only"}">
           <div class="cmp-he" dir="rtl">${pgHebHTML(heHtml, false)}</div>
-          ${en ? `<div class="cmp-en" dir="ltr">${en}<div class="cmp-src">Translation: ${esc(EN_SRC[d.cid] || cm.enSrc || "")}</div></div>` : ""}
+          ${en ? `<div class="cmp-en" dir="ltr">${en}<div class="cmp-src">Translation: ${esc(comm && clOf(d.cid, s, c, v, i) ? "Claude (AI), from the Hebrew" : enSrcFor(d.cid, s) || cm.enSrc || "")}</div></div>` : ""}
         </div>
-        ${en ? "" : `<p class="cmp-none">No published English translation of ${esc(cm.en || "this meforash")} is used here — Hebrew only.</p>`}
+        ${en ? "" : `<p class="cmp-none">${cm.enDir ? `No English translation of this ${comm ? "comment" : "paragraph"}.` : `${esc(cm.en || "This meforash")} is in Hebrew only.`}</p>`}
         <div class="cmp-acts">
           ${comm ? `<button type="button" class="cmp-copy">${iconCopy}<span>Copy</span></button>` : ""}
           <button type="button" class="cmp-fav ${on ? "on" : ""}" aria-pressed="${on}">${iconStar}<span>${on ? "Favourite" : "Add to favourites"}</span></button>
