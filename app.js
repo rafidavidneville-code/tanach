@@ -23,8 +23,15 @@
     { id: "kliyakar", he: "כלי יקר", heIntro: "הקדמת כלי יקר", en: "Kli Yakar", dir: "data/kliyakar/", enDir: "data/kliyakar-en/", introDir: "data/kliyakar-intro/", note: "Torah" },
     { id: "orhachaim", he: "אור החיים", heIntro: "הקדמת אור החיים", en: "Or HaChaim", dir: "data/orhachaim/", enDir: "data/orhachaim-en/", introDir: "data/orhachaim-intro/", enSrc: "Munk", note: "Torah" },
     { id: "beishalevi", he: "בית הלוי", heIntro: "הקדמת בית הלוי", en: "Beit HaLevi", dir: "data/beishalevi/", enDir: "data/beishalevi-en/", introDir: "data/beishalevi-intro/", note: "Bereshit and Shemot" },
+    // the midrash on each sefer — Midrash Rabbah on the Torah and the Megillot, Midrash Tehillim, Mishlei, Shmuel — under
+    // its own name in each sefer (INDEX.midrashTitles); each section starts with its number, in bold
+    { id: "midrash", he: "מדרש", en: "Midrash", midrash: true, heIntro: "פתיחתא", dir: "data/midrash/", enDir: "data/midrash-en/", introDir: "data/midrash-intro/", note: "Midrash Rabbah · Tehillim · Mishlei · Shmuel" },
   ];
   const introName = (c) => c.heIntro || `הקדמת ה${c.he}`;
+  /* a meforash's name in a given sefer: the midrash is בראשית רבה on Bereshit, מדרש תהלים on Tehillim … */
+  const midT = (s) => (typeof INDEX !== "undefined" && INDEX && INDEX.midrashTitles && INDEX.midrashTitles[s]) || null;
+  const cmHe = (cm, s) => (!cm ? "" : cm.midrash && midT(s) ? midT(s)[0] : cm.he);
+  const cmEn = (cm, s) => (!cm ? "" : cm.midrash && midT(s) ? midT(s)[1] : cm.en);
   /* Pages layout: each commentary can be switched on or off */
   const pgOn = (c) => settings["pg_" + c.id] !== false;
   /* …and put in the reader's order (Settings › Pages mode); a commentary added later goes at the end */
@@ -51,8 +58,8 @@
     mode: "side", nikkud: true, taamim: true, theme: "paper",
     rashiScript: true, rashiEn: true, rashiOpen: false, rashiLines: false, notes: true, copyFmt: "both",
     maftir: true, weekday: false, haftarah: true, haftCustom: "a", petuchot: true, sedarim: true, view: "scroll", listPasuk: true, listParsha: true, listSeder: true,
-    pg_rashi: true, pg_ibnezra: true, pg_ramban: true, pg_rashbam: true, pg_bachya: true, pg_sforno: true, pg_kliyakar: true, pg_orhachaim: true, pg_beishalevi: true,
-    pg_order: ["rashi", "ibnezra", "ramban", "rashbam", "bachya", "sforno", "kliyakar", "orhachaim", "beishalevi"],
+    pg_rashi: true, pg_ibnezra: true, pg_ramban: true, pg_rashbam: true, pg_bachya: true, pg_sforno: true, pg_kliyakar: true, pg_orhachaim: true, pg_beishalevi: true, pg_midrash: true,
+    pg_order: ["rashi", "ibnezra", "ramban", "rashbam", "bachya", "sforno", "kliyakar", "orhachaim", "beishalevi", "midrash"],
   };
   const settings = Object.assign({}, DEFAULTS, store.get("settings", {}));
   if (settings.inlineRashi) settings.rashiOpen = true;
@@ -352,7 +359,7 @@
   function toggleCommFav(cid, s, c, v, i) {
     const m = commMeta(cid);
     if (isCommFav(cid, s, c, v, i)) { favourites = favourites.filter((f) => !(f.cid === cid && f.kind !== "intro" && f.b === s && f.c === c && f.v === v && f.i === i)); toast(PG ? "הוסר מהמועדפים" : "Removed from favourites"); }
-    else { favourites.push({ b: s, c, v, cid, i, t: Date.now() }); toast(PG ? `★ ${m ? m.he : cid} על ${book(s).he} ${plainGem(c)}:${plainGem(v)} — נוסף למועדפים` : `★ ${m ? m.en : cid} on ${refEn(s, c, v)} added to favourites`); }
+    else { favourites.push({ b: s, c, v, cid, i, t: Date.now() }); toast(PG ? `★ ${m ? cmHe(m, s) : cid} על ${book(s).he} ${plainGem(c)}:${plainGem(v)} — נוסף למועדפים` : `★ ${m ? cmEn(m, s) : cid} on ${refEn(s, c, v)} added to favourites`); }
     store.set("favourites", favourites); syncCommMarks(cid, s, c, v, i);
   }
   function toggleIntroFav(cid, s, key, p, c, v) {
@@ -526,8 +533,8 @@
   function recLabel(r) {
     if (r.kind === "pasuk") return [`Pasuk`, "פסוק"];
     const m = commMeta(r.cid);
-    if (r.kind === "intro") return [`${m.en} · Introduction${r.secName && r.secName.en && r.secName.en !== "Introduction" ? " · " + r.secName.en : ""}`, introName(m)];
-    return [m.en, m.he];
+    if (r.kind === "intro") return [`${cmEn(m, r.s)} · Introduction${r.secName && r.secName.en && r.secName.en !== "Introduction" ? " · " + r.secName.en : ""}`, introName(m)];
+    return [cmEn(m, r.s), cmHe(m, r.s)];
   }
   function recRef(r) {
     if (r.kind === "intro") {
@@ -991,6 +998,7 @@
     ["rashi", /רש["״]?י|\bRashi\b/g], ["ramban", /(?:ה)?רמב["״]?ן|\bRamban\b|Nachmanides/g], ["rashbam", /(?:ה)?רשב["״]?ם|\bRashbam\b/g], ["ibnezra", /(?:ה)?אבן עזרא|ראב["״]?ע|\bIbn Ezra\b/g],
     ["bachya", /רבינו בחיי|רבנו בחיי|\bBachya\b|\bBechaye\b/g], ["sforno", /(?:ה)?ספורנו|\bSe?[fp]orno\b/g], ["kliyakar", /(?:ה)?כלי יקר|\bK[e]?li Yakar\b/g],
     ["orhachaim", /(?:ה)?אור החיים|\bO[h]?r Ha[Cc]ha[iy]+m\b/g], ["beishalevi", /(?:ה)?בית הלוי|\bBei[ts] HaLevi\b/g],
+    ["midrash", /(?:ב|ה|וה|כ)?מדרש(?: רבה| תהלים| תהילים| משלי| שמואל)?|(?:בראשית|שמות|ויקרא|במדבר|דברים|שיר השירים|רות|איכה|קהלת|אסתר) רבה|(?<![א-ת])(?:ב["״]ר|שמו["״]ר|ויק["״]ר|במ["״]ר|דב["״]ר|שהש["״]ר|איכ["״]ר|קה["״]ר|אס["״]ר)(?![א-ת])|\b(?:the\s+)?Midrash(?:\s+(?:Rabbah|Tehillim|Mishlei|Shmuel))?\b|\b(?:Bereshit|Bereishit|Breishit|Genesis|Shemot|Exodus|Vayikra|Leviticus|Bamidbar|Numbers|Devarim|Deuteronomy|Shir HaShirim|Song of Songs|Ruth|Rut|Eichah|Eikhah|Lamentations|Kohelet|Ecclesiastes|Esther) Rabb?ah\b/g],
   ];
   const PASUK_SAYS = /(?:ה)?(?:פסוק|כתוב|נביא|תורה)\s+(?:אומר|אומרת|כותב|כותבת|מספר|מספרת)|כתוב בתורה|שנאמר|דכתיב|כדכתיב|כמו שכתוב|כמ["״]ש|\b(?:the\s+)?(?:pasuk|passuk|possuk|posuk|verse|navi|prophet|torah|chumash)\s+(?:says|states|writes|tells us|teaches|describes|relates)\b|\bas (?:it|the verse) (?:says|states|is written|is stated)\b/gi;
   function heTokens(text) {
@@ -1285,7 +1293,7 @@
     if (x.k === "i") { const m = commMeta(x.cid) || { en: "", he: "" }, t = x.t || ["Introduction", "הקדמה"]; return [`${m.en} · ${t[0]}`, `${m.he} · ${t[1]}`]; }
     const ref = x.v ? [refEn(x.s, x.c, x.v), refHe(x.s, x.c, x.v)] : [`${book(x.s).en} ${x.c}`, `${book(x.s).he} ${plainGem(x.c)}`];
     if (x.k !== "c") return ref;
-    const m = commMeta(x.cid); return [`${m.en} on ${ref[0]}`, `${m.he} על ${ref[1]}`];
+    const m = commMeta(x.cid); return [`${cmEn(m, x.s)} on ${ref[0]}`, `${cmHe(m, x.s)} על ${ref[1]}`];
   }
   const srcFav = (x) => (x.k === "c" ? isCommFav(x.cid, x.s, x.c, x.v, x.i) : x.v ? isFav(x.s, x.c, x.v) : false);
   const dvarDate = (t) => { try { return new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }); } catch { return ""; } };
@@ -2181,7 +2189,7 @@ ${d.text.slice(0, 16000)}`;
     const en = d.en ? at(d.en, bm.c, bm.v)[bm.i] || "" : "";
     const m = commMeta(bm.cid);
     return `<div class="pcard ccard" data-href="${esc(chapterHash(bm.b, bm.c, bm.v))}" data-cm="${bm.cid}:${bm.b}:${bm.c}:${bm.v}:${bm.i}" tabindex="0" role="link">
-        <div class="pc-label"><span>${esc(m.en)}</span><span class="he">${m.he}</span></div>
+        <div class="pc-label"><span>${esc(cmEn(m, bm.b))}</span><span class="he">${esc(cmHe(m, bm.b))}</span></div>
         <div class="pc-ref"><span class="en">${esc(refEn(bm.b, bm.c, bm.v))}</span><span class="he">${esc(refHe(bm.b, bm.c, bm.v))}</span></div>
         <div class="pc-he pc-comm">${heComm(he)}</div>
         ${en ? `<div class="pc-en pc-comm-en">${en}</div>` : ""}
@@ -2315,7 +2323,7 @@ ${d.text.slice(0, 16000)}`;
      strip underneath — shows that phrase's English, phrase by phrase. No vertical scrolling: the content of each
      pasuk flows into screen-sized columns, and each column is a page. */
   let PG = null;
-  const PG_GAP = 48;
+  const PG_GAP = 48, PG_FOOT = 10;
   function leavePages() {
     if (!PG) return;
     PG = null; pgFrom = null;                      // (Back from Pages has used it by now; leaving another way forgets it)
@@ -2523,7 +2531,7 @@ ${d.text.slice(0, 16000)}`;
         top: `<h2 class="pg-title"><span class="he">${esc(he)}</span></h2>`,
         body: it.parts.map(({ cid, secs }) => {
           const c = commMeta(cid);
-          return `<h3 class="pg-cname"><span class="he">${esc(c.he)}</span></h3>` + secs.map((sc) =>
+          return `<h3 class="pg-cname"><span class="he">${esc(cmHe(c, it.s || PG.slug))}</span></h3>` + secs.map((sc) =>
             `${secs.length > 1 ? `<h4 class="pg-subname"><span class="he">${esc(sc.he)}</span></h4>` : ""}
             ${sc.he_p.map((p, i) => `<p class="pg-para${c.enDir && sc.en_p && sc.en_p[i] ? " has-en" : ""}" data-anchor="i:${cid}:${esc(sc.key)}:${i}" data-cid="${cid}" data-key="${esc(sc.key)}" data-p="${i}">${pgHebHTML(p, false)}</p>`).join("")}`).join("");
         }).join(""),
@@ -2558,7 +2566,7 @@ ${d.text.slice(0, 16000)}`;
     let body = "";
     for (const cm of pgComms(s)) {
       const list = at(resolved.get(commUrl(cm.id, s)), c, v); if (!list.length) continue;
-      body += `<h3 class="pg-cname"><span class="he">${cm.he}</span></h3>
+      body += `<h3 class="pg-cname"><span class="he">${esc(cmHe(cm, s))}</span></h3>
         ${list.map((x, i) => `<div class="pg-c cu${commPicks.has(cpKey(cm.id, s, c, v, i)) ? " picked" : ""}" data-anchor="c:${cm.id}:${i}" data-kind="comm" data-cid="${cm.id}" data-s="${s}" data-c="${c}" data-v="${v}" data-i="${i}"><button type="button" class="pg-ccopy" aria-label="Copy this comment" title="Copy this comment">${iconCopy}</button>${pgCFav(cm.id, s, c, v, i)}<div class="cu-he">${pgHebHTML(x, true)}</div></div>`).join("")}`;
     }
     return body || `<p class="pg-none">אין פירוש על פסוק זה</p>`;
@@ -2592,8 +2600,9 @@ ${d.text.slice(0, 16000)}`;
     const W = clip.clientWidth;
     const cols = W >= 1080 ? 3 : W >= 620 ? 2 : 1;
     const colW = (W - (cols - 1) * PG_GAP) / cols;
-    flow.style.columnWidth = colW + "px"; flow.style.columnGap = PG_GAP + "px"; flow.style.height = clip.clientHeight + "px";
-    PG.W = W; PG.cols = cols;
+    // the columns stop a little above the page's foot, so the nikkud and ta'amim under the last line are never cut
+    flow.style.columnWidth = colW + "px"; flow.style.columnGap = PG_GAP + "px"; flow.style.height = Math.max(0, clip.clientHeight - PG_FOOT) + "px";
+    PG.W = W; PG.cols = cols; PG.clipH = clip.clientHeight;
     PG.pages = lastPage(flow) + 1;
     PG.page = Math.min(PG.page, PG.pages - 1);
     pagerMove(false);
@@ -2745,7 +2754,8 @@ ${d.text.slice(0, 16000)}`;
     ibnezra: "Strickman & Silver (Torah) · Friedländer (Yeshayahu) · elsewhere Sefaria Community Translation, Metsudah, Feuer, Wikisource",
     kliyakar: "Sefaria Community Translation · Metsudah · Mike Feuer",
   };
-  const enSrcFor = (cid, s) => cid !== "ibnezra" ? EN_SRC[cid]
+  const enSrcFor = (cid, s) => cid === "midrash" ? (/רבה$/.test((midT(s) || [""])[0]) ? "The Sefaria Midrash Rabbah, 2022 (CC-BY)" : "Sefaria Community Translation · Mike Feuer")
+    : cid !== "ibnezra" ? EN_SRC[cid]
     : book(s).section === "torah" ? "H. Norman Strickman & Arthur M. Silver (some comments Jay F. Shachter)"
     : s === "isaiah" ? "M. Friedländer" : "Sefaria Community Translation · Metsudah · Mike Feuer · Wikisource";
   function enClean(html) {
@@ -2761,7 +2771,7 @@ ${d.text.slice(0, 16000)}`;
     if (comm) {
       heHtml = at(resolved.get(commUrl(d.cid, s)), c, v)[i] || "";
       en = cm.enDir ? at(resolved.get(commEnUrl(d.cid, s)), c, v)[i] || "" : "";
-      ref = `${cm.he} על ${book(s).he} ${plainGem(c)}:${plainGem(v)}`;
+      ref = cm.midrash ? `${cmHe(cm, s)} ${extractDH(heComm(heHtml)).dh} · על ${book(s).he} ${plainGem(c)}:${plainGem(v)}` : `${cm.he} על ${book(s).he} ${plainGem(c)}:${plainGem(v)}`;
       on = isCommFav(d.cid, s, c, v, i);
     } else {
       const sec = ((PG.intros[d.cid] || []).find((x) => x.key === d.key)) || {};
@@ -2773,7 +2783,7 @@ ${d.text.slice(0, 16000)}`;
     const pop = document.createElement("div"); pop.className = "dt-pop cm-pop"; pop.setAttribute("role", "dialog"); pop.setAttribute("aria-label", `${cm.en || ""} — translation`);
     pop.innerHTML = `<div class="dtp-card cmp-card${en ? " two" : ""}">
         <button type="button" class="dtp-x" aria-label="Close">${iconX}</button>
-        <div class="cmp-ref"><span class="he">${esc(ref)}</span><span class="en">${esc(cm.en || "")}${comm ? ` · ${esc(book(s).en)} ${c}:${v}` : ""}</span></div>
+        <div class="cmp-ref"><span class="he">${esc(ref)}</span><span class="en">${esc(cmEn(cm, s) || "")}${comm ? ` · ${esc(book(s).en)} ${c}:${v}` : ""}</span></div>
         <div class="cmp-cols${en ? "" : " he-only"}">
           <div class="cmp-he" dir="rtl">${pgHebHTML(heHtml, false)}</div>
           ${en ? `<div class="cmp-en" dir="ltr">${en}<div class="cmp-src">Translation: ${esc(comm && clOf(d.cid, s, c, v, i) ? "Claude (AI), from the Hebrew" : enSrcFor(d.cid, s) || cm.enSrc || "")}</div></div>` : ""}
@@ -2798,6 +2808,21 @@ ${d.text.slice(0, 16000)}`;
   function closePages() { if (!PG) return; closeDvarPopup(); settings.view = "scroll"; saveSettings(); afterSettingChange("view"); }
   function wirePager() {
     const pager = $("#pager"), vp = $(".pg-viewport", pager);
+    // the page's height can change after it is laid out (a web font arriving and the pasuk above taking more or fewer
+    // lines, the iPad turned, the bars): lay the columns out again for the new height, keeping your place — otherwise
+    // the last lines of each column would hang below the page, cut off
+    if (window.ResizeObserver) {
+      let raf = 0;
+      new ResizeObserver(() => {
+        if (!PG || raf) return;
+        raf = requestAnimationFrame(() => {
+          raf = 0;
+          const clip = $(".pg-clip"); if (!PG || !clip || !$("#pgFlow")) return;
+          if (Math.abs(clip.clientHeight - (PG.clipH || 0)) < 1 && Math.abs(clip.clientWidth - (PG.W || 0)) < 1) return;
+          pagerReanchor(pagerSpot());
+        });
+      }).observe($(".pg-clip", pager));
+    }
     $$(".pg-btn", pager).forEach((b) => b.addEventListener("click", () => pasukStep(+b.dataset.go)));
     $("#pgJump").addEventListener("change", (e) => { const i = +e.target.value; if (PG && i >= 0 && i !== PG.idx) pagerShow(i, 0, i > PG.idx ? 1 : -1); });
     $("#pgStage").addEventListener("click", (e) => {
@@ -2882,7 +2907,7 @@ ${d.text.slice(0, 16000)}`;
   const IB_ICON = `<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M12 6.5c-2-1.6-4.8-2-8-1.5v13c3.2-.5 6 0 8 1.5 2-1.5 4.8-2 8-1.5V5c-3.2-.5-6-.1-8 1.5zM12 6.5v13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>`;
   function introBtns(slug, pid, sefer) {
     const cs = pgComms(slug).filter((c) => c.introDir);
-    const names = (who) => (who.length <= 3 ? who.map((c) => c.he).join(", ") : `${who.length} מפרשים`);
+    const names = (who) => (who.length <= 3 ? who.map((c) => cmHe(c, slug)).join(", ") : `${who.length} מפרשים`);
     let out = "";
     const pw = pid ? cs.filter((c) => ((INDEX.introParsha || {})[pid] || []).includes(c.id)) : [];
     if (pw.length) out += `<button type="button" class="intro-btn" data-intro-p="${pid}" title="The hakdamot to this parsha, in Pages">${IB_ICON}<span class="he">${esc(pw.length === 1 ? `${introName(pw[0])} לפרשה` : `הקדמות לפרשה · ${names(pw)}`)}</span></button>`;
@@ -4285,7 +4310,12 @@ ${d.text.slice(0, 16000)}`;
       const loc = versesLoc(b.s, b.items || [b.first, b.last]);
       return { html: esc(`(${B}, ${loc})`), plain: `(${B}, ${loc})` };
     }
-    const name = `${commMeta(b.cid).he} על ${B}`;
+    const cmb = commMeta(b.cid);
+    if (cmb && cmb.midrash) {
+      const nm = cmHe(cmb, b.s);
+      return { html: `(${esc(nm)}${b.dh ? ` <b>${esc(b.dh)}</b>` : ""})`, plain: `(${nm}${b.dh ? ` ${b.dh}` : ""})` };
+    }
+    const name = `${cmb.he} על ${B}`;
     const loc = `${plainGem(b.c)}:${plainGem(b.v)}`;
     return {
       html: `(${esc(name)}, ${esc(loc)}${b.dh ? `, <b>${esc(b.dh)}</b>` : ""})`,
