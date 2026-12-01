@@ -2571,7 +2571,7 @@ ${d.text.slice(0, 16000)}`;
           const c = commMeta(cid);
           return `<h3 class="pg-cname"><span class="he">${esc(cmHe(c, it.s || PG.slug))}</span></h3>` + secs.map((sc) =>
             `${secs.length > 1 ? `<h4 class="pg-subname"><span class="he">${esc(sc.he)}</span></h4>` : ""}
-            ${sc.he_p.map((p, i) => `<p class="pg-para${c.enDir && sc.en_p && sc.en_p[i] ? " has-en" : ""}" data-anchor="i:${cid}:${esc(sc.key)}:${i}" data-cid="${cid}" data-key="${esc(sc.key)}" data-p="${i}">${(() => { const k = `i:${cid}:${PG.slug}:${sc.key}:${i}`, mh = myHeOf(k); return markMine(k, pgHebHTML(mh || p, false, !!mh)); })()}</p>`).join("")}`).join("");
+            ${sc.he_p.map((p, i) => `<p class="pg-para${c.enDir && sc.en_p && sc.en_p[i] ? " has-en" : ""}" data-anchor="i:${cid}:${esc(sc.key)}:${i}" data-cid="${cid}" data-key="${esc(sc.key)}" data-p="${i}">${(() => { const k = `i:${cid}:${PG.slug}:${sc.key}:${i}`, mh = myHeOf(k); return markMine(k, pgHebHTML(mh || p, false, !!mh), !!(c.enDir && sc.en_p && sc.en_p[i])); })()}</p>`).join("")}`).join("");
         }).join(""),
       };
     }
@@ -2605,7 +2605,7 @@ ${d.text.slice(0, 16000)}`;
     for (const cm of pgComms(s)) {
       const list = at(resolved.get(commUrl(cm.id, s)), c, v); if (!list.length) continue;
       body += `<h3 class="pg-cname"><span class="he">${esc(cmHe(cm, s))}</span></h3>
-        ${list.map((x, i) => `<div class="pg-c cu${commPicks.has(cpKey(cm.id, s, c, v, i)) ? " picked" : ""}" data-anchor="c:${cm.id}:${i}" data-kind="comm" data-cid="${cm.id}" data-s="${s}" data-c="${c}" data-v="${v}" data-i="${i}"><button type="button" class="pg-ccopy" aria-label="Copy this comment" title="Copy this comment">${iconCopy}</button>${pgCFav(cm.id, s, c, v, i)}<div class="cu-he">${(() => { const k = `c:${cm.id}:${s}:${c}:${v}:${i}`, mh = myHeOf(k); return markMine(k, pgHebHTML(mh || x, true, !!mh)); })()}</div></div>`).join("")}`;
+        ${list.map((x, i) => `<div class="pg-c cu${commPicks.has(cpKey(cm.id, s, c, v, i)) ? " picked" : ""}" data-anchor="c:${cm.id}:${i}" data-kind="comm" data-cid="${cm.id}" data-s="${s}" data-c="${c}" data-v="${v}" data-i="${i}"><button type="button" class="pg-ccopy" aria-label="Copy this comment" title="Copy this comment">${iconCopy}</button>${pgCFav(cm.id, s, c, v, i)}<div class="cu-he">${(() => { const k = `c:${cm.id}:${s}:${c}:${v}:${i}`, mh = myHeOf(k); return markMine(k, pgHebHTML(mh || x, true, !!mh), !!cm.enDir); })()}</div></div>`).join("")}`;
     }
     return body || `<p class="pg-none">אין פירוש על פסוק זה</p>`;
   }
@@ -2958,12 +2958,13 @@ ${d.text.slice(0, 16000)}`;
   /* My Translation (Settings › Pages, settings.myPhrases): a comment or paragraph you've linked phrases in is read like
      the Gemara on Mercava — every part of it can be tapped for its English in the strip under the page, and ‹ › go
      on piece by piece. The pieces are your linked phrases and, between them, whatever is left, in one piece each */
-  function markMine(key, html) {
-    const ps = myPairs[key]; if (!ps || !ps.length || !settings.myPhrases) return html;
+  function markMine(key, html, hasEn) {
+    if (!settings.myPhrases) return html;
+    const ps = myPairs[key] || [];
+    if (!ps.length && !hasEn && !(myTx[key] && myTx[key].en)) return html;      // nothing to read it against
     const t = document.createElement("div"); t.innerHTML = html;
     const { text } = textNodes(t), HEB = /[\u05D0-\u05EA]/;
-    const rs = []; for (const pr of ps) { const r = findPhrase(text, pr.hn, pr.hk, NH); if (r) rs.push([r[0], r[1], pr]); }
-    if (!rs.length) return html;
+    const rs = []; for (const pr of ps) { const r = findPhrase(text, pr.hn, pr.hk, NH); if (r) rs.push([r[0], r[1], pr]); }   // (none: the whole comment is one piece)
     rs.sort((a, b) => a[0] - b[0]);
     const segs = []; let at = 0;
     const gap = (a, b) => { while (a < b && /\s/.test(text[a])) a++; while (b > a && /\s/.test(text[b - 1])) b--; if (HEB.test(text.slice(a, b))) segs.push([a, b, null]); };
@@ -3045,13 +3046,13 @@ ${d.text.slice(0, 16000)}`;
     }
     const seq = mineSeq(), i = seq.findIndex((x) => x.key === P.key && x.n === n);
     const big = !P.loading && ((sg.en || "").length > 300 || heTxt.split(/\s+/).length > 45);   // too much for the strip
-    st.innerHTML = `<button type="button" class="pgp-step" data-d="1" aria-label="Next phrase" ${i < seq.length - 1 ? "" : "disabled"}>‹</button>
+    st.innerHTML = `<button type="button" class="pgp-step" data-d="1" aria-label="Next phrase" title="${i < seq.length - 1 ? "Next phrase (←)" : "On to the next pasuk (←)"}">‹</button>
       <div class="pgp-mid">
         <div class="pgp-top"><span class="pgp-src">${esc(label)}</span><button type="button" class="pgp-open" title="Open the whole comment, to link or edit phrases">⇄ Open</button><button type="button" class="pgp-x" aria-label="Close">${iconX}</button></div>
         <div class="pgp-he he" dir="rtl">${esc(heTxt)}</div>
         <div class="pgp-en" dir="ltr">${P.loading ? `<span class="pgp-none">…</span>` : big ? `<span class="pgp-none">A long stretch —</span> <button type="button" class="pgp-open pgp-big">open it in the popup</button>` : sg.en ? esc(sg.en) : `<span class="pgp-none">No English for these words yet — link them with ⇄ Open.</span>`}</div>
       </div>
-      <button type="button" class="pgp-step" data-d="-1" aria-label="Previous phrase" ${i > 0 ? "" : "disabled"}>›</button>`;
+      <button type="button" class="pgp-step" data-d="-1" aria-label="Previous phrase" title="${i > 0 ? "Previous phrase (→)" : "Back to the previous pasuk (→)"}">›</button>`;
     st.hidden = false;
     // out from under the strip: if the piece is behind it, the strip goes to the top of the page
     st.classList.remove("top");
@@ -3066,7 +3067,21 @@ ${d.text.slice(0, 16000)}`;
   }
   function stepMine(d) {
     const seq = mineSeq(); if (!MINE_AT || !seq.length) return;
-    const i = seq.findIndex((x) => x.key === MINE_AT.key && x.n === MINE_AT.n), nx = seq[i + d]; if (!nx) return;
+    const i = seq.findIndex((x) => x.key === MINE_AT.key && x.n === MINE_AT.n), nx = seq[i + d];
+    if (!nx) {                                                          // past the pasuk's last (first) piece: on into the next (previous) pasuk
+      const from = PG.idx; pasukStep(d);
+      let tries = 0;
+      const go = () => {
+        if (!PG) return;
+        if (PG.idx === from) { if (++tries < 40) setTimeout(go, 50); return; }
+        const q = mineSeq(); const t = q.length ? (d > 0 ? q[0] : q[q.length - 1]) : null;
+        if (!t) return;
+        const pg = pageOf(t.el); if (pg !== PG.page) { PG.page = pg; pagerMove(); }
+        showMinePhrase(t.el);
+      };
+      setTimeout(go, 30);
+      return;
+    }
     const pg = pageOf(nx.el); if (pg !== PG.page) { PG.page = pg; pagerMove(); }
     showMinePhrase(nx.el);
   }
@@ -3393,8 +3408,9 @@ ${d.text.slice(0, 16000)}`;
         else if (pp) togglePick(pp.dataset.s, +pp.dataset.c, +pp.dataset.v);
         return;
       }
+      if (cu && e.target.closest("b.dh")) { hideMinePhrase(); commPopup(cu); return; }   // the dibbur hamatchil (red): always the popup
       const ph = e.target.closest(".ph-mine");
-      if (ph) { if (ph.classList.contains("on")) hideMinePhrase(); else showMinePhrase(ph); return; }   // tapped again: the strip goes
+      if (ph) { if (ph.classList.contains("on")) hideMinePhrase(); else showMinePhrase(ph); return; }   // the body: its piece in the strip (tapped again: the strip goes)
       hideMinePhrase();
       if (cu && (e.target.closest("b.dh") || !$("b.dh", cu))) { commPopup(cu); return; }
       const para = e.target.closest(".pg-para"); if (para) commPopup(para);
@@ -3430,7 +3446,13 @@ ${d.text.slice(0, 16000)}`;
   }
   window.addEventListener("resize", () => { if (PG) pagerLayout(true); });
   document.addEventListener("keydown", (e) => {
-    if (!PG || /input|textarea|select/i.test(document.activeElement.tagName) || !$$(".overlay").every((o) => o.hidden)) return;
+    if (!PG || /input|textarea|select/i.test(document.activeElement.tagName) || document.activeElement.isContentEditable || !$$(".overlay").every((o) => o.hidden)) return;
+    if ($(".dt-pop") && (e.key.startsWith("Arrow") || e.key === " " || e.key.startsWith("Page"))) return;   // (a popup is open)
+    const strip = $("#pgPhrase");
+    if (strip && !strip.hidden && MINE_AT) {                          // My Translation strip open: the arrows go piece by piece
+      if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); stepMine(e.key === "ArrowLeft" ? 1 : -1); return; }
+      if (e.key === "Escape") { e.preventDefault(); hideMinePhrase(); return; }
+    }
     if (e.key === "ArrowLeft" || e.key === "PageDown" || e.key === " ") { e.preventDefault(); pagerStep(1); }
     else if (e.key === "ArrowRight" || e.key === "PageUp") { e.preventDefault(); pagerStep(-1); }
     else if (e.key === "ArrowDown") { e.preventDefault(); pasukStep(1); }
@@ -5487,7 +5509,7 @@ ${d.text.slice(0, 16000)}`;
         <p class="set-note">Shown on each page in this order, top to bottom (right to left across the columns).</p></section>
       <section class="set-sec"><h3><span class="en">My Translation</span><span class="he">התרגום שלי</span></h3>
         ${tog("myPhrases", "My Translation")}
-        <p class="set-note">Like the Gemara on Mercava: in meforshim where you've linked phrases, tap any part for its English in a strip under the page, and go on with ‹ ›. Your phrases are pieces of their own; what's between them is one piece. Link phrases in the window that opens from a dibbur hamatchil (or ⇄ Open in the strip).</p></section>
+        <p class="set-note">Like the Gemara on Mercava: tap the body of a comment for its English in a strip under the page, and go on with ‹ › (or the ← → keys). Phrases you've linked are pieces of their own; what's between them is one piece, and a comment with none is one piece. The red dibbur hamatchil always opens the full window, where you link phrases.</p></section>
       <section class="set-sec"><h3><span class="en">Letters</span><span class="he">כתב</span></h3>${tog("rashiScript", "Rashi script for the meforshim")}</section>`);
     const scrollBox = box("scroll", "Scroll mode", "מצב גלילה", `
       <section class="set-sec mb-wide"><h3><span class="en">Text layout</span><span class="he">פריסה</span></h3>
