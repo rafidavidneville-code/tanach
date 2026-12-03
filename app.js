@@ -1323,6 +1323,8 @@
     {
       const GAP = /^(?:[\s,.:;\[\]–—"“”״'׳-]|וגו['׳]?|וכו['׳]?){0,6}$/;
       const inRef = (Q, R) => Q.s === R.s && (!R.c || (Q.c === R.c && (!R.v || Q.v === R.v)) || (R.more || []).some(([s, c, v]) => s === Q.s && c === Q.c && v === Q.v) || (R.v && (R.more || []).length && Q.c >= R.c));
+      // one of the very pesukim the reference names (a pasuk quoted, a few words of explanation, the next pasuk …, then the bracket)
+      const covers = (R, Q) => Q.k === "p" && Q.quote && R.v && Q.s === R.s && ((Q.c === R.c && Q.v === R.v) || (R.more || []).some(([s, c, v]) => s === Q.s && c === Q.c && v === Q.v));
       const takes = (Q, R) => !Q.ref && (Q.k === "p" ? Q.quote && (R.br || inRef(Q, R)) : Q.k === "c" ? Q.s === R.s && (!R.c || Q.c === R.c) : false);
       const take = (Q, R) => {
         // (a quotation of several pesukim can be found once for each, over the same words: all of them go)
@@ -1337,7 +1339,13 @@
       for (const R of found.slice()) {
         if (!R.ref || R.gone) continue;
         let k = found.indexOf(R) - 1, edge = R.a;
-        while (k >= 0) { const Q = found[k]; if (Q.gone) { k--; continue; } if (Q.b > edge || !GAP.test(text.slice(Q.b, edge).trim() ? text.slice(Q.b, edge).replace(/\s+/g, " ") : "") || !takes(Q, R)) break; take(Q, R); edge = Q.a; k--; }
+        while (k >= 0) {
+          const Q = found[k]; if (Q.gone) { k--; continue; }
+          if (Q.b > edge || !takes(Q, R)) break;
+          const gap = text.slice(Q.b, edge);
+          if (!GAP.test(gap.trim() ? gap.replace(/\s+/g, " ") : "") && !(covers(R, Q) && gap.length <= 240 && !/\n/.test(gap))) break;
+          take(Q, R); edge = Q.a; k--;
+        }
         k = found.indexOf(R) + 1; edge = R.b;
         while (k < found.length) { const Q = found[k]; if (Q.gone) { k++; continue; } if (Q.a < edge || !GAP.test(text.slice(edge, Q.a).trim() ? text.slice(edge, Q.a).replace(/\s+/g, " ") : "") || !takes(Q, R)) break; take(Q, R); edge = Q.b; k++; }
       }
@@ -1536,7 +1544,7 @@
     wireDvarSources($(".dvar", app), d);
     refreshSummary(d);
     // one saved before sources were linked whole (and meforshim only by their own words): look again, once
-    if ((d.fv || 0) < 4) refindSources(d).then((ok) => { if (ok && current.view === "dvar" && current.id === id) renderDvarPage(id); });
+    if ((d.fv || 0) < 5) refindSources(d).then((ok) => { if (ok && current.view === "dvar" && current.id === id) renderDvarPage(id); });
     $(".dvar-del", app).addEventListener("click", () => {
       if (!confirmInline($(".dvar-del", app), "Delete it? Tap again")) return;
       divrei = divrei.filter((x) => x.id !== id); saveDivrei(); toast("Dvar Torah deleted"); location.hash = "#divrei-torah";
@@ -1545,7 +1553,7 @@
   async function refindSources(d) {
     try {
       const r = await findSources(d.text || "", { s: (d.on || {}).s || null, ps: dvPtags(d.on), keep: (d.src || []).filter((x) => x.m).map((x) => Object.assign({}, x, { q: (d.text || "").slice(x.a, x.b) })), rejected: new Set(d.rej || []) });
-      d.src = r.src.map((x) => { const o = Object.assign({}, x); delete o.q; return o; }); d.qs = (r.quotes || []).map((x) => ({ a: x.a, b: x.b })); d.fv = 4; saveDivrei(); return true;
+      d.src = r.src.map((x) => { const o = Object.assign({}, x); delete o.q; return o; }); d.qs = (r.quotes || []).map((x) => ({ a: x.a, b: x.b })); d.fv = 5; saveDivrei(); return true;
     } catch (e) { return false; }
   }
   /* a destructive button asks once more on itself instead of a dialog */
@@ -1655,7 +1663,7 @@
     app.innerHTML = `<div class="saved-page">
         ${savedTabs("dt")}
         <div class="dvar-edit">
-          <a href="${d ? `#dvar-${d.id}` : "#divrei-torah"}" class="dvar-back">← ${d ? "Back" : "Divrei Torah"}</a>
+          <div class="dvar-top"><a href="${d ? `#dvar-${d.id}` : "#divrei-torah"}" class="dvar-back">← ${d ? "Back" : "Divrei Torah"}</a><button type="button" class="dv-save dv-save-top" disabled>Save</button></div>
           <h1>${d ? "Edit the dvar Torah" : "Add a dvar Torah"}</h1>
           <input id="dvTitle" type="text" placeholder="Title  כותרת" value="${esc(d ? d.title : "")}" dir="auto" aria-label="Title">
           <div class="tagbox" id="dvRabbis"><span class="tb-l">Rabbis <span class="he">רבנים</span></span><span class="tb-tags"></span>
@@ -1684,13 +1692,13 @@
           <div class="dv-found"></div>
         </div>
       </div>`;
-    const ed = $("#dvText"), save = $(".dv-save"), box = $(".dv-found"), sef = $("#dvSefer"), panel = $(".dv-panel"), status = $(".dv-status");
+    const ed = $("#dvText"), saves = $$(".dv-save", app), box = $(".dv-found"), sef = $("#dvSefer"), panel = $(".dv-panel"), status = $(".dv-status");
     sef.value = on.s || "";
     sef.addEventListener("change", () => { $(".dv-onnote").hidden = true; });
     // Rabbis and parshiot are tags: as many as it has; a parsha's tag can add its haftarah
     let rabbis = d ? dvRabbisOf(d).slice() : [], ptags = dvPtags(on).slice();
     const canSave = () => !!ed.textContent.trim() && !!($("#dvTitle").value.trim() || rabbis.length || ptags.length);
-    const upd = () => { save.disabled = !canSave(); $(".dv-need").hidden = !(ed.textContent.trim() && save.disabled); };
+    const upd = () => { const no = !canSave(); saves.forEach((b) => (b.disabled = no)); $(".dv-need").hidden = !(ed.textContent.trim() && no); };
     const drawTags = () => {
       $("#dvRabbis .tb-tags").innerHTML = rabbis.map((r, i) => `<span class="tag" dir="auto">${esc(r)}<button type="button" data-rr="${i}" aria-label="Remove ${esc(r)}">×</button></span>`).join("");
       $("#dvParshiot .tb-tags").innerHTML = ptags.map((t, i) => { const [le, lh] = ptagLabel(t), p = ptagP(t);
@@ -1982,7 +1990,7 @@
       if (!$("#dvTitle").value.trim()) { const h = richHolder(html).querySelector("h3"); $("#dvTitle").value = h ? h.textContent.trim() : file.name.replace(/\.[^.]+$/, ""); }
       changed(); toast("File added");
     });
-    save.addEventListener("click", async () => {
+    saves.forEach((b) => b.addEventListener("click", async () => {
       clearTimeout(timer);
       if (dirty) await detect();
       live = richText(ed);
@@ -1995,7 +2003,7 @@
       Object.keys(onv).forEach((k) => { if (!onv[k] || (Array.isArray(onv[k]) && !onv[k].length)) delete onv[k]; });
       const oldText = d ? d.text : null;
       const qs2 = remapSrc(live.text, text, qspans).map((x) => ({ a: x.a, b: x.b }));
-      const rec = { title, rabbis: rabbis.slice(), on: onv, html, text, src: s2, qs: qs2, rej: [...rejected], fv: 4, u: now };
+      const rec = { title, rabbis: rabbis.slice(), on: onv, html, text, src: s2, qs: qs2, rej: [...rejected], fv: 5, u: now };
       if (d) delete d.rabbi;
       let x;
       if (d) { Object.assign(d, rec); x = d; }
@@ -2004,7 +2012,7 @@
       if (oldText !== text) delete x.summary;
       saveDivrei(); toast("Dvar Torah saved"); location.hash = `#dvar-${x.id}`;
       if (!x.summary) makeSummary(x);                 // an AI summary, where this site can ask Claude (inside Claude)
-    });
+    }));
   }
   /* a pasuk you select in Scroll that a dvar Torah of yours quotes: a link to it, under the pasuk */
   function dtChip() {}                                   // (chips are now drawn with every pasuk: dtChipHTML)

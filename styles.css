@@ -1221,6 +1221,8 @@ body.home-view .hero { padding-top: 34px; }
 .dv-btns button { padding: 8px 18px; border-radius: 999px; border: 1px solid var(--accent); background: var(--card); color: var(--accent); font: inherit; cursor: pointer; }
 .dv-btns .dv-save { background: var(--accent); color: #fff; }
 .dv-btns button:disabled { opacity: .45; cursor: default; }
+.dvar-edit .dvar-top .dv-save-top { padding: 7px 22px; border-radius: 999px; border: 1px solid var(--accent); background: var(--accent); color: #fff; font: inherit; cursor: pointer; }
+.dvar-edit .dvar-top .dv-save-top:disabled { opacity: .45; cursor: default; }
 .dv-note { font-size: .88rem; color: var(--ink-3); margin: 0 0 6px; }
 .dv-q { color: var(--ink-2); max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dv-rm { margin-inline-start: auto; border: 0; background: none; color: var(--ink-3); cursor: pointer; font-size: 1rem; }
