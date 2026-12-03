@@ -457,6 +457,11 @@
     }
     const r = parseRoute(hash);
     const slug = r && (r.slug || (r.p && r.p.range[0]));
+    if (PG && $(".pager")) {                                           // Pages: the very page you were on
+      const it = PG.items[PG.idx];
+      const lbl = it && it.type === "haft" ? `Back to the haftarah · ${book(it.s).en} ${it.c}:${it.v}` : it && it.type === "intro" ? "Back to the hakdamot" : it ? `Back to ${refEn(PG.slug, it.c, it.v)}` : "Back";
+      return { hash, from: v, pgSpot: pagerSpot(), pgSlug: PG.slug, label: lbl };
+    }
     const label = r && r.haft && r.p ? `Back to the haftarah of ${r.p.en}`
       : slug && INDEX.books[slug] ? `Back to ${r.v ? refEn(slug, r.c, r.v) : r.p && !r.c ? `Parashat ${r.p.en}` : `${book(slug).en} ${r.c || 1}`}` : "Back";
     return { hash, from: v, label };
@@ -477,7 +482,9 @@
   document.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.matches && e.target.matches(".pcard[data-href]")) noteBack(); }, true);
   function goBack() {
     const k = BACKS.pop(); if (!k) return;
-    if (k.anchor) { pendingAnchor = k.anchor; suppressOpen = true; } else backY = k.y;
+    if (k.anchor) { pendingAnchor = k.anchor; suppressOpen = true; }
+    else if (k.pgSpot) { pendingPgSpot = { slug: k.pgSlug, spot: k.pgSpot }; suppressOpen = true; }
+    else backY = k.y;
     if (location.hash === k.hash) route(); else location.hash = k.hash;
   }
   function showBack() {
@@ -2516,6 +2523,13 @@ ${d.text.slice(0, 16000)}`;
       </div>`;
     wirePager();
     pagerShow(PG.idx, 0);
+    // back here (the back button), or the site reloaded when you came back to it: the very page you were on
+    const keep = pendingPgSpot && pendingPgSpot.slug === slug ? pendingPgSpot.spot : takePgPlace(slug);
+    pendingPgSpot = null;
+    if (keep && !pendingComment) {
+      const ki = PG.items.findIndex((it) => sameItem(it, keep.ident));
+      if (ki >= 0) { quietShow = true; try { if (ki !== PG.idx) pagerShow(ki, 0); } finally { quietShow = false; } pagerReanchor(keep); }
+    }
     showPendingComment();
     if (PG.wantAnchor) { const el = $(`#pgStage .pg-para[data-anchor="${PG.wantAnchor}"]`); PG.wantAnchor = null; if (el) pgShowBlock(el); }
     preloadForCopy();
@@ -2709,6 +2723,7 @@ ${d.text.slice(0, 16000)}`;
       : it.type === "haft" ? `הפטרה · ${book(it.s).he} ${plainGem(it.c)}:${plainGem(it.v)}`
       : `${b.he} ${plainGem(it.c)}:${plainGem(it.v)}`;
     $("#pgCount").textContent = PG.pages > 1 ? `${PG.page + 1} / ${PG.pages}` : "";
+    clearTimeout(PG.saveT); PG.saveT = setTimeout(savePgPlace, 250);
     $$(".pg-btn[data-go='-1']").forEach((x) => (x.disabled = pgNextIdx(-1) < 0 && !nbBook(PG.slug, -1)));
     const np = pgParshaEnd();
     $$(".pg-btn[data-go='1']").forEach((x) => {
@@ -4356,7 +4371,17 @@ ${d.text.slice(0, 16000)}`;
       return p;
     } catch { return null; }
   }
-  const savePlaceNow = () => { if (readerState && settings.view === "scroll" && !PG) { const r = topRow(); if (r) savePlace(r); } };
+  /* Pages: the exact page (the item and the first block on it), kept for this tab — so a reload when you come back to
+     the site, or the back button, opens that very page */
+  let pendingPgSpot = null;
+  function savePgPlace() {
+    if (!PG || !$(".pager")) return;
+    try { sessionStorage.setItem("tanach:pgplace", JSON.stringify({ hash: location.hash, slug: PG.slug, spot: pagerSpot(), t: Date.now() })); } catch {}
+  }
+  function takePgPlace(slug) {
+    try { const p = JSON.parse(sessionStorage.getItem("tanach:pgplace") || "null"); return p && p.slug === slug && p.hash === location.hash ? p.spot : null; } catch { return null; }
+  }
+  const savePlaceNow = () => { if (PG) { savePgPlace(); return; } if (readerState && settings.view === "scroll") { const r = topRow(); if (r) savePlace(r); } };
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") savePlaceNow(); });
   window.addEventListener("pagehide", savePlaceNow);
 
