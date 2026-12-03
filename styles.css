@@ -1595,3 +1595,6 @@ div.cmp-ta { height: auto; resize: none; width: auto; }
 .pg-c .pg-cdt span { font-size: .62rem; font-family: var(--f-ui); }
 .c-tools .pg-cdt { border: 0; background: none; color: var(--gold); cursor: pointer; padding: 2px; display: inline-flex; align-items: center; gap: 2px; }
 .c-tools .pg-cdt svg { width: 14px; height: 14px; }
+
+/* pesukim quoted in the meforshim: red, like a dibbur hamatchil */
+#pgFlow .pq, .cmp-he .pq, .r-he .pq { color: var(--accent); }

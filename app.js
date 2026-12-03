@@ -82,7 +82,7 @@
   const DEFAULTS = {
     mode: "side", nikkud: true, taamim: true, theme: "paper",
     rashiScript: true, rashiEn: true, rashiOpen: false, rashiLines: false, notes: true, copyFmt: "both",
-    maftir: true, weekday: false, haftarah: true, haftCustom: "a", petuchot: true, sedarim: true, view: "scroll", myPhrases: true, mfStrip: true, listPasuk: true, listParsha: true, listSeder: true,
+    maftir: true, weekday: false, haftarah: true, haftCustom: "a", petuchot: true, sedarim: true, view: "scroll", myPhrases: true, mfStrip: true, redQuotes: true, listPasuk: true, listParsha: true, listSeder: true,
     pg_rashi: true, pg_ibnezra: true, pg_ramban: true, pg_rashbam: true, pg_bachya: true, pg_sforno: true, pg_kliyakar: true, pg_orhachaim: true, pg_beishalevi: true, pg_malbim: true, pg_guraryeh: true, pg_midrash: true,
     pg_order: ["rashi", "ibnezra", "ramban", "rashbam", "bachya", "sforno", "kliyakar", "orhachaim", "beishalevi", "malbim", "guraryeh", "midrash"],
   };
@@ -184,6 +184,10 @@
      perek]} — for Scroll's strip of meforshim under each pasuk */
   const countsUrl = (slug) => `data/counts/${slug}.json`;
   const countsIn = (slug) => !settings.mfStrip || resolved.has(countsUrl(slug)) || MISSING.has(countsUrl(slug));
+  /* where the meforshim quote pesukim (tools/build_quotes.py): {cid: {"c:v:i": [[from, to] in letters]}} — shown red */
+  const pqUrl = (slug) => `data/pq/${slug}.json`;
+  const pqIn = (slug) => !settings.redQuotes || resolved.has(pqUrl(slug)) || MISSING.has(pqUrl(slug));
+  const pqOf = (cid, s, c, v, i) => { if (!settings.redQuotes) return null; const d = resolved.get(pqUrl(s)); return d && d[cid] ? d[cid][`${c}:${v}:${i}`] || null : null; };
   /* each phrase of a commentary matched to its English ahead of time (scripts/align — word links learned from all the
      translations, checked against comments aligned by hand); loaded with the English */
   const alignUrl = (cid, slug) => `data/align/${cid}/${slug}.json`;
@@ -2568,7 +2572,7 @@ ${d.text.slice(0, 16000)}`;
     if (!comms.every((c) => resolved.has(commUrl(c.id, slug)))) app.innerHTML = `<div class="loading">טוען…</div>`;
     // everything for this sefer is loaded before the first page shows
     const intros = {};
-    await Promise.all([loadLex(), fontsReady("pages"), ...comms.map(async (c) => {
+    await Promise.all([loadLex(), fontsReady("pages"), settings.redQuotes ? fetchJSON(pqUrl(slug)).catch(() => null) : null, ...comms.map(async (c) => {
       await Promise.allSettled([loadComm(c.id, slug), c.enDir ? loadCommEn(c.id, slug) : null]);
       if (c.introDir && INDEX.intros && (INDEX.intros[c.id] || []).includes(slug)) { try { intros[c.id] = await fetchJSON(c.introDir + slug + ".json"); } catch {} }
     })]);
@@ -2725,7 +2729,7 @@ ${d.text.slice(0, 16000)}`;
     for (const cm of pgComms(s)) {
       const list = at(resolved.get(commUrl(cm.id, s)), c, v); if (!list.length) continue;
       body += `<h3 class="pg-cname"><span class="he">${esc(cmHe(cm, s))}</span></h3>
-        ${list.map((x, i) => `<div class="pg-c cu${commPicks.has(cpKey(cm.id, s, c, v, i)) ? " picked" : ""}" data-anchor="c:${cm.id}:${i}" data-kind="comm" data-cid="${cm.id}" data-s="${s}" data-c="${c}" data-v="${v}" data-i="${i}"><button type="button" class="pg-ccopy" aria-label="Copy this comment" title="Copy this comment">${iconCopy}</button>${pgCFav(cm.id, s, c, v, i)}${commDtBtn(cm.id, s, c, v, i)}<div class="cu-he">${(() => { const k = `c:${cm.id}:${s}:${c}:${v}:${i}`, mh = myHeOf(k); return markMine(k, firstWordTrigger(pgHebHTML(mh || x, true, !!mh)), !!cm.enDir); })()}</div></div>`).join("")}`;
+        ${list.map((x, i) => `<div class="pg-c cu${commPicks.has(cpKey(cm.id, s, c, v, i)) ? " picked" : ""}" data-anchor="c:${cm.id}:${i}" data-kind="comm" data-cid="${cm.id}" data-s="${s}" data-c="${c}" data-v="${v}" data-i="${i}"><button type="button" class="pg-ccopy" aria-label="Copy this comment" title="Copy this comment">${iconCopy}</button>${pgCFav(cm.id, s, c, v, i)}${commDtBtn(cm.id, s, c, v, i)}<div class="cu-he">${(() => { const k = `c:${cm.id}:${s}:${c}:${v}:${i}`, mh = myHeOf(k); return markMine(k, markQuotes(firstWordTrigger(pgHebHTML(mh || x, true, !!mh)), pqOf(cm.id, s, c, v, i)), !!cm.enDir); })()}</div></div>`).join("")}`;
     }
     return body || `<p class="pg-none">אין פירוש על פסוק זה</p>`;
   }
@@ -3194,6 +3198,18 @@ ${d.text.slice(0, 16000)}`;
   /* My Translation (Settings › Pages, settings.myPhrases): a comment or paragraph you've linked phrases in is read like
      the Gemara on Mercava — every part of it can be tapped for its English in the strip under the page, and ‹ › go
      on piece by piece. The pieces are your linked phrases and, between them, whatever is left, in one piece each */
+  /* a comment's quotations of pesukim, red: their places are in letters of the comment, so nikkud or your own layout
+     of the Hebrew don't move them */
+  function markQuotes(html, ranges) {
+    if (!ranges || !ranges.length) return html;
+    const t = document.createElement("div"); t.innerHTML = html;
+    const { text } = textNodes(t), { map } = normMap(text, NH);
+    for (const [a, b] of ranges.slice().reverse()) {
+      if (a >= map.length || b - 1 >= map.length || b <= a) continue;
+      wrapRange(t, map[a], map[b - 1] + 1, () => { const sp = document.createElement("span"); sp.className = "pq"; return sp; });
+    }
+    return t.innerHTML;
+  }
   /* a section with no dibbur hamatchil (an introduction's paragraph, say): its first word, in red, is what opens the popup */
   function firstWordTrigger(html) {
     if (/<b class="dh"/.test(html)) return html;
@@ -3394,7 +3410,7 @@ ${d.text.slice(0, 16000)}`;
     let heEditing = false, heGood = "";
     function drawHe() {
       if (heEditing) { drawHeEditor(); return; }
-      heCol.innerHTML = pgHebHTML(curHe(), false, !!myHeOf(key));
+      heCol.innerHTML = comm ? markQuotes(pgHebHTML(curHe(), false, !!myHeOf(key)), pqOf(d.cid, s, c, v, i)) : pgHebHTML(curHe(), false, !!myHeOf(key));
       pairs().forEach((pr, k) => { const tx = textNodes(heCol).text, r = withPunct(tx, findPhrase(tx, pr.hn, pr.hk, NH), pr.ht); if (r) wrapRange(heCol, r[0], r[1], () => { const m = document.createElement("mark"); m.className = `pair p${k % 6}${pairEdited(pr) ? " ed" : ""}`; m.dataset.pid = pr.id; return m; }); });
     }
     function drawEn() {
@@ -4265,6 +4281,7 @@ ${d.text.slice(0, 16000)}`;
   /* load the text, Rashi and English Rashi of a sefer (the haftarah's "place") */
   function loadPlace(s) {
     const jobs = [loadText(s)];
+    if (!pqIn(s)) jobs.push(fetchJSON(pqUrl(s)).catch(() => null));
     for (const c of activeComms(s)) { jobs.push(loadComm(c.id, s)); if (c.enDir) jobs.push(loadCommEn(c.id, s)); }
     return Promise.allSettled(jobs);
   }
@@ -4931,7 +4948,7 @@ ${d.text.slice(0, 16000)}`;
     return `<div class="rrow cu ${showEn ? "has-en" : "no-en"}${commPicks.has(cpKey(cid, s, c, v, i)) ? " picked" : ""}" data-kind="comm" data-cid="${cid}" data-s="${s}" data-c="${c}" data-v="${v}" data-i="${i}">
       ${commTools(cid, s, c, v, i)}
       ${showEn ? `<div class="r-en cu-en">${en}</div>` : ""}
-      <div class="r-he cu-he">${heComm(he)}</div>
+      <div class="r-he cu-he">${markQuotes(heComm(he), pqOf(cid, s, c, v, i))}</div>
     </div>`;
   }
   function dropdownHTML(cid, s, c, v, list, enl) {
@@ -4951,6 +4968,7 @@ ${d.text.slice(0, 16000)}`;
     const cid = st.tab, meta = commMeta(cid);
     if (settings.rashiLines && settings.rashiEn && !LEX && !force) return false;
     if (!force && !slugs.every(countsIn)) return false;
+    if (!force && !slugs.every(pqIn)) return false;
     const out = {};
     for (const s of slugs) {
       if (!avail(meta, s)) { out[s] = { data: null, enData: null }; continue; }
@@ -4966,7 +4984,7 @@ ${d.text.slice(0, 16000)}`;
     const st = readerState; if (!st) return;
     if (commSync(slugs)) return;
     const cid = st.tab, meta = commMeta(cid);
-    await Promise.all([settings.rashiLines && settings.rashiEn ? loadLex() : null, ...slugs.map((s) => countsIn(s) ? null : fetchJSON(countsUrl(s)).catch(() => null)), ...slugs.map((s) => avail(meta, s)
+    await Promise.all([settings.rashiLines && settings.rashiEn ? loadLex() : null, ...slugs.map((s) => countsIn(s) ? null : fetchJSON(countsUrl(s)).catch(() => null)), ...slugs.map((s) => pqIn(s) ? null : fetchJSON(pqUrl(s)).catch(() => null)), ...slugs.map((s) => avail(meta, s)
       ? Promise.allSettled([loadComm(cid, s), settings.rashiEn && meta.enDir ? loadCommEn(cid, s) : null]) : null)]);
     if (readerState === st) commSync(slugs, true);
   }
@@ -5860,6 +5878,8 @@ ${d.text.slice(0, 16000)}`;
             ${tog("pg_" + c.id, `<span class="tg2"><span class="he">${c.he}</span><small>${c.en}${c.note ? ` · ${c.note} only` : ""}</small></span>`)}
           </div>`).join("")}</div>
         <p class="set-note">Shown on each page in this order, top to bottom (right to left across the columns).</p></section>
+      <section class="set-sec"><h3><span class="en">Quotations</span><span class="he">פסוקים מובאים</span></h3>
+        ${tog("redQuotes", "Pesukim quoted in the meforshim in red")}</section>
       <section class="set-sec"><h3><span class="en">My Translation</span><span class="he">התרגום שלי</span></h3>
         ${tog("myPhrases", "My Translation")}
         <p class="set-note">Like the Gemara on Mercava: tap the body of a comment for its English in a strip under the page, and go on with ‹ › (or the ← → keys). Phrases you've linked are pieces of their own; what's between them is one piece, and a comment with none is one piece. The red dibbur hamatchil always opens the full window, where you link phrases.</p></section>
@@ -6156,6 +6176,10 @@ ${d.text.slice(0, 16000)}`;
     }
     if (key === "copyFmt") { updateCopyBar(); return; }
     if (key === "myPhrases") { hideMinePhrase(); if (PG) pagerRefresh(pagerSpot()); return; }
+    if (key === "redQuotes") {
+      if (PG) { const sp = pagerSpot(); Promise.resolve(settings.redQuotes ? fetchJSON(pqUrl(PG.slug)).catch(() => null) : null).then(() => PG && pagerRefresh(sp)); return; }
+      repaintComm(spot); return;
+    }
     if (key === "listPasuk" || key === "listParsha" || key === "listSeder") {
       // the top bar changes height on narrow screens: your place is kept
       const slug = listsSlug; listsSlug = null; syncTopLists(slug); updateAliyahBtn(readerState && readerState.lastPos);
@@ -6311,7 +6335,7 @@ ${d.text.slice(0, 16000)}`;
   }
   /* what can be downloaded for a sefer */
   const DL_KINDS = () => [
-    { id: "text", en: "Tanach text", sub: "Hebrew + English", he: "מקרא", files: (s) => [`data/text/${s}.json`, "data/search/he.json", "data/translit.json", ...(INDEX.comm && Object.values(INDEX.comm).some((l) => l.includes(s)) ? [`data/counts/${s}.json`] : [])] },
+    { id: "text", en: "Tanach text", sub: "Hebrew + English", he: "מקרא", files: (s) => [`data/text/${s}.json`, "data/search/he.json", "data/translit.json", ...(INDEX.comm && Object.values(INDEX.comm).some((l) => l.includes(s)) ? [`data/counts/${s}.json`, `data/pq/${s}.json`] : [])] },
     ...COMMENTARIES.map((c) => ({ id: c.id, en: c.en, sub: c.note ? `with English · ${c.note} only` : "with English", he: c.he,
       files: (s) => avail(c, s) ? [c.dir + s + ".json", c.enDir && c.enDir + s + ".json", c.introDir && INDEX.intros && (INDEX.intros[c.id] || []).includes(s) && c.introDir + s + ".json", hasAlign(c.id, s) && alignUrl(c.id, s), hasCl(c.id, s) && clUrl(c.id, s)].filter(Boolean) : [] })),
   ];
