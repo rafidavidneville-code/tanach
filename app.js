@@ -87,6 +87,7 @@
     pg_order: ["rashi", "ibnezra", "ramban", "rashbam", "bachya", "sforno", "kliyakar", "orhachaim", "beishalevi", "malbim", "guraryeh", "midrash"],
   };
   const settings = Object.assign({}, DEFAULTS, store.get("settings", {}));
+  if (settings.haftOn2 !== 1) { settings.haftarah = true; settings.haftOn2 = 1; store.set("settings", settings); }   // (once, Dec 2026: the haftarah is shown by default)
   if (settings.inlineRashi) settings.rashiOpen = true;
   delete settings.inlineRashi; delete settings.panel; delete settings.scale;   // text size is now fixed to the standard
   let bookmarks = store.get("bookmarks", []);
@@ -339,6 +340,14 @@
     if (r.view === "chapter" && PG && readerState && readerState.slug === r.slug && $(".pager")) {
       current = Object.assign(current || {}, { c: r.c, v: r.v });
       pagerGoTo(r.c, r.v); return;
+    }
+    if (r.view === "chapter" && settings.view !== "pages" && readerState && readerState.r.view === "parsha" && $(".reader") && book(r.slug).section === "torah") {
+      const p = readerState.r.p, at = { s: r.slug, c: r.c, v: r.v || (r.c === p.range[1] ? p.range[2] : 1) };
+      if (inParsha(p, at)) {
+        history.replaceState(null, "", r.v ? `#parsha-${p.id}-${r.c}-${r.v}` : `#parsha-${p.id}`);
+        if (r.v) goToPlace(r.slug, r.c, r.v); else perekToTop(r.c);
+        return;
+      }
     }
     if (r.view === "chapter" && readerState && readerState.r.view === "chapter" && readerState.slug === r.slug && $("#seferBody")) {
       current = Object.assign(current || {}, { c: r.c, v: r.v });
@@ -2584,7 +2593,8 @@ ${d.text.slice(0, 16000)}`;
         loadPlace(it.s).then(() => { if (PG && PG.items[PG.idx] === it) pagerShow(PG.idx, PG.page); });
         return { top: haftHeadHTML(p, it), body: `<div class="loading" style="padding:30px 0;font-size:1rem">טוען…</div>` };
       }
-      const top = haftHeadHTML(p, it) + `<div class="pg-head"><span class="he"><a href="${chapterHash(it.s, it.c, it.v)}" title="Open in ${esc(hb.en)}">${esc(hb.he)} ${plainGem(it.c)}:${plainGem(it.v)}</a></span>${pgTools(it.s, it.c, it.v)}</div>
+      const hk = `${it.s}:${it.c}:${it.v}`, hseder = settings.sedarim && SEDER.has(hk) ? ` <small>· סדר ${esc(SEDER.get(hk))}</small>` : "";
+      const top = haftHeadHTML(p, it) + `<div class="pg-head"><span class="he"><a href="${chapterHash(it.s, it.c, it.v)}" title="Open in ${esc(hb.en)}">${esc(hb.he)} ${plainGem(it.c)}:${plainGem(it.v)}</a>${hseder}</span>${pgTools(it.s, it.c, it.v)}</div>
         <div class="pg-pasuk cu${picks.has(pickKey(it.s, it.c, it.v)) ? " picked" : ""}" data-kind="verse" data-s="${it.s}" data-c="${it.c}" data-v="${it.v}"><div class="cu-he">${pasukPlainHTML(text.he[it.c - 1][it.v - 1])}</div></div>`;
       return { top, body: commentaryBody(it.s, it.c, it.v) };
     }
@@ -2700,7 +2710,23 @@ ${d.text.slice(0, 16000)}`;
       : `${b.he} ${plainGem(it.c)}:${plainGem(it.v)}`;
     $("#pgCount").textContent = PG.pages > 1 ? `${PG.page + 1} / ${PG.pages}` : "";
     $$(".pg-btn[data-go='-1']").forEach((x) => (x.disabled = pgNextIdx(-1) < 0 && !nbBook(PG.slug, -1)));
-    $$(".pg-btn[data-go='1']").forEach((x) => (x.disabled = pgNextIdx(1) < 0 && !nbBook(PG.slug, 1)));
+    const np = pgParshaEnd();
+    $$(".pg-btn[data-go='1']").forEach((x) => {
+      x.disabled = pgNextIdx(1) < 0 && !nbBook(PG.slug, 1);
+      x.classList.toggle("np", !!np);
+      const lbl = np ? `<span class="pg-w">לפרשת </span>${esc(np.he)}` : `<span class="pg-w">הפסוק </span>הבא`;
+      if (x.dataset.lbl !== lbl) { x.dataset.lbl = lbl; x.innerHTML = lbl + `<svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true"><path d="M6.5 2L3.5 5l3 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`; x.title = np ? `On to Parashat ${np.en}` : "Next pasuk (↓)"; }
+    });
+  }
+  /* in the Torah, the last page of a parsha (its haftarah's, when it's shown): the parsha that comes next — Pages
+     doesn't run on into it by itself; the bottom button takes you there */
+  function pgParshaEnd() {
+    if (!PG || book(PG.slug).section !== "torah" || PG.page < PG.pages - 1) return null;
+    const here = pgParshaOf(PG.items[PG.idx]); if (!here) return null;
+    const i = pgNextIdx(1);
+    if (i >= 0 && pgParshaOf(PG.items[i]) === here) return null;
+    const P = INDEX.parshiot, k = P.findIndex((x) => x.id === here);
+    return P[k + 1] || null;
   }
   /* the next (or previous) pasuk's place in the list — introductions are left out (they open from their button) */
   function pgNextIdx(dir, from = PG.idx) {
@@ -2788,6 +2814,7 @@ ${d.text.slice(0, 16000)}`;
   function pagerStep(dir, swipe) {
     if (!PG) return;
     if (dir > 0 && PG.page < PG.pages - 1) { PG.page++; pagerMove(); return; }
+    if (dir > 0) { const np = pgParshaEnd(); if (np) { pagerMove(); toast(`סוף הפרשה · לפרשת ${np.he} בכפתור למטה`); return; } }
     if (dir < 0 && PG.page > 0) { PG.page--; pagerMove(); return; }
     // a swipe back stops at the start of the parsha (the buttons still go on back)
     if (swipe && dir < 0 && book(PG.slug).section === "torah") {
@@ -3519,14 +3546,35 @@ ${d.text.slice(0, 16000)}`;
       if (settings.haftarah && b.section === "torah") {
         // a parsha ends here → its haftarah follows (full in parsha view, a card in the sefer)
         const ending = INDEX.parshiot.find((p) => p.range[0] === slug && p.range[3] === c && p.range[4] === v);
-        const full = isParsha || (readerState && readerState.haftFull && readerState.haftFull.has(ending && ending.id));
+        const full = !!ending && !haftClosed.has(ending.id);   // shown unless you folded it
         if (ending && (!isParsha || ending === r.p)) rows += `<section class="haftarah ${full ? "full" : "card"}" id="haft-${ending.id}" data-p="${ending.id}"></section>`;
       }
     }
     return rows;
   }
 
+  /* Scroll reads the Torah parsha by parsha: a perek or pasuk of a chumash opens the parsha it's in (the parsha view),
+     which ends with its haftarah and a button to the next parsha — the next parsha isn't run on into */
+  function torahParshaOf(r) {
+    let p = null;
+    if (pendingHaftOpen) p = INDEX.parshiot.find((x) => x.id === pendingHaftOpen);
+    if (!p && pendingAnchor && pendingAnchor.s === r.slug) p = INDEX.parshiot.find((x) => inParsha(x, pendingAnchor));
+    if (!p) p = INDEX.parshiot.find((x) => inParsha(x, { s: r.slug, c: r.c || 1, v: r.v || 1 }));
+    return p || INDEX.parshiot.find((x) => x.range[0] === r.slug) || null;
+  }
   async function renderReader(r) {
+    if (r.view === "chapter" && settings.view !== "pages" && book(r.slug).section === "torah") {
+      const p = torahParshaOf(r);
+      if (p) {
+        const toHaft = !!pendingHaftOpen && !pendingAnchor; pendingHaftOpen = null;
+        const perek = !r.v && r.c && !(r.c === p.range[1] && p.range[2] === 1) ? r.c : null;
+        const nr = { view: "parsha", p, c: r.v ? r.c : null, v: r.v || null, haft: toHaft, perek: toHaft ? null : perek };
+        const h = r.v ? `#parsha-${p.id}-${r.c}-${r.v}` : `#parsha-${p.id}`;
+        if (location.hash !== h) history.replaceState(null, "", h);
+        if (current === r) current = nr;
+        r = nr;
+      }
+    }
     const app = $("#app");
     const slug = r.view === "parsha" ? r.p.range[0] : r.slug, b = book(slug);
     // the page you're on stays as it is until the new one is drawn, in one go — nothing in between is seen
@@ -3572,7 +3620,7 @@ ${d.text.slice(0, 16000)}`;
     const nb = neighbors(r);
     let rows = "";
     for (const sg of segs) {
-      rows += `<div class="chapter-head"><span>פרק ${gematria(sg.c)}</span><small>${esc(b.en)} ${sg.c}</small></div>`;
+      rows += `<div class="chapter-head" data-c="${sg.c}"><span>פרק ${gematria(sg.c)}</span><small>${esc(b.en)} ${sg.c}</small></div>`;
       rows += rowsHTML(slug, sg.c, sg.from, sg.to, text, r);
     }
     leavePages(); setPicker(r);
@@ -3589,6 +3637,7 @@ ${d.text.slice(0, 16000)}`;
             <div class="reader-tools" id="readerTools"></div>
           </header>
           <div class="verses">${rows}</div>
+          ${nb.next ? `<div class="parsha-end"><a class="next-parsha" href="${nb.next.hash}"><span class="np-k">Read the next parsha</span><span class="np-he">${esc(nb.next.he)} ←</span><span class="np-en">${esc(nb.next.en)}</span></a></div>` : ""}
           <nav class="chapter-nav">
             ${nb.prev ? `<a class="prev" href="${nb.prev.hash}"><span class="k">← Previous</span><span class="v">${esc(nb.prev.en)} · <span class="he">${esc(nb.prev.he)}</span></span></a>` : `<span class="spacer"></span>`}
             ${nb.next ? `<a class="next" href="${nb.next.hash}"><span class="k">Next →</span><span class="v">${esc(nb.next.en)} · <span class="he">${esc(nb.next.he)}</span></span></a>` : `<span class="spacer"></span>`}
@@ -3607,6 +3656,7 @@ ${d.text.slice(0, 16000)}`;
     if (pendingAnchor) restoreAnchor();
     else if (r.haft) { const h = $(`#haft-${r.p.id}`); if (h) h.scrollIntoView({ block: "start" }); }
     else if (target) { selectVerse(slug, r.c, r.v, { scroll: true }); target.classList.add("flash"); }
+    else if (r.perek) perekToTop(r.perek, true);
     else window.scrollTo(0, 0);
     win.note();
     showPendingComment();
@@ -3614,6 +3664,13 @@ ${d.text.slice(0, 16000)}`;
     preloadForCopy();
   }
 
+  /* a perek's heading in the parsha view, under the bars */
+  function perekToTop(c, instant) {
+    const h = $(`.reader .chapter-head[data-c="${c}"]`) || $(`#v-${readerState && readerState.slug}-${c}-1`); if (!h) return;
+    const y = h.getBoundingClientRect().top + window.scrollY - $(".topbar").offsetHeight - 10;
+    window.scrollTo({ top: Math.max(0, y), behavior: instant ? "auto" : "smooth" });
+    if (!instant) setTimeout(() => { win.note(); trackPosition(true); }, 400);
+  }
   /* ── sefer view: a sefer as one continuous scroll, with a break between perakim. Only the perakim around where
      you're reading are on the page, drawn in full (see win, below) ── */
   function perekHTML(slug, c, text, r) {
@@ -4003,6 +4060,7 @@ ${d.text.slice(0, 16000)}`;
     ps.forEach((p) => preloadParshaHaftarot(p, done));
   }
 
+  const haftClosed = new Set();            // haftarot you folded (this visit)
   function fillHaftarah(el, expanded) {
     const p = INDEX.parshiot.find((x) => x.id === el.dataset.p); if (!p) return Promise.resolve();
     const opts = haftOptions(p), choice = haftChoice(p), opt = opts.find((o) => o.id === choice) || opts[0];
@@ -4023,30 +4081,47 @@ ${d.text.slice(0, 16000)}`;
       renderAliyahMenu && $("#aliyahOverlay").hidden === false && renderAliyahMenu();
     }));
     if (!expanded) {
-      el.innerHTML = head + `<button type="button" class="haft-open">Show the haftarah here</button>`;
+      el.innerHTML = head + `<button type="button" class="haft-open">Show the haftarah ▾</button>`;
       wire();
       $(".haft-open", el).addEventListener("click", () => {
-        if (readerState) readerState.haftFull.add(p.id);
-        el.classList.add("full"); el.classList.remove("card"); fillHaftarah(el, true);
+        haftClosed.delete(p.id); if (readerState) readerState.haftFull.add(p.id);
+        el.classList.add("full"); el.classList.remove("card");
+        // opened again: its start just under its buttons
+        Promise.resolve(fillHaftarah(el, true)).then(() => {
+          const hd = $(".haft-head", el); if (!hd) return;
+          const y = hd.getBoundingClientRect().bottom + window.scrollY - $(".topbar").offsetHeight - ($("#copybar").hidden ? 0 : $("#copybar").offsetHeight) - hd.offsetHeight - 8;
+          window.scrollTo({ top: Math.max(0, y), behavior: "smooth" });
+          setTimeout(() => { win.note(); trackPosition(true); }, 450);
+        });
       });
       return Promise.resolve();
     }
+    const fold = () => {
+      const b = document.createElement("button"); b.type = "button"; b.className = "haft-fold"; b.textContent = "Hide the haftarah ▴";
+      b.addEventListener("click", () => { haftClosed.add(p.id); if (readerState) readerState.haftFull.delete(p.id); el.classList.remove("full"); el.classList.add("card"); win.keep(() => fillHaftarah(el, false)); });
+      const hd = $(".haft-head", el); if (hd) hd.append(b);
+    };
     const books = [...new Set(ranges.map((rg) => rg[0]))];
     const draw = () => {
       const texts = {};
       for (const s of books) texts[s] = resolved.get(textUrl(s));
       if (books.some((s) => !texts[s])) { el.innerHTML = head + `<p class="empty">Couldn't load the haftarah.</p>`; wire(); return; }
       let rows = "";
-      ranges.forEach((rg, k) => {
-        const [s, c1, v1, c2, v2] = rg;
-        if (k > 0) rows += `<div class="haft-gap"><span>${esc(rangeEn(rg))}</span><span class="he">${esc(rangeHe(rg))}</span></div>`;
+      ranges.forEach((rg) => {
+        const [s, c1, v1, c2, v2] = rg, bk = book(s);
         for (let c = c1; c <= c2; c++) {
-          const from = c === c1 ? v1 : 1, to = c === c2 ? v2 : book(s).verses[c - 1];
-          for (let v = from; v <= to; v++) rows += verseRow(s, c, v, texts[s]);
+          // each perek (and each part of a haftarah from elsewhere) is headed by its sefer and perek
+          rows += `<div class="chapter-head haft-perek"><span>${esc(bk.he)} · פרק ${gematria(c)}</span><small>${esc(bk.en)} ${c}</small></div>`;
+          const from = c === c1 ? v1 : 1, to = c === c2 ? v2 : bk.verses[c - 1];
+          for (let v = from; v <= to; v++) {
+            const sk = `${s}:${c}:${v}`;
+            if (settings.sedarim && SEDER.has(sk)) { const l = SEDER.get(sk), star = l.endsWith("*") ? "*" : ""; rows += `<div class="seder-tag"><span class="en">Seder ${parseGematria(l.replace("*", ""))}${star} · ${esc(bk.en)}</span><span class="he">סדר ${esc(l)} · ${esc(bk.he)}</span></div>`; }
+            rows += verseRow(s, c, v, texts[s]);
+          }
         }
       });
       el.innerHTML = head + `<div class="verses haft-verses">${rows}</div>`;
-      wire();
+      wire(); fold();
       paintRows($$(".verse", el));          // clicks bubble up to the reader's .verses listener
       if (readerState) readerState.rowsDirty = true;
     };
