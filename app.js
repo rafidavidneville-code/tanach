@@ -255,8 +255,10 @@
     if (PG) { const it = PG.items[PG.idx]; if (it && it.type === "haft") return INDEX.parshiot.filter((p) => p.id === it.pid); }
     if (readerState.r.view === "parsha") return [readerState.r.p];
     const pos = readerState.lastPos;
+    // in a haftarah: its own parsha (its pesukim are in Nach — their perek says nothing about the parsha)
+    if (pos && pos.haft && pos.pid) { const hp = INDEX.parshiot.find((x) => x.id === pos.pid); if (hp) return [hp]; }
     const all = relevantParshiot();
-    const p = pos && all.find((x) => inParsha(x, pos) || (pos.haft && x.range[3] <= pos.c));
+    const p = pos && all.find((x) => inParsha(x, pos));
     if (!p) return all.slice(0, 1);
     return [p];
   }
