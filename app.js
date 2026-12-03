@@ -185,6 +185,10 @@
   const countsUrl = (slug) => `data/counts/${slug}.json`;
   const countsIn = (slug) => !settings.mfStrip || resolved.has(countsUrl(slug)) || MISSING.has(countsUrl(slug));
   /* where the meforshim quote pesukim (tools/build_quotes.py): {cid: {"c:v:i": [[from, to] in letters]}} — shown red */
+  /* a piece of midrash: which section (פרשה, סימן) it is part of — a section is split at its dibburei hamatchil, each
+     on its pasuk; its number shows where it starts, and every piece's reference (and copy) carries it */
+  const msecUrl = (slug) => `data/midrash-sec/${slug}.json`;
+  const msecOf = (s, c, v, i) => { const d = resolved.get(msecUrl(s)); return d ? d[`${c}:${v}:${i}`] || null : null; };
   const pqUrl = (slug) => `data/pq/${slug}.json`;
   const pqIn = (slug) => !settings.redQuotes || resolved.has(pqUrl(slug)) || MISSING.has(pqUrl(slug));
   const pqOf = (cid, s, c, v, i) => { if (!settings.redQuotes) return null; const d = resolved.get(pqUrl(s)); return d && d[cid] ? d[cid][`${c}:${v}:${i}`] || null : null; };
@@ -2573,7 +2577,7 @@ ${d.text.slice(0, 16000)}`;
     // everything for this sefer is loaded before the first page shows
     const intros = {};
     await Promise.all([loadLex(), fontsReady("pages"), settings.redQuotes ? fetchJSON(pqUrl(slug)).catch(() => null) : null, ...comms.map(async (c) => {
-      await Promise.allSettled([loadComm(c.id, slug), c.enDir ? loadCommEn(c.id, slug) : null]);
+      await Promise.allSettled([loadComm(c.id, slug), c.enDir ? loadCommEn(c.id, slug) : null, c.midrash ? fetchJSON(msecUrl(slug)).catch(() => null) : null]);
       if (c.introDir && INDEX.intros && (INDEX.intros[c.id] || []).includes(slug)) { try { intros[c.id] = await fetchJSON(c.introDir + slug + ".json"); } catch {} }
     })]);
     if (readerState === null || readerState.r !== r) return;
@@ -3374,7 +3378,7 @@ ${d.text.slice(0, 16000)}`;
     if (comm) {
       heHtml = at(resolved.get(commUrl(d.cid, s)), c, v)[i] || "";
       en = cm.enDir ? at(resolved.get(commEnUrl(d.cid, s)), c, v)[i] || "" : "";
-      ref = cm.midrash ? `${cmHe(cm, s)} ${extractDH(heComm(heHtml)).dh} · על ${book(s).he} ${plainGem(c)}:${plainGem(v)}` : `${cm.he} על ${book(s).he} ${plainGem(c)}:${plainGem(v)}`;
+      ref = cm.midrash ? `${cmHe(cm, s)} ${msecOf(s, c, v, i) || extractDH(heComm(heHtml)).dh} · על ${book(s).he} ${plainGem(c)}:${plainGem(v)}` : `${cm.he} על ${book(s).he} ${plainGem(c)}:${plainGem(v)}`;
       on = isCommFav(d.cid, s, c, v, i);
     } else {
       const sec = ((PG.intros[d.cid] || []).find((x) => x.key === d.key)) || {};
@@ -4282,7 +4286,7 @@ ${d.text.slice(0, 16000)}`;
   function loadPlace(s) {
     const jobs = [loadText(s)];
     if (!pqIn(s)) jobs.push(fetchJSON(pqUrl(s)).catch(() => null));
-    for (const c of activeComms(s)) { jobs.push(loadComm(c.id, s)); if (c.enDir) jobs.push(loadCommEn(c.id, s)); }
+    for (const c of activeComms(s)) { jobs.push(loadComm(c.id, s)); if (c.enDir) jobs.push(loadCommEn(c.id, s)); if (c.midrash) jobs.push(fetchJSON(msecUrl(s)).catch(() => null)); }
     return Promise.allSettled(jobs);
   }
   /* preload every haftarah option of a parsha in the background, so opening or switching is instant */
@@ -5225,7 +5229,7 @@ ${d.text.slice(0, 16000)}`;
         // a meforash's English goes only with the whole comment — or with a phrase copied from the My Translation bar
         let en = u.phrase ? u.enSel || "" : whole ? htmlToText(d.en) : "";
         if (!en && whole && !u.phrase) { const domEn = u.el && u.el.querySelector(".cu-en"); if (domEn) en = htmlToText(domEn.innerHTML); }
-        blocks.push({ kind: "comm", s: u.s, c: u.c, v: u.v, cid: u.cid, dh, enDH: extractDH(d.en).dh, he: [he], en: [en] });
+        blocks.push({ kind: "comm", s: u.s, c: u.c, v: u.v, cid: u.cid, dh, enDH: extractDH(d.en).dh, he: [he], en: [en], sec: u.cid === "midrash" ? msecOf(u.s, u.c, u.v, u.i) : null });
       }
     }
     return blocks;
@@ -5257,7 +5261,8 @@ ${d.text.slice(0, 16000)}`;
     }
     const cmb = commMeta(b.cid);
     if (cmb && cmb.midrash) {
-      const nm = cmHe(cmb, b.s);
+      const nm = cmHe(cmb, b.s), sec = b.sec && b.sec !== b.dh ? b.sec : null;
+      if (sec) return { html: `(${esc(nm)} ${esc(sec)}${b.dh ? `, <b>${esc(b.dh)}</b>` : ""})`, plain: `(${nm} ${sec}${b.dh ? `, ${b.dh}` : ""})` };
       return { html: `(${esc(nm)}${b.dh ? ` <b>${esc(b.dh)}</b>` : ""})`, plain: `(${nm}${b.dh ? ` ${b.dh}` : ""})` };
     }
     const name = `${cmb.he} על ${B}`;
@@ -5407,7 +5412,7 @@ ${d.text.slice(0, 16000)}`;
   async function preloadForCopy(slug) {
     const s = slug || (readerState && readerState.slug); if (!s) return;
     const jobs = [loadText(s)];
-    for (const c of activeComms(s)) { jobs.push(loadComm(c.id, s)); if (c.enDir) jobs.push(loadCommEn(c.id, s)); }
+    for (const c of activeComms(s)) { jobs.push(loadComm(c.id, s)); if (c.enDir) jobs.push(loadCommEn(c.id, s)); if (c.midrash) jobs.push(fetchJSON(msecUrl(s)).catch(() => null)); }
     await Promise.allSettled(jobs);
   }
 
