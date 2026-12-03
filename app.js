@@ -2892,7 +2892,13 @@ ${d.text.slice(0, 16000)}`;
   /* the next (or previous) pasuk's place in the list — introductions are left out (they open from their button) */
   function pgNextIdx(dir, from = PG.idx) {
     if (dir < 0 && from > 0 && PG.items[from].type !== "intro" && PG.items[from - 1].type === "intro") return from - 1;
-    for (let i = from + dir; i >= 0 && i < PG.items.length; i += dir) if (PG.items[i].type !== "intro") return i;
+    // going back never lands in the previous parsha's haftarah: from a parsha's start it's that parsha's last pasuk
+    const here = dir < 0 ? pgParshaOf(PG.items[from]) : null;
+    for (let i = from + dir; i >= 0 && i < PG.items.length; i += dir) {
+      const x = PG.items[i];
+      if (x.type === "intro" || (dir < 0 && x.type === "haft" && x.pid !== here)) continue;
+      return i;
+    }
     return -1;
   }
   /* the pasuk list under where you are: every pasuk of the sefer, perek by perek (and each haftarah where it's read),
@@ -3933,7 +3939,6 @@ ${d.text.slice(0, 16000)}`;
             <div class="reader-tools" id="readerTools"></div>
           </header>
           <div class="verses">${rows}</div>
-          ${nb.next ? `<div class="parsha-end"><a class="next-parsha" href="${nb.next.hash}"><span class="np-k">Read the next parsha</span><span class="np-he">${esc(nb.next.he)} ←</span><span class="np-en">${esc(nb.next.en)}</span></a></div>` : ""}
           <nav class="chapter-nav">
             ${nb.prev ? `<a class="prev" href="${nb.prev.hash}"><span class="k">← Previous</span><span class="v">${esc(nb.prev.en)} · <span class="he">${esc(nb.prev.he)}</span></span></a>` : `<span class="spacer"></span>`}
             ${nb.next ? `<a class="next" href="${nb.next.hash}"><span class="k">Next →</span><span class="v">${esc(nb.next.en)} · <span class="he">${esc(nb.next.he)}</span></span></a>` : `<span class="spacer"></span>`}
