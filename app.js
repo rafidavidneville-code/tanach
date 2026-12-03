@@ -2571,7 +2571,7 @@ ${d.text.slice(0, 16000)}`;
           const c = commMeta(cid);
           return `<h3 class="pg-cname"><span class="he">${esc(cmHe(c, it.s || PG.slug))}</span></h3>` + secs.map((sc) =>
             `${secs.length > 1 ? `<h4 class="pg-subname"><span class="he">${esc(sc.he)}</span></h4>` : ""}
-            ${sc.he_p.map((p, i) => `<p class="pg-para${c.enDir && sc.en_p && sc.en_p[i] ? " has-en" : ""}" data-anchor="i:${cid}:${esc(sc.key)}:${i}" data-cid="${cid}" data-key="${esc(sc.key)}" data-p="${i}">${(() => { const k = `i:${cid}:${PG.slug}:${sc.key}:${i}`, mh = myHeOf(k); return markMine(k, pgHebHTML(mh || p, false, !!mh), !!(c.enDir && sc.en_p && sc.en_p[i])); })()}</p>`).join("")}`).join("");
+            ${sc.he_p.map((p, i) => `<p class="pg-para${c.enDir && sc.en_p && sc.en_p[i] ? " has-en" : ""}" data-anchor="i:${cid}:${esc(sc.key)}:${i}" data-cid="${cid}" data-key="${esc(sc.key)}" data-p="${i}">${(() => { const k = `i:${cid}:${PG.slug}:${sc.key}:${i}`, mh = myHeOf(k); return markMine(k, firstWordTrigger(pgHebHTML(mh || p, false, !!mh)), !!(c.enDir && sc.en_p && sc.en_p[i])); })()}</p>`).join("")}`).join("");
         }).join(""),
       };
     }
@@ -2605,7 +2605,7 @@ ${d.text.slice(0, 16000)}`;
     for (const cm of pgComms(s)) {
       const list = at(resolved.get(commUrl(cm.id, s)), c, v); if (!list.length) continue;
       body += `<h3 class="pg-cname"><span class="he">${esc(cmHe(cm, s))}</span></h3>
-        ${list.map((x, i) => `<div class="pg-c cu${commPicks.has(cpKey(cm.id, s, c, v, i)) ? " picked" : ""}" data-anchor="c:${cm.id}:${i}" data-kind="comm" data-cid="${cm.id}" data-s="${s}" data-c="${c}" data-v="${v}" data-i="${i}"><button type="button" class="pg-ccopy" aria-label="Copy this comment" title="Copy this comment">${iconCopy}</button>${pgCFav(cm.id, s, c, v, i)}<div class="cu-he">${(() => { const k = `c:${cm.id}:${s}:${c}:${v}:${i}`, mh = myHeOf(k); return markMine(k, pgHebHTML(mh || x, true, !!mh), !!cm.enDir); })()}</div></div>`).join("")}`;
+        ${list.map((x, i) => `<div class="pg-c cu${commPicks.has(cpKey(cm.id, s, c, v, i)) ? " picked" : ""}" data-anchor="c:${cm.id}:${i}" data-kind="comm" data-cid="${cm.id}" data-s="${s}" data-c="${c}" data-v="${v}" data-i="${i}"><button type="button" class="pg-ccopy" aria-label="Copy this comment" title="Copy this comment">${iconCopy}</button>${pgCFav(cm.id, s, c, v, i)}<div class="cu-he">${(() => { const k = `c:${cm.id}:${s}:${c}:${v}:${i}`, mh = myHeOf(k); return markMine(k, firstWordTrigger(pgHebHTML(mh || x, true, !!mh)), !!cm.enDir); })()}</div></div>`).join("")}`;
     }
     return body || `<p class="pg-none">אין פירוש על פסוק זה</p>`;
   }
@@ -2958,13 +2958,28 @@ ${d.text.slice(0, 16000)}`;
   /* My Translation (Settings › Pages, settings.myPhrases): a comment or paragraph you've linked phrases in is read like
      the Gemara on Mercava — every part of it can be tapped for its English in the strip under the page, and ‹ › go
      on piece by piece. The pieces are your linked phrases and, between them, whatever is left, in one piece each */
+  /* a section with no dibbur hamatchil (an introduction's paragraph, say): its first word, in red, is what opens the popup */
+  function firstWordTrigger(html) {
+    if (/<b class="dh"/.test(html)) return html;
+    const t = document.createElement("div"); t.innerHTML = html;
+    const w = document.createTreeWalker(t, NodeFilter.SHOW_TEXT); let n;
+    while ((n = w.nextNode())) {
+      const m = /\S+/.exec(n.data); if (!m) continue;
+      const word = n.splitText(m.index); word.splitText(m[0].length);
+      const sp = document.createElement("span"); sp.className = "dh dh-w"; sp.setAttribute("role", "button"); sp.tabIndex = 0; sp.title = "Translation";
+      word.replaceWith(sp); sp.append(word);
+      return t.innerHTML;
+    }
+    return html;
+  }
   function markMine(key, html, hasEn) {
     if (!settings.myPhrases) return html;
     const ps = myPairs[key] || [];
-    if (!ps.length && !hasEn && !(myTx[key] && myTx[key].en)) return html;      // nothing to read it against
+    if (!ps.length) return html;                                       // nothing linked: the comment is one, and opens the popup
     const t = document.createElement("div"); t.innerHTML = html;
     const { text } = textNodes(t), HEB = /[\u05D0-\u05EA]/;
-    const rs = []; for (const pr of ps) { const r = findPhrase(text, pr.hn, pr.hk, NH); if (r) rs.push([r[0], r[1], pr]); }   // (none: the whole comment is one piece)
+    const rs = []; for (const pr of ps) { const r = findPhrase(text, pr.hn, pr.hk, NH); if (r) rs.push([r[0], r[1], pr]); }
+    if (!rs.length) return html;
     rs.sort((a, b) => a[0] - b[0]);
     const segs = []; let at = 0;
     const gap = (a, b) => { while (a < b && /\s/.test(text[a])) a++; while (b > a && /\s/.test(text[b - 1])) b--; if (HEB.test(text.slice(a, b))) segs.push([a, b, null]); };
@@ -3409,14 +3424,17 @@ ${d.text.slice(0, 16000)}`;
         else if (pp) togglePick(pp.dataset.s, +pp.dataset.c, +pp.dataset.v);
         return;
       }
-      if (cu && e.target.closest("b.dh")) { hideMinePhrase(); commPopup(cu); return; }   // the dibbur hamatchil (red): always the popup
+      const unit = cu || e.target.closest(".pg-para");
+      // the dibbur hamatchil (red) — or, where there is none, the first word (red) — always opens the popup
+      if (unit && e.target.closest(".dh")) { hideMinePhrase(); commPopup(unit); return; }
+      // where you've linked phrases, the body is read piece by piece in the strip (tapped again: the strip goes)
       const ph = e.target.closest(".ph-mine");
-      if (ph) { if (ph.classList.contains("on")) hideMinePhrase(); else showMinePhrase(ph); return; }   // the body: its piece in the strip (tapped again: the strip goes)
+      if (ph) { if (ph.classList.contains("on")) hideMinePhrase(); else showMinePhrase(ph); return; }
       hideMinePhrase();
-      if (cu && (e.target.closest("b.dh") || !$("b.dh", cu))) { commPopup(cu); return; }
-      const para = e.target.closest(".pg-para"); if (para) commPopup(para);
+      // nothing linked: a tap anywhere on a comment with a dibbur hamatchil opens the popup (with none: only its first word does)
+      if (unit && !$(".ph-mine", unit) && $("b.dh", unit)) commPopup(unit);
     });
-    $("#pgStage").addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && e.target.matches("b.dh")) { e.preventDefault(); const cu = e.target.closest(".pg-c"); if (cu) commPopup(cu); } });
+    $("#pgStage").addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && e.target.matches(".dh")) { e.preventDefault(); const cu = e.target.closest(".pg-c, .pg-para"); if (cu) commPopup(cu); } });
     // swipe: like turning the pages of a Hebrew book — drag to the right for the next page
     let x0 = null, y0 = 0, dx = 0, horiz = null;
     vp.addEventListener("touchstart", (e) => { if (e.touches.length !== 1) return; x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; dx = 0; horiz = null; PG.swiped = false; }, { passive: true });

@@ -1544,3 +1544,8 @@ mark.pair.ed { text-decoration: underline dotted var(--accent); text-decoration-
 .he-acts { display: flex; gap: 8px; margin-top: 8px; direction: ltr; }
 .he-acts button { border: 1px solid var(--rule); background: var(--card); color: var(--ink-2); border-radius: 999px; padding: 5px 14px; font: inherit; font-size: .88rem; cursor: pointer; }
 .he-acts .he-save { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+/* a section with no dibbur hamatchil: its first word (red) opens the popup */
+.pg-flow .dh-w, #pgFlow .dh-w { color: var(--accent); cursor: pointer; border-radius: 3px; text-decoration: underline dotted color-mix(in srgb, var(--accent) 45%, transparent); text-underline-offset: 5px; text-decoration-thickness: 1px; }
+#pgFlow .dh-w:hover, #pgFlow .dh-w:focus-visible { background: color-mix(in srgb, var(--hl) 60%, transparent); outline: none; }
+body.copy-mode #pgFlow .dh-w { text-decoration: none; }
