@@ -1038,6 +1038,7 @@
     for (const d of divrei) {
       for (const x of d.src || []) {
         const keys = x.k === "c" ? [`c:${x.cid}:${x.s}:${x.c}:${x.v}:${x.i}`, `p:${x.s}:${x.c}:${x.v}`] : x.v ? [`p:${x.s}:${x.c}:${x.v}`] : [];
+        for (const [s2, c2, v2] of x.more || []) keys.push(`p:${s2}:${c2}:${v2}`);
         for (const k of keys) put(k, d);
       }
       const on = d.on || {}; if (on.s && on.c && on.v) put(`p:${on.s}:${on.c}:${on.v}`, d);   // the pasuk it is on
@@ -1187,8 +1188,29 @@
       }
       found.sort((x, y) => x.a - y.a);
     }
-    // (inside parentheses a reference is part of the link: "(בראשית א, ג)")
-    for (const f of found) { if (text[f.a - 1] === "(" && /^\s*\)/.test(text.slice(f.b))) { f.a--; f.b = text.indexOf(")", f.b) + 1; } }
+    // a reference in brackets is linked as the whole bracket — "(בראשית א, ג)", "(בראשית כה, ב-ג)", "(שמות כ, ב; כא, ה)",
+    // "(עיין בראשית …)", "(Genesis 25:2-3)": a range's pesukim, and further references inside it, are noted with it (more)
+    {
+      const G2 = `[א-ת]{1,3}["'״׳]?[א-ת]?|\\d{1,3}`, num = (x) => (/^\d+$/.test(x) ? +x : parseGematria(x));
+      for (const f of found) {
+        if (!f.ref || f.br) continue;
+        const open = text.lastIndexOf("(", f.a), close = text.indexOf(")", f.b);
+        if (open < 0 || close < 0 || f.a - open > 16 || /[()\n]/.test(text.slice(open + 1, f.a)) || close - f.b > 60 || /[(\n]/.test(text.slice(f.b, close))) continue;
+        const rest = text.slice(f.b, close), more = [];
+        const addV = (s, c, v) => { if (s && c >= 1 && c <= book(s).verses.length && v >= 1 && v <= book(s).verses[c - 1] && more.length < 40) more.push([s, c, v]); };
+        let m2 = new RegExp(`^\\s*(?:[-–—]|עד)\\s*(${G2})(?:\\s*[,:]\\s*(${G2}))?`).exec(rest);
+        if (m2 && f.v) {
+          const c2 = m2[2] ? num(m2[1]) : f.c, v2 = m2[2] ? num(m2[2]) : num(m2[1]);
+          for (let c = f.c, v = f.v + 1; c < c2 || (c === c2 && v <= v2); ) { if (v > book(f.s).verses[c - 1]) { c++; v = 1; continue; } addV(f.s, c, v); v++; if (more.length >= 40) break; }
+        }
+        for (const m3 of rest.matchAll(new RegExp(`[;,]\\s*(?:ו?פרק\\s*)?(${G2})\\s*[,:]\\s*(?:פסוק\\s*)?(${G2})(?![א-ת\\d])`, "g"))) addV(f.s, num(m3[1]), num(m3[2]));
+        for (const m3 of rest.matchAll(new RegExp(`(?:ו?פסוק|v(?:erse)?s?\\.?)\\s*(${G2})(?![א-ת\\d])`, "g"))) addV(f.s, f.c, num(m3[1]));
+        f.a = open; f.b = close + 1; f.br = true; if (more.length) f.more = more;
+      }
+      // further references written inside the same bracket go with it
+      for (const f of found) { if (!f.br) continue; for (const g of found) if (g !== f && g.ref && !g.gone && g.a >= f.a && g.b <= f.b) { g.gone = true; if (g.v) (f.more = f.more || []).push([g.s, g.c, g.v]); } }
+      for (let k = found.length - 1; k >= 0; k--) if (found[k].gone) found.splice(k, 1);
+    }
     // 2. quoted pesukim (Hebrew) — the words of a reference don't count as quoted words
     const refSpans = found.slice();
     const T = heTokens(text).map((t) => (refSpans.some((f) => t.a >= f.a && t.b <= f.b) ? Object.assign(t, { w: "\u0000" + t.w }) : t));
@@ -1293,16 +1315,38 @@
         found.push({ k: "c", cid: cm.id, s: p.s, c: p.c, v: p.v, i, a, b, quote: true });
       });
     }
-    // a reference written right beside its quotation is one link with it: "(בראשית א, ג) ויאמר אלהים יהי אור"
+    // a reference takes in the quotations right beside it — one pasuk or several, before it or after it: only the
+    // reference (the whole bracket) is linked; a quoted pasuk stays red, not linked; a quoted meforash's link moves
+    // onto the reference
     const sameSrc = (x, y) => x.k === y.k && x.s === y.s && x.c === y.c && (x.k === "c" ? x.cid === y.cid && x.i === y.i && x.v === y.v : (x.v === y.v || !x.v || !y.v));
     found.sort((x, y) => x.a - y.a);
+    {
+      const GAP = /^(?:[\s,.:;\[\]–—"“”״'׳-]|וגו['׳]?|וכו['׳]?){0,6}$/;
+      const inRef = (Q, R) => Q.s === R.s && (!R.c || (Q.c === R.c && (!R.v || Q.v === R.v)) || (R.more || []).some(([s, c, v]) => s === Q.s && c === Q.c && v === Q.v) || (R.v && (R.more || []).length && Q.c >= R.c));
+      const takes = (Q, R) => !Q.ref && (Q.k === "p" ? Q.quote && (R.br || inRef(Q, R)) : Q.k === "c" ? Q.s === R.s && (!R.c || Q.c === R.c) : false);
+      const take = (Q, R) => {
+        // (a quotation of several pesukim can be found once for each, over the same words: all of them go)
+        const same = found.filter((x) => !x.ref && !x.gone && x.a < Q.b && Q.a < x.b);
+        const a0 = Math.min(...same.map((x) => x.a)), b0 = Math.max(...same.map((x) => x.b));
+        if (same.some((x) => x.k === "p")) qspans.push({ a: a0, b: b0 });
+        const qc = same.find((x) => x.k === "c");
+        if (qc && R.k === "p") Object.assign(R, { k: "c", cid: qc.cid, i: qc.i, v: qc.v || R.v, c: qc.c || R.c });
+        for (const x of same) x.gone = true;
+        Q.a = a0; Q.b = b0;
+      };
+      for (const R of found.slice()) {
+        if (!R.ref || R.gone) continue;
+        let k = found.indexOf(R) - 1, edge = R.a;
+        while (k >= 0) { const Q = found[k]; if (Q.gone) { k--; continue; } if (Q.b > edge || !GAP.test(text.slice(Q.b, edge).trim() ? text.slice(Q.b, edge).replace(/\s+/g, " ") : "") || !takes(Q, R)) break; take(Q, R); edge = Q.a; k--; }
+        k = found.indexOf(R) + 1; edge = R.b;
+        while (k < found.length) { const Q = found[k]; if (Q.gone) { k++; continue; } if (Q.a < edge || !GAP.test(text.slice(edge, Q.a).trim() ? text.slice(edge, Q.a).replace(/\s+/g, " ") : "") || !takes(Q, R)) break; take(Q, R); edge = Q.b; k++; }
+      }
+      for (let k = found.length - 1; k >= 0; k--) if (found[k].gone) found.splice(k, 1);
+    }
+    // two pieces of one quotation (no reference between them) are one link
     for (let t = 0; t + 1 < found.length; t++) {
       const x = found[t], y = found[t + 1];
-      if (y.a >= x.b && /^[\s,.:;()\[\]–—"“”״-]{0,6}$/.test(text.slice(x.b, y.a)) && (sameSrc(x, y) || (x.ref && y.k === "c" && y.s === x.s && y.c === x.c && (!x.v || x.v === y.v)) || (y.ref && x.k === "c" && x.s === y.s && x.c === y.c && (!y.v || y.v === x.v)))) {
-        // a pasuk's reference right beside its quotation (בראשית כה, ב — "…"): only the reference is linked
-        if (x.k === "p" && y.k === "p" && (x.ref || y.ref) && (x.quote || y.quote)) { const r = x.ref ? x : y, q = x.ref ? y : x; qspans.push({ a: q.a, b: q.b }); found.splice(t, 2, Object.assign({}, r, { v: r.v || x.v || y.v })); t--; continue; }
-        const z = x.ref ? y : x; found.splice(t, 2, Object.assign({}, z, { a: x.a, b: y.b, v: z.v || x.v || y.v })); t--;
-      }
+      if (!x.ref && !y.ref && y.a >= x.b && /^[\s,.:;()\[\]–—"“”״-]{0,6}$/.test(text.slice(x.b, y.a)) && sameSrc(x, y)) { found.splice(t, 2, Object.assign({}, x, { a: x.a, b: y.b, v: x.v || y.v })); t--; }
     }
     // one link per stretch of text: a link made by hand first; a comment over the pasuk it is on; the longer over the shorter
     const auto = found.filter((f) => !rejected.has(`${srcKey(f)}|${text.slice(f.a, f.b)}`));
@@ -1322,7 +1366,7 @@
     while ((m = PASUK_SAYS.exec(text))) { const a = m.index, b = a + m[0].length; if (!covered(a, b) && !out.some((y) => a < y.b && y.a < b)) mentions.push({ kind: "p", a, b }); }
     mentions.sort((x, y) => x.a - y.a);
     return {
-      src: out.map((x) => { const o = x.k === "i" ? { k: "i", s: x.s, cid: x.cid, key: x.key, parsha: x.parsha || null, c: x.c || null, t: x.t, a: x.a, b: x.b } : x.k === "c" ? { k: "c", s: x.s, c: x.c, v: x.v, cid: x.cid, i: x.i, a: x.a, b: x.b } : { k: "p", s: x.s, c: x.c, v: x.v, a: x.a, b: x.b }; if (x.m) o.m = 1; if (x.k === "p" && x.quote && !x.ref) o.qt = 1; o.q = text.slice(x.a, x.b); return o; }),
+      src: out.map((x) => { const o = x.k === "i" ? { k: "i", s: x.s, cid: x.cid, key: x.key, parsha: x.parsha || null, c: x.c || null, t: x.t, a: x.a, b: x.b } : x.k === "c" ? { k: "c", s: x.s, c: x.c, v: x.v, cid: x.cid, i: x.i, a: x.a, b: x.b } : { k: "p", s: x.s, c: x.c, v: x.v, a: x.a, b: x.b }; if (x.m) o.m = 1; if (x.k === "p" && x.quote && !x.ref) o.qt = 1; if (x.more) o.more = x.more; o.q = text.slice(x.a, x.b); return o; }),
       mentions: mentions.map((x) => Object.assign(x, { q: text.slice(x.a, x.b) })),
       quotes: qspans.filter((x) => !out.some((y) => x.a < y.b && y.a < x.b)).map((x) => ({ a: x.a, b: x.b, q: text.slice(x.a, x.b) })),
     };
@@ -1492,7 +1536,7 @@
     wireDvarSources($(".dvar", app), d);
     refreshSummary(d);
     // one saved before sources were linked whole (and meforshim only by their own words): look again, once
-    if ((d.fv || 0) < 3) refindSources(d).then((ok) => { if (ok && current.view === "dvar" && current.id === id) renderDvarPage(id); });
+    if ((d.fv || 0) < 4) refindSources(d).then((ok) => { if (ok && current.view === "dvar" && current.id === id) renderDvarPage(id); });
     $(".dvar-del", app).addEventListener("click", () => {
       if (!confirmInline($(".dvar-del", app), "Delete it? Tap again")) return;
       divrei = divrei.filter((x) => x.id !== id); saveDivrei(); toast("Dvar Torah deleted"); location.hash = "#divrei-torah";
@@ -1501,7 +1545,7 @@
   async function refindSources(d) {
     try {
       const r = await findSources(d.text || "", { s: (d.on || {}).s || null, ps: dvPtags(d.on), keep: (d.src || []).filter((x) => x.m).map((x) => Object.assign({}, x, { q: (d.text || "").slice(x.a, x.b) })), rejected: new Set(d.rej || []) });
-      d.src = r.src.map((x) => { const o = Object.assign({}, x); delete o.q; return o; }); d.qs = (r.quotes || []).map((x) => ({ a: x.a, b: x.b })); d.fv = 3; saveDivrei(); return true;
+      d.src = r.src.map((x) => { const o = Object.assign({}, x); delete o.q; return o; }); d.qs = (r.quotes || []).map((x) => ({ a: x.a, b: x.b })); d.fv = 4; saveDivrei(); return true;
     } catch (e) { return false; }
   }
   /* a destructive button asks once more on itself instead of a dialog */
@@ -1951,7 +1995,7 @@
       Object.keys(onv).forEach((k) => { if (!onv[k] || (Array.isArray(onv[k]) && !onv[k].length)) delete onv[k]; });
       const oldText = d ? d.text : null;
       const qs2 = remapSrc(live.text, text, qspans).map((x) => ({ a: x.a, b: x.b }));
-      const rec = { title, rabbis: rabbis.slice(), on: onv, html, text, src: s2, qs: qs2, rej: [...rejected], fv: 3, u: now };
+      const rec = { title, rabbis: rabbis.slice(), on: onv, html, text, src: s2, qs: qs2, rej: [...rejected], fv: 4, u: now };
       if (d) delete d.rabbi;
       let x;
       if (d) { Object.assign(d, rec); x = d; }

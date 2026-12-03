@@ -1588,7 +1588,7 @@ div.cmp-ta:empty::before { content: attr(data-ph); color: var(--ink-3); }
 div.cmp-ta { height: auto; resize: none; width: auto; }
 
 /* divrei Torah: a pasuk's words quoted beside their (linked) reference are red, like a quotation in the meforshim */
-.dt-qt { color: var(--accent); }
+.dt-qt { color: var(--accent); font-weight: 700; }
 /* a dvar Torah beside the dibbur hamatchil it quotes */
 .pg-c .pg-cdt { display: inline-flex; align-items: center; gap: 2px; border: 0; background: none; color: var(--gold); padding: 0 2px; cursor: pointer; vertical-align: middle; }
 .pg-c .pg-cdt svg { width: 14px; height: 14px; }
@@ -1597,4 +1597,4 @@ div.cmp-ta { height: auto; resize: none; width: auto; }
 .c-tools .pg-cdt svg { width: 14px; height: 14px; }
 
 /* pesukim quoted in the meforshim: red, like a dibbur hamatchil */
-#pgFlow .pq, .cmp-he .pq, .r-he .pq { color: var(--accent); }
+#pgFlow .pq, .cmp-he .pq, .r-he .pq { color: var(--accent); font-weight: 700; }
