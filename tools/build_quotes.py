@@ -14,8 +14,9 @@ I = json.load(open(D + "index.json"))
 HE = json.load(open(D + "search/he.json"))
 NIK = re.compile(r"[֑-ׇ]")
 SK = lambda w: re.sub(r"[וי]", "", w)
-LITTLE = set("את אשר על אל כי לא כל גם הוא היא הם הן זה זו זאת עם מן לו לה להם בו בה בם כן אם או לי לך לנו".split())
-INTRO = re.compile(r'''(?:שנאמר|שנא'|כמו|כמה ד?תימא|ד?כתיב|כדכתיב|שכתוב|ככתוב|הכתוב|ואומר|וכתיב|כענין שנאמר|לשון|כמ"ש|כמש"נ)$''')
+LITTLE = set("את אשר על אל כי לא כל גם הוא היא הם הן זה זו זאת עם מן לו לה להם בו בה בם כן אם או לי לך לנו".split()
+             + "אמר ואמר שאמר אומר רבי רב ר דבר אחר תני תנא מאי הכי היה היו יש אין".split())   # (words of the meforshim's own speech too)
+INTRO = re.compile(r'''(?:שנאמר|שנא'|כמו|כמה ד?תימא|ד?כתיב|כדכתיב|שכתוב|ככתוב|ואומר|וכתיב|כענין שנאמר|כמ"ש|כמש"נ)$''')
 
 # every pasuk's words (ו/י left out), and where each run of three is
 PAS = []                                       # [(s, c, v, [skel words])]
@@ -34,8 +35,12 @@ pid_of = {(s, c, v): k for k, (s, c, v, _) in enumerate(PAS)}
 
 
 def words(html):
-    """the comment's words: (letters-from, letters-to, the word's letters) — letters counted over the whole comment"""
+    """the comment's words: (letters-from, letters-to, the word's letters, raw, hard break before, in the dibbur
+    hamatchil, a reference right before) — letters counted over the whole comment"""
     t = re.sub(r"<sup[^>]*>.*?</sup>|<i class=\"footnote\">.*?</i>", "", html or "", flags=re.S)
+    m0 = re.match(r"\s*<b>(.*?)</b>", t, flags=re.S)
+    dh_letters = len(re.sub(r"[^א-ת]", "", NIK.sub("", re.sub(r"<[^>]+>", "", m0.group(1))))) if m0 else 0
+    t = re.sub(r"<small>\s*\(", " \u2063(", t)                                   # a reference in small type: still a reference
     t = re.sub(r"<[^>]+>", " ", t)
     t = NIK.sub(lambda m: "" if m.group(0) not in "־׀׃" else " ", t)
     out = []; n = 0; last = 0; prevRaw = ""
@@ -47,7 +52,8 @@ def words(html):
         # a quotation doesn't run over a full stop, colon, bracket or quotation mark
         gap = t[last:m.start()]
         hard = bool(re.search(r"[.:;?!()\[\]]", gap)) or raw[:1] in "\"״" or prevRaw[-1:] in "\"״"
-        out.append((n, n + len(letters), w, raw, hard))
+        refb = bool(re.search(r"\)\s*[:,]?\s*$", gap))                            # "(משלי ח, ל): ואהיה …"
+        out.append((n, n + len(letters), w, raw, hard, n < dh_letters, refb))
         n += len(letters); last = m.end(); prevRaw = raw
     return out
 
@@ -55,7 +61,7 @@ def words(html):
 def quotes(html, s, c, v):
     T = words(html)
     if len(T) < 2: return []
-    S = [SK(w) for _, _, w, _, _ in T]
+    S = [SK(w) for _, _, w, _, _, _, _ in T]
     here = {pid_of.get((s, c, v + d)) for d in (-1, 0, 1)} - {None}
     out = []; i = 0
     while i < len(T) - 1:
@@ -67,16 +73,18 @@ def quotes(html, s, c, v):
                 if any(T[i + k][4] for k in (1, 2)): n = 0
                 if n > best[0] or (n == best[0] and pid in here): best = (n, pid)
         n = best[0]
-        letters = sum(len(T[k][2]) for k in range(i, i + n)) if n else 0
-        big = sum(1 for k in range(i, i + n) if T[k][2] not in LITTLE and len(T[k][2]) >= 3)
-        ok = n >= 3 and letters >= 8 and (big >= 2 or letters >= 12)
-        if not ok and not T[i + 1][4] and (S[i], S[i + 1]) in bi:
-            # two words: after "שנאמר …", or from the pasuk the comment is on
+        if n < 2 and (S[i], S[i + 1]) in bi and not T[i + 1][4]: n = 2
+        ok = False
+        if n >= 2:
+            ws = [T[k][2] for k in range(i, i + n)]
+            letters = sum(len(w) for w in ws)
+            big = sum(1 for w in ws if w not in LITTLE and len(w) >= 3)
             prev = T[i - 1][3].replace("״", '"') if i > 0 else ""
-            two = len(T[i][2]) + len(T[i + 1][2])
-            inHere = any(" ".join(PAS[p][3]).find(S[i] + " " + S[i + 1]) >= 0 for p in here)
-            if two >= 5 and not (T[i][2] in LITTLE and T[i + 1][2] in LITTLE) and (INTRO.search(prev) or inHere):
-                n, ok = 2, True
+            cited = bool(INTRO.search(prev)) or T[i][6]                      # after שנאמר / כמו … or right after a reference
+            if T[i][5] and T[i + n - 1][5]: ok = False                     # all in the dibbur hamatchil (already red)
+            elif cited: ok = (n >= 3 and letters >= 8 and big >= 2) or (n == 2 and letters >= 6 and big >= 1) or (n >= 3 and letters >= 10)
+            else: ok = n >= 4 and letters >= 14 and big >= 3                # a long run of a pasuk's words: a quotation on its own
+            if ok and n == 2 and not cited: ok = False
         if ok:
             out.append([T[i][0], T[i + n - 1][1]]); i += n
         else: i += 1
