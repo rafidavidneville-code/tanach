@@ -1521,6 +1521,80 @@
     const last = nodes[nodes.length - 1]; return last ? last[1] + last[0].data.length : 0;
   }
   let TRANSLIT = null;
+  /* the transliteration lists: the hand-made one (names, terms — data/translit.json, [latin, hebrew, kind]) and the one
+     made from the vowelled Tanach and Rashi (data/translit-gen.json, {spelling: "heb|heb", "*…" = only inside a phrase}),
+     with the pairs of words that stand together in Tanach, to tell a phrase */
+  const tlNorm = (w) => w.toLowerCase().replace(/['’`ʼ]/g, "").replace(/kh/g, "ch").replace(/(.)\1+/g, "$1");
+  async function loadTranslit() {
+    if (TRANSLIT) return TRANSLIT;
+    const [rows, gen, HE] = await Promise.all([fetchJSON("data/translit.json").catch(() => null), fetchJSON("data/translit-gen.json").catch(() => null), fetchJSON("data/search/he.json").catch(() => null)]);
+    if (!rows) return null;
+    const man = new Map(); let maxN = 1;
+    // (a short lower-case term — mon, nes, ger — counts only inside a phrase: it's too often an English word)
+    for (const [lat, he, kind] of rows) { const k = lat.split(/[\s-]+/).map(tlNorm).join(" "); if (!man.has(k)) man.set(k, { he, kind, only: kind === "t" && !k.includes(" ") && k.length <= 3 }); maxN = Math.max(maxN, k.split(" ").length); }
+    const bi = new Set();
+    if (HE) for (const chs of Object.values(HE)) for (const vs of chs) for (const t of vs) { if (!t) continue; const w = t.split(" "); for (let i = 0; i + 1 < w.length; i++) bi.add(w[i] + " " + w[i + 1]); }
+    TRANSLIT = { man, maxN, gen: gen || {}, bi };
+    return TRANSLIT;
+  }
+  /* the transliterations in a text: [{a, b, lat, he, phrase}] — the hand-made list first (longest first); then words
+     of the made list, each taken where it stands beside another in a pair found in Tanach (a phrase), or alone if
+     it's long enough and not an English word */
+  function findTranslit(text, T) {
+    const toks = []; const re = /[A-Za-z][A-Za-z'’ʼ]*/g; let m;
+    while ((m = re.exec(text))) { let w = m[0], b = m.index + w.length; while (/['’ʼ]$/.test(w)) { w = w.slice(0, -1); b--; } toks.push({ a: m.index, b, w, n: tlNorm(w) }); }
+    const joined = (i, j) => /^[ \t\u00A0-]+$/.test(text.slice(toks[i].b, toks[j].a));
+    const DIV = { "ה'": "יהוה", "אלקים": "אלהים", "ה' אלקים": "יהוה אלהים" };
+    const out = [];
+    // the hand-made list
+    for (let i = 0; i < toks.length; i++) {
+      for (let n = Math.min(T.maxN, toks.length - i); n >= 1; n--) {
+        let ok = true; for (let j = i; j < i + n - 1; j++) if (!joined(j, j + 1)) { ok = false; break; }
+        if (!ok) continue;
+        const k = toks.slice(i, i + n).map((t) => t.n).join(" "), e = T.man.get(k);
+        if (!e || (e.kind === "n" && !/^[A-Z]/.test(toks[i].w))) continue;
+        for (let j = i; j < i + n; j++) toks[j].man = j === i ? { n, he: e.he, only: e.only } : "in";
+        i += n - 1; break;
+      }
+    }
+    // the made list: candidates for every other word
+    for (const t of toks) {
+      if (t.man) continue;
+      const g = T.gen[t.n]; if (!g) continue;
+      t.only = g[0] === "*"; t.cands = g.replace(/^\*/, "").split("|");
+    }
+    const heOf = (t) => (t.man && t.man !== "in" ? t.man.he : null);
+    const vHe = (h) => DIV[h] || h;
+    const pairOK = (x, y) => T.bi.has(vHe(x).split(" ").pop() + " " + vHe(y).split(" ")[0]);
+    // runs of words that could be Hebrew, side by side
+    let i = 0;
+    while (i < toks.length) {
+      if (!(toks[i].man || toks[i].cands)) { i++; continue; }
+      let j = i; while (j + 1 < toks.length && (toks[j + 1].man || toks[j + 1].cands) && joined(j, j + 1)) j++;
+      const run = toks.slice(i, j + 1).filter((t) => t.man !== "in");
+      // each word's Hebrew: the one that pairs with its neighbours in Tanach, if any
+      const pick = run.map((t) => (t.man ? [t.man.he] : t.cands));
+      const ch = pick.map((c) => c[0]), ver = run.map(() => false);
+      for (let k = 0; k + 1 < run.length; k++) {
+        const xs = ver[k] ? [ch[k]] : pick[k]; let done = false;
+        for (const x of xs) { for (const y of pick[k + 1]) if (pairOK(x, y)) { ch[k] = x; ch[k + 1] = y; ver[k] = ver[k + 1] = true; done = true; break; } if (done) break; }
+      }
+      // a word stands as Hebrew: from the hand-made list; in a Tanach pair; or alone, long and not English
+      // a word that is only Hebrew inside a phrase (an English word, a very short one) needs a neighbour that is clearly Hebrew
+      const weak = (t) => (t.man ? !!t.man.only : t.only);
+      const keepT = run.map((t, k) => (!!t.man && !t.man.only) || ver[k] || (!t.only && !t.man && t.n.length >= 4 && /[aeiou]/.test(t.n)));
+      for (let k = 0; k < run.length;) {
+        if (!keepT[k]) { k++; continue; }
+        let e = k; while (e + 1 < run.length && keepT[e + 1] && (ver[e] && ver[e + 1] && pairOK(ch[e], ch[e + 1]))) e++;
+        if (run.slice(k, e + 1).every(weak)) { k = e + 1; continue; }     // "at all" isn't את על
+        const t0 = run[k], t1 = run[e], last = t1.man && t1.man.n > 1 ? toks[toks.indexOf(t1) + t1.man.n - 1] : t1;
+        out.push({ a: t0.a, b: last.b, lat: text.slice(t0.a, last.b), he: ch.slice(k, e + 1).join(" "), phrase: e > k });
+        k = e + 1;
+      }
+      i = j + 1;
+    }
+    return out.sort((x, y) => x.a - y.a);
+  }
   function renderDvarEdit(id) {
     leavePages(); setPicker(null); divreiReady();
     const d = id ? divrei.find((x) => x.id === id) : null, app = $("#app");
@@ -1790,45 +1864,56 @@
       const l = e.target.closest(".dv-linkm");
       if (l) { const x = mentions[+l.dataset.n]; openPicker(x.a, x.b, x.kind === "c" ? { cid: x.cid } : {}); }
     });
-    // transliterated words → Hebrew (Shabbos → שבת, Bereishis → בראשית, Moshe → משה), after a look at the list
+    // transliterated words → Hebrew (Shabbos → שבת, Bereishis → בראשית, Moshe → משה, vayomer Hashem el Moshe →
+    // ויאמר ה' אל משה), after a look at the list
     $(".dv-tlit", app).addEventListener("click", async () => {
-      if (!TRANSLIT) {
-        const rows = await fetchJSON("data/translit.json").catch(() => null);
-        if (!rows) { toast("The list of transliterations couldn't be loaded"); return; }
-        const map = new Map(rows.map(([lat, he, kind]) => [lat.toLowerCase(), { lat, he, kind }]));
-        const alt = rows.map((r) => r[0]).sort((x, y) => y.length - x.length).map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/[\s-]+/g, "[\\s-]+").replace(/'/g, "['’]?"));
-        TRANSLIT = { map, re: new RegExp(`(?<![A-Za-z'’\\u0590-\\u05FF])(${alt.join("|")})(?![A-Za-z]|['’]s\\b)`, "gi") };
-      }
-      const look = (w) => TRANSLIT.map.get(w.toLowerCase().replace(/[\s-]+/g, " ").replace(/’/g, "'")) || TRANSLIT.map.get(w.toLowerCase().replace(/[\s-]+/g, " ").replace(/['’]/g, "")) || TRANSLIT.map.get(w.toLowerCase().replace(/[\s]+/g, "-"));
-      const hits = new Map(), walker = document.createTreeWalker(ed, NodeFilter.SHOW_TEXT);
-      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-        TRANSLIT.re.lastIndex = 0; let m;
-        while ((m = TRANSLIT.re.exec(n.data))) { const e2 = look(m[1]); if (!e2 || (e2.kind === "n" && !/^[A-Z]/.test(m[1]))) continue; const k = m[1]; const h = hits.get(k) || { he: e2.he, n: 0 }; h.n++; hits.set(k, h); }
-      }
+      status.textContent = "Looking for transliterations…";
+      const T = await loadTranslit(); status.textContent = "";
+      if (!T) { toast("The list of transliterations couldn't be loaded"); return; }
+      live = richText(ed);
+      const hits = findTranslit(live.text, T);
       panel.hidden = false;
-      if (!hits.size) { panel.innerHTML = `<div class="dv-pick"><p class="dv-note">No transliterated words found.</p><div class="dv-btns"><button type="button" class="dvp-x">Close</button></div></div>`; panel.onclick = (e) => { if (e.target.closest(".dvp-x")) { panel.hidden = true; panel.innerHTML = ""; } }; return; }
-      const list = [...hits.entries()].sort((a, b) => b[1].n - a[1].n || a[0].localeCompare(b[0]));
+      if (!hits.length) { panel.innerHTML = `<div class="dv-pick"><p class="dv-note">No transliterated words found.</p><div class="dv-btns"><button type="button" class="dvp-x">Close</button></div></div>`; panel.onclick = (e) => { if (e.target.closest(".dvp-x")) { panel.hidden = true; panel.innerHTML = ""; } }; return; }
+      const groups = new Map();
+      for (const h of hits) { const k = `${h.lat.toLowerCase()}\u0000${h.he}`; const g = groups.get(k) || { lat: h.lat, he: h.he, n: 0, phrase: h.phrase }; g.n++; groups.set(k, g); }
+      const list = [...groups.entries()].sort((a, b) => (b[1].phrase ? 1 : 0) - (a[1].phrase ? 1 : 0) || b[1].n - a[1].n || a[1].lat.localeCompare(b[1].lat));
       panel.innerHTML = `<div class="dv-pick"><div class="dv-pq">Write these in Hebrew? Untick any to keep as they are.</div>
-          <div class="dvt-list">${list.map(([k, h], i) => `<label class="dvt-row"><input type="checkbox" checked data-i="${i}"> <span>${esc(k)}</span> → <span class="he" dir="rtl">${esc(h.he)}</span>${h.n > 1 ? ` <span class="dv-tag">×${h.n}</span>` : ""}</label>`).join("")}</div>
-          <div class="dv-btns"><button type="button" class="dvt-ok">Change ${list.length === 1 ? "it" : `${list.length} words`}</button><button type="button" class="dvp-x">Cancel</button></div></div>`;
+          <div class="dvt-list">${list.map(([k, g], i) => `<label class="dvt-row"><input type="checkbox" checked data-i="${i}"> <span>${esc(g.lat)}</span> → <span class="he" dir="rtl">${esc(g.he)}</span>${g.phrase ? ` <span class="dv-tag">phrase</span>` : ""}${g.n > 1 ? ` <span class="dv-tag">×${g.n}</span>` : ""}</label>`).join("")}</div>
+          <div class="dv-btns"><button type="button" class="dvt-ok">Change ${list.length === 1 ? "it" : `${list.length}`}</button><button type="button" class="dvp-x">Cancel</button></div></div>`;
       panel.onchange = null;
       panel.onclick = (e) => {
         if (e.target.closest(".dvp-x")) { panel.hidden = true; panel.innerHTML = ""; return; }
         if (!e.target.closest(".dvt-ok")) return;
-        const on2 = new Map(); $$(".dvt-row input", panel).forEach((c) => { if (c.checked) { const [k, h] = list[+c.dataset.i]; on2.set(k, h.he); } });
-        const w2 = document.createTreeWalker(ed, NodeFilter.SHOW_TEXT), nodes = []; for (let n = w2.nextNode(); n; n = w2.nextNode()) nodes.push(n);
-        let changedN = 0; live = richText(ed);
-        const starts = new Map(live.nodes), edits = [];           // [where in the text, old length, new length]
-        for (const n of nodes) {
-          const st = starts.get(n); let shift = 0;
-          const v = n.data.replace(TRANSLIT.re, (all, w, off) => { if (!on2.has(w)) return all; changedN++; const h = on2.get(w); edits.push([st + off, all.length, h.length]); return h; });
-          if (v !== n.data) n.data = v;
+        const on2 = new Set(); $$(".dvt-row input", panel).forEach((c) => { if (c.checked) on2.add(list[+c.dataset.i][0]); });
+        live = richText(ed);
+        const chosen = findTranslit(live.text, T).filter((h) => on2.has(`${h.lat.toLowerCase()}\u0000${h.he}`));
+        // Hebrew words side by side (or with a comma between) are one run, in one right-to-left island: its words read
+        // in order, and the English punctuation around it stays where it belongs
+        const runs = [];
+        for (const h of chosen) {
+          const r = runs[runs.length - 1];
+          if (r && /^[ \t\u00A0-]*[,;:.]?[ \t\u00A0-]*$/.test(live.text.slice(r.b, h.a)) && !/\n/.test(live.text.slice(r.b, h.a))) { r.he += live.text.slice(r.b, h.a).replace(/-/g, " ").replace(/\s+/g, " ") + h.he; r.b = h.b; }
+          else runs.push({ a: h.a, b: h.b, he: h.he });
         }
+        const edits = [];
+        for (const r of runs.slice().reverse()) {
+          const rep = "\u2067" + r.he + "\u2069"; let first = true;
+          for (let k = live.nodes.length - 1; k >= 0; k--) {
+            const [node, st] = live.nodes[k], en = st + node.data.length;
+            if (en <= r.a || st >= r.b) continue;
+            const ls = Math.max(0, r.a - st), le = Math.min(node.data.length, r.b - st);
+            const isFirst = st <= r.a;
+            node.data = node.data.slice(0, ls) + (isFirst ? rep : "") + node.data.slice(le);
+            if (isFirst) first = false;
+          }
+          edits.push([r.a, r.b - r.a, rep.length]);
+        }
+        edits.sort((x, y) => x[0] - y[0]);
         const move = (x) => { let d = 0; for (const [p, o, nl] of edits) { if (p + o <= x) d += nl - o; else if (p < x) return p + d + nl; } return x + d; };
         const t2 = richText(ed).text;
-        const shiftAll = (list) => list.map((x) => { const a = move(x.a), b = Math.max(move(x.b), a); return Object.assign({}, x, { a, b, q: t2.slice(a, b) }); });
-        src = shiftAll(src); mentions = shiftAll(mentions);
-        panel.hidden = true; panel.innerHTML = ""; toast(changedN ? `Changed ${changedN} word${changedN === 1 ? "" : "s"} to Hebrew` : "Nothing changed"); changed();
+        const shiftAll = (lst) => lst.map((x) => { const a = move(x.a), b = Math.max(move(x.b), a); return Object.assign({}, x, { a, b, q: t2.slice(a, b) }); });
+        src = shiftAll(src); mentions = shiftAll(mentions); qspans = shiftAll(qspans);
+        panel.hidden = true; panel.innerHTML = ""; toast(runs.length ? `Changed ${chosen.length} to Hebrew` : "Nothing changed"); changed();
       };
     });
     $(".dv-file input", app).addEventListener("change", async (e) => {
