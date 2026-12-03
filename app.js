@@ -1124,7 +1124,9 @@
     israel: "yisrael", yisrael: "yisrael", yisroel: "yisrael", pharaoh: "paroh", paroh: "paroh", esau: "esav", esav: "esav", laban: "lavan", lavan: "lavan", rebecca: "rivkah", rivkah: "rivkah",
     rachel: "rachel", leah: "leah", sarah: "sarah", judah: "yehudah", yehudah: "yehudah", noah: "noach", noach: "noach", eve: "chavah", chavah: "chavah", canaan: "kenaan", kenaan: "kenaan" };
   const enQWords = (t) => t.toLowerCase().replace(/<[^>]+>/g, " ").replace(/g-d/g, "gd").replace(/[’']/g, "").replace(/[^a-z]+/g, " ").trim().split(" ").filter(Boolean).map((w) => EN_SAME[w] || w);
-  async function findSources(text, opt = {}) {
+  async function findSources(text0, opt = {}) {
+    // read with direction marks and soft hyphens as spaces and a maqaf as a dash (the same length: offsets hold)
+    const text = text0.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069\u00ad\u00a0]/g, " ").replace(/[\u05be\u2010\u2011]/g, "-");
     const keep = opt.keep || [], rejected = opt.rejected || new Set();
     const found = [];                                  // {k: "p"|"c", s, c, v, cid, i, a, b}
     const qspans = [];                                 // a pasuk's words quoted beside its linked reference: red, not linked
@@ -1234,7 +1236,7 @@
           }
         }
       }));
-      const refSefarim = new Set(found.map((f) => f.s).concat(ctxS ? [ctxS] : [], ctxP.map((p) => p.range[0]))), refPesukim = new Set(found.filter((f) => f.v).map((f) => `${f.s}:${f.c}:${f.v}`));
+      const refSefarim = new Set(found.map((f) => f.s).concat(ctxS ? [ctxS] : [], ctxP.map((p) => p.range[0]))), refPesukim = new Set(found.filter((f) => f.v).flatMap((f) => [`${f.s}:${f.c}:${f.v}`, ...(f.more || []).map(([s, c, v]) => `${s}:${c}:${v}`)]));
       const byStart = new Map();
       for (const x of cands) { if (x.letters < 9) continue; const k = `${x.i}:${x.n}`; (byStart.get(k) || byStart.set(k, []).get(k)).push(x); }
       const runs = [...byStart.values()].sort((a, b) => b[0].n - a[0].n);
@@ -1324,7 +1326,7 @@
       const GAP = /^(?:[\s,.:;\[\]–—"“”״'׳-]|וגו['׳]?|וכו['׳]?){0,6}$/;
       const inRef = (Q, R) => Q.s === R.s && (!R.c || (Q.c === R.c && (!R.v || Q.v === R.v)) || (R.more || []).some(([s, c, v]) => s === Q.s && c === Q.c && v === Q.v) || (R.v && (R.more || []).length && Q.c >= R.c));
       // one of the very pesukim the reference names (a pasuk quoted, a few words of explanation, the next pasuk …, then the bracket)
-      const covers = (R, Q) => Q.k === "p" && Q.quote && R.v && Q.s === R.s && ((Q.c === R.c && Q.v === R.v) || (R.more || []).some(([s, c, v]) => s === Q.s && c === Q.c && v === Q.v));
+      const covers = (R, Q) => Q.k === "p" && Q.quote && R.c && Q.s === R.s && ((Q.c === R.c && (!R.v || Q.v === R.v)) || (R.more || []).some(([s, c, v]) => s === Q.s && c === Q.c && v === Q.v));
       const takes = (Q, R) => !Q.ref && (Q.k === "p" ? Q.quote && (R.br || inRef(Q, R)) : Q.k === "c" ? Q.s === R.s && (!R.c || Q.c === R.c) : false);
       const take = (Q, R) => {
         // (a quotation of several pesukim can be found once for each, over the same words: all of them go)
@@ -1349,6 +1351,14 @@
         k = found.indexOf(R) + 1; edge = R.b;
         while (k < found.length) { const Q = found[k]; if (Q.gone) { k++; continue; } if (Q.a < edge || !GAP.test(text.slice(edge, Q.a).trim() ? text.slice(edge, Q.a).replace(/\s+/g, " ") : "") || !takes(Q, R)) break; take(Q, R); edge = Q.b; k++; }
       }
+      // and anywhere in the same paragraph: a pasuk quoted there that a reference in it names is that reference's —
+      // only the reference is linked, the quotation red (the nearest such reference)
+      for (const Q of found.slice()) {
+        if (Q.gone || Q.ref || Q.k !== "p" || !Q.quote) continue;
+        const p0 = text.lastIndexOf("\n\n", Q.a), e = text.indexOf("\n\n", Q.b), p1 = e < 0 ? text.length : e;
+        const R = found.filter((x) => x.ref && !x.gone && x.a > p0 && x.b <= p1 && covers(x, Q)).sort((x, y) => Math.min(Math.abs(x.a - Q.b), Math.abs(Q.a - x.b)) - Math.min(Math.abs(y.a - Q.b), Math.abs(Q.a - y.b)))[0];
+        if (R) take(Q, R);
+      }
       for (let k = found.length - 1; k >= 0; k--) if (found[k].gone) found.splice(k, 1);
     }
     // two pieces of one quotation (no reference between them) are one link
@@ -1357,7 +1367,7 @@
       if (!x.ref && !y.ref && y.a >= x.b && /^[\s,.:;()\[\]–—"“”״-]{0,6}$/.test(text.slice(x.b, y.a)) && sameSrc(x, y)) { found.splice(t, 2, Object.assign({}, x, { a: x.a, b: y.b, v: x.v || y.v })); t--; }
     }
     // one link per stretch of text: a link made by hand first; a comment over the pasuk it is on; the longer over the shorter
-    const auto = found.filter((f) => !rejected.has(`${srcKey(f)}|${text.slice(f.a, f.b)}`));
+    const auto = found.filter((f) => !rejected.has(`${srcKey(f)}|${text0.slice(f.a, f.b)}`));
     auto.sort((x, y) => x.a - y.a || (y.b - y.a) - (x.b - x.a));
     const out = keep.map((x) => Object.assign({}, x));
     for (const f of auto) {
@@ -1374,9 +1384,9 @@
     while ((m = PASUK_SAYS.exec(text))) { const a = m.index, b = a + m[0].length; if (!covered(a, b) && !out.some((y) => a < y.b && y.a < b)) mentions.push({ kind: "p", a, b }); }
     mentions.sort((x, y) => x.a - y.a);
     return {
-      src: out.map((x) => { const o = x.k === "i" ? { k: "i", s: x.s, cid: x.cid, key: x.key, parsha: x.parsha || null, c: x.c || null, t: x.t, a: x.a, b: x.b } : x.k === "c" ? { k: "c", s: x.s, c: x.c, v: x.v, cid: x.cid, i: x.i, a: x.a, b: x.b } : { k: "p", s: x.s, c: x.c, v: x.v, a: x.a, b: x.b }; if (x.m) o.m = 1; if (x.k === "p" && x.quote && !x.ref) o.qt = 1; if (x.more) o.more = x.more; o.q = text.slice(x.a, x.b); return o; }),
-      mentions: mentions.map((x) => Object.assign(x, { q: text.slice(x.a, x.b) })),
-      quotes: qspans.filter((x) => !out.some((y) => x.a < y.b && y.a < x.b)).map((x) => ({ a: x.a, b: x.b, q: text.slice(x.a, x.b) })),
+      src: out.map((x) => { const o = x.k === "i" ? { k: "i", s: x.s, cid: x.cid, key: x.key, parsha: x.parsha || null, c: x.c || null, t: x.t, a: x.a, b: x.b } : x.k === "c" ? { k: "c", s: x.s, c: x.c, v: x.v, cid: x.cid, i: x.i, a: x.a, b: x.b } : { k: "p", s: x.s, c: x.c, v: x.v, a: x.a, b: x.b }; if (x.m) o.m = 1; if (x.k === "p" && x.quote && !x.ref) o.qt = 1; if (x.more) o.more = x.more; o.q = text0.slice(x.a, x.b); return o; }),
+      mentions: mentions.map((x) => Object.assign(x, { q: text0.slice(x.a, x.b) })),
+      quotes: qspans.filter((x) => !out.some((y) => x.a < y.b && y.a < x.b)).map((x) => ({ a: x.a, b: x.b, q: text0.slice(x.a, x.b) })),
     };
   }
   /* a link takes in an opening bracket or quotation mark right before it, a closing one that closes one inside it,
@@ -1544,7 +1554,7 @@
     wireDvarSources($(".dvar", app), d);
     refreshSummary(d);
     // one saved before sources were linked whole (and meforshim only by their own words): look again, once
-    if ((d.fv || 0) < 5) refindSources(d).then((ok) => { if (ok && current.view === "dvar" && current.id === id) renderDvarPage(id); });
+    if ((d.fv || 0) < 6) refindSources(d).then((ok) => { if (ok && current.view === "dvar" && current.id === id) renderDvarPage(id); });
     $(".dvar-del", app).addEventListener("click", () => {
       if (!confirmInline($(".dvar-del", app), "Delete it? Tap again")) return;
       divrei = divrei.filter((x) => x.id !== id); saveDivrei(); toast("Dvar Torah deleted"); location.hash = "#divrei-torah";
@@ -1553,7 +1563,7 @@
   async function refindSources(d) {
     try {
       const r = await findSources(d.text || "", { s: (d.on || {}).s || null, ps: dvPtags(d.on), keep: (d.src || []).filter((x) => x.m).map((x) => Object.assign({}, x, { q: (d.text || "").slice(x.a, x.b) })), rejected: new Set(d.rej || []) });
-      d.src = r.src.map((x) => { const o = Object.assign({}, x); delete o.q; return o; }); d.qs = (r.quotes || []).map((x) => ({ a: x.a, b: x.b })); d.fv = 5; saveDivrei(); return true;
+      d.src = r.src.map((x) => { const o = Object.assign({}, x); delete o.q; return o; }); d.qs = (r.quotes || []).map((x) => ({ a: x.a, b: x.b })); d.fv = 6; saveDivrei(); return true;
     } catch (e) { return false; }
   }
   /* a destructive button asks once more on itself instead of a dialog */
@@ -2003,7 +2013,7 @@
       Object.keys(onv).forEach((k) => { if (!onv[k] || (Array.isArray(onv[k]) && !onv[k].length)) delete onv[k]; });
       const oldText = d ? d.text : null;
       const qs2 = remapSrc(live.text, text, qspans).map((x) => ({ a: x.a, b: x.b }));
-      const rec = { title, rabbis: rabbis.slice(), on: onv, html, text, src: s2, qs: qs2, rej: [...rejected], fv: 5, u: now };
+      const rec = { title, rabbis: rabbis.slice(), on: onv, html, text, src: s2, qs: qs2, rej: [...rejected], fv: 6, u: now };
       if (d) delete d.rabbi;
       let x;
       if (d) { Object.assign(d, rec); x = d; }
