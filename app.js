@@ -793,9 +793,9 @@
   const richHolder = (html) => { const t = document.createElement("div"); t.innerHTML = html; return t; };
   const textOfRich = (html) => richText(richHolder(html)).text;
   /* the dvar Torah's HTML with every source a link (sources are character ranges of its text) */
-  function linkRich(html, src) {
+  function linkRich(html, src, qs) {
     const root = richHolder(html), { nodes } = richText(root);
-    const order = src.map((x, n) => [x, n]).filter(([x]) => x.b > x.a).sort((p, q) => q[0].a - p[0].a);
+    const order = src.map((x, n) => [x, n]).concat((qs || []).map((x) => [Object.assign({ qOnly: true }, x), -1])).filter(([x]) => x.b > x.a).sort((p, q) => q[0].a - p[0].a);
     let lastA = Infinity;
     for (const [x, n] of order) {
       if (x.b > lastA) continue;                                                  // overlaps a later one
@@ -805,7 +805,8 @@
         if (en <= x.a || st >= x.b) continue;
         const s = Math.max(0, x.a - st), e = Math.min(node.data.length, x.b - st);
         const mid = node.splitText(s); mid.splitText(e - s);
-        const a = document.createElement("a"); a.className = "dt-src" + (srcFav(x) ? " fav" : ""); a.href = "#"; a.dataset.n = n; a.title = srcLabel(x)[0];
+        if (x.qOnly) { const sp = document.createElement("span"); sp.className = "dt-qt"; mid.parentNode.insertBefore(sp, mid); sp.appendChild(mid); continue; }   // a pasuk's words beside their reference: red
+        const a = document.createElement("a"); a.className = "dt-src" + (srcFav(x) ? " fav" : "") + (srcIsQuote(x, x.q) ? " dt-q" : ""); a.href = "#"; a.dataset.n = n; a.title = srcLabel(x)[0];
         mid.parentNode.insertBefore(a, mid); a.appendChild(mid);
       }
     }
@@ -1117,6 +1118,7 @@
   async function findSources(text, opt = {}) {
     const keep = opt.keep || [], rejected = opt.rejected || new Set();
     const found = [];                                  // {k: "p"|"c", s, c, v, cid, i, a, b}
+    const qspans = [];                                 // a pasuk's words quoted beside its linked reference: red, not linked
     const HE = await fetchJSON("data/search/he.json").catch(() => null);
     const HS = HE ? heSkel(HE) : null;
     const pasukWords = (s, c, v) => (HE && HE[s] && HE[s][c - 1] && HE[s][c - 1][v - 1]) || "";
@@ -1223,21 +1225,6 @@
         found.push({ k: "p", s: pick.s, c: pick.c, v: pick.v, a, b, quote: true });
       }
     }
-    // 2b. a pasuk quoted in English (in quotation marks, four words or more), in the sefarim it speaks of
-    {
-      const sefs = [...new Set(found.filter((f) => f.k === "p").map((f) => f.s).concat(ctxS ? [ctxS] : [], ctxP.map((p) => p.range[0])))].filter((s) => INDEX.books[s]).slice(0, 4);
-      const QRE = /[“"‘]([^“”"‘’\n]{12,400})[”"’]/g; const quotes = [];
-      while ((m = QRE.exec(text))) { if (/[א-ת]/.test(m[1])) continue; const a = m.index, b = a + m[0].length; if (found.some((x) => a < x.b && x.a < b)) continue; const w = enQWords(m[1]); while (w.length && /^(and|so|then|now|but|that)$/.test(w[0])) w.shift(); if (w.length >= 4) quotes.push({ a, b, w: " " + w.join(" ") + " " }); }
-      if (quotes.length && sefs.length) {
-        const texts = (await Promise.all(sefs.map((s) => loadText(s).then((t) => [s, t]).catch(() => null)))).filter(Boolean);
-        for (const q of quotes) {
-          const hits = [];
-          for (const [s, t] of texts) (t.en || []).forEach((vs, ci) => (vs || []).forEach((en, vi) => { if (en && (" " + enQWords(en).join(" ") + " ").includes(q.w)) hits.push({ s, c: ci + 1, v: vi + 1 }); }));
-          const pick = hits.length === 1 ? hits[0] : hits.find((h) => inCtx(h.s, h.c, h.v)) || null;
-          if (pick) found.push({ k: "p", s: pick.s, c: pick.c, v: pick.v, a: q.a, b: q.b, quote: true });
-        }
-      }
-    }
     // 3. meforshim — only their own words: what a comment says after its dibbur hamatchil, and not the pasuk's words
     const pes = found.filter((f) => f.k === "p" && f.v);
     const sefarim = [...new Set(pes.map((f) => f.s))].slice(0, 4);
@@ -1283,7 +1270,7 @@
         while (q.i + n < T.length && q.j + n < toks.length && !taken[q.i + n] && sameWord(T[q.i + n].w, toks[q.j + n])) n++;
         for (let t = q.i; t < q.i + n; t++) taken[t] = true;
         let [a, b] = toQuoteMarks(text, T[q.i].a, T[q.i + n - 1].b);
-        if (a - at1 <= 120 && !/\n/.test(text.slice(at1, a))) a = at0;               // "ופירש רש״י …quoted words…" is one link
+        if (a - at1 <= 120 && !/\n/.test(text.slice(at1, a)) && /[א-ת]/.test(m[0]) && !/[A-Za-z]/.test(text.slice(at1, a))) a = at0;   // "ופירש רש״י …quoted words…" is one link (Hebrew only — English isn't linked)
         found.push({ k: "c", cid, s: best.s, c: best.c, v: best.v, i: best.i, a, b, quote: true, named: true });
       }
     }
@@ -1304,6 +1291,8 @@
     for (let t = 0; t + 1 < found.length; t++) {
       const x = found[t], y = found[t + 1];
       if (y.a >= x.b && /^[\s,.:;()\[\]–—"“”״-]{0,6}$/.test(text.slice(x.b, y.a)) && (sameSrc(x, y) || (x.ref && y.k === "c" && y.s === x.s && y.c === x.c && (!x.v || x.v === y.v)) || (y.ref && x.k === "c" && x.s === y.s && x.c === y.c && (!y.v || y.v === x.v)))) {
+        // a pasuk's reference right beside its quotation (בראשית כה, ב — "…"): only the reference is linked
+        if (x.k === "p" && y.k === "p" && (x.ref || y.ref) && (x.quote || y.quote)) { const r = x.ref ? x : y, q = x.ref ? y : x; qspans.push({ a: q.a, b: q.b }); found.splice(t, 2, Object.assign({}, r, { v: r.v || x.v || y.v })); t--; continue; }
         const z = x.ref ? y : x; found.splice(t, 2, Object.assign({}, z, { a: x.a, b: y.b, v: z.v || x.v || y.v })); t--;
       }
     }
@@ -1317,6 +1306,7 @@
       if (!o.m && f.k === "c" && o.k === "p" && f.s === o.s && f.c === o.c && f.v === o.v) out.splice(out.indexOf(o), 1, f);
     }
     out.sort((x, y) => x.a - y.a);
+    for (const x of out) { if (x.m) continue; const r = padLink(text, x.a, x.b, out.filter((y) => y !== x)); x.a = r[0]; x.b = r[1]; }
     // what names a source without one to link: "Rashi says", "the pasuk says", "כתב הרמב״ן"
     const covered = (a, b) => out.some((x) => a < x.b + 2 && x.a < b + 60 && x.a >= a - 2);
     const mentions = named.filter((x) => !out.some((y) => x.a < y.b && y.a < x.b)).map((x) => ({ kind: "c", cid: x.cid, a: x.a, b: x.b }));
@@ -1324,10 +1314,28 @@
     while ((m = PASUK_SAYS.exec(text))) { const a = m.index, b = a + m[0].length; if (!covered(a, b) && !out.some((y) => a < y.b && y.a < b)) mentions.push({ kind: "p", a, b }); }
     mentions.sort((x, y) => x.a - y.a);
     return {
-      src: out.map((x) => { const o = x.k === "i" ? { k: "i", s: x.s, cid: x.cid, key: x.key, parsha: x.parsha || null, c: x.c || null, t: x.t, a: x.a, b: x.b } : x.k === "c" ? { k: "c", s: x.s, c: x.c, v: x.v, cid: x.cid, i: x.i, a: x.a, b: x.b } : { k: "p", s: x.s, c: x.c, v: x.v, a: x.a, b: x.b }; if (x.m) o.m = 1; o.q = text.slice(x.a, x.b); return o; }),
+      src: out.map((x) => { const o = x.k === "i" ? { k: "i", s: x.s, cid: x.cid, key: x.key, parsha: x.parsha || null, c: x.c || null, t: x.t, a: x.a, b: x.b } : x.k === "c" ? { k: "c", s: x.s, c: x.c, v: x.v, cid: x.cid, i: x.i, a: x.a, b: x.b } : { k: "p", s: x.s, c: x.c, v: x.v, a: x.a, b: x.b }; if (x.m) o.m = 1; if (x.k === "p" && x.quote && !x.ref) o.qt = 1; o.q = text.slice(x.a, x.b); return o; }),
       mentions: mentions.map((x) => Object.assign(x, { q: text.slice(x.a, x.b) })),
+      quotes: qspans.filter((x) => !out.some((y) => x.a < y.b && y.a < x.b)).map((x) => ({ a: x.a, b: x.b, q: text.slice(x.a, x.b) })),
     };
   }
+  /* a link takes in an opening bracket or quotation mark right before it, a closing one that closes one inside it,
+     and a comma, semicolon, colon or full stop right after it (not where another link starts) */
+  function padLink(text, a, b, others) {
+    const free = (i) => !others.some((y) => i >= y.a && i < y.b);
+    while (a > 0 && "([{“«\"״".includes(text[a - 1]) && free(a - 1)) a--;
+    const PAIR = { ")": "(", "]": "[", "}": "{", "”": "“", "»": "«" }, count = (ch) => text.slice(a, b).split(ch).length - 1;
+    for (;;) {
+      const ch = text[b]; if (!ch || !free(b)) break;
+      if (PAIR[ch]) { if (count(PAIR[ch]) > count(ch)) { b++; continue; } break; }
+      if (ch === '"' || ch === "״") { if (count(ch) % 2 === 1) { b++; continue; } break; }
+      if (",;:.׃".includes(ch)) { b++; continue; }
+      break;
+    }
+    return [a, b];
+  }
+  /* is a link a quotation of a pasuk (red, like a dibbur hamatchil) rather than its reference? */
+  const srcIsQuote = (x, q) => x.k === "p" && (x.qt || (!x.ref && /[א-ת]{2,}[^\d()]*\s[א-ת]{2,}/.test(q || "") && !/[()\d]|\bשם\b|פרק|פסוק/.test(q || "")));
   /* links made by hand follow their words when the text around them changes; ones whose words are gone are dropped */
   function relocate(list, text) {
     const out = [];
@@ -1468,7 +1476,7 @@
           ${oe ? `<div class="dvar-on"><span class="en">On ${esc(oe)}</span><span class="he">על ${esc(oh)}</span></div>` : ""}
           <div class="dvar-date">${esc(dvarDate(d.t))}${d.u && d.u !== d.t ? ` · edited ${esc(dvarDate(d.u))}` : ""}</div>
           <section class="dvar-sum" data-id="${d.id}" hidden></section>
-          <div class="dvar-body">${linkRich(d.html || plainToRich(d.text), d.src || [])}</div>
+          <div class="dvar-body">${linkRich(d.html || plainToRich(d.text), d.src || [], d.qs || [])}</div>
           <h2 class="dvar-sh">Sources <span class="he">מקורות</span></h2>
           <div class="dvar-srcs">${sourcesListHTML(d)}</div>
         </article>
@@ -1476,7 +1484,7 @@
     wireDvarSources($(".dvar", app), d);
     refreshSummary(d);
     // one saved before sources were linked whole (and meforshim only by their own words): look again, once
-    if ((d.fv || 0) < 2) refindSources(d).then((ok) => { if (ok && current.view === "dvar" && current.id === id) renderDvarPage(id); });
+    if ((d.fv || 0) < 3) refindSources(d).then((ok) => { if (ok && current.view === "dvar" && current.id === id) renderDvarPage(id); });
     $(".dvar-del", app).addEventListener("click", () => {
       if (!confirmInline($(".dvar-del", app), "Delete it? Tap again")) return;
       divrei = divrei.filter((x) => x.id !== id); saveDivrei(); toast("Dvar Torah deleted"); location.hash = "#divrei-torah";
@@ -1485,7 +1493,7 @@
   async function refindSources(d) {
     try {
       const r = await findSources(d.text || "", { s: (d.on || {}).s || null, ps: dvPtags(d.on), keep: (d.src || []).filter((x) => x.m).map((x) => Object.assign({}, x, { q: (d.text || "").slice(x.a, x.b) })), rejected: new Set(d.rej || []) });
-      d.src = r.src.map((x) => { const o = Object.assign({}, x); delete o.q; return o; }); d.fv = 2; saveDivrei(); return true;
+      d.src = r.src.map((x) => { const o = Object.assign({}, x); delete o.q; return o; }); d.qs = (r.quotes || []).map((x) => ({ a: x.a, b: x.b })); d.fv = 3; saveDivrei(); return true;
     } catch (e) { return false; }
   }
   /* a destructive button asks once more on itself instead of a dialog */
@@ -1577,7 +1585,7 @@
     $("#dvTitle").addEventListener("input", upd);
     drawTags();
     // the text as the finder sees it (the editor's own DOM), its sources and mentions in the same offsets
-    let live = richText(ed), src = [], mentions = [], rejected = new Set(d && d.rej || []), busy = 0, dirty = false, timer = 0;
+    let live = richText(ed), src = [], mentions = [], qspans = (d && d.qs || []).map((x) => Object.assign({ q: (d.text || "").slice(x.a, x.b) }, x)), rejected = new Set(d && d.rej || []), busy = 0, dirty = false, timer = 0;
     if (d) src = remapSrc(d.text || "", live.text, d.src || []).map((x) => Object.assign(x, { q: live.text.slice(x.a, x.b) }));
     const paint = () => {
       if (!window.CSS || !CSS.highlights || typeof Highlight === "undefined") return;
@@ -1604,7 +1612,7 @@
       const keep = relocate(src.filter((x) => x.m), live.text);
       let r; try { r = await findSources(live.text, { keep, rejected, s: sef.value || null, ps: ptags }); } catch (e) { r = { src: keep, mentions: [] }; }
       if (my !== busy) return;
-      live = richText(ed); src = relocate(r.src, live.text); mentions = r.mentions.filter((x) => live.text.slice(x.a, x.b) === x.q);
+      live = richText(ed); src = relocate(r.src, live.text); mentions = r.mentions.filter((x) => live.text.slice(x.a, x.b) === x.q); qspans = relocate(r.quotes || [], live.text);
       dirty = false; status.textContent = src.length ? `${new Set(src.map(srcKey)).size} source${new Set(src.map(srcKey)).size === 1 ? "" : "s"} linked` + (mentions.length ? ` · ${mentions.length} to link` : "") : mentions.length ? `${mentions.length} to link` : "No sources found yet";
       showFound();
       if (!sef.value && !ptags.length && !$("#dvTopic").value.trim()) {
@@ -1614,7 +1622,7 @@
     };
     const changed = () => {
       dirty = true; upd(); clearTimeout(timer); timer = setTimeout(detect, 700);
-      live = richText(ed); src = relocate(src, live.text); mentions = relocate(mentions, live.text); paint();
+      live = richText(ed); src = relocate(src, live.text); mentions = relocate(mentions, live.text); qspans = relocate(qspans, live.text); paint();
     };
     upd(); if (d) detect(); else showFound();
     wireRichEditor(ed, changed);
@@ -1849,7 +1857,8 @@
       const onv = { s: sef.value || "", ps: ptags.slice(), c: numOf($("#dvPerek").value), v: numOf($("#dvPasuk").value), topic: $("#dvTopic").value.trim() };
       Object.keys(onv).forEach((k) => { if (!onv[k] || (Array.isArray(onv[k]) && !onv[k].length)) delete onv[k]; });
       const oldText = d ? d.text : null;
-      const rec = { title, rabbis: rabbis.slice(), on: onv, html, text, src: s2, rej: [...rejected], fv: 2, u: now };
+      const qs2 = remapSrc(live.text, text, qspans).map((x) => ({ a: x.a, b: x.b }));
+      const rec = { title, rabbis: rabbis.slice(), on: onv, html, text, src: s2, qs: qs2, rej: [...rejected], fv: 3, u: now };
       if (d) delete d.rabbi;
       let x;
       if (d) { Object.assign(d, rec); x = d; }
@@ -2631,7 +2640,7 @@ ${d.text.slice(0, 16000)}`;
     for (const cm of pgComms(s)) {
       const list = at(resolved.get(commUrl(cm.id, s)), c, v); if (!list.length) continue;
       body += `<h3 class="pg-cname"><span class="he">${esc(cmHe(cm, s))}</span></h3>
-        ${list.map((x, i) => `<div class="pg-c cu${commPicks.has(cpKey(cm.id, s, c, v, i)) ? " picked" : ""}" data-anchor="c:${cm.id}:${i}" data-kind="comm" data-cid="${cm.id}" data-s="${s}" data-c="${c}" data-v="${v}" data-i="${i}"><button type="button" class="pg-ccopy" aria-label="Copy this comment" title="Copy this comment">${iconCopy}</button>${pgCFav(cm.id, s, c, v, i)}<div class="cu-he">${(() => { const k = `c:${cm.id}:${s}:${c}:${v}:${i}`, mh = myHeOf(k); return markMine(k, firstWordTrigger(pgHebHTML(mh || x, true, !!mh)), !!cm.enDir); })()}</div></div>`).join("")}`;
+        ${list.map((x, i) => `<div class="pg-c cu${commPicks.has(cpKey(cm.id, s, c, v, i)) ? " picked" : ""}" data-anchor="c:${cm.id}:${i}" data-kind="comm" data-cid="${cm.id}" data-s="${s}" data-c="${c}" data-v="${v}" data-i="${i}"><button type="button" class="pg-ccopy" aria-label="Copy this comment" title="Copy this comment">${iconCopy}</button>${pgCFav(cm.id, s, c, v, i)}${commDtBtn(cm.id, s, c, v, i)}<div class="cu-he">${(() => { const k = `c:${cm.id}:${s}:${c}:${v}:${i}`, mh = myHeOf(k); return markMine(k, firstWordTrigger(pgHebHTML(mh || x, true, !!mh)), !!cm.enDir); })()}</div></div>`).join("")}`;
     }
     return body || `<p class="pg-none">אין פירוש על פסוק זה</p>`;
   }
@@ -4819,7 +4828,13 @@ ${d.text.slice(0, 16000)}`;
   }
 
   const commBmBtn = (cid, s, c, v, i) => { const on = isCommFav(cid, s, c, v, i); return `<button class="c-bm c-fav ${on ? "on" : ""}" type="button" aria-pressed="${on}" aria-label="Favourite this ${esc(commMeta(cid).en)}" title="Add this comment to your favourites">${iconStar}</button>`; };
-  const commTools = (cid, s, c, v, i) => `<span class="c-tools"><button class="unit-copy c-copy" type="button" aria-label="Copy this comment" title="Copy this comment">${iconCopy}</button>${commBmBtn(cid, s, c, v, i)}</span>`;
+  const commTools = (cid, s, c, v, i) => `<span class="c-tools"><button class="unit-copy c-copy" type="button" aria-label="Copy this comment" title="Copy this comment">${iconCopy}</button>${commBmBtn(cid, s, c, v, i)}${commDtBtn(cid, s, c, v, i)}</span>`;
+  /* the divrei Torah that quote this comment: a scroll beside its dibbur hamatchil (tap: their summaries) */
+  function commDtBtn(cid, s, c, v, i) {
+    if (!divrei.length) return "";
+    const ids = dtIndex().get(`c:${cid}:${s}:${c}:${v}:${i}`) || []; if (!ids.length) return "";
+    return `<button type="button" class="pg-dt pg-cdt" data-dts="${ids.join(",")}" title="${ids.length === 1 ? "A dvar Torah quotes" : ids.length + " divrei Torah quote"} this comment" aria-label="Divrei Torah on this comment">${iconScrollDoc}${ids.length > 1 ? `<span>${ids.length}</span>` : ""}</button>`;
+  }
   function commentRow(cid, s, c, v, i, he, en) {
     const showEn = settings.rashiEn && en;
     if (showEn && settings.rashiLines) {

@@ -1586,3 +1586,12 @@ div.cmp-ta:empty::before { content: attr(data-ph); color: var(--ink-3); }
 .pg-phrase .pgp-copy svg { width: 15px; height: 15px; }
 @media (max-width: 560px) { .pg-phrase .pgp-copy { right: 42px; } }
 div.cmp-ta { height: auto; resize: none; width: auto; }
+
+/* divrei Torah: a pasuk's words quoted beside their (linked) reference are red, like a quotation in the meforshim */
+.dt-qt { color: var(--accent); }
+/* a dvar Torah beside the dibbur hamatchil it quotes */
+.pg-c .pg-cdt { display: inline-flex; align-items: center; gap: 2px; border: 0; background: none; color: var(--gold); padding: 0 2px; cursor: pointer; vertical-align: middle; }
+.pg-c .pg-cdt svg { width: 14px; height: 14px; }
+.pg-c .pg-cdt span { font-size: .62rem; font-family: var(--f-ui); }
+.c-tools .pg-cdt { border: 0; background: none; color: var(--gold); cursor: pointer; padding: 2px; display: inline-flex; align-items: center; gap: 2px; }
+.c-tools .pg-cdt svg { width: 14px; height: 14px; }
