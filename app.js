@@ -776,7 +776,11 @@
   function richFromText(text) {
     const md = (s) => s.replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>").replace(/__([^_\n]+)__/g, "<u>$1</u>").replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,;:!?]|$)/g, "$1<i>$2</i>");
     return (text || "").replace(/\r\n?/g, "\n").split(/\n{2,}/).map((p) => p.trim()).filter(Boolean)
-      .map((p) => `<p dir="auto">${md(esc(p)).replace(/\n/g, "<br>")}</p>`).join("");
+      .map((p) => {
+        const ls = p.split("\n").filter((l) => l.trim());
+        if (new Set(ls.map((l) => isoDir(l)).filter(Boolean)).size > 1) return ls.map((l) => `<p dir="auto">${md(esc(l.trim()))}</p>`).join("");
+        return `<p dir="auto">${md(esc(p)).replace(/\n/g, "<br>")}</p>`;
+      }).join("");
   }
   const looksHTML = (t) => /<\/?(p|div|br|b|strong|i|em|u|span|h[1-6]|ul|ol|li)(\s[^>]*)?>/i.test(t);
   /* the text of rich HTML, and where each text node starts in it */
@@ -818,7 +822,7 @@
         mid.parentNode.insertBefore(a, mid); a.appendChild(mid);
       }
     }
-    return fixIsoDirs(root).innerHTML;
+    return fixIsoDirs(splitMixedLines(root)).innerHTML;
   }
   /* RTF (what some apps put on the clipboard, and .rtf files) → HTML: paragraphs, bold, italic, underline, Hebrew */
   function rtfToHtml(rtf) {
@@ -928,6 +932,7 @@
       else if (text) out = looksHTML(text) ? sanitizeRich(richFromText(text).replace(/&lt;(\/?[a-z][a-z0-9]*(?:\s[^&]*?)?)&gt;/gi, "<$1>").replace(/&quot;/g, '"').replace(/&#39;/g, "'")) : richFromText(text);
       else return;                                                     // let the browser paste (then it is cleaned below)
       e.preventDefault();
+      out = splitMixedLines(richHolder(out), true).innerHTML;          // a pasuk's line and its English's: paragraphs of their own
       // a single paragraph pastes into the line, without breaking it
       const one = /^<p dir="auto">((?:(?!<\/?p[ >]).)*)<\/p>$/s.exec(out);
       insert(one ? one[1] : out); onChange();
@@ -1776,7 +1781,7 @@
     for (const ch of t) {
       if (ch === "\u2066" || ch === "\u2067" || ch === "\u2068") d++;
       else if (ch === "\u2069") d = Math.max(0, d - 1);
-      else if (!d) { if (/[\u0590-\u05FF]/.test(ch)) return "rtl"; if (/[A-Za-z]/.test(ch)) return "ltr"; }
+      else if (!d) { if (/[\u0590-\u05FF\u200F\u061C]/.test(ch)) return "rtl"; if (/[A-Za-z\u200E]/.test(ch)) return "ltr"; }
     }
     return null;
   }
@@ -1790,6 +1795,35 @@
     return root;
   }
   const textDir = (t) => (/[\u2066-\u2069]/.test(t) && isoDir(t)) || "auto";
+  /* a paragraph whose lines (at line breaks) run different ways — a pasuk, its English, a line of one's own — can't be
+     one direction: on the page each line becomes a block of its own direction; in the editor, a paragraph of its own */
+  const BLOCKS = "p, li, blockquote, div, h1, h2, h3, h4";
+  function splitMixedLines(root, asParas) {
+    const els = [...root.querySelectorAll(BLOCKS)];
+    if (asParas && [...root.childNodes].some((n) => n.nodeName === "BR")) els.unshift(root);
+    for (const el of els) {
+      if (!el.parentNode || ![...el.childNodes].some((n) => n.nodeName === "BR") || (el !== root && el.querySelector(BLOCKS))) continue;
+      const lines = [[]];
+      for (const n of [...el.childNodes]) { if (n.nodeName === "BR") lines.push([]); else if (el === root && n.nodeType === 1 && n.matches(BLOCKS)) lines.push([n], []); else lines[lines.length - 1].push(n); }
+      const txt = (ns) => ns.map((n) => n.textContent).join("");
+      const dirs = lines.map((ns) => isoDir(txt(ns)));
+      if (new Set(dirs.filter(Boolean)).size < 2) continue;
+      if (asParas) {
+        if (el.tagName === "LI") continue;
+        const frag = document.createDocumentFragment();
+        for (const ns of lines) {
+          if (!txt(ns).trim()) continue;
+          if (ns.length === 1 && ns[0].nodeType === 1 && ns[0].matches(BLOCKS)) { frag.appendChild(ns[0]); continue; }
+          const p = document.createElement("p"); p.setAttribute("dir", "auto"); ns.forEach((n) => p.appendChild(n)); frag.appendChild(p);
+        }
+        if (el === root) { root.textContent = ""; root.appendChild(frag); } else el.replaceWith(frag);
+      } else {
+        el.textContent = "";
+        lines.forEach((ns, k) => { const sp = document.createElement("span"); sp.className = "dv-ln"; sp.setAttribute("dir", dirs[k] || "auto"); if (ns.length) ns.forEach((n) => sp.appendChild(n)); else sp.appendChild(document.createElement("br")); el.appendChild(sp); });
+      }
+    }
+    return root;
+  }
   function renderDvarEdit(id) {
     leavePages(); setPicker(null); divreiReady();
     const d = id ? divrei.find((x) => x.id === id) : null, app = $("#app");
@@ -1893,7 +1927,7 @@
       dirty = true; upd(); clearTimeout(timer); timer = setTimeout(detect, 700); fixIsoDirs(ed);
       live = richText(ed); src = relocate(src, live.text); mentions = relocate(mentions, live.text); qspans = relocate(qspans, live.text); paint();
     };
-    fixIsoDirs(ed);
+    splitMixedLines(ed, true); fixIsoDirs(ed);
     upd(); if (d) detect(); else showFound();
     wireRichEditor(ed, changed);
     $(".dv-tools", app).addEventListener("mousedown", (e) => { if (e.target.closest("[data-cmd], .dv-linksel")) e.preventDefault(); });
@@ -6517,6 +6551,14 @@ ${d.text.slice(0, 16000)}`;
     // the site opens from its saved copy; when a newer one has just been fetched, offer it
     navigator.serviceWorker.addEventListener("message", (e) => {
       if (e.data && e.data.type === "updated") toast("A new version of the site is ready", { label: "Reload", run: () => { savePlaceNow(); location.reload(); } });
+    });
+    // coming back to the site (an iPad keeps the page open for days): is there a newer version?
+    let hiddenAt = 0;
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) { hiddenAt = Date.now(); return; }
+      if (Date.now() - hiddenAt < 60000) return;
+      navigator.serviceWorker.getRegistration().then((r) => r && r.update()).catch(() => {});
+      fetch("app.js?check=1", { cache: "no-cache" }).catch(() => {});
     });
     setTimeout(() => syncDownloads().catch(() => {}), 5000);
   }

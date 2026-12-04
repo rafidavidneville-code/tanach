@@ -1,12 +1,12 @@
 /* Tanach Reader — offline support and quick returns.
-   The site itself (page, script, styles, icons, index): the saved copy at once, refreshed from the network
-   in the background (an update is used from the next visit), so coming back to the site never waits on the
-   network.
+   The site itself (page, script, styles, index): from the network when it answers within 3 seconds — so an
+   update is there at once — else the saved copy (offline, or a slow line); icons and the rest: the saved copy,
+   refreshed in the background.
    Downloaded texts and commentaries (data/…): from the offline copy first.
    Other data the reader has opened lately: kept too (the last 60 files), served at once and refreshed in the
    background.
    Fonts: kept once fetched. */
-const SHELL = "tanach-shell-v4", DATA = "tanach-data", RECENT = "tanach-recent", FONTS = "tanach-fonts";
+const SHELL = "tanach-shell-v5", DATA = "tanach-data", RECENT = "tanach-recent", FONTS = "tanach-fonts";
 const SHELL_FILES = ["./", "index.html", "app.js", "styles.css", "favicon.svg", "apple-touch-icon.png", "icon-192.png", "icon-512.png", "manifest.webmanifest", "data/index.json", "data/manifest.json", "data/lex.json", "data/shabbat-il.json"];
 const BASE = new URL("./", self.location).pathname;
 
@@ -57,8 +57,23 @@ async function trimRecent(cache) {
 
 async function fromShell(req, rel) {
   const cache = await caches.open(SHELL);
-  const key = req.mode === "navigate" || rel === "" || rel === "index.html" ? new URL("./", self.location).href : req.url;
+  const key = req.mode === "navigate" || rel === "" || rel === "index.html" ? new URL("./", self.location).href : req.url.split("?")[0];
   const cached = await cache.match(key, { ignoreSearch: true });
+  // the page, its script and styles: the network first (a short wait), so a new version is used at once
+  if (req.mode === "navigate" || SIGNAL.test(key)) {
+    const check = new URL(req.url).searchParams.has("check");      // the open page asking whether there is a newer one
+    const before = cached && check ? cached.clone() : null;
+    try {
+      const res = await Promise.race([fetch(key, { cache: "no-cache" }), new Promise((_, no) => setTimeout(() => no(new Error("slow")), cached ? 3000 : 15000))]);
+      if (res.ok && res.type === "basic") {
+        if (before && await changed(before, res.clone())) tellUpdated();
+        await cache.put(key, res.clone());
+        return res;
+      }
+      if (!cached) return res;
+    } catch (e) { if (!cached) return fetch(req); }
+    return cached;
+  }
   const before = cached && SIGNAL.test(key) ? cached.clone() : null;   // (the saved copy itself goes to the page)
   const net = fetch(req, { cache: "no-cache" }).then(async (res) => {
     if (res.ok && res.type === "basic") {

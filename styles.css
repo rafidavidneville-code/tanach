@@ -1182,6 +1182,10 @@ body.home-view .hero { padding-top: 34px; }
 /* Hebrew inside an English paragraph (a quotation, a word written in Hebrew): the site's Hebrew face, not whatever
    the device falls back to (EB Garamond has no Hebrew) */
 .dvar-body :is(p, li, blockquote):dir(ltr), .dv-rich :is(p, li, div):dir(ltr) { font-family: "EB Garamond", "Noto Serif Hebrew", Georgia, serif; }
+/* a paragraph whose lines run different ways (a pasuk, its English): each line a block of its own direction */
+.dvar-body .dv-ln { display: block; }
+.dvar-body .dv-ln:dir(rtl) { font-family: var(--f-he); }
+.dvar-body .dv-ln:dir(ltr) { font-family: "EB Garamond", "Noto Serif Hebrew", Georgia, serif; }
 .dvar-body p, .dvar-body blockquote, .dv-rich p { margin: 0 0 1em; }
 .dvar-body :is(p, li, blockquote, h3):dir(rtl), .dv-rich :is(p, li, div, h3):dir(rtl) { font-family: var(--f-he); }
 .dvar-body h3, .dv-rich h3 { font-size: 1.22rem; margin: 1.2em 0 .5em; color: var(--ink); }
