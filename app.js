@@ -1604,13 +1604,14 @@
   const tlNorm = (w) => w.toLowerCase().replace(/['’`ʼ]/g, "").replace(/kh/g, "ch").replace(/(.)\1+/g, "$1").replace(/([aeiou])h$/, "$1");
   async function loadTranslit() {
     if (TRANSLIT) return TRANSLIT;
-    const [rows, gen, HE] = await Promise.all([fetchJSON("data/translit.json").catch(() => null), fetchJSON("data/translit-gen.json").catch(() => null), fetchJSON("data/search/he.json").catch(() => null)]);
+    const [rows, gen, HE, BI] = await Promise.all([fetchJSON("data/translit.json").catch(() => null), fetchJSON("data/translit-gen.json").catch(() => null), fetchJSON("data/search/he.json").catch(() => null), fetchJSON("data/translit-bi.json").catch(() => null)]);
     if (!rows) return null;
     const man = new Map(); let maxN = 1;
     // (a short lower-case term — mon, nes, ger — counts only inside a phrase: it's too often an English word)
     for (const [lat, he, kind] of rows) { const k = lat.split(/[\s-]+/).map(tlNorm).join(" "); if (!man.has(k)) man.set(k, { he, kind, only: kind === "t" && !k.includes(" ") && k.length <= 3 }); maxN = Math.max(maxN, k.split(" ").length); }
     const bi = new Set();
     if (HE) for (const chs of Object.values(HE)) for (const vs of chs) for (const t of vs) { if (!t) continue; const w = t.split(" "); for (let i = 0; i + 1 < w.length; i++) bi.add(w[i] + " " + w[i + 1]); }
+    for (const p of BI || []) bi.add(p);              // and the pairs of the Mishnah, the Gemara, the siddur … (kal vachomer)
     TRANSLIT = { man, maxN, gen: gen || {}, bi, en: new Set(((gen || {})["~en"] || "").split(" ")) };
     return TRANSLIT;
   }
@@ -1626,6 +1627,9 @@
     const re = /[A-Za-z][A-Za-z'’ʼ]*/g;
     while ((m = re.exec(text))) {
       let w = m[0], b = m.index + w.length; while (/['’ʼ]$/.test(w)) { w = w.slice(0, -1); b--; }
+      // Yaakov's, Moshe's: the name is written in Hebrew, the 's stays (יעקב's)
+      const pos = /^(.{2,}?)['’ʼ]s$/.exec(w);
+      if (pos && !T.man.has(tlNorm(w)) && !T.gen[tlNorm(w)]) { w = pos[1]; b = m.index + w.length; }
       if (abbr.some((x) => m.index < x.b && x.a < b)) continue;
       toks.push({ a: m.index, b, w, n: tlNorm(w), skip: inSkip(m.index, b) });
     }
