@@ -25,6 +25,13 @@
     { id: "beishalevi", he: "בית הלוי", heIntro: "הקדמת בית הלוי", en: "Beit HaLevi", dir: "data/beishalevi/", enDir: "data/beishalevi-en/", introDir: "data/beishalevi-intro/", note: "Bereshit and Shemot" },
     { id: "malbim", he: "מלבי״ם", en: "Malbim", dir: "data/malbim/", enDir: "data/malbim-en/", note: "Torah" },
     { id: "guraryeh", he: "גור אריה", en: "Gur Aryeh (Maharal)", dir: "data/guraryeh/", enDir: "data/guraryeh-en/", note: "Torah — the Maharal on Rashi" },
+    // (Dec 2026, from Sefaria: the rest of the Mikraot Gedolot — Chizkuni, the Baal HaTurim printed there (Kitzur Ba'al
+    // HaTurim), Radak, Ralbag, Abarbanel)
+    { id: "chizkuni", he: "חזקוני", heIntro: "הקדמת החזקוני", en: "Chizkuni", dir: "data/chizkuni/", enDir: "data/chizkuni-en/", introDir: "data/chizkuni-intro/", enSrc: "Munk", note: "Torah" },
+    { id: "baalhaturim", he: "בעל הטורים", en: "Baal HaTurim", dir: "data/baalhaturim/", enDir: "data/baalhaturim-en/", note: "Torah" },
+    { id: "radak", he: "רד״ק", heIntro: "הקדמת הרד״ק", en: "Radak", dir: "data/radak/", enDir: "data/radak-en/", introDir: "data/radak-intro/", note: "Bereshit, Nevi'im, Tehillim, Divrei Hayamim" },
+    { id: "ralbag", he: "רלב״ג", heIntro: "הקדמת הרלב״ג", en: "Ralbag", dir: "data/ralbag/", enDir: "data/ralbag-en/", introDir: "data/ralbag-intro/", note: "Torah, Nevi'im Rishonim and much of Ketuvim" },
+    { id: "abarbanel", he: "אברבנאל", heIntro: "הקדמת האברבנאל", en: "Abarbanel", dir: "data/abarbanel/", enDir: "data/abarbanel-en/", introDir: "data/abarbanel-intro/", note: "Torah and Nevi'im" },
     // the midrash on each sefer — Midrash Rabbah on the Torah and the Megillot, Midrash Tehillim, Mishlei, Shmuel — under
     // its own name in each sefer (INDEX.midrashTitles); each section starts with its number, in bold
     { id: "midrash", he: "מדרש", en: "Midrash", midrash: true, heIntro: "פתיחתא", dir: "data/midrash/", enDir: "data/midrash-en/", introDir: "data/midrash-intro/", note: "Midrash Rabbah · Tehillim · Mishlei · Shmuel" },
@@ -83,8 +90,8 @@
     mode: "side", nikkud: true, taamim: true, theme: "paper",
     rashiScript: true, rashiEn: true, rashiOpen: false, rashiLines: false, notes: true, copyFmt: "both",
     maftir: true, weekday: false, haftarah: true, haftCustom: "a", petuchot: true, sedarim: true, view: "scroll", myPhrases: true, mfStrip: true, redQuotes: true, listPasuk: true, listParsha: true, listSeder: true,
-    pg_rashi: true, pg_ibnezra: true, pg_ramban: true, pg_rashbam: true, pg_bachya: true, pg_sforno: true, pg_kliyakar: true, pg_orhachaim: true, pg_beishalevi: true, pg_malbim: true, pg_guraryeh: true, pg_midrash: true,
-    pg_order: ["rashi", "ibnezra", "ramban", "rashbam", "bachya", "sforno", "kliyakar", "orhachaim", "beishalevi", "malbim", "guraryeh", "midrash"],
+    pg_rashi: true, pg_ibnezra: true, pg_ramban: true, pg_rashbam: true, pg_bachya: true, pg_sforno: true, pg_kliyakar: true, pg_orhachaim: true, pg_beishalevi: true, pg_malbim: true, pg_guraryeh: true, pg_midrash: true, pg_chizkuni: true, pg_baalhaturim: true, pg_radak: true, pg_ralbag: true, pg_abarbanel: true,
+    pg_order: ["rashi", "ibnezra", "ramban", "rashbam", "chizkuni", "baalhaturim", "bachya", "sforno", "kliyakar", "orhachaim", "radak", "ralbag", "abarbanel", "beishalevi", "malbim", "guraryeh", "midrash"],
   };
   const settings = Object.assign({}, DEFAULTS, store.get("settings", {}));
   if (settings.haftOn2 !== 1) { settings.haftarah = true; settings.haftOn2 = 1; store.set("settings", settings); }   // (once, Dec 2026: the haftarah is shown by default)
@@ -1064,6 +1071,9 @@
     ["bachya", /רבינו בחיי|רבנו בחיי|\bBachya\b|\bBechaye\b/g], ["sforno", /(?:ה)?ספורנו|\bSe?[fp]orno\b/g], ["kliyakar", /(?:ה)?כלי יקר|\bK[e]?li Yakar\b/g],
     ["orhachaim", /(?:ה)?אור החיים|\bO[h]?r Ha[Cc]ha[iy]+m\b/g], ["beishalevi", /(?:ה)?בית הלוי|\bBei[ts] HaLevi\b/g],
     ["malbim", /(?:ה)?מלבי["״]?ם|\bMalbim\b/g], ["guraryeh", /(?:ה)?גור אריה|(?:ה)?מהר["״]?ל|\bGur Aryeh\b|\bMaharal\b/g],
+    ["chizkuni", /(?:ה)?חזקוני|\bChizkuni\b|\bHizkuni\b/g], ["baalhaturim", /(?:ה)?בעל הטורים|\bBa'?al Ha[Tt]urim\b/g],
+    ["radak", /(?:ה)?רד["״]?ק|\bRadak\b|\bKimchi\b/g], ["ralbag", /(?:ה)?רלב["״]?ג|\bRalbag\b|\bGersonides\b/g],
+    ["abarbanel", /(?:ה)?(?:אברבנאל|אברבנל)|\bAbarbanel\b|\bAbravanel\b|\bAbrabanel\b/g],
     ["midrash", /(?:ב|ה|וה|כ)?מדרש(?: רבה| תהלים| תהילים| משלי| שמואל)?|(?:בראשית|שמות|ויקרא|במדבר|דברים|שיר השירים|רות|איכה|קהלת|אסתר) רבה|(?<![א-ת])(?:ב["״]ר|שמו["״]ר|ויק["״]ר|במ["״]ר|דב["״]ר|שהש["״]ר|איכ["״]ר|קה["״]ר|אס["״]ר)(?![א-ת])|\b(?:the\s+)?Midrash(?:\s+(?:Rabbah|Tehillim|Mishlei|Shmuel))?\b|\b(?:Bereshit|Bereishit|Breishit|Genesis|Shemot|Exodus|Vayikra|Leviticus|Bamidbar|Numbers|Devarim|Deuteronomy|Shir HaShirim|Song of Songs|Ruth|Rut|Eichah|Eikhah|Lamentations|Kohelet|Ecclesiastes|Esther) Rabb?ah\b/g],
   ];
   const PASUK_SAYS = /(?:ה)?(?:פסוק|כתוב|נביא|תורה)\s+(?:אומר|אומרת|כותב|כותבת|מספר|מספרת)|כתוב בתורה|שנאמר|דכתיב|כדכתיב|כמו שכתוב|כמ["״]ש|\b(?:the\s+)?(?:pasuk|passuk|possuk|posuk|verse|navi|prophet|torah|chumash)\s+(?:says|states|writes|tells us|teaches|describes|relates)\b|\bas (?:it|the verse) (?:says|states|is written|is stated)\b/gi;
@@ -3250,6 +3260,10 @@ ${d.text.slice(0, 16000)}`;
     ibnezra: "Strickman & Silver (Torah) · Friedländer (Yeshayahu) · elsewhere Sefaria Community Translation, Metsudah, Feuer, Wikisource",
     kliyakar: "Sefaria Community Translation · Metsudah · Mike Feuer",
     malbim: "Sefaria Community Translation · Metsudah", guraryeh: "Sefaria Community Translation · Metsudah",
+    chizkuni: "Eliyahu Munk (Metsudah or Sefaria Community Translation where Munk has none)",
+    baalhaturim: "Metsudah · Mike Feuer · Sefaria Community Translation",
+    radak: "Eliyahu Munk (Bereshit) · Yitzhak Berger (Divrei Hayamim) · R. G. Finch (Tehillim 1–41) · Mike Feuer · McCaul · Sefaria Community Translation",
+    ralbag: "Mike Feuer · Sefaria Community Translation", abarbanel: "Sefaria Community Translation · Metsudah · D. E. Cohen",
   };
   const enSrcFor = (cid, s) => cid === "midrash" ? (/רבה$/.test((midT(s) || [""])[0]) ? "The Sefaria Midrash Rabbah, 2022 (CC-BY)" : "Sefaria Community Translation · Mike Feuer")
     : cid !== "ibnezra" ? EN_SRC[cid]
