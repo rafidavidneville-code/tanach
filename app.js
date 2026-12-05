@@ -1614,10 +1614,12 @@
     const man = new Map(); let maxN = 1;
     // (a short lower-case term — mon, nes, ger — counts only inside a phrase: it's too often an English word)
     for (const [lat, he, kind] of rows) { const k = lat.split(/[\s-]+/).map(tlNorm).join(" "); if (!man.has(k)) man.set(k, { he, kind, only: kind === "t" && !k.includes(" ") && k.length <= 3 }); maxN = Math.max(maxN, k.split(" ").length); }
+    // every proper noun of Tanach, each spelt every way (Yitzchak, Yitzchok, Yitzhak …): a name, so only with a capital
+    for (const [he, lats] of Object.entries((gen || {})["~nm"] || {})) for (const k of lats.split("|")) { if (!man.has(k)) man.set(k, { he, kind: "n", only: false }); maxN = Math.max(maxN, k.split(" ").length); }
     const bi = new Set();
     if (HE) for (const chs of Object.values(HE)) for (const vs of chs) for (const t of vs) { if (!t) continue; const w = t.split(" "); for (let i = 0; i + 1 < w.length; i++) bi.add(w[i] + " " + w[i + 1]); }
     for (const p of BI || []) bi.add(p);              // and the pairs of the Mishnah, the Gemara, the siddur … (kal vachomer)
-    TRANSLIT = { man, maxN, gen: gen || {}, bi, en: new Set(((gen || {})["~en"] || "").split(" ")) };
+    TRANSLIT = { man, maxN, gen: gen || {}, bi, en: new Set(((gen || {})["~en"] || "").split(" ")), cx: (gen || {})["~cx"] || {}, nmen: new Set(((gen || {})["~nmen"] || "").split(" ")) };
     return TRANSLIT;
   }
   /* the transliterations in a text: [{a, b, lat, he, phrase}] — the hand-made list first (longest first); then words
@@ -1648,15 +1650,18 @@
         if (!ok) continue;
         const k = toks.slice(i, i + n).map((t) => t.n).join(" "), e = T.man.get(k);
         if (!e || (e.kind === "n" && !/^[A-Z]/.test(toks[i].w)) || toks.slice(i, i + n).some((t) => t.skip)) continue;
+        if (n === 1 && e.kind === "n" && T.nmen.has(toks[i].w.toLowerCase().replace(/['’`ʼ]/g, ""))) continue;   // Beer, More, Offer: English
         for (let j = i; j < i + n; j++) toks[j].man = j === i ? { n, he: e.he, only: e.only } : "in";
         i += n - 1; break;
       }
     }
     // the made list: candidates for every other word
     for (const t of toks) {
-      if (t.man || t.skip || T.en.has(t.w.toLowerCase().replace(/['’`ʼ]/g, ""))) continue;   // "all" isn't al
-      const g = T.gen[t.n]; if (!g) continue;
-      t.only = g[0] === "*"; t.cands = g.replace(/^\*/, "").split("|");
+      if (t.man || t.skip) continue;
+      const raw = t.w.toLowerCase().replace(/['’`ʼ]/g, ""), g = T.en.has(raw) ? null : T.gen[t.n];
+      if (g) { t.only = g[0] === "*"; t.cands = g.replace(/^\*/, "").split("|"); continue; }
+      // an English word that also begins a Hebrew phrase — Bet Hamikdash, Am Haaretz, Even Haezer: only as that phrase
+      if (T.cx[raw]) { t.cands = [T.cx[raw]]; t.only = true; t.cx = true; }
     }
     const heOf = (t) => (t.man && t.man !== "in" ? t.man.he : null);
     const vHe = (h) => DIV[h] || h;
@@ -1677,7 +1682,9 @@
       // a word stands as Hebrew: from the hand-made list; in a Tanach pair; or alone, long and not English
       // a word that is only Hebrew inside a phrase (an English word, a very short one) needs a neighbour that is clearly Hebrew
       const weak = (t) => (t.man ? !!t.man.only : t.only);
-      const keepT = run.map((t, k) => (!!t.man && !t.man.only) || ver[k] || (!t.only && !t.man && t.n.length >= 4 && /[aeiou]/.test(t.n)));
+      // (Bet, Am, Even … : only before the word it is joined to — Hamikdash, a name — never before Hashem: "I am Hashem")
+      const cxOK = (k) => k + 1 < run.length && pairOK(ch[k], ch[k + 1]) && !/^ה'/.test(ch[k + 1]) && (/^[A-Z]/.test(run[k].w) || /^ha/.test(run[k + 1].n));
+      const keepT = run.map((t, k) => (t.cx ? cxOK(k) : (!!t.man && !t.man.only) || ver[k] || (!t.only && !t.man && t.n.length >= 4 && /[aeiou]/.test(t.n))));
       for (let k = 0; k < run.length;) {
         if (!keepT[k]) { k++; continue; }
         let e = k; while (e + 1 < run.length && keepT[e + 1] && (ver[e] && ver[e + 1] && pairOK(ch[e], ch[e + 1]))) e++;
