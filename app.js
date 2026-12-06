@@ -714,82 +714,182 @@
   let divrei = store.get("divrei", []);
   let DT_INDEX = null;
   const saveDivrei = () => { store.set("divrei", divrei); DT_INDEX = null; };
-  /* ── rich text for divrei Torah: what is pasted (Word, GoodNotes, a web page), typed or uploaded (.docx, .rtf,
-     .txt) is kept as clean HTML — paragraphs, headings, lists, bold, italic, underline — and nothing else, so no
-     code or styling is ever seen. The plain text (for searching and for finding sources) is read from that HTML the
-     same way every time (`richText`): blocks are separated by a blank line, a line break is a new line. ── */
-  const RICH_DROP = new Set(["script", "style", "meta", "link", "title", "head", "xml", "svg", "math", "img", "picture", "video", "audio", "iframe", "object", "embed", "input", "button", "select", "textarea", "canvas", "template", "noscript"]);
-  const RICH_BLOCK = new Set(["p", "div", "h1", "h2", "h3", "h4", "h5", "h6", "li", "blockquote", "pre", "section", "article", "header", "footer", "tr", "dt", "dd", "figcaption", "address", "center"]);
+  /* ── rich text for divrei Torah: what is pasted (Word, Google Docs, GoodNotes, Pages, a web page), typed or uploaded
+     (.docx, .rtf, .txt) is kept as clean HTML — paragraphs, headings, lists (nested, bulleted or numbered), tables,
+     bold, italic, underline and the editor's own text sizes — and nothing else, so no code or styling is ever seen.
+     The plain text (for searching and for finding sources) is read from that HTML the same way every time
+     (`richText`): blocks (a paragraph, a list item, a table cell) are separated by a blank line, a line break is a new line. ── */
+  const RICH_DROP = new Set(["script", "style", "meta", "link", "title", "head", "xml", "svg", "math", "img", "picture", "video", "audio", "iframe", "object", "embed", "input", "button", "select", "textarea", "canvas", "template", "noscript", "colgroup", "col", "caption"]);
+  const RICH_BLOCK = new Set(["p", "div", "h1", "h2", "h3", "h4", "h5", "h6", "li", "blockquote", "pre", "section", "article", "header", "footer", "tr", "td", "th", "table", "thead", "tbody", "tfoot", "dt", "dd", "dl", "figcaption", "address", "center", "main", "aside", "nav", "figure"]);
   const HE_CHAR = /[֐-׿]/;
+  const FS_LEVELS = ["s", "", "l", "xl", "xxl"];                        // the editor's text sizes (class fs-…)
+  /* nested list items [{lv, ol, html, start}] → <ul>/<ol>, a deeper item inside the one before it */
+  function renderList(items) {
+    let h = ""; const stack = [];
+    for (const it of items) {
+      const tag = it.ol ? "ol" : "ul", st = it.ol && it.start > 1 ? ` start="${it.start}"` : "";
+      while (stack.length && stack[stack.length - 1].lv > it.lv) h += `</li></${stack.pop().tag}>`;
+      const top = stack[stack.length - 1];
+      if (!top || top.lv < it.lv) { h += `<${tag}${st}>`; stack.push({ tag, lv: it.lv }); }
+      else if (top.tag !== tag) { h += `</li></${top.tag}><${tag}${st}>`; top.tag = tag; }
+      else h += "</li>";
+      h += `<li dir="auto">${it.html}`;
+    }
+    while (stack.length) h += `</li></${stack.pop().tag}>`;
+    return h;
+  }
+  const renderTable = (rows) => `<table><tbody>${rows.map((r) => `<tr>${r.map((c) => { const t = c.th ? "th" : "td";
+    return `<${t}${c.cs > 1 ? ` colspan="${Math.min(c.cs, 50)}"` : ""}${c.rs > 1 ? ` rowspan="${Math.min(c.rs, 500)}"` : ""} dir="auto">${c.html}</${t}>`; }).join("")}</tr>`).join("")}</tbody></table>`;
+  const OL_MARK = /^[(\[]?(\d{1,3}|[a-z]{1,4}|[א-ת]{1,2})[.)\]]$/i;
   function sanitizeRich(html) {
     const doc = new DOMParser().parseFromString(html, "text/html");
-    const out = []; let cur = null;
-    const flush = () => {
-      if (cur) { cur.html = cur.html.replace(/^(\s|<br>)+|(\s|<br>)+$/g, ""); if (cur.html.replace(/<[^>]+>/g, "").trim()) out.push(cur); }
-      cur = null;
+    // class rules of a <style> (Apple's HTML — GoodNotes, Pages, Notes — and Google Docs' keep bold and sizes there)
+    const cls = new Map();
+    for (const el of doc.querySelectorAll("style")) {
+      for (const m of el.textContent.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g))
+        for (const sel of m[1].split(",")) { const c = /\.([\w-]+)\s*$/.exec(sel.trim()); if (c) cls.set(c[1], (cls.get(c[1]) || "") + ";" + m[2]); }
+    }
+    const styleOf = (n) => ((n.getAttribute("class") || "").split(/\s+/).map((c) => cls.get(c) || "").join(";") + ";" + (n.getAttribute("style") || "")).toLowerCase().replace(/\s+/g, "");
+    const flagsOf = (n, tag, st, f) => {
+      const g = Object.assign({}, f), on = (re) => re.test(st);
+      if (tag === "b" || tag === "strong") { g.b = !on(/(^|;)font-weight:(normal|[1-4]00)/); g.bcs = !on(/mso-bidi-font-weight:normal/) && g.b || on(/mso-bidi-font-weight:bold/); }
+      else if (on(/(^|;)font-weight:(bold|bolder|[6-9]00)/)) { g.b = true; g.bcs = !on(/mso-bidi-font-weight:normal/); }
+      else if (on(/(^|;)font-weight:(normal|[1-4]00)/)) { g.b = false; g.bcs = on(/mso-bidi-font-weight:bold/); }
+      else if (on(/mso-bidi-font-weight:bold/)) g.bcs = true;
+      else if (on(/mso-bidi-font-weight:normal/)) g.bcs = false;
+      if (tag === "i" || tag === "em" || on(/(^|;)font-style:italic/)) { g.i = true; g.ics = !on(/mso-bidi-font-style:normal/); }
+      else if (on(/(^|;)font-style:normal/)) { g.i = false; g.ics = on(/mso-bidi-font-style:italic/); }
+      else if (on(/mso-bidi-font-style:italic/)) g.ics = true;
+      if (tag === "u" || tag === "ins" || on(/text-decoration[^;]*underline/)) g.u = true;
+      if (tag === "sup" || on(/vertical-align:super/)) g.sup = true;
+      if (tag === "sub" || on(/vertical-align:sub/)) g.sub = true;
+      const fs = /(?:^|\s)fs-(s|n|l|xl|xxl)(?:\s|$)/.exec(n.getAttribute("class") || ""); if (fs) g.fs = fs[1];
+      return g;
     };
-    const add = (s, tag) => { if (!cur) cur = { tag: tag || "p", html: "" }; cur.html += s; };
     const wrap = (t, f) => {
       const bold = HE_CHAR.test(t) ? f.bcs : f.b;
       if (f.sup) t = `<sup>${t}</sup>`; else if (f.sub) t = `<sub>${t}</sub>`;
       if (f.u) t = `<u>${t}</u>`; if (HE_CHAR.test(t) ? f.ics : f.i) t = `<i>${t}</i>`; if (bold) t = `<b>${t}</b>`;
+      if (f.fs) t = `<span class="fs-${f.fs}">${t}</span>`;
       return t;
     };
-    const walk = (node, f, list) => {
+    const hidden = (st) => /display:none|visibility:hidden|mso-hide:all|mso-list:ignore/.test(st);
+    const BLOCKISH = "p,div,h1,h2,h3,h4,h5,h6,ul,ol,li,table,blockquote,pre,section,article,dl,figure";
+    const isBlock = (tag) => RICH_BLOCK.has(tag) || tag === "ul" || tag === "ol";
+    // inline content of an element (a list item's, a table cell's): its paragraphs as lines; lists inside a cell as "• " lines
+    const inline = (node, f, out, opts = {}) => {
       for (const n of node.childNodes) {
-        if (n.nodeType === 3) { const t = n.data.replace(/[\r\n\t]+/g, " ").replace(/ /g, " "); if (t) add(wrap(esc(t), f)); continue; }
+        if (n.nodeType === 3) { const t = n.data.replace(/[\r\n\t]+/g, " ").replace(/ /g, " "); if (t) out.push(wrap(esc(t), f)); continue; }
         if (n.nodeType !== 1) continue;
         const tag = n.tagName.toLowerCase();
         if (RICH_DROP.has(tag) || tag.includes(":")) continue;                 // Word's <o:p>, <v:shape> …
-        const st = (n.getAttribute("style") || "").toLowerCase().replace(/\s+/g, "");
-        if (/display:none|visibility:hidden|mso-hide:all/.test(st)) continue;
-        const g = Object.assign({}, f);
-        const on = (re) => re.test(st);
-        if (tag === "b" || tag === "strong") { g.b = !on(/(^|;)font-weight:(normal|[1-4]00)/); g.bcs = !on(/mso-bidi-font-weight:normal/) && g.b || on(/mso-bidi-font-weight:bold/); }
-        else {
-          if (on(/(^|;)font-weight:(bold|bolder|[6-9]00)/)) { g.b = true; g.bcs = !on(/mso-bidi-font-weight:normal/); }
-          else if (on(/(^|;)font-weight:(normal|[1-4]00)/)) { g.b = false; g.bcs = on(/mso-bidi-font-weight:bold/); }
-          else if (on(/mso-bidi-font-weight:bold/)) g.bcs = true;
-          else if (on(/mso-bidi-font-weight:normal/)) g.bcs = false;
-        }
-        if (tag === "i" || tag === "em" || on(/(^|;)font-style:italic/)) { g.i = true; g.ics = !on(/mso-bidi-font-style:normal/); }
-        else if (on(/mso-bidi-font-style:italic/)) g.ics = true;
-        if (tag === "u" || tag === "ins" || on(/text-decoration[^;]*underline/)) g.u = true;
-        if (tag === "sup" || on(/vertical-align:super/)) g.sup = true;
-        if (tag === "sub" || on(/vertical-align:sub/)) g.sub = true;
-        if (tag === "br") { add("<br>"); continue; }
-        if (tag === "td" || tag === "th") { walk(n, g, list); add(" "); continue; }
-        if (tag === "ul" || tag === "ol") { flush(); walk(n, g, tag); flush(); continue; }
-        if (RICH_BLOCK.has(tag)) {
-          const bt = /^h[1-6]$/.test(tag) ? "h3" : tag === "li" ? "li" : tag === "blockquote" ? "blockquote" : "p";
-          flush(); cur = { tag: bt, html: "", list: bt === "li" ? list || "ul" : null };
-          walk(n, g, list); flush(); continue;
-        }
-        walk(n, g, list);
+        const st = styleOf(n); if (hidden(st)) continue;
+        if (tag === "br") { out.push("<br>"); continue; }
+        if ((tag === "ul" || tag === "ol") && opts.skipLists) continue;
+        if (tag === "table" && opts.skipLists) continue;
+        const g = flagsOf(n, tag, st, f);
+        if (tag === "li") { if (out.length && out[out.length - 1] !== "<br>") out.push("<br>"); out.push("• "); inline(n, g, out, opts); continue; }
+        if (tag === "td" || tag === "th") { inline(n, g, out, opts); out.push(" "); continue; }
+        if (isBlock(tag)) { if (out.length && out[out.length - 1] !== "<br>") out.push("<br>"); inline(n, g, out, opts); if (out.length && out[out.length - 1] !== "<br>") out.push("<br>"); continue; }
+        inline(n, g, out, opts);
+      }
+      return out;
+    };
+    const tidy = (h) => h.replace(/(<br>)+$/, "").replace(/^(\s|<br>)+|(\s|<br>)+$/g, "").replace(/(<br>\s*){3,}/g, "<br><br>").replace(/<\/(b|i|u)><\1>/g, "").replace(/\s{2,}/g, " ");
+    const inlineHTML = (n, f, opts) => tidy(inline(n, f, [], opts).join(""));
+    const blocks = []; let cur = null, items = null;
+    const flushP = () => { if (cur) { const h = tidy(cur.html); if (h.replace(/<[^>]+>/g, "").trim()) blocks.push(`<${cur.tag} dir="auto">${h}</${cur.tag}>`); } cur = null; };
+    const flushL = () => { if (items && items.length) blocks.push(renderList(items)); items = null; };
+    const flush = () => { flushP(); flushL(); };
+    const addItem = (it) => { flushP(); if (!it.html.replace(/<[^>]+>/g, "").trim()) return; (items = items || []).push(it); };
+    // a list: each item at its depth (nested lists, or Google Docs' aria-level), numbered or not
+    const listItems = (el, depth, f, ordered) => {
+      const ol = el.tagName.toLowerCase() === "ol" || ordered, start = +el.getAttribute("start") || 0; let first = true;
+      for (const n of el.children) {
+        const tag = n.tagName.toLowerCase(), st = styleOf(n); if (hidden(st) || RICH_DROP.has(tag)) continue;
+        const g = flagsOf(n, tag, st, f);
+        if (tag === "ul" || tag === "ol") { listItems(n, depth + 1, g); continue; }
+        if (tag !== "li") { const h = inlineHTML(n, g, { skipLists: true }); if (h) addItem({ lv: depth, ol, html: h }); continue; }
+        const lv = +n.getAttribute("aria-level") || depth;
+        const lst = /list-style-type:([a-z-]+)/.exec(st), lol = lst ? !/^(disc|circle|square|none)$/.test(lst[1]) : ol;
+        addItem({ lv, ol: lol, html: inlineHTML(n, g, { skipLists: true }), start: first ? start : 0 }); first = false;
+        for (const c of n.children) { const ct = c.tagName.toLowerCase(); if (ct === "ul" || ct === "ol") listItems(c, lv + 1, g); else if (ct === "table") { flush(); table(c, g); } }
       }
     };
-    walk(doc.body, { b: false, bcs: false, i: false, ics: false }, null); flush();
-    let h = "", openList = null;
-    for (const b of out) {
-      const html = b.html.replace(/<\/(b|i|u)><\1>/g, "").replace(/\s{2,}/g, " ");
-      if (b.tag === "li") { if (openList !== b.list) { if (openList) h += `</${openList}>`; h += `<${b.list}>`; openList = b.list; } h += `<li dir="auto">${html}</li>`; continue; }
-      if (openList) { h += `</${openList}>`; openList = null; }
-      h += `<${b.tag} dir="auto">${html}</${b.tag}>`;
-    }
-    if (openList) h += `</${openList}>`;
-    return h;
+    const table = (el, f) => {
+      const rows = [...(el.rows || [])].filter((r) => r.closest("table") === el).map((r) => [...r.cells].map((c) => ({ th: c.tagName === "TH", cs: c.colSpan || 1, rs: c.rowSpan || 1, html: inlineHTML(c, flagsOf(c, c.tagName.toLowerCase(), styleOf(c), f)) })));
+      const cells = rows.reduce((n, r) => n + r.length, 0);
+      if (cells <= 1) { if (rows[0] && rows[0][0]) { const c = el.rows[0].cells[0]; walk(c, f); } return; }   // a table only for layout: its text
+      if (rows.some((r) => r.some((c) => c.html.replace(/<[^>]+>/g, "").trim()))) blocks.push(renderTable(rows));
+    };
+    const walk = (node, f) => {
+      for (const n of node.childNodes) {
+        if (n.nodeType === 3) { const t = n.data.replace(/[\r\n\t]+/g, " ").replace(/ /g, " "); if (t.trim() || cur) { flushL(); if (!cur) cur = { tag: "p", html: "" }; cur.html += wrap(esc(t), f); } continue; }
+        if (n.nodeType !== 1) continue;
+        const tag = n.tagName.toLowerCase();
+        if (RICH_DROP.has(tag) || tag.includes(":")) continue;
+        const st = styleOf(n); if (hidden(st)) continue;
+        const g = flagsOf(n, tag, st, f);
+        if (tag === "br") { if (cur) cur.html += "<br>"; continue; }
+        if (tag === "ul" || tag === "ol") { flushP(); listItems(n, 1, g); continue; }
+        if (tag === "li") { addItem({ lv: +n.getAttribute("aria-level") || 1, ol: false, html: inlineHTML(n, g, { skipLists: true }) }); continue; }
+        if (tag === "table") { flush(); table(n, g); continue; }
+        if (tag === "tr" || tag === "td" || tag === "th" || tag === "tbody" || tag === "thead" || tag === "tfoot") { walk(n, g); continue; }
+        // Word's list paragraphs: <p style="mso-list:l0 level2 lfo1"> with the bullet or number in a hidden span
+        const wl = /mso-list:l\d+level(\d+)/.exec(st);
+        if (wl && tag === "p") {
+          const mk = [...n.querySelectorAll("span")].find((x) => /mso-list:ignore/.test(styleOf(x)));
+          const mark = mk ? mk.textContent.replace(/\s+/g, "") : "";
+          addItem({ lv: +wl[1], ol: OL_MARK.test(mark), html: inlineHTML(n, g), start: OL_MARK.test(mark) && /^\d+/.test(mark) ? parseInt(mark, 10) : 0 });
+          continue;
+        }
+        if (isBlock(tag)) {
+          if (n.querySelector(BLOCKISH)) { flush(); walk(n, g); flush(); continue; }   // a wrapper (a <div> of paragraphs)
+          flush();
+          const bt = /^h[1-6]$/.test(tag) ? "h3" : tag === "blockquote" ? "blockquote" : "p";
+          cur = { tag: bt, html: inlineHTML(n, g) }; flushP(); continue;
+        }
+        if (n.querySelector(BLOCKISH)) { flush(); walk(n, g); flush(); continue; }   // Google Docs: <b id="docs-internal-guid…"> around everything
+        flushL(); if (!cur) cur = { tag: "p", html: "" }; cur.html += inline(n, g, []).join("");
+      }
+    };
+    walk(doc.body, { b: false, bcs: false, i: false, ics: false });
+    flush();
+    return blocks.join("");
   }
-  /* plain text typed or pasted: paragraphs at blank lines, line breaks kept; **bold**, *italic*, __underline__ read */
+  /* plain text typed or pasted: paragraphs at blank lines, line breaks kept; **bold**, *italic*, __underline__ read;
+     lines that start with a bullet (• ◦ ▪ - *) or a number (1. 2) …) are a list — indented or ◦ ▪ deeper; lines with
+     tabs between their parts (a table copied as text) are a table */
   function richFromText(text) {
     const md = (s) => s.replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>").replace(/__([^_\n]+)__/g, "<u>$1</u>").replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,;:!?]|$)/g, "$1<i>$2</i>");
-    return (text || "").replace(/\r\n?/g, "\n").split(/\n{2,}/).map((p) => p.trim()).filter(Boolean)
-      .map((p) => {
-        const ls = p.split("\n").filter((l) => l.trim());
-        if (new Set(ls.map((l) => isoDir(l)).filter(Boolean)).size > 1) return ls.map((l) => `<p dir="auto">${md(esc(l.trim()))}</p>`).join("");
-        return `<p dir="auto">${md(esc(p)).replace(/\n/g, "<br>")}</p>`;
-      }).join("");
+    const lines = (text || "").replace(/\r\n?/g, "\n").replace(/\u2028|\u2029/g, "\n").split("\n");
+    const BUL = /^([ \t ]*)([•·▪◦○■●□‣⁃–\-*])[ \t ]+(.*)$/, NUM = /^([ \t ]*)(\d{1,3})[.)][ \t ]+(.*)$/;
+    const depth = (ws, mark) => 1 + Math.min(5, Math.floor(ws.replace(/\t/g, "    ").replace(/ /g, " ").length / 3)) + (/[◦○]/.test(mark || "") ? 1 : /[▪■□]/.test(mark || "") ? 2 : 0);
+    const tabs = (l) => (l.match(/\t/g) || []).length;
+    const out = []; let para = [], items = [], rows = [];
+    const endPara = () => {
+      const ls = para.filter((l) => l.trim()); para = []; if (!ls.length) return;
+      if (new Set(ls.map((l) => isoDir(l)).filter(Boolean)).size > 1) ls.forEach((l) => out.push(`<p dir="auto">${md(esc(l.trim()))}</p>`));
+      else out.push(`<p dir="auto">${md(esc(ls.join("\n").trim())).replace(/\n/g, "<br>")}</p>`);
+    };
+    const endList = () => { if (items.length) out.push(renderList(items)); items = []; };
+    const endTable = () => { if (rows.length > 1) out.push(renderTable(rows)); else if (rows.length) para.push(rows[0].map((c) => c.raw).join("  ")); rows = []; };
+    for (let k = 0; k < lines.length; k++) {
+      const l = lines[k], b = BUL.exec(l), n = !b && NUM.exec(l);
+      if (tabs(l.trim()) && !b && !n && (rows.length || tabs(lines[k + 1] || "") === tabs(l))) {   // a table row
+        endPara(); endList();
+        rows.push(l.replace(/^[  ]+|[  ]+$/g, "").split("\t").map((c) => ({ raw: c, html: md(esc(c.trim())) }))); continue;
+      }
+      endTable();
+      if (b || n) { endPara(); const m = b || n; items.push({ lv: depth(m[1], b && m[2]), ol: !!n, start: n && !items.length ? +n[2] : 0, html: md(esc(m[3].trim())) }); continue; }
+      if (!l.trim()) { endPara(); endList(); continue; }
+      if (items.length && /^[ \t ]{2,}\S/.test(l)) { items[items.length - 1].html += "<br>" + md(esc(l.trim())); continue; }   // a list item's next line
+      endList(); para.push(l);
+    }
+    endTable(); endPara(); endList();
+    return out.join("");
   }
-  const looksHTML = (t) => /<\/?(p|div|br|b|strong|i|em|u|span|h[1-6]|ul|ol|li)(\s[^>]*)?>/i.test(t);
+  const looksHTML = (t) => /<\/?(p|div|br|b|strong|i|em|u|span|h[1-6]|ul|ol|li|table|tr|td)(\s[^>]*)?>/i.test(t);
   /* the text of rich HTML, and where each text node starts in it */
   function richText(root) {
     let text = "", nodes = [], blockOpen = false;
@@ -831,15 +931,28 @@
     }
     return fixIsoDirs(splitMixedLines(root)).innerHTML;
   }
-  /* RTF (what some apps put on the clipboard, and .rtf files) → HTML: paragraphs, bold, italic, underline, Hebrew */
+  /* RTF (what some apps put on the clipboard — GoodNotes, Pages, Word — and .rtf files) → HTML: paragraphs, bold,
+     italic, underline, Hebrew; list paragraphs (their bullet or number is in a \\listtext / \\pntext group, their depth
+     \\ilvl) and tables (\\intbl paragraphs, \\cell, \\row) */
   function rtfToHtml(rtf) {
-    let i = 0, html = "", para = "", cp = 1252, uc = 1, skip = 0;
-    const stack = []; let f = { b: false, i: false, u: false, dest: false };
+    let i = 0, para = "", cp = 1252, uc = 1, skip = 0, mark = "", lvl = 0, intbl = false, cell = "", row = [], rows = [], items = [];
+    const blocks = [];
+    const stack = []; let f = { b: false, i: false, u: false, dest: false, lt: false };
     const bytes = [];
     const flushBytes = () => { if (!bytes.length) return; let t = ""; try { t = new TextDecoder("windows-" + cp).decode(new Uint8Array(bytes)); } catch { t = String.fromCharCode(...bytes); } bytes.length = 0; emit(t); };
-    const emit = (t) => { if (f.dest || !t) return; let s = esc(t); if (f.u) s = `<u>${s}</u>`; if (f.i) s = `<i>${s}</i>`; if (f.b) s = `<b>${s}</b>`; para += s; };
-    const endPara = () => { flushBytes(); html += `<p>${para}</p>`; para = ""; };
-    const DEST = /^(fonttbl|colortbl|stylesheet|info|pict|header|footer|headerl|headerr|footerl|footerr|listtable|listoverridetable|rsidtbl|generator|xmlnstbl|themedata|colorschememapping|latentstyles|datastore|mmathPr|pgdsctbl|object|field|fldinst|bkmkstart|bkmkend|footnote|annotation|xe|tc)$/;
+    const emit = (t) => { if (f.dest || !t) return; if (f.lt) { mark += t; return; } let s = esc(t); if (f.u) s = `<u>${s}</u>`; if (f.i) s = `<i>${s}</i>`; if (f.b) s = `<b>${s}</b>`; para += s; };
+    const endList = () => { if (items.length) blocks.push(renderList(items)); items = []; };
+    const endTable = () => { if (row.length) { rows.push(row); row = []; } if (rows.length) { endList(); blocks.push(renderTable(rows)); } rows = []; };
+    const endPara = () => {
+      flushBytes();
+      if (intbl) { cell += (cell && para ? "<br>" : "") + para; para = ""; mark = ""; return; }
+      if (rows.length || row.length) endTable();
+      const m = mark.replace(/\s+/g, "");
+      if (m) { const ol = OL_MARK.test(m); items.push({ lv: lvl + 1, ol, start: ol && /^\d+/.test(m) ? parseInt(m, 10) : 0, html: para }); }
+      else { endList(); blocks.push(`<p>${para}</p>`); }
+      para = ""; mark = "";
+    };
+    const DEST = /^(fonttbl|colortbl|stylesheet|info|pict|header|footer|headerl|headerr|footerl|footerr|listtable|listoverridetable|rsidtbl|generator|xmlnstbl|themedata|colorschememapping|latentstyles|datastore|mmathPr|pgdsctbl|object|field|fldinst|bkmkstart|bkmkend|footnote|annotation|xe|tc|pnseclvl|pntxtb|pntxta|listpicture|expandedcolortbl)$/;
     while (i < rtf.length) {
       const ch = rtf[i];
       if (ch === "{") { flushBytes(); stack.push(Object.assign({}, f, { uc })); i++; continue; }
@@ -856,9 +969,16 @@
         i += m[0].length; const w = m[1], n = m[2] == null ? null : +m[2];
         if (DEST.test(w)) { f.dest = true; continue; }
         flushBytes();
+        if (w === "listtext" || w === "pntext") { f.lt = true; continue; }      // the item's bullet or number
         if (w === "par" || w === "sect") endPara();
+        else if (w === "pard") { intbl = false; lvl = 0; }
+        else if (w === "intbl") intbl = true;
+        else if (w === "itap") intbl = n > 0;
+        else if (w === "ilvl") lvl = n || 0;
+        else if (w === "cell" || w === "nestcell") { if (para) { cell += (cell ? "<br>" : "") + para; para = ""; } row.push({ html: cell }); cell = ""; intbl = true; }
+        else if (w === "row" || w === "nestrow") { if (row.length) { rows.push(row); row = []; } intbl = false; }
         else if (w === "line") para += "<br>";
-        else if (w === "tab") emit(" ");
+        else if (w === "tab") emit(f.lt ? "" : " ");
         else if (w === "b" || w === "ab") f.b = n !== 0;
         else if (w === "i" || w === "ai") f.i = n !== 0;
         else if (w === "ul") f.u = n !== 0;
@@ -871,41 +991,57 @@
       }
       if (ch === "\r" || ch === "\n") { i++; continue; }
       if (skip > 0) { skip--; i++; continue; }
+      if (rows.length && !intbl && ch.trim()) endTable();
       flushBytes(); emit(ch); i++;
     }
-    endPara();
-    return sanitizeRich(html);
+    endPara(); endTable(); endList();
+    return sanitizeRich(blocks.join(""));
   }
-  /* a Word file (.docx): its paragraphs and runs, bold / italic / underline (Hebrew bold is w:bCs) */
+  /* a Word file (.docx): its paragraphs and runs, bold / italic / underline (Hebrew bold is w:bCs), headings, lists
+     (w:numPr, numbered or bulleted as word/numbering.xml says) and tables */
   async function docxToHtml(buf) {
     const u8 = new Uint8Array(buf), dv = new DataView(buf);
     let eocd = -1; for (let p = u8.length - 22; p >= Math.max(0, u8.length - 70000); p--) if (dv.getUint32(p, true) === 0x06054b50) { eocd = p; break; }
     if (eocd < 0) throw new Error("not a zip");
-    let p = dv.getUint32(eocd + 16, true); const count = dv.getUint16(eocd + 10, true); let entry = null;
+    let p = dv.getUint32(eocd + 16, true); const count = dv.getUint16(eocd + 10, true); const entries = {};
     for (let k = 0; k < count; k++) {
       const method = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true), nlen = dv.getUint16(p + 28, true), xlen = dv.getUint16(p + 30, true), clen = dv.getUint16(p + 32, true), off = dv.getUint32(p + 42, true);
-      const name = new TextDecoder().decode(u8.subarray(p + 46, p + 46 + nlen));
-      if (name === "word/document.xml") entry = { method, csize, off };
+      entries[new TextDecoder().decode(u8.subarray(p + 46, p + 46 + nlen))] = { method, csize, off };
       p += 46 + nlen + xlen + clen;
     }
-    if (!entry) throw new Error("no document");
-    const lh = entry.off, start = lh + 30 + dv.getUint16(lh + 26, true) + dv.getUint16(lh + 28, true);
-    let data = u8.subarray(start, start + entry.csize);
-    if (entry.method === 8) data = new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer());
-    const xml = new DOMParser().parseFromString(new TextDecoder().decode(data), "application/xml");
+    const read = async (name) => {
+      const entry = entries[name]; if (!entry) return null;
+      const lh = entry.off, start = lh + 30 + dv.getUint16(lh + 26, true) + dv.getUint16(lh + 28, true);
+      let data = u8.subarray(start, start + entry.csize);
+      if (entry.method === 8) data = new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer());
+      return new DOMParser().parseFromString(new TextDecoder().decode(data), "application/xml");
+    };
+    const xml = await read("word/document.xml"); if (!xml) throw new Error("no document");
     const W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
-    const on = (pr, tag) => { const e = pr && pr.getElementsByTagNameNS(W, tag)[0]; if (!e) return null; const v = e.getAttributeNS(W, "val"); return !(v === "0" || v === "false" || v === "none"); };
-    let html = "";
-    for (const para of xml.getElementsByTagNameNS(W, "p")) {
-      const ppr = para.getElementsByTagNameNS(W, "pPr")[0], style = ppr && ppr.getElementsByTagNameNS(W, "pStyle")[0];
-      const head = style && /heading|title|כותרת/i.test(style.getAttributeNS(W, "val") || "");
+    const kid = (el, tag) => el && [...el.childNodes].find((c) => c.namespaceURI === W && c.localName === tag);
+    const kids = (el, tag) => el ? [...el.childNodes].filter((c) => c.namespaceURI === W && c.localName === tag) : [];
+    const val = (el) => el && el.getAttributeNS(W, "val");
+    const on = (pr, tag) => { const e = kid(pr, tag); if (!e) return null; const v = val(e); return !(v === "0" || v === "false" || v === "none"); };
+    // which lists are numbered: numId → abstractNum → each level's numFmt
+    const fmt = {};
+    const num = await read("word/numbering.xml").catch(() => null);
+    if (num) {
+      const abs = {};
+      for (const a of num.getElementsByTagNameNS(W, "abstractNum")) { const lv = {}; for (const l of kids(a, "lvl")) lv[l.getAttributeNS(W, "ilvl")] = val(kid(l, "numFmt")) || "bullet"; abs[a.getAttributeNS(W, "abstractNumId")] = lv; }
+      for (const n of num.getElementsByTagNameNS(W, "num")) fmt[n.getAttributeNS(W, "numId")] = abs[val(kid(n, "abstractNumId"))] || {};
+    }
+    // list styles (List Bullet, List Number 2 …) carry their numbering in word/styles.xml
+    const styNum = {};
+    const sty = await read("word/styles.xml").catch(() => null);
+    if (sty) for (const st of sty.getElementsByTagNameNS(W, "style")) { const np = kid(kid(st, "pPr"), "numPr"); if (np) styNum[st.getAttributeNS(W, "styleId")] = np; }
+    const runs = (para) => {
       let ph = "";
       for (const r of para.getElementsByTagNameNS(W, "r")) {
-        const rpr = r.getElementsByTagNameNS(W, "rPr")[0];
+        const rpr = kid(r, "rPr");
         const b = on(rpr, "b"), bcs = on(rpr, "bCs"), it = on(rpr, "i"), ics = on(rpr, "iCs"), ul = on(rpr, "u");
         for (const c of r.childNodes) {
           if (c.namespaceURI !== W) continue;
-          let t = c.localName === "t" ? c.textContent : c.localName === "tab" ? " " : c.localName === "br" ? "\n" : "";
+          const t = c.localName === "t" ? c.textContent : c.localName === "tab" ? " " : c.localName === "br" ? "\n" : "";
           if (!t) continue;
           if (t === "\n") { ph += "<br>"; continue; }
           const he = HE_CHAR.test(t); let s = esc(t);
@@ -913,12 +1049,39 @@
           ph += s;
         }
       }
-      html += head ? `<h3>${ph}</h3>` : `<p>${ph}</p>`;
-    }
-    return sanitizeRich(html);
+      return ph;
+    };
+    const blocks = []; let items = [];
+    const endList = () => { if (items.length) blocks.push(renderList(items)); items = []; };
+    const body = kid(xml.documentElement, "body") || xml.documentElement;
+    const walk = (parent) => {
+      for (const el of parent.childNodes) {
+        if (el.namespaceURI !== W) continue;
+        if (el.localName === "p") {
+          const ppr = kid(el, "pPr"), style = val(kid(ppr, "pStyle")) || "", own = kid(ppr, "numPr"), sn = styNum[style], ph = runs(el);
+          const numId = val(kid(own, "numId")) || val(kid(sn, "numId"));
+          if (numId && numId !== "0") {
+            const sd = /List\s*(?:Bullet|Number|Continue)?\s*([2-9])$/i.exec(style);           // (List Bullet 2: the second level)
+            const lv = +(val(kid(own, "ilvl")) || val(kid(sn, "ilvl")) || 0) || (sd ? +sd[1] - 1 : 0), f = (fmt[numId] || {})[lv] || (fmt[numId] || {})[0] || (/number/i.test(style) ? "decimal" : "bullet");
+            if (ph) items.push({ lv: lv + 1, ol: !/^(bullet|none)$/.test(f), html: ph }); continue;
+          }
+          endList();
+          if (ph) blocks.push(/heading|title|כותרת/i.test(style) ? `<h3>${ph}</h3>` : `<p>${ph}</p>`);
+        } else if (el.localName === "tbl") {
+          endList();
+          const rows = kids(el, "tr").map((tr) => kids(tr, "tc").map((tc) => {
+            const tcp = kid(tc, "tcPr"), span = +(val(kid(tcp, "gridSpan")) || 1);
+            return { cs: span, html: kids(tc, "p").map(runs).filter(Boolean).join("<br>") };
+          }));
+          if (rows.length) blocks.push(renderTable(rows));
+        } else if (el.localName === "sdt") walk(kid(el, "sdtContent") || el);
+      }
+    };
+    walk(body); endList();
+    return sanitizeRich(blocks.join(""));
   }
   /* pasting into the editor: HTML (Word, web pages), else RTF (some apps), else plain text — always cleaned */
-  function wireRichEditor(ed, onChange) {
+  function wireRichEditor(ed, onChange, before = () => {}) {
     const insert = (html) => {
       ed.focus();
       if (!document.execCommand("insertHTML", false, html)) {
@@ -929,6 +1092,7 @@
     };
     ed.addEventListener("paste", (e) => {
       const cd = e.clipboardData; if (!cd) return;
+      before();                                                       // (a step of its own in the editor's history)
       const types = [...(cd.types || [])];
       const html = types.includes("text/html") ? cd.getData("text/html") : "";
       const rtf = !html && (types.includes("text/rtf") || types.includes("application/rtf")) ? cd.getData("text/rtf") || cd.getData("application/rtf") : "";
@@ -1601,7 +1765,7 @@
       for (let k = 0; k < nodes.length; k++) { const [n, st] = nodes[k], en = st + n.data.length; if (end ? x <= en && x > st : x < en && x >= st) return [n, x - st]; }
       return null;
     };
-    const s = pos(a, false), e = pos(b, true); if (!s || !e) return null;
+    const s = pos(a, a === b && a > 0), e = pos(b, true); if (!s || !e) return null;     // (a caret at a word's end: in that word)
     const r = document.createRange(); r.setStart(s[0], s[1]); r.setEnd(e[0], e[1]); return r;
   }
   function offsetOf(root, nodes, node, off) {
@@ -1938,7 +2102,7 @@
   const textDir = (t) => (/[\u2066-\u2069]/.test(t) && isoDir(t)) || "auto";
   /* a paragraph whose lines (at line breaks) run different ways — a pasuk, its English, a line of one's own — can't be
      one direction: on the page each line becomes a block of its own direction; in the editor, a paragraph of its own */
-  const BLOCKS = "p, li, blockquote, div, h1, h2, h3, h4";
+  const BLOCKS = "p, li, blockquote, div, h1, h2, h3, h4, td, th";
   function splitMixedLines(root, asParas) {
     const els = [...root.querySelectorAll(BLOCKS)];
     if (asParas && [...root.childNodes].some((n) => n.nodeName === "BR")) els.unshift(root);
@@ -1950,7 +2114,7 @@
       const dirs = lines.map((ns) => isoDir(txt(ns)));
       if (new Set(dirs.filter(Boolean)).size < 2) continue;
       if (asParas) {
-        if (el.tagName === "LI") continue;
+        if (el.tagName === "LI" || el.tagName === "TD" || el.tagName === "TH") continue;
         const frag = document.createDocumentFragment();
         for (const ns of lines) {
           if (!txt(ns).trim()) continue;
@@ -1990,13 +2154,20 @@
             <p class="dv-note dv-onnote" hidden>Filled in from its sources — change it if it's on something else.</p>
           </fieldset>
           <div class="dv-tools" role="toolbar" aria-label="Formatting">
+            <button type="button" class="dv-undo" data-hist="undo" aria-label="Undo" title="Undo (⌘Z)" disabled>↶</button><button type="button" class="dv-redo" data-hist="redo" aria-label="Redo" title="Redo (⇧⌘Z)" disabled>↷</button>
+            <span class="dv-sep" aria-hidden="true"></span>
             <button type="button" data-cmd="bold" aria-label="Bold"><b>B</b></button><button type="button" data-cmd="italic" aria-label="Italic"><i>I</i></button><button type="button" data-cmd="underline" aria-label="Underline"><u>U</u></button>
+            <span class="dv-sep" aria-hidden="true"></span>
+            <button type="button" data-cmd="insertUnorderedList" aria-label="Bulleted list" title="Bulleted list">• List</button><button type="button" data-cmd="insertOrderedList" aria-label="Numbered list" title="Numbered list">1. List</button><button type="button" data-ind="1" aria-label="Make the list item deeper" title="Deeper (a list inside the list)">⇥</button><button type="button" data-ind="-1" aria-label="Make the list item less deep" title="Less deep">⇤</button>
+            <span class="dv-sep" aria-hidden="true"></span>
+            <button type="button" data-fs="-1" aria-label="Smaller text" title="Smaller text (select the words first)"><span class="dv-a-s">A</span>−</button><button type="button" data-fs="1" aria-label="Larger text" title="Larger text (select the words first)"><span class="dv-a-l">A</span>+</button>
+            <span class="dv-sep" aria-hidden="true"></span>
             <button type="button" class="dv-linksel" disabled title="Select words in the text, then link them to a pasuk or a meforash">🔗 Link the selected words</button>
             <button type="button" class="dv-tlit" title="Write transliterated words (Shabbos, Bereishis, Moshe…) in Hebrew">א Transliterations → Hebrew</button>
             <label class="dv-file">Upload a file<input type="file" accept=".docx,.rtf,.txt,.md,.html,.htm,text/plain,text/rtf,text/html,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden></label>
           </div>
           <div class="dv-panel" hidden></div>
-          <div id="dvText" class="dv-rich" contenteditable="true" dir="auto" role="textbox" aria-multiline="true" aria-label="The dvar Torah" data-ph="Paste the dvar Torah here — Hebrew, English or both. Bold and italics from Word, GoodNotes or a web page are kept. The pesukim and meforshim it quotes are found and linked by themselves.">${d ? d.html || plainToRich(d.text) : ""}</div>
+          <div id="dvText" class="dv-rich" contenteditable="true" dir="auto" role="textbox" aria-multiline="true" aria-label="The dvar Torah" data-ph="Paste the dvar Torah here — Hebrew, English or both. Bold, italics, lists and tables from Word, Google Docs, GoodNotes or a web page are kept. The pesukim and meforshim it quotes are found and linked by themselves.">${d ? d.html || plainToRich(d.text) : ""}</div>
           <div class="dv-status" aria-live="polite"></div>
           <div class="dv-btns"><button type="button" class="dv-save" disabled>Save</button><span class="dv-need" hidden>Add a title, a Rabbi or a parsha to save it.</span></div>
           <div class="dv-found"></div>
@@ -2067,12 +2238,102 @@
     const changed = () => {
       dirty = true; upd(); clearTimeout(timer); timer = setTimeout(detect, 700); fixIsoDirs(ed);
       live = richText(ed); src = relocate(src, live.text); mentions = relocate(mentions, live.text); qspans = relocate(qspans, live.text); paint();
+      commitSoon();
+    };
+    /* back and forward (undo / redo): the editor keeps its own history — the browser's can't follow the changes the page
+       makes itself (transliterations, a file, lines split) — a step per pause in typing, per button, per paste */
+    let hist = [], fut = [], curSnap = null, histT = 0, lastRange = null;
+    const caretAt = () => {
+      const sl = getSelection(); if (!sl.rangeCount || !ed.contains(sl.anchorNode)) return null;
+      const r = sl.getRangeAt(0), L = richText(ed), a = offsetOf(ed, L.nodes, r.startContainer, r.startOffset), b = offsetOf(ed, L.nodes, r.endContainer, r.endOffset);
+      return a == null ? null : [a, b == null ? a : b];
+    };
+    const snapNow = () => ({ html: ed.innerHTML, src: src.slice(), mentions: mentions.slice(), qspans: qspans.slice(), caret: caretAt() });
+    const histBtns = () => { $(".dv-undo", app).disabled = !hist.length && !(curSnap && curSnap.html !== ed.innerHTML); $(".dv-redo", app).disabled = !fut.length; };
+    const commit = () => {
+      clearTimeout(histT);
+      if (!curSnap) { curSnap = snapNow(); histBtns(); return; }
+      if (curSnap.html === ed.innerHTML) { curSnap.caret = caretAt() || curSnap.caret; return; }
+      hist.push(curSnap); if (hist.length > 300) hist.shift(); fut = []; curSnap = snapNow(); histBtns();
+    };
+    function commitSoon() { clearTimeout(histT); histT = setTimeout(commit, 600); if (curSnap) histBtns(); }
+    const restore = (sn) => {
+      ed.innerHTML = sn.html; src = sn.src.slice(); mentions = sn.mentions.slice(); qspans = sn.qspans.slice(); fixIsoDirs(ed); live = richText(ed);
+      if (sn.caret) { const r = rangeAt(ed, live.nodes, sn.caret[0], sn.caret[1]); if (r) { ed.focus(); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(r); } }
+      dirty = true; upd(); clearTimeout(timer); timer = setTimeout(detect, 700); showFound(); histBtns();
+    };
+    const undo = () => { commit(); if (!hist.length) return; fut.push(curSnap); curSnap = hist.pop(); restore(curSnap); };
+    const redo = () => { commit(); if (!fut.length) return; hist.push(curSnap); curSnap = fut.pop(); restore(curSnap); };
+    ed.addEventListener("keydown", (e) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
+      const k = e.key.toLowerCase();
+      if (k === "z") { e.preventDefault(); e.shiftKey ? redo() : undo(); } else if (k === "y") { e.preventDefault(); redo(); }
+    });
+    ed.addEventListener("beforeinput", (e) => {
+      if (e.inputType === "historyUndo") { e.preventDefault(); undo(); } else if (e.inputType === "historyRedo") { e.preventDefault(); redo(); }
+    });
+    document.addEventListener("selectionchange", function keepRange() {
+      if (!document.body.contains(ed)) { document.removeEventListener("selectionchange", keepRange); return; }
+      const sl = getSelection(); if (sl.rangeCount && ed.contains(sl.anchorNode)) lastRange = sl.getRangeAt(0).cloneRange();
+    });
+    const backToSel = () => {
+      const sl = getSelection();
+      if (!(sl.rangeCount && ed.contains(sl.anchorNode)) && lastRange && ed.contains(lastRange.startContainer)) { ed.focus(); sl.removeAllRanges(); sl.addRange(lastRange); }
+      else ed.focus();
+    };
+    // text size: the selected words a step smaller or larger (small, normal, large, larger, largest)
+    const resize = (step) => {
+      const sl = getSelection();
+      if (!sl.rangeCount || sl.isCollapsed || !ed.contains(sl.anchorNode)) { toast("Select the words to make smaller or larger"); return; }
+      const sizeAt = (n) => { if (n.nodeType === 1 && n.childNodes[sl.getRangeAt(0).startOffset]) n = n.childNodes[sl.getRangeAt(0).startOffset]; const el = (n.nodeType === 1 ? n : n.parentElement).closest("[class*='fs-']"); const m = el && ed.contains(el) && /(?:^|\s)fs-(s|n|l|xl|xxl)(?:\s|$)/.exec(el.className); return m ? (m[1] === "n" ? "" : m[1]) : ""; };
+      const lv = Math.max(0, Math.min(FS_LEVELS.length - 1, FS_LEVELS.indexOf(sizeAt(sl.getRangeAt(0).startContainer)) + step));
+      document.execCommand("fontSize", false, "7");
+      let first = null, last = null;
+      for (const fo of [...ed.querySelectorAll('font[size="7"]')]) {
+        fo.querySelectorAll("[class*='fs-']").forEach((x) => x.replaceWith(...x.childNodes));
+        const outer = fo.parentElement && fo.parentElement.closest("[class*='fs-']"), cls = FS_LEVELS[lv] || (outer && ed.contains(outer) ? "n" : "");
+        const kids = [...fo.childNodes]; if (!kids.length) { fo.remove(); continue; }
+        let sp = null;
+        if (cls) { sp = document.createElement("span"); sp.className = "fs-" + cls; sp.append(...kids); fo.replaceWith(sp); }
+        else fo.replaceWith(...kids);
+        // a size span that now holds only this: no longer needed around it
+        let up = (sp || kids[0]).parentElement;
+        while (up && up !== ed && /(?:^|\s)fs-/.test(up.className || "") && [...up.childNodes].every((x) => x === sp || kids.includes(x) || (x.nodeType === 3 && !x.data.trim()))) { const p2 = up.parentElement; up.replaceWith(...up.childNodes); up = p2; }
+        if (sp) { first = first || sp; last = sp; } else { first = first || kids[0]; last = kids[kids.length - 1]; }
+      }
+      ed.querySelectorAll("font").forEach((x) => x.replaceWith(...x.childNodes));
+      if (first) {                                                       // (still selected: another step)
+        const r = document.createRange();
+        if (first.nodeType === 1) r.setStart(first, 0); else r.setStartBefore(first);
+        if (last.nodeType === 1) r.setEnd(last, last.childNodes.length); else r.setEndAfter(last);
+        sl.removeAllRanges(); sl.addRange(r);
+      }
+    };
+    // a list item one level deeper or less deep
+    const indent = (d) => {
+      const sl = getSelection(), n = sl.rangeCount ? sl.anchorNode : null, li = n && (n.nodeType === 1 ? n : n.parentElement).closest("li");
+      if (!li || !ed.contains(li)) { toast("Deeper and less deep work on a list's items — make a list first"); return; }
+      document.execCommand(d > 0 ? "indent" : "outdent");
+      ed.querySelectorAll("blockquote").forEach((q) => { if (!q.textContent.trim()) q.remove(); });
     };
     splitMixedLines(ed, true); fixIsoDirs(ed);
     upd(); if (d) detect(); else showFound();
-    wireRichEditor(ed, changed);
-    $(".dv-tools", app).addEventListener("mousedown", (e) => { if (e.target.closest("[data-cmd], .dv-linksel")) e.preventDefault(); });
-    $(".dv-tools", app).addEventListener("click", (e) => { const b = e.target.closest("[data-cmd]"); if (!b) return; ed.focus(); document.execCommand(b.dataset.cmd); changed(); });
+    wireRichEditor(ed, changed, () => commit());
+    commit();
+    const tools = $(".dv-tools", app), keepSel = (e) => { if (e.target.closest("[data-cmd], [data-hist], [data-fs], [data-ind], .dv-linksel")) e.preventDefault(); };
+    tools.addEventListener("mousedown", keepSel); tools.addEventListener("pointerdown", keepSel);
+    tools.addEventListener("click", (e) => {
+      const h = e.target.closest("[data-hist]"); if (h) { if (!h.disabled) (h.dataset.hist === "undo" ? undo : redo)(); return; }
+      const c = e.target.closest("[data-cmd]"), z = e.target.closest("[data-fs]"), n = e.target.closest("[data-ind]");
+      if (!c && !z && !n) return;
+      commit(); backToSel();
+      try { document.execCommand("styleWithCSS", false, false); } catch {}
+      const was = caretAt();
+      if (c) document.execCommand(c.dataset.cmd); else if (z) resize(+z.dataset.fs); else indent(+n.dataset.ind);
+      // (making a list can leave the caret at the item's start: back where it was, to go on typing)
+      if (was && !z) { const L = richText(ed), r = rangeAt(ed, L.nodes, was[0], was[1]); if (r) { const sl = getSelection(); sl.removeAllRanges(); sl.addRange(r); } }
+      changed(); commit();
+    });
     // linking by hand: the words selected in the text, or a mention from the list
     let selAB = null;
     document.addEventListener("selectionchange", function onSel() {
@@ -2260,6 +2521,7 @@
       panel.onclick = (e) => {
         if (e.target.closest(".dvp-x")) { panel.hidden = true; panel.innerHTML = ""; return; }
         if (!e.target.closest(".dvt-ok")) return;
+        commit();
         const on2 = new Set(); $$(".dvt-row input", panel).forEach((c) => { if (c.checked) on2.add(list[+c.dataset.i][0]); });
         live = richText(ed);
         const chosen = findTranslit(live.text, T, skip).filter((h) => on2.has(`${h.lat.toLowerCase()}\u0000${h.he}`));
@@ -2290,7 +2552,7 @@
         const shiftAll = (lst) => lst.map((x) => { const a = move(x.a), b = Math.max(move(x.b), a); return Object.assign({}, x, { a, b, q: t2.slice(a, b) }); });
         src = shiftAll(src); mentions = shiftAll(mentions); qspans = shiftAll(qspans);
         fixIsoDirs(ed);
-        panel.hidden = true; panel.innerHTML = ""; toast(runs.length ? `Changed ${chosen.length} to Hebrew` : "Nothing changed"); changed();
+        panel.hidden = true; panel.innerHTML = ""; toast(runs.length ? `Changed ${chosen.length} to Hebrew` : "Nothing changed"); changed(); commit();
       };
     });
     $(".dv-file input", app).addEventListener("change", async (e) => {
@@ -2303,9 +2565,10 @@
         else { const t = await file.text(); html = /^\{\\rtf/.test(t) ? rtfToHtml(t) : looksHTML(t) ? sanitizeRich(t) : richFromText(t); }
       } catch { toast("That file couldn't be read — Word (.docx), RTF or text files work"); return; }
       if (!html) { toast("That file is empty"); return; }
+      commit();
       if (ed.textContent.trim()) ed.insertAdjacentHTML("beforeend", html); else ed.innerHTML = html;
       if (!$("#dvTitle").value.trim()) { const h = richHolder(html).querySelector("h3"); $("#dvTitle").value = h ? h.textContent.trim() : file.name.replace(/\.[^.]+$/, ""); }
-      changed(); toast("File added");
+      changed(); commit(); toast("File added");
     });
     saves.forEach((b) => b.addEventListener("click", async () => {
       clearTimeout(timer);
