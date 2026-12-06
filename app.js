@@ -1641,7 +1641,7 @@
     for (const p of BI || []) bi.add(p);              // and the pairs of the Mishnah, the Gemara, the siddur … (kal vachomer)
     const set = (k) => new Set(((gen || {})[k] || "").split(" "));
     TRANSLIT = { man, exm, maxN, gen: gen || {}, bi, en: set("~en"), enx: set("~enx"), cx: (gen || {})["~cx"] || {}, nmen: set("~nmen"), exc: set("~exc"), lzen: set("~lzen"), loose,
-      dic: set("~dic"), dicn: set("~dicn"), enn: set("~enn"), enf: set("~enf"), lt: (gen || {})["~lt"] || {}, lta: set("~lta"), ltb: set("~ltb") };
+      dic: set("~dic"), enn: set("~enn"), enf: set("~enf"), lt: (gen || {})["~lt"] || {}, lta: set("~lta"), ltb: set("~ltb") };
     return TRANSLIT;
   }
   /* the transliterations in a text: [{a, b, lat, he, phrase}] — the hand-made list first (longest first); then words
@@ -1670,8 +1670,9 @@
       const pre = pre0.replace(/["”’')\]]+$/, ""); return !pre || /[.!?:;\n]$/.test(pre);
     };
     for (const t of toks) { t.cap = /^[A-Z]/.test(t.w); t.start = t.cap && atStart(t); t.mid = t.cap && !t.start && !TL_CAPS.has(t.w.toLowerCase()); t.raw = t.w.toLowerCase().replace(/['’`ʼ]/g, ""); }
-    // at the start of a sentence (the owner): an English word stays English — a word of the dictionary, or a name English
-    // has of its own (Moore, Anne) or an everyday token (Soo, Gov) — unless it's a Hebrew word English has taken in
+    // at the start of a sentence (the owner): a word that isn't a name of Tanach stays English if it's an English word — of
+    // the dictionary (However, Even), a name English has of its own (Moore, Anne), an everyday token (Soo, Gov) — unless
+    // it's a Hebrew word English has taken in (Shalom, Kosher)
     const enStart = (t) => t.start && (T.dic.has(t.raw) || T.enn.has(t.raw) || T.enf.has(t.raw) || !/[aeiouy]/.test(t.raw));
     const DIV = { "ה'": "יהוה", "אלקים": "אלהים", "ה' אלקים": "יהוה אלהים" };
     const out = [];
@@ -1684,13 +1685,16 @@
         const k = toks.slice(i, i + n).map((t) => t.n).join(" "), rk = toks.slice(i, i + n).map((t) => t.raw).join(" "), hm = T.man.get(k);
         const e = (hm && hm.hand && hm.lat0 === rk && hm) || T.exm.get(rk) || hm;   // (Aaron isn't the hand list's Aron)
         if (!e || (e.kind === "n" && !/^[A-Z]/.test(toks[i].w)) || toks.slice(i, i + n).some((t) => t.skip)) continue;
-        // a name that is an English word too (Beer, On, Job, Eve, Lot): not at the start of a sentence (the capital there says
-        // nothing); a spelling of a name that is only an English name (Moore, Bella, Asia): never
+        // a name of Tanach changes wherever it stands, the start of a sentence too (the owner: Job, Lot, Eve) — but not an
+        // everyday word (On, So, No), a word English always capitalises (He, God), a spelling of a name that is really an
+        // English name (Moore, Bella, Asia) or token (Soo, Gov), or an English word made a name by its doubled letter (Hood)
         if (n === 1 && e.kind === "n") {
           const tk = toks[i], exact = !!e.ex || (e.hand && e.lat0 === rk);
-          if (T.enx.has(tk.raw) || !/[aeiouy]/.test(tk.raw)) continue;
-          if (tk.start ? T.dicn.has(tk.raw) || (!exact && enStart(tk)) : !tk.mid && (T.nmen.has(tk.raw) || T.exc.has(tk.raw))) continue;
-          if (!exact && T.enn.has(tk.raw)) continue;
+          if (T.enx.has(tk.raw) || !/[aeiouy]/.test(tk.raw) || (tk.start && TL_CAPS.has(tk.raw))) continue;
+          if (!tk.start && !tk.mid && (T.nmen.has(tk.raw) || T.exc.has(tk.raw))) continue;
+          // (a name's own English or Hebrew form — Job, Lot, Moshe — is always the name; another spelling made for it that is
+          // also an English word — Chain, Dear, Hero — is the English word at the start of a sentence)
+          if (!exact && (T.enn.has(tk.raw) || enStart(tk) || (T.dic.has(tk.raw) && tk.raw !== tlNorm(tk.w)))) continue;
         }
         for (let j = i; j < i + n; j++) toks[j].man = j === i ? { n, he: e.he, only: e.only } : "in";
         i += n - 1; break;
