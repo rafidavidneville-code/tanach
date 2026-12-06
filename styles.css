@@ -1310,6 +1310,28 @@ body.finding .nav-center { visibility: hidden; }
 .dvt-list { display: grid; gap: 4px; max-height: 46vh; overflow: auto; }
 .dvt-row { display: flex; align-items: center; gap: 8px; font-size: .95rem; }
 .dvt-row .he { font-family: var(--f-he); font-size: 1.05rem; }
+.dvt-row label { display: inline-flex; align-items: center; gap: 8px; }
+/* the Hebrew in the list, and the box for your own: typed in */
+.dvt-he, .dvm-he { font-family: var(--f-he); font-size: 1.08rem; padding: 4px 8px; border: 1px solid var(--rule); border-radius: 8px; background: var(--paper, var(--card)); color: var(--ink); min-width: 4em; max-width: 60vw; }
+.dvt-he:focus, .dvm-he:focus { outline: 2px solid color-mix(in srgb, var(--gold) 60%, transparent); outline-offset: 1px; }
+.dvm-row { display: flex; gap: 8px; align-items: center; }
+.dvm-he { flex: 1; font-size: 1.25rem; padding: 8px 12px; max-width: none; }
+.dvm-kbt { padding: 8px 10px; border: 1px solid var(--rule); border-radius: 8px; background: var(--card); color: var(--ink-2); font: inherit; font-size: .85rem; cursor: pointer; white-space: nowrap; }
+.dvm-sug { display: flex; flex-wrap: wrap; gap: 6px; }
+.dvm-s { font-family: var(--f-he); font-size: 1.1rem; padding: 4px 12px; border: 1px solid var(--rule-2); border-radius: 999px; background: transparent; color: var(--ink); cursor: pointer; }
+.dvm-s:hover { border-color: var(--gold); }
+.dvm-kb { display: grid; gap: 4px; justify-content: center; }
+.dvm-kb > div { display: flex; gap: 4px; justify-content: center; }
+.dvm-kb button { min-width: 2.3em; height: 2.3em; font-family: var(--f-he); font-size: 1.05rem; border: 1px solid var(--rule); border-radius: 7px; background: var(--card); color: var(--ink); cursor: pointer; padding: 0 4px; }
+.dvm-kb .dvm-sp { min-width: 6em; font-size: .9rem; }
+.dvm-opt { display: flex; gap: 8px; align-items: flex-start; font-size: .9rem; color: var(--ink-2); }
+.dvm-opt input { margin-top: 3px; }
+.dvm-mine summary { cursor: pointer; font-size: .88rem; color: var(--ink-3); }
+.dvm-list { display: grid; gap: 4px; max-height: 30vh; overflow: auto; margin-top: 6px; }
+.dvm-w { display: flex; align-items: center; gap: 8px; font-size: .92rem; }
+.dvm-w .he { font-family: var(--f-he); font-size: 1.05rem; }
+.dvm-del { margin-inline-start: auto; border: 0; background: none; color: var(--ink-3); cursor: pointer; font-size: .95rem; padding: 2px 6px; }
+@media (max-width: 480px) { .dvm-kb button { min-width: 1.9em; height: 2.1em; font-size: .98rem; } }
 .dv-tag { font-size: .78rem; color: var(--ink-3); }
 .dt-srow.man .dv-q { color: #2f7d55; }
 .dt-srow.ment .dv-q { color: #a8423f; }

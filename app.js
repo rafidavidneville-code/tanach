@@ -67,6 +67,7 @@
     divrei: { list: true, id: (d) => d.id, ts: (d) => d.u || d.t || 0 },
     mytx: { map: true, ts: (x) => (x && x.t) || 0 },
     myhe: { map: true, ts: (x) => (x && x.t) || 0 },
+    mytl: { map: true, ts: (x) => (x && x.t) || 0 },          // (your own Hebrew for transliterated words)
     pairs: { pairs: true },
     settings: { whole: true },
     last: { whole: true, lazy: true },        // (where you are reading: sent with the next sync, not on every move)
@@ -1777,6 +1778,16 @@
     const last = nodes[nodes.length - 1]; return last ? last[1] + last[0].data.length : 0;
   }
   let TRANSLIT = null;
+  /* your own Hebrew for words written in English letters (the owner: "a way to manually transliterate words"), kept and
+     synced: {key: {lat, he, cap, t}} — key the words as the finder reads them; cap: only when written with a capital
+     (Lot, not "a lot"). The finder takes them before anything else. */
+  let myTl = store.get("mytl", {});
+  const saveMyTl = () => { store.set("mytl", myTl); if (TRANSLIT) TRANSLIT.mine = mineMap(); };
+  function mineMap() {
+    const m = new Map(); let n = 1;
+    for (const [k, x] of Object.entries(myTl || {})) { if (!x || !x.he || !k) continue; m.set(k, x); n = Math.max(n, k.split(" ").length); }
+    m.maxN = n; return m;
+  }
   /* the transliteration lists: the hand-made one (names, terms — data/translit.json, [latin, hebrew, kind]) and the one
      made from the vowelled Tanach and Rashi (data/translit-gen.json, {spelling: "heb|heb", "*…" = only inside a phrase}),
      with the pairs of words that stand together in Tanach, to tell a phrase */
@@ -1785,6 +1796,9 @@
   // English words written with a capital in the middle of a sentence that are still English (He, His — said of Hashem)
   const TL_CAPS = new Set("i a an the he him his himself you your yours who whom whose thee thou thy thine me my mine we us our it its she her they them their this that god lord almighty creator divine heaven heavens heavenly holy sages sage rabbis patriarchs matriarchs prophets prophet torah jewish jew jews english hebrew aramaic greek greeks roman romans rome christian christians america american americans england british europe monday tuesday wednesday thursday friday saturday sunday january february march april may june july august september october november december mr mrs ms dr rebbetzin chief new york jersey london world war".split(" "));
   const tlNorm = (w) => w.toLowerCase().replace(/['’`ʼ]/g, "").replace(/kh/g, "ch").replace(/(.)\1+/g, "$1").replace(/([aeiou])h$/, "$1");
+  const tlKey = (lat) => (lat.match(/[A-Za-z'’`ʼ]+/g) || []).map(tlNorm).filter(Boolean).join(" ");
+  // (a word of yours that is also an English word — Lot, Even — is Hebrew only when written with a capital)
+  const capOnly = (lat, T) => { const w = lat.trim(), r = w.toLowerCase().replace(/['’`ʼ]/g, ""); return /^[A-Z]/.test(w) && !/\s/.test(w) && !!T && (T.en.has(r) || T.enx.has(r) || T.dic.has(r) || TL_CAPS.has(r)); };
   async function loadTranslit() {
     if (TRANSLIT) return TRANSLIT;
     const [rows, gen, HE, BI] = await Promise.all([fetchJSON("data/translit.json").catch(() => null), fetchJSON("data/translit-gen.json").catch(() => null), fetchJSON("data/search/he.json").catch(() => null), fetchJSON("data/translit-bi.json").catch(() => null)]);
@@ -1805,7 +1819,7 @@
     for (const p of BI || []) bi.add(p);              // and the pairs of the Mishnah, the Gemara, the siddur … (kal vachomer)
     const set = (k) => new Set(((gen || {})[k] || "").split(" "));
     TRANSLIT = { man, exm, maxN, gen: gen || {}, bi, en: set("~en"), enx: set("~enx"), cx: (gen || {})["~cx"] || {}, nmen: set("~nmen"), exc: set("~exc"), lzen: set("~lzen"), loose,
-      ph: phIndex((gen || {})["~ph"] || []), dic: set("~dic"), enn: set("~enn"), enf: set("~enf"), lt: (gen || {})["~lt"] || {}, lta: set("~lta"), ltb: set("~ltb") };
+      ph: phIndex((gen || {})["~ph"] || []), mine: mineMap(), dic: set("~dic"), enn: set("~enn"), enf: set("~enf"), lt: (gen || {})["~lt"] || {}, lta: set("~lta"), ltb: set("~ltb") };
     return TRANSLIT;
   }
   /* the transliterations in a text: [{a, b, lat, he, phrase}] — the hand-made list first (longest first); then words
@@ -1865,6 +1879,17 @@
     const enStart = (t) => t.start && (T.dic.has(t.raw) || T.enn.has(t.raw) || T.enf.has(t.raw) || !/[aeiouy]/.test(t.raw));
     const DIV = { "ה'": "יהוה", "אלקים": "אלהים", "ה' אלקים": "יהוה אלהים" };
     const out = [];
+    // your own Hebrew for words, before anything else — whatever they look like
+    if (T.mine && T.mine.size) for (let i = 0; i < toks.length; i++) {
+      for (let n = Math.min(T.mine.maxN, toks.length - i); n >= 1; n--) {
+        let ok = !toks.slice(i, i + n).some((t) => t.skip || t.man); for (let j = i; ok && j < i + n - 1; j++) if (!joined(j, j + 1)) ok = false;
+        if (!ok) continue;
+        const x = T.mine.get(toks.slice(i, i + n).map((t) => t.n).join(" "));
+        if (!x || (x.cap && !toks[i].cap)) continue;
+        for (let j = i; j < i + n; j++) toks[j].man = j === i ? { n, he: x.he, only: false, mine: true } : "in";
+        i += n - 1; break;
+      }
+    }
     // common phrases, in any spelling (the longest that fits)
     if (T.ph && T.ph.size) {
       for (const t of toks) t.sk = lskel(t.n);
@@ -1988,7 +2013,7 @@
         let e = k; while (e + 1 < run.length && keepT[e + 1] && (ver[e] && ver[e + 1] && pairOK(ch[e], ch[e + 1]))) e++;
         if (run.slice(k, e + 1).every(weak)) { k = e + 1; continue; }     // "at all" isn't את על
         const t0 = run[k], t1 = run[e], last = t1.man && t1.man.n > 1 ? toks[toks.indexOf(t1) + t1.man.n - 1] : t1;
-        out.push({ a: t0.a, b: last.b, lat: text.slice(t0.a, last.b), he: ch.slice(k, e + 1).join(" "), phrase: e > k });
+        out.push({ a: t0.a, b: last.b, lat: text.slice(t0.a, last.b), he: ch.slice(k, e + 1).join(" "), phrase: e > k, mine: run.slice(k, e + 1).some((t) => t.man && t.man.mine) });
         k = e + 1;
       }
       i = j + 1;
@@ -2164,6 +2189,7 @@
             <span class="dv-sep" aria-hidden="true"></span>
             <button type="button" class="dv-linksel" disabled title="Select words in the text, then link them to a pasuk or a meforash">🔗 Link the selected words</button>
             <button type="button" class="dv-tlit" title="Write transliterated words (Shabbos, Bereishis, Moshe…) in Hebrew">א Transliterations → Hebrew</button>
+            <button type="button" class="dv-tlman" disabled title="Select words written in English letters, then type their Hebrew yourself">✎ Type the Hebrew</button>
             <label class="dv-file">Upload a file<input type="file" accept=".docx,.rtf,.txt,.md,.html,.htm,text/plain,text/rtf,text/html,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden></label>
           </div>
           <div class="dv-panel" hidden></div>
@@ -2320,7 +2346,7 @@
     upd(); if (d) detect(); else showFound();
     wireRichEditor(ed, changed, () => commit());
     commit();
-    const tools = $(".dv-tools", app), keepSel = (e) => { if (e.target.closest("[data-cmd], [data-hist], [data-fs], [data-ind], .dv-linksel")) e.preventDefault(); };
+    const tools = $(".dv-tools", app), keepSel = (e) => { if (e.target.closest("[data-cmd], [data-hist], [data-fs], [data-ind], .dv-linksel, .dv-tlman")) e.preventDefault(); };
     tools.addEventListener("mousedown", keepSel); tools.addEventListener("pointerdown", keepSel);
     tools.addEventListener("click", (e) => {
       const h = e.target.closest("[data-hist]"); if (h) { if (!h.disabled) (h.dataset.hist === "undo" ? undo : redo)(); return; }
@@ -2345,6 +2371,7 @@
         if (a != null && b != null && b > a) { let x = a, y = b; while (x < y && /\s/.test(live.text[x])) x++; while (y > x && /\s/.test(live.text[y - 1])) y--; selAB = [x, y]; }
       } else if (s.rangeCount && ed.contains(s.getRangeAt(0).commonAncestorContainer)) selAB = null;   // a click elsewhere in the text
       $(".dv-linksel").disabled = !selAB;
+      $(".dv-tlman").disabled = !(selAB && /[A-Za-z]/.test(live.text.slice(selAB[0], selAB[1])));
     });
     // the picker opens as a sheet at the foot of the screen, the words it links marked and kept in view above it
     const closePanel = () => { panel.hidden = true; panel.innerHTML = ""; panel.style.bottom = panel.style.maxHeight = ""; if (window.CSS && CSS.highlights) CSS.highlights.delete("dvpick"); };
@@ -2496,6 +2523,106 @@
       const l = e.target.closest(".dv-linkm");
       if (l) { const x = mentions[+l.dataset.n]; openPicker(x.a, x.b, x.kind === "c" ? { cid: x.cid } : {}); }
     });
+    /* write Hebrew in place of stretches of the text — runs [{a, b, he}] in its plain text — each a right-to-left island
+       (U+2067 … U+2069); the sources found, mentions and red quotations move with the text */
+    const writeHebrew = (runs) => {
+      live = richText(ed);
+      const edits = [];
+      for (const r of runs.slice().reverse()) {
+        const rep = "\u2067" + r.he + "\u2069"; let first = true;
+        for (let k = live.nodes.length - 1; k >= 0; k--) {
+          const [node, st] = live.nodes[k], en = st + node.data.length;
+          if (en <= r.a || st >= r.b) continue;
+          const ls = Math.max(0, r.a - st), le = Math.min(node.data.length, r.b - st);
+          const isFirst = st <= r.a;
+          node.data = node.data.slice(0, ls) + (isFirst ? rep : "") + node.data.slice(le);
+          if (isFirst) first = false;
+        }
+        edits.push([r.a, r.b - r.a, rep.length]);
+      }
+      edits.sort((x, y) => x[0] - y[0]);
+      const move = (x) => { let d = 0; for (const [p, o, nl] of edits) { if (p + o <= x) d += nl - o; else if (p < x) return p + d + nl; } return x + d; };
+      const t2 = richText(ed).text;
+      const shiftAll = (lst) => lst.map((x) => { const a = move(x.a), b = Math.max(move(x.b), a); return Object.assign({}, x, { a, b, q: t2.slice(a, b) }); });
+      src = shiftAll(src); mentions = shiftAll(mentions); qspans = shiftAll(qspans);
+      fixIsoDirs(ed);
+    };
+    /* typing the Hebrew yourself (the owner: "a way to manually transliterate words"): the selected words, what the lists
+       would write (to tap), a box for the Hebrew (with Hebrew letters to tap if the keyboard has none), here only or
+       everywhere in this dvar Torah, and remembered for next time if wanted; your words listed with their Hebrew */
+    const HE_KEYS = ["קראטוןםפ", "שדגכעיחלךף", "זסבהנמצתץ"];
+    $(".dv-tlman", app).addEventListener("click", async () => {
+      if (!selAB) return;
+      const [a, b] = selAB, T = await loadTranslit();
+      live = richText(ed);
+      const lat = live.text.slice(a, b).replace(/\s+/g, " ").trim();
+      if (!/[A-Za-z]/.test(lat)) { toast("Select words written in English letters"); return; }
+      const key = tlKey(lat), cap = T ? capOnly(lat, T) : false, sug = [];
+      const add = (h) => { h = (h || "").replace(/^[*!]/, "").trim(); if (h && HE_CHAR.test(h) && !sug.includes(h)) sug.push(h); };
+      if (T) {
+        const x = T.mine.get(key); if (x) add(x.he);
+        const hs = findTranslit(lat, T, []);
+        if (hs.length) { let o = "", p = 0; for (const h of hs) { o += lat.slice(p, h.a) + h.he; p = h.b; } o += lat.slice(p); if (!/[A-Za-z]/.test(o)) add(o.replace(/\s+/g, " ")); }
+        const ws = lat.match(/[A-Za-z'’`ʼ]+/g) || [];
+        if (ws.length === 1) {
+          const n = tlNorm(ws[0]), raw = ws[0].toLowerCase().replace(/['’`ʼ]/g, "");
+          const ex = T.exm.get(raw); if (ex) add(ex.he);
+          const mm = T.man.get(n); if (mm) add(mm.he);
+          if (T.lt[raw]) add(T.lt[raw]);
+          for (const h of (T.gen[n] || "").replace(/^[*!]/, "").split("|").slice(0, 6)) add(h);
+        } else {
+          const each = ws.map((w) => { const n = tlNorm(w), raw = w.toLowerCase().replace(/['’`ʼ]/g, ""); const ex = T.exm.get(raw), mm = T.man.get(n); return (ex && ex.he) || (mm && mm.he) || (T.gen[n] || "").replace(/^[*!]/, "").split("|")[0]; });
+          if (each.every(Boolean)) add(each.join(" "));
+        }
+      }
+      // the same words elsewhere in it (not in a pasuk's English)
+      const sefs = src.filter((x) => x.k === "p").flatMap((x) => [x.s, ...(x.more || []).map((y) => y[0])]).concat([sef.value, onSefer({ ps: ptags })]);
+      let skip = []; try { skip = await pasukEnSpans(live.text, src, qspans, sefs); } catch (e) { skip = []; }
+      live = richText(ed);
+      const reW = new RegExp(`(?<![A-Za-z'’ʼ])${lat.split(" ").map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("[\\s\\u00a0-]+")}(?![A-Za-z'’ʼ])`, cap ? "g" : "gi");
+      const all = [...live.text.matchAll(reW)].map((m) => [m.index, m.index + m[0].length])
+        .filter(([x, y]) => (x === a && y === b) || !skip.some(([p, q]) => x < q && p < y));
+      if (!all.some(([x, y]) => x === a && y === b)) all.push([a, b]);
+      const mine = Object.entries(myTl || {}).sort((p, q) => (q[1].t || 0) - (p[1].t || 0));
+      panel.hidden = false;
+      panel.innerHTML = `<div class="dv-pick dvm"><div class="dv-pq">Write <b>${esc(lat)}</b> in Hebrew</div>
+          ${sug.length ? `<div class="dvm-sug">${sug.map((h) => `<button type="button" class="dvm-s" dir="rtl" lang="he">${esc(h)}</button>`).join("")}</div>` : ""}
+          <div class="dvm-row"><input type="text" class="dvm-he" dir="rtl" lang="he" placeholder="הקלידו את העברית כאן" value="${esc(sug[0] || "")}" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="The Hebrew">
+            <button type="button" class="dvm-kbt" aria-expanded="false" title="Hebrew letters to tap">⌨ א–ת</button></div>
+          <div class="dvm-kb" hidden dir="rtl">${HE_KEYS.map((r) => `<div>${[...r].map((c) => `<button type="button" data-k="${c}">${c}</button>`).join("")}</div>`).join("")}<div><button type="button" data-k="׳">׳</button><button type="button" data-k="״">״</button><button type="button" data-k="־">־</button><button type="button" data-k=" " class="dvm-sp">רווח</button><button type="button" data-k="⌫" aria-label="Delete">⌫</button></div></div>
+          ${all.length > 1 ? `<label class="dvm-opt"><input type="checkbox" class="dvm-all" checked> Everywhere in this dvar Torah (${all.length} times)</label>` : ""}
+          <label class="dvm-opt"><input type="checkbox" class="dvm-keep" checked> Remember it — write “${esc(lat)}” this way from now on${cap ? " (when it has a capital)" : ""}</label>
+          <div class="dv-btns"><button type="button" class="dvm-ok">Write it in Hebrew</button><button type="button" class="dvp-x">Cancel</button></div>
+          ${mine.length ? `<details class="dvm-mine"><summary>Your words (${mine.length})</summary><div class="dvm-list">${mine.map(([k, x]) => `<div class="dvm-w"><span>${esc(x.lat)}</span> → <span class="he" dir="rtl" lang="he">${esc(x.he)}</span>${x.cap ? ` <span class="dv-tag">capital</span>` : ""}<button type="button" class="dvm-del" data-k="${esc(k)}" aria-label="Forget ${esc(x.lat)}">✕</button></div>`).join("")}</div></details>` : ""}
+        </div>`;
+      const inp = $(".dvm-he", panel);
+      setTimeout(() => { inp.focus(); inp.select(); }, 30);
+      panel.onchange = null;
+      inp.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); $(".dvm-ok", panel).click(); } else if (e.key === "Escape") $(".dvp-x", panel).click(); };
+      panel.onclick = (e) => {
+        if (e.target.closest(".dvp-x")) { panel.hidden = true; panel.innerHTML = ""; return; }
+        const sg = e.target.closest(".dvm-s"); if (sg) { inp.value = sg.textContent; inp.focus(); return; }
+        const kt = e.target.closest(".dvm-kbt"); if (kt) { const kb = $(".dvm-kb", panel); kb.hidden = !kb.hidden; kt.setAttribute("aria-expanded", String(!kb.hidden)); return; }
+        const k = e.target.closest(".dvm-kb [data-k]");
+        if (k) {
+          const c = k.dataset.k, p = inp.selectionStart ?? inp.value.length, q = inp.selectionEnd ?? p;
+          if (c === "⌫") { const p2 = p === q ? Math.max(0, p - 1) : p; inp.value = inp.value.slice(0, p2) + inp.value.slice(q); inp.setSelectionRange(p2, p2); }
+          else { inp.value = inp.value.slice(0, p) + c + inp.value.slice(q); inp.setSelectionRange(p + c.length, p + c.length); }
+          return;
+        }
+        const del = e.target.closest(".dvm-del");
+        if (del) { delete myTl[del.dataset.k]; saveMyTl(); del.closest(".dvm-w").remove(); const sm = $(".dvm-mine summary", panel); if (sm) sm.textContent = `Your words (${Object.keys(myTl).length})`; toast("Forgotten"); return; }
+        if (!e.target.closest(".dvm-ok")) return;
+        const he = inp.value.trim().replace(/\s+/g, " ");
+        if (!HE_CHAR.test(he)) { toast("Type the Hebrew first"); inp.focus(); return; }
+        commit();
+        const where = $(".dvm-all", panel) && $(".dvm-all", panel).checked ? all : [[a, b]];
+        writeHebrew(where.sort((x, y) => x[0] - y[0]).map(([x, y]) => ({ a: x, b: y, he })));
+        if ($(".dvm-keep", panel).checked && key) { myTl[key] = { lat, he, cap, t: Date.now() }; saveMyTl(); }
+        panel.hidden = true; panel.innerHTML = ""; selAB = null; $(".dv-tlman").disabled = true; $(".dv-linksel").disabled = true;
+        toast(where.length > 1 ? `Written in Hebrew ${where.length} times` : "Written in Hebrew"); changed(); commit();
+      };
+    });
     // transliterated words → Hebrew (Shabbos → שבת, Bereishis → בראשית, Moshe → משה, vayomer Hashem el Moshe →
     // ויאמר ה' אל משה), after a look at the list
     $(".dv-tlit", app).addEventListener("click", async () => {
@@ -2512,19 +2639,29 @@
       panel.hidden = false;
       if (!hits.length) { panel.innerHTML = `<div class="dv-pick"><p class="dv-note">No transliterated words found.</p><div class="dv-btns"><button type="button" class="dvp-x">Close</button></div></div>`; panel.onclick = (e) => { if (e.target.closest(".dvp-x")) { panel.hidden = true; panel.innerHTML = ""; } }; return; }
       const groups = new Map();
-      for (const h of hits) { const k = `${h.lat.toLowerCase()}\u0000${h.he}`; const g = groups.get(k) || { lat: h.lat, he: h.he, n: 0, phrase: h.phrase }; g.n++; groups.set(k, g); }
+      for (const h of hits) { const k = `${h.lat.toLowerCase()}\u0000${h.he}`; const g = groups.get(k) || { lat: h.lat, he: h.he, n: 0, phrase: h.phrase, mine: h.mine }; g.n++; groups.set(k, g); }
       const list = [...groups.entries()].sort((a, b) => (b[1].phrase ? 1 : 0) - (a[1].phrase ? 1 : 0) || b[1].n - a[1].n || a[1].lat.localeCompare(b[1].lat));
-      panel.innerHTML = `<div class="dv-pick"><div class="dv-pq">Write these in Hebrew? Untick any to keep as they are.</div>
-          <div class="dvt-list">${list.map(([k, g], i) => `<label class="dvt-row"><input type="checkbox" checked data-i="${i}"> <span>${esc(g.lat)}</span> → <span class="he" dir="rtl">${esc(g.he)}</span>${g.phrase ? ` <span class="dv-tag">phrase</span>` : ""}${g.n > 1 ? ` <span class="dv-tag">×${g.n}</span>` : ""}</label>`).join("")}</div>
+      panel.innerHTML = `<div class="dv-pick"><div class="dv-pq">Write these in Hebrew? Untick any to keep as they are; tap the Hebrew to change it.</div>
+          <div class="dvt-list">${list.map(([k, g], i) => `<div class="dvt-row"><label><input type="checkbox" checked data-i="${i}"> <span>${esc(g.lat)}</span></label> → <input type="text" class="dvt-he" dir="rtl" lang="he" data-i="${i}" value="${esc(g.he)}" size="${Math.max(4, g.he.length + 1)}" autocomplete="off" spellcheck="false" aria-label="Hebrew for ${esc(g.lat)}">${g.mine ? ` <span class="dv-tag">yours</span>` : ""}${g.phrase ? ` <span class="dv-tag">phrase</span>` : ""}${g.n > 1 ? ` <span class="dv-tag">×${g.n}</span>` : ""}</div>`).join("")}</div>
+          <label class="dvm-opt"><input type="checkbox" class="dvt-keep" checked> Remember the Hebrew I change — write those words that way from now on</label>
           <div class="dv-btns"><button type="button" class="dvt-ok">Change ${list.length === 1 ? "it" : `${list.length}`}</button><button type="button" class="dvp-x">Cancel</button></div></div>`;
       panel.onchange = null;
       panel.onclick = (e) => {
         if (e.target.closest(".dvp-x")) { panel.hidden = true; panel.innerHTML = ""; return; }
         if (!e.target.closest(".dvt-ok")) return;
         commit();
-        const on2 = new Set(); $$(".dvt-row input", panel).forEach((c) => { if (c.checked) on2.add(list[+c.dataset.i][0]); });
+        const on2 = new Set(); $$(".dvt-row input[type=checkbox]", panel).forEach((c) => { if (c.checked) on2.add(list[+c.dataset.i][0]); });
+        // the Hebrew changed by hand: used, and remembered if asked
+        const typed = new Map(), keep = $(".dvt-keep", panel).checked;
+        $$(".dvt-he", panel).forEach((x) => {
+          const [k, g] = list[+x.dataset.i], v = x.value.trim().replace(/\s+/g, " ");
+          if (!v || v === g.he || !HE_CHAR.test(v)) return;
+          typed.set(k, v);
+          if (keep && on2.has(k)) myTl[tlKey(g.lat)] = { lat: g.lat.replace(/\s+/g, " "), he: v, cap: capOnly(g.lat, T), t: Date.now() };
+        });
+        if (keep && typed.size) saveMyTl();
         live = richText(ed);
-        const chosen = findTranslit(live.text, T, skip).filter((h) => on2.has(`${h.lat.toLowerCase()}\u0000${h.he}`));
+        const chosen = findTranslit(live.text, T, skip).filter((h) => on2.has(`${h.lat.toLowerCase()}\u0000${h.he}`)).map((h) => Object.assign({}, h, { he: typed.get(`${h.lat.toLowerCase()}\u0000${h.he}`) || h.he }));
         // Hebrew words side by side (or with a comma between) are one run, in one right-to-left island: its words read
         // in order, and the English punctuation around it stays where it belongs
         const runs = [];
@@ -2533,25 +2670,7 @@
           if (r && /^[ \t\u00A0-]*[,;:.]?[ \t\u00A0-]*$/.test(live.text.slice(r.b, h.a)) && !/\n/.test(live.text.slice(r.b, h.a))) { r.he += live.text.slice(r.b, h.a).replace(/-/g, " ").replace(/\s+/g, " ") + h.he; r.b = h.b; }
           else runs.push({ a: h.a, b: h.b, he: h.he });
         }
-        const edits = [];
-        for (const r of runs.slice().reverse()) {
-          const rep = "\u2067" + r.he + "\u2069"; let first = true;
-          for (let k = live.nodes.length - 1; k >= 0; k--) {
-            const [node, st] = live.nodes[k], en = st + node.data.length;
-            if (en <= r.a || st >= r.b) continue;
-            const ls = Math.max(0, r.a - st), le = Math.min(node.data.length, r.b - st);
-            const isFirst = st <= r.a;
-            node.data = node.data.slice(0, ls) + (isFirst ? rep : "") + node.data.slice(le);
-            if (isFirst) first = false;
-          }
-          edits.push([r.a, r.b - r.a, rep.length]);
-        }
-        edits.sort((x, y) => x[0] - y[0]);
-        const move = (x) => { let d = 0; for (const [p, o, nl] of edits) { if (p + o <= x) d += nl - o; else if (p < x) return p + d + nl; } return x + d; };
-        const t2 = richText(ed).text;
-        const shiftAll = (lst) => lst.map((x) => { const a = move(x.a), b = Math.max(move(x.b), a); return Object.assign({}, x, { a, b, q: t2.slice(a, b) }); });
-        src = shiftAll(src); mentions = shiftAll(mentions); qspans = shiftAll(qspans);
-        fixIsoDirs(ed);
+        writeHebrew(runs);
         panel.hidden = true; panel.innerHTML = ""; toast(runs.length ? `Changed ${chosen.length} to Hebrew` : "Nothing changed"); changed(); commit();
       };
     });
@@ -6403,6 +6522,7 @@ ${d.text.slice(0, 16000)}`;
     if (keys.includes("divrei")) { divrei = store.get("divrei", []); DT_INDEX = null; }
     if (keys.includes("mytx")) myTx = store.get("mytx", {});
     if (keys.includes("myhe")) myHe = store.get("myhe", {});
+    if (keys.includes("mytl")) { myTl = store.get("mytl", {}); if (TRANSLIT) TRANSLIT.mine = mineMap(); }
     if (keys.includes("pairs")) myPairs = store.get("pairs", {});
     if (keys.includes("settings")) { const view = settings.view; Object.assign(settings, store.get("settings", {}), { view }); applySettings(); }
     if (PG) pagerRefresh(pagerSpot());
@@ -6446,7 +6566,7 @@ ${d.text.slice(0, 16000)}`;
     const nPairs = Object.values(myPairs || {}).reduce((t, l) => t + (Array.isArray(l) ? l.length : 0), 0);
     const rows = [[iconStar, "Favourites", "מועדפים", favourites.length, "#favourites"], [iconBookmark, "Bookmarks", "סימניות", bookmarks.length, "#"],
       [iconScrollDoc, "Divrei Torah", "דברי תורה", divrei.length, "#divrei-torah"], [iconPen, "Your translations", "התרגומים שלי", Object.keys(myTx || {}).length, ""],
-      [iconLinkP, "Linked phrases", "ביטויים מקושרים", nPairs, ""], [iconPen, "Your Hebrew layouts", "עיצוב העברית", Object.keys(myHe || {}).length, ""], [iconSliders, "Settings", "הגדרות", "", ""]];
+      [iconLinkP, "Linked phrases", "ביטויים מקושרים", nPairs, ""], [iconPen, "Your Hebrew layouts", "עיצוב העברית", Object.keys(myHe || {}).length, ""], [iconPen, "Your Hebrew for transliterations", "התעתיקים שלי", Object.keys(myTl || {}).length, ""], [iconSliders, "Settings", "הגדרות", "", ""]];
     return `<ul class="acct-kept">${rows.map(([ic, en, he, n, href]) => `<li>${href ? `<a href="${href}">` : "<span>"}${ic}<span class="en">${en}</span><span class="he">${he}</span>${n !== "" ? `<small>${n}</small>` : ""}${href ? "</a>" : "</span>"}</li>`).join("")}</ul>`;
   }
   /* #account — signing in and out, kept apart from Settings; the profile icon on the top bar opens it */
