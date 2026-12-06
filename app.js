@@ -1640,7 +1640,8 @@
     if (HE) for (const chs of Object.values(HE)) for (const vs of chs) for (const t of vs) { if (!t) continue; const w = t.split(" "); for (let i = 0; i + 1 < w.length; i++) bi.add(w[i] + " " + w[i + 1]); }
     for (const p of BI || []) bi.add(p);              // and the pairs of the Mishnah, the Gemara, the siddur … (kal vachomer)
     const set = (k) => new Set(((gen || {})[k] || "").split(" "));
-    TRANSLIT = { man, exm, maxN, gen: gen || {}, bi, en: set("~en"), enx: set("~enx"), cx: (gen || {})["~cx"] || {}, nmen: set("~nmen"), exc: set("~exc"), lzen: set("~lzen"), loose };
+    TRANSLIT = { man, exm, maxN, gen: gen || {}, bi, en: set("~en"), enx: set("~enx"), cx: (gen || {})["~cx"] || {}, nmen: set("~nmen"), exc: set("~exc"), lzen: set("~lzen"), loose,
+      dic: set("~dic"), dicn: set("~dicn"), enn: set("~enn"), enf: set("~enf"), lt: (gen || {})["~lt"] || {}, lta: set("~lta"), ltb: set("~ltb") };
     return TRANSLIT;
   }
   /* the transliterations in a text: [{a, b, lat, he, phrase}] — the hand-made list first (longest first); then words
@@ -1655,9 +1656,9 @@
     const re = /[A-Za-z][A-Za-z'’ʼ]*/g;
     while ((m = re.exec(text))) {
       let w = m[0], b = m.index + w.length; while (/['’ʼ]$/.test(w)) { w = w.slice(0, -1); b--; }
-      // Yaakov's, Moshe's: the name is written in Hebrew, the 's stays (יעקב's)
-      const pos = /^(.{2,}?)['’ʼ]s$/.exec(w);
-      if (pos && !T.man.has(tlNorm(w)) && !T.gen[tlNorm(w)]) { w = pos[1]; b = m.index + w.length; }
+      // Yaakov's, Moshe's: the name is written in Hebrew, the 's stays (יעקב's); Here's, We're, Don't: the English word
+      const pos = /^(.+?)(?:['’ʼ](?:s|re|ll|ve|d|m)|n['’ʼ]t)$/i.exec(w), hk = T.man.get(tlNorm(w));
+      if (pos && !(hk && hk.hand && hk.lat0 === w.toLowerCase().replace(/['’`ʼ]/g, ""))) { w = pos[1]; b = m.index + w.length; }
       if (abbr.some((x) => m.index < x.b && x.a < b)) continue;
       toks.push({ a: m.index, b, w, n: tlNorm(w), skip: inSkip(m.index, b) });
     }
@@ -1668,7 +1669,10 @@
       if (!pre0 || /["“‘(\[—–]$/.test(pre0)) return true;                  // opening a quotation or a bracket
       const pre = pre0.replace(/["”’')\]]+$/, ""); return !pre || /[.!?:;\n]$/.test(pre);
     };
-    for (const t of toks) { t.cap = /^[A-Z]/.test(t.w); t.mid = t.cap && !atStart(t) && !TL_CAPS.has(t.w.toLowerCase()); t.raw = t.w.toLowerCase().replace(/['’`ʼ]/g, ""); }
+    for (const t of toks) { t.cap = /^[A-Z]/.test(t.w); t.start = t.cap && atStart(t); t.mid = t.cap && !t.start && !TL_CAPS.has(t.w.toLowerCase()); t.raw = t.w.toLowerCase().replace(/['’`ʼ]/g, ""); }
+    // at the start of a sentence (the owner): an English word stays English — a word of the dictionary, or a name English
+    // has of its own (Moore, Anne) or an everyday token (Soo, Gov) — unless it's a Hebrew word English has taken in
+    const enStart = (t) => t.start && (T.dic.has(t.raw) || T.enn.has(t.raw) || T.enf.has(t.raw) || !/[aeiouy]/.test(t.raw));
     const DIV = { "ה'": "יהוה", "אלקים": "אלהים", "ה' אלקים": "יהוה אלהים" };
     const out = [];
     // the hand-made list
@@ -1680,24 +1684,65 @@
         const k = toks.slice(i, i + n).map((t) => t.n).join(" "), rk = toks.slice(i, i + n).map((t) => t.raw).join(" "), hm = T.man.get(k);
         const e = (hm && hm.hand && hm.lat0 === rk && hm) || T.exm.get(rk) || hm;   // (Aaron isn't the hand list's Aron)
         if (!e || (e.kind === "n" && !/^[A-Z]/.test(toks[i].w)) || toks.slice(i, i + n).some((t) => t.skip)) continue;
-        // a name that is an English word too (Beer, More, On, Job, Eve): only with a capital in the middle of a sentence
-        if (n === 1 && e.kind === "n" && (T.enx.has(toks[i].raw) || ((T.nmen.has(toks[i].raw) || T.exc.has(toks[i].raw)) && !toks[i].mid))) continue;
+        // a name that is an English word too (Beer, On, Job, Eve, Lot): not at the start of a sentence (the capital there says
+        // nothing); a spelling of a name that is only an English name (Moore, Bella, Asia): never
+        if (n === 1 && e.kind === "n") {
+          const tk = toks[i], exact = !!e.ex || (e.hand && e.lat0 === rk);
+          if (T.enx.has(tk.raw) || !/[aeiouy]/.test(tk.raw)) continue;
+          if (tk.start ? T.dicn.has(tk.raw) || (!exact && enStart(tk)) : !tk.mid && (T.nmen.has(tk.raw) || T.exc.has(tk.raw))) continue;
+          if (!exact && T.enn.has(tk.raw)) continue;
+        }
         for (let j = i; j < i + n; j++) toks[j].man = j === i ? { n, he: e.he, only: e.only } : "in";
         i += n - 1; break;
       }
+    }
+    // the letters' names (Vav, Hei, Gimmel, Mem Sofit): as Hebrew writes them (וו, הא, גימל, מם סופית); one that is an English
+    // word too (Nun, Shin, Pe, Hey) only with a capital in the middle of a sentence, after "letter", beside Sofit or another
+    // letter (Alef, Bet and Gimmel); Sin, Tzadik, Chet … only after "letter" or beside another
+    const ltOf = (t) => (t ? T.lt[t.raw] : null);
+    const ltNear = (k, d) => {
+      let j = k + d; if (!toks[j]) return null;
+      // (Alef, Bet and Gimmel; the Shin and the Sin; from Alef to Tav)
+      for (let s = 0; s < 2 && toks[j + d] && /^(and|or|then|to|through|the|a|vs|versus|from)$/i.test(toks[j].w); s++) j += d;
+      const gap = d > 0 ? text.slice(toks[k].b, toks[j].a) : text.slice(toks[j].b, toks[k].a);
+      return /^(?:[\s,\/&+\-–]|\b(?:and|or|then|to|through|the|a|vs|versus|from)\b)*$/i.test(gap) ? toks[j] : null;
+    };
+    const ltCtx = (k) => {
+      const p = toks[k - 1], nx = toks[k + 1], gp = p ? text.slice(p.b, toks[k].a) : "", gn = nx ? text.slice(toks[k].b, nx.a) : "";
+      return !!(p && /^(letters?|final|otiyot|os|ot)$/i.test(p.w) && /^\s+$/.test(gp)) || !!(nx && /^(sofit|sofis|sophit|final)$/i.test(nx.w) && /^\s+$/.test(gn));
+    };
+    const isLt = toks.map((t) => {
+      const he = ltOf(t); if (!he || t.skip) return 0;
+      if (T.ltb.has(t.raw)) return 0;                                  // decided below
+      if (T.lta.has(t.raw)) return t.mid ? 2 : 0;
+      return /^(sofit|sofis|sophit)$/.test(t.raw) ? 1 : 2;
+    });
+    for (let pass = 0; pass < 3; pass++) for (let k = 0; k < toks.length; k++) {
+      if (isLt[k] === 2 || !ltOf(toks[k]) || toks[k].skip) continue;
+      const nb = [ltNear(k, -1), ltNear(k, 1)].some((x) => x && isLt[toks.indexOf(x)] === 2);
+      if (ltCtx(k) || nb) isLt[k] = 2;
+      else if (isLt[k] === 1 && !nb) isLt[k] = 0;
+    }
+    // (Sofit only beside a letter)
+    for (let k = 0; k < toks.length; k++) if (/^(sofit|sofis|sophit)$/.test(toks[k].raw) && !((ltNear(k, -1) && isLt[toks.indexOf(ltNear(k, -1))] === 2))) isLt[k] = 0;
+    for (let k = 0; k < toks.length; k++) {
+      if (isLt[k] !== 2) continue;
+      const t = toks[k];
+      if (t.man === "in" || (t.man && t.man.n > 1)) continue;          // inside a phrase of the hand list (Reish Lakish)
+      t.man = { n: 1, he: ltOf(t), only: false };
     }
     // the made list: candidates for every other word
     for (const t of toks) {
       if (t.man || t.skip) continue;
       const raw = t.raw;
       // an English word ("!", or one that looks like a spelling) is Hebrew only written with a capital mid-sentence (Bet)
-      let g = T.enx.has(raw) || (T.en.has(raw) && !t.mid) ? null : T.gen[t.n];
+      let g = T.enx.has(raw) || (T.en.has(raw) && !t.mid) || enStart(t) || (t.cap && T.enn.has(raw)) ? null : T.gen[t.n];
       if (g && g[0] === "!") g = t.mid && t.n.length >= 3 ? g.slice(1) : null;
       if (g) { t.only = g[0] === "*" && !t.mid; t.cands = g.replace(/^\*/, "").split("|"); continue; }
       // an English word that also begins a Hebrew phrase — Bet Hamikdash, Am Haaretz, Even Haezer: only as that phrase
       if (T.cx[raw]) { t.cands = [T.cx[raw]]; t.only = !t.mid; t.cx = !t.mid; continue; }
       // a name spelt another way (Yehotsadok): same sounds without the vowels — with a capital, not an English word
-      if (t.cap && t.n.length >= 4 && !T.lzen.has(raw) && !TL_CAPS.has(raw) && !T.enx.has(raw) && !T.man.has(t.n) && !T.exm.has(raw) && (t.mid || !T.en.has(raw))) {
+      if (t.cap && t.n.length >= 4 && !T.lzen.has(raw) && !TL_CAPS.has(raw) && !T.enx.has(raw) && !T.man.has(t.n) && !T.exm.has(raw) && (t.mid || !T.en.has(raw)) && !enStart(t) && !T.enn.has(raw)) {
         const he = T.loose.get(tlLoose(t.n)); if (he) { t.cands = [he]; t.only = false; }
       }
     }
