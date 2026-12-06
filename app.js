@@ -1641,7 +1641,7 @@
     for (const p of BI || []) bi.add(p);              // and the pairs of the Mishnah, the Gemara, the siddur … (kal vachomer)
     const set = (k) => new Set(((gen || {})[k] || "").split(" "));
     TRANSLIT = { man, exm, maxN, gen: gen || {}, bi, en: set("~en"), enx: set("~enx"), cx: (gen || {})["~cx"] || {}, nmen: set("~nmen"), exc: set("~exc"), lzen: set("~lzen"), loose,
-      dic: set("~dic"), enn: set("~enn"), enf: set("~enf"), lt: (gen || {})["~lt"] || {}, lta: set("~lta"), ltb: set("~ltb") };
+      ph: phIndex((gen || {})["~ph"] || []), dic: set("~dic"), enn: set("~enn"), enf: set("~enf"), lt: (gen || {})["~lt"] || {}, lta: set("~lta"), ltb: set("~ltb") };
     return TRANSLIT;
   }
   /* the transliterations in a text: [{a, b, lat, he, phrase}] — the hand-made list first (longest first); then words
@@ -1649,6 +1649,31 @@
      it's long enough and not an English word */
   const TL_ABBR = [[/\b(?:zt(?:["״”]?z)?["״”]l|zatza["״”]l|zt'l)(?![A-Za-z])/gi, 'זצ"ל'], [/\bB["״”]H(?![A-Za-z])/g, 'ב"ה'], [/\bz["״”]l(?![A-Za-z])/gi, 'ז"ל'], [/\bshlit["״”]a(?![A-Za-z])/gi, 'שליט"א'],
     [/\b[ao]["״”]h(?![A-Za-z])/gi, 'ע"ה'], [/\bzy["״”]a(?![A-Za-z])/gi, 'זי"ע'], [/\bB["״”]?S["״”]D(?![A-Za-z])/g, 'בס"ד'], [/\bHKB["״”]H(?![A-Za-z])/g, 'הקב"ה'], [/\bI["״”]?Y["״”]H(?![A-Za-z])/gi, 'אי"ה']];
+  /* common phrases (maaseh avos siman labanim): each Hebrew word by the consonants it can be spelt with (א ע silent; ו, י a
+     vowel or v, y; ה silent or h; ח ch or h; כ k or ch; פ p or f; ש sh or s; s, t, ת, ט, ס one; ז צ tz one; b v w one),
+     and a word written in English letters by its consonants the same way — so every spelling of the phrase is found */
+  const HCLS = { "א": [""], "ב": ["v"], "ג": ["g"], "ד": ["d"], "ה": ["", "h"], "ו": ["v", ""], "ז": ["C"], "ח": ["X", "h"], "ט": ["t"], "י": ["y", ""],
+    "כ": ["k", "X"], "ך": ["k", "X"], "ל": ["l"], "מ": ["m"], "ם": ["m"], "נ": ["n"], "ן": ["n"], "ס": ["t"], "ע": [""], "פ": ["p", "f"], "ף": ["p", "f"],
+    "צ": ["C"], "ץ": ["C"], "ק": ["k"], "ר": ["r"], "ש": ["S", "t"], "ת": ["t"] };
+  function hskels(he) {
+    if (he === "ה'") he = "השם";
+    let out = [""], first = true;
+    for (const ch of he) { let c = HCLS[ch]; if (!c) continue; if (first && ch === "ה") c = ["h"]; first = false; /* (הטוב is hatov, not tov) */ const nx = []; for (const x of out) for (const y of c) nx.push(x + y); out = nx.length > 1024 ? nx.slice(0, 1024) : nx; }
+    return new Set(out.map((x) => x.replace(/(.)\1+/g, "$1")));
+  }
+  const lskel = (n) => n.replace(/ph/g, "f").replace(/sh/g, "S").replace(/[ck]h/g, "X").replace(/t[zs]|z/g, "C").replace(/th/g, "t").replace(/ck/g, "k")
+    .replace(/[cq]/g, "k").replace(/[wb]/g, "v").replace(/s/g, "t").replace(/j/g, "y").replace(/x/g, "kt").replace(/[aeiou'’ʼ-]/g, "").replace(/(.)\1+/g, "$1");
+  function phIndex(list) {
+    const idx = new Map();
+    for (const he of list) {
+      const w = he.split(/\s+/).map(hskels); if (w.length < 2) continue;
+      const ph = { he, w, n: w.length };
+      for (const k of w[0]) { if (!idx.has(k)) idx.set(k, []); idx.get(k).push(ph); }
+    }
+    return idx;
+  }
+  // (English that is never part of a Hebrew phrase: "the Shema" is not תא שמע)
+  const PH_STOP = new Set("the a an and of to in on at by for or is it as be we he she they you me my his her our its was are were this that with from not no so but all can come some one two up out if do did has had have will would shall should may might must been being who what when where which why how than then there these those into over under about after before more most such only very just also any each few many much own same other too here".split(" "));
   function findTranslit(text, T, skip = []) {
     const inSkip = (a, b) => skip.some(([x, y]) => a < y && x < b);
     const toks = [], abbr = []; let m;
@@ -1676,10 +1701,32 @@
     const enStart = (t) => t.start && (T.dic.has(t.raw) || T.enn.has(t.raw) || T.enf.has(t.raw) || !/[aeiouy]/.test(t.raw));
     const DIV = { "ה'": "יהוה", "אלקים": "אלהים", "ה' אלקים": "יהוה אלהים" };
     const out = [];
+    // common phrases, in any spelling (the longest that fits)
+    if (T.ph && T.ph.size) {
+      for (const t of toks) t.sk = lskel(t.n);
+      for (let i = 0; i < toks.length; i++) {
+        let best = null;
+        for (const ph of T.ph.get(toks[i].sk) || []) {
+          if (i + ph.n > toks.length || (best && best.n >= ph.n)) continue;
+          let ok = true, en = 0, len = 0;
+          for (let j = 0; j < ph.n && ok; j++) {
+            const t = toks[i + j];
+            if (t.skip || PH_STOP.has(t.raw) || !ph.w[j].has(t.sk) || (j && !joined(i + j - 1, i + j))) ok = false;
+            if (T.en.has(t.raw) || T.enx.has(t.raw) || T.dic.has(t.raw)) en++;
+            len += t.sk.length;
+          }
+          if (ok && len >= 3 && en * 2 <= ph.n) best = ph;
+        }
+        if (!best) continue;
+        for (let j = i; j < i + best.n; j++) toks[j].man = j === i ? { n: best.n, he: best.he, only: false } : "in";
+        i += best.n - 1;
+      }
+    }
     // the hand-made list
     for (let i = 0; i < toks.length; i++) {
+      if (toks[i].man) continue;
       for (let n = Math.min(T.maxN, toks.length - i); n >= 1; n--) {
-        let ok = true; for (let j = i; j < i + n - 1; j++) if (!joined(j, j + 1)) { ok = false; break; }
+        let ok = !toks.slice(i, i + n).some((t) => t.man); for (let j = i; ok && j < i + n - 1; j++) if (!joined(j, j + 1)) { ok = false; break; }
         if (!ok) continue;
         // (the hand list first: Hashem is ה', not the Hashem of Divrei Hayamim)
         const k = toks.slice(i, i + n).map((t) => t.n).join(" "), rk = toks.slice(i, i + n).map((t) => t.raw).join(" "), hm = T.man.get(k);
@@ -2527,13 +2574,14 @@ ${d.text.slice(0, 16000)}`;
     window.scrollTo(0, 0);
   }
 
-  /* ── the Hebrew date as it is in Israel: a new day begins at nightfall — sunset in Jerusalem (the usual almanac
-     sunrise/sunset equation) and about 20 minutes. Shown beside the logo and at the top of Home, and it decides when
-     "This week" moves on: once Shabbat goes out, the next week's parsha. ── */
+  /* ── the Hebrew date as it is in Israel: a new day begins at nightfall (tzeit hakochavim) — the sun 8.5° below the
+     horizon in Jerusalem (the owner, 6 Dec 2026; the usual almanac sunrise/sunset equation with that zenith). Shown
+     beside the logo and at the top of Home, and it decides when "This week" moves on: once Shabbat goes out, the next
+     week's parsha. ── */
   const IL_LAT = 31.778, IL_LON = 35.235;
   const ilYMD = (t) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jerusalem", year: "numeric", month: "2-digit", day: "2-digit" }).format(t);
   const addDay = (ymd, n) => { const d = new Date(ymd + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
-  function sunsetUTC(ymd) {
+  function sunsetUTC(ymd, zenith = 90.833) {
     const [y, m, dd] = ymd.split("-").map(Number), rad = Math.PI / 180;
     const N = Math.round((Date.UTC(y, m - 1, dd) - Date.UTC(y, 0, 0)) / 864e5), lngHour = IL_LON / 15, t = N + (18 - lngHour) / 24;
     const M = 0.9856 * t - 3.289;
@@ -2541,12 +2589,12 @@ ${d.text.slice(0, 16000)}`;
     let RA = (Math.atan(0.91764 * Math.tan(L * rad)) / rad + 720) % 360;
     RA = (RA + Math.floor(L / 90) * 90 - Math.floor(RA / 90) * 90) / 15;
     const sinDec = 0.39782 * Math.sin(L * rad), cosDec = Math.cos(Math.asin(sinDec));
-    const cosH = (Math.cos(90.833 * rad) - sinDec * Math.sin(IL_LAT * rad)) / (cosDec * Math.cos(IL_LAT * rad));
+    const cosH = (Math.cos(zenith * rad) - sinDec * Math.sin(IL_LAT * rad)) / (cosDec * Math.cos(IL_LAT * rad));
     const H = Math.acos(Math.max(-1, Math.min(1, cosH))) / rad / 15;
     const UT = ((H + RA - 0.06571 * t - 6.622 - lngHour) % 24 + 24) % 24;
     return Date.UTC(y, m - 1, dd) + UT * 36e5;
   }
-  const nightfall = (ymd) => sunsetUTC(ymd) + 20 * 6e4;
+  const nightfall = (ymd) => sunsetUTC(ymd, 90 + 8.5);
   /* the civil date (in Israel) whose Hebrew day it is now: after nightfall, tomorrow's */
   function hebCivil(now = new Date()) { const ymd = ilYMD(now); return now.getTime() >= nightfall(ymd) ? addDay(ymd, 1) : ymd; }
   function hebDateText(ymd, withYear = true) {
