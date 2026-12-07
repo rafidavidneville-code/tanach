@@ -6688,7 +6688,7 @@ ${d.text.slice(0, 16000)}`;
         if (!rm || JSON.stringify(rm.data) !== JSON.stringify(merged) || JSON.stringify(rm.tomb || {}) !== JSON.stringify(tomb)) await cloudPush(k, { data: merged, tomb, t: t || Date.now() });
       }
       saveMeta();
-      acct.synced = Date.now(); saveAcct(); cloudState = "";
+      if (acct) { acct.synced = Date.now(); saveAcct(); } cloudState = "";
       if (changed.length) cloudTookIn(changed);
       if (!quiet) toast(changed.length ? "Synced — brought in what changed on your other devices" : "Synced");
     } catch (e) {
@@ -6790,7 +6790,15 @@ ${d.text.slice(0, 16000)}`;
   }
   // keep in step: when the app opens, when you come back to it, and every few minutes while it's open
   if (acct) setTimeout(() => cloudSync(), 1200);
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && acct) cloudSync(); });
+  // the Verb Atlas and the Zmanim site, on the same web address, share this sign-in: follow a sign-in or sign-out made there
+  function acctFromStorage() {
+    let a = null; try { a = JSON.parse(localStorage.getItem("tanach:acct") || "null"); } catch {}
+    if (((a && a.uid) || null) === ((acct && acct.uid) || null)) { if (a) acct = a; return; }   // the same person: take the newest tokens
+    acct = a; cloudState = ""; paintAcct();
+    if (acct) cloudSync();
+  }
+  window.addEventListener("storage", (e) => { if (e.key === "tanach:acct" || e.key === null) acctFromStorage(); });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { acctFromStorage(); if (acct) cloudSync(); } });
   setInterval(() => { if (acct && document.visibilityState === "visible") cloudSync(); }, 4 * 60 * 1000);
 
   function renderSettings() {

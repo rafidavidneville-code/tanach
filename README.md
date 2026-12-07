@@ -32,3 +32,18 @@ A static site: open `index.html` through any web server. All data is in `data/`;
 - Makabim II, English: Brenton's Septuagint (1851, public domain; eBible corpus) fitted to Fränkel's verses, and the Sefaria Community Translation (CC0) where it has the verse
 
 English is given for the pesukim and every meforash that has a translation (Beit HaLevi is almost all in Hebrew only).
+
+## Accounts
+
+Sign in (email and password) to keep your favourites, bookmarks, divrei Torah, your own translations and settings on all your devices. Accounts use the Firebase project `accounts-for-ai-websites` through its REST API, and are shared with the two other sites on the same web address, the [Verb Atlas](https://rafidavidneville-code.github.io/grammar/) and the [Zmanim site](https://rafidavidneville-code.github.io/zmanim/): the sign-in is kept in the browser's local storage under `tanach:acct`, so signing in or out on one of the three does it on all of them. Each site keeps its own documents under `users/<uid>/`: this site in `tanach`, the Verb Atlas in `grammar` and the Zmanim site in `zmanim`. The Firestore security rules should let each person read and write only their own documents:
+
+```
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{uid}/{document=**} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+  }
+}
+```
