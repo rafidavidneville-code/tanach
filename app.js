@@ -384,7 +384,8 @@
     if (r.view !== "chapter" && r.view !== "parsha") { pendingAnchor = null; restoreSel = null; suppressOpen = false; syncTopLists(null); }   // (a place kept for the reader isn't carried on to the next one opened)
     $("#aliyahBtn").hidden = true; $("#topParsha").hidden = true; document.body.classList.remove("has-parsha");
     document.body.classList.toggle("home-view", r.view === "home");
-    document.body.classList.remove("scroll-reader"); closeFind();
+    document.body.classList.remove("scroll-reader");
+    if (FIND.keep && (r.view === "chapter" || r.view === "parsha") && settings.view !== "pages") { FIND.keep = false; $("#findList").hidden = true; } else { FIND.keep = false; closeFind(); }   // (a result opened from Find: the box stays)
     let work;
     if (r.view === "home") renderHome();
     else if (r.view === "offline") renderOffline();
@@ -2786,9 +2787,14 @@ ${d.text.slice(0, 16000)}`;
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && $(".dt-pop")) { closeDvarPopup(); e.stopImmediatePropagation(); } });
   document.addEventListener("click", (e) => { const b = e.target.closest(".dt-chip [data-dt], .pg-dt"); if (!b) return; e.preventDefault(); e.stopPropagation(); dvarPopup((b.dataset.dts || b.dataset.dt).split(",")); }, true);
 
-  /* ── Find in Scroll — the top bar's search box (or Ctrl / ⌘ F): the pesukim of this sefer (or this parsha) whose
-     Hebrew (vowels and cantillation don't matter) or English has what you type; Enter or › goes to the next ── */
-  const FIND = { hits: [], i: -1 };
+  /* ── Find — the top bar's search box in Scroll (or Ctrl / ⌘ F). The owner: "search words in pesukim … should work
+     across all of Nach and include Rashi and other Meforshim". What you type — Hebrew (vowels and cantillation don't
+     matter) or English — is looked for in the pesukim of all of Tanach (data/search/he.json, en.json), in Rashi and in
+     every other meforash (their Hebrew made plain, one file a sefer: data/search/c/<cid>/<slug>.json; their English
+     in their own files), this sefer first; or in this sefer only. The results come in as they're found, in groups
+     (Pesukim, then each meforash); a pasuk here is gone to in place, anything else opened where it is (Rashi in
+     Scroll, other meforshim in Pages). Enter or ‹ › steps through this sefer's pesukim. ── */
+  const FIND = { hits: [], i: -1, q: "", res: null, run: 0, scope: "all", pes: true, rashi: true, mef: true, show: {} };
   function findIndex(st) {
     if (st.findIdx) return st.findIdx;
     const t = st.text, rg = st.r.view === "parsha" ? st.r.p.range : null, out = [];
@@ -2799,46 +2805,194 @@ ${d.text.slice(0, 16000)}`;
     }));
     return (st.findIdx = out);
   }
+  // a match starts a word — Hebrew allowing its prefix letters (ו, ש, then one of ה ב כ ל מ: "לך לך" finds ולך לך, not המלך לך)
+  const reEsc = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const findRes = (he, en) => ({ he: he ? new RegExp(`(?:^| )ו?ש?[הבכלמ]?(${reEsc(he)})`) : null, en: en ? new RegExp(`(?<![\\p{L}\\p{N}])(${reEsc(en)})`, "iu") : null });
+  const findSplit = (q) => {
+    const words = q.trim().split(/\s+/).filter(Boolean);
+    return { he: heNorm(words.filter((w) => /[א-ת]/.test(w)).join(" ")), en: words.filter((w) => !/[א-ת]/.test(w)).join(" ").toLowerCase().replace(/[^\p{L}\p{N}' -]+/gu, " ").replace(/\s+/g, " ").trim() };
+  };
   function findRun(q) {
     const st = readerState; if (!st || !st.text) return [];
-    const words = q.trim().split(/\s+/).filter(Boolean); if (!words.length) return [];
-    const he = heNorm(words.filter((w) => /[\u05d0-\u05ea]/.test(w)).join(" ")), en = words.filter((w) => !/[\u05d0-\u05ea]/.test(w)).join(" ").toLowerCase();
-    return findIndex(st).filter((x) => (!he || x.he.includes(he)) && (!en || x.en.includes(en)));
+    const { he, en } = findSplit(q); if (!he && !en) return [];
+    const RX = findRes(he, en);
+    return findIndex(st).filter((x) => (!he || (x.he.includes(he) && RX.he.test(x.he))) && (!en || RX.en.test(x.en)));
+  }
+  // the plain texts searched — kept while there's room (about 24 million letters), the oldest let go
+  const SRCH = { mem: new Map(), size: 0 };
+  async function srchGet(url, plainEn) {
+    if (SRCH.mem.has(url)) { const x = SRCH.mem.get(url); SRCH.mem.delete(url); SRCH.mem.set(url, x); return x.d; }
+    let d;
+    if (plainEn) {                                     // a meforash's English: its own file, made plain and lower case
+      const raw = await fetchJSON(url).catch(() => null); if (!raw) return null;
+      d = raw.map((ch) => (ch || []).map((v) => (v || []).map((x) => (x || "").replace(/<sup[^>]*>[\s\S]*?<\/sup>|<i class="footnote">[\s\S]*?<\/i>/g, "").replace(/<br\s*\/?>/g, " ").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/\s+/g, " ").trim())));
+    } else {
+      const r = await fetch(url).catch(() => null); if (!r || !r.ok) return null;
+      d = await r.json();
+    }
+    const n = JSON.stringify(d).length;
+    SRCH.mem.set(url, { d, n }); SRCH.size += n;
+    for (const [k, x] of SRCH.mem) { if (SRCH.size < 24e6 || SRCH.mem.size <= 1) break; SRCH.mem.delete(k); SRCH.size -= x.n; }
+    return d;
+  }
+  // a piece of text around what was found, the words found marked
+  function findSnip(t, needle, n = 60, rx = null) {
+    let at = t.indexOf(needle);
+    if (rx) { const m = rx.exec(t); if (m) at = m.index + m[0].length - m[1].length; }
+    if (at < 0) return esc(t.slice(0, n * 2));
+    let a = Math.max(0, at - n), b = Math.min(t.length, at + needle.length + n);
+    if (a > 0) { const sp = t.indexOf(" ", a); if (sp > 0 && sp < at) a = sp + 1; }
+    if (b < t.length) { const sp = t.lastIndexOf(" ", b); if (sp > at + needle.length) b = sp; }
+    return (a > 0 ? "… " : "") + esc(t.slice(a, at)) + "<mark>" + esc(t.slice(at, at + needle.length)) + "</mark>" + esc(t.slice(at + needle.length, b)) + (b < t.length ? " …" : "");
+  }
+  const FIND_CAP = 600;                                // (results kept a group — enough to look through)
+  async function findAll(q) {
+    const my = ++FIND.run, st = readerState, cur = st && st.slug;
+    const { he, en } = findSplit(q), RX = findRes(he, en);
+    if ((!he || he.replace(/\s/g, "").length < 2) && (!en || en.length < 2)) { FIND.res = null; findPaint(); return; }
+    const books = Object.keys(INDEX.books).filter((b) => !/maccabees/.test(b) || b === cur);
+    const order = FIND.scope === "sefer" ? [cur].filter(Boolean) : [cur, ...books.filter((b) => b !== cur)].filter(Boolean);
+    const res = FIND.res = { q, groups: [], busy: "", done: false };
+    const stale = () => my !== FIND.run;
+    let painted = 0; const paint = (force) => { if (force || Date.now() - painted > 250) { painted = Date.now(); findPaint(); } };
+    // the pesukim
+    if (FIND.pes) {
+      const g = { key: "p", en: "Pesukim", he: "פסוקים", items: [], n: 0 }; res.groups.push(g);
+      res.busy = "Searching the pesukim…"; paint(true);
+      const [HE, EN] = await Promise.all([he ? fetchJSON("data/search/he.json").catch(() => null) : null, en ? srchGet("data/search/en.json") : null]);
+      if (stale()) return;
+      for (const s of order) {
+        const H = HE && HE[s], E = EN && EN[s]; if ((he && !H) || (en && !E)) continue;
+        const chs = H || E;
+        for (let ci = 0; ci < chs.length; ci++) for (let vi = 0; vi < chs[ci].length; vi++) {
+          const th = H ? H[ci][vi] || "" : "", te = E ? ((E[ci] || [])[vi] || "") : "";
+          if ((he && !(th.includes(he) && RX.he.test(th))) || (en && !RX.en.test(te))) continue;
+          g.n++; if (g.items.length < FIND_CAP) g.items.push({ k: "p", s, c: ci + 1, v: vi + 1, he: th.replace(/ [פס]$/, ""), en: te });
+        }
+      }
+      paint(true);
+    }
+    // the meforshim, Rashi first
+    if (FIND.rashi || FIND.mef) {
+      const idx = await fetchJSON("data/search/c/index.json").catch(() => null); if (stale()) return;
+      const cids = COMMENTARIES.map((m) => m.id).filter((id) => idx && idx[id] && (id === "rashi" ? FIND.rashi : FIND.mef));
+      // this sefer's meforshim first, then each meforash through the rest of Tanach
+      const jobs = [];
+      for (const cid of cids) if (cur && idx[cid].includes(cur) && order.includes(cur)) jobs.push([cid, cur]);
+      for (const cid of cids) for (const s of order) if (s !== cur && idx[cid].includes(s)) jobs.push([cid, s]);
+      const G = new Map();
+      for (const cid of cids) { const m = commMeta(cid); const g = { key: cid, en: cmEn(m, cur), he: cmHe(m, cur), items: [], n: 0 }; G.set(cid, g); res.groups.push(g); }
+      for (let k = 0; k < jobs.length; k++) {
+        const [cid, s] = jobs[k], m = commMeta(cid);
+        if (en && !m.enDir) continue;
+        res.busy = `Searching ${cmEn(m, s)} — ${INDEX.books[s].en}… (${k + 1}/${jobs.length})`; paint();
+        const [H, E] = await Promise.all([he ? srchGet(`data/search/c/${cid}/${s}.json`) : null, en ? srchGet(commEnUrl(cid, s), true) : null]);
+        if (stale()) return;
+        if ((he && !H) || (en && !E)) continue;
+        const g = G.get(cid), chs = H || E;
+        for (let ci = 0; ci < chs.length; ci++) for (let vi = 0; vi < (chs[ci] || []).length; vi++) {
+          const list = (chs[ci] || [])[vi] || [];
+          for (let i = 0; i < list.length; i++) {
+            const th = H ? ((H[ci] || [])[vi] || [])[i] || "" : "", te = E ? (((E[ci] || [])[vi] || [])[i] || "") : "";
+            if ((he && !(th.includes(he) && RX.he.test(th))) || (en && !RX.en.test(te))) continue;
+            g.n++; if (g.items.length < FIND_CAP) g.items.push({ k: "c", cid, s, c: ci + 1, v: vi + 1, i, he: th, en: te });
+          }
+        }
+        if (k % 4 === 3) await new Promise((r) => setTimeout(r, 0));    // (the page stays responsive)
+        if (stale()) return;
+      }
+    }
+    res.busy = ""; res.done = true; paint(true);
+  }
+  function findPaint() {
+    const list = $("#findList"); if (!list) return;
+    const res = FIND.res, q = $("#findQ").value, cur = readerState && readerState.slug;
+    const chip = (key, on, en, title) => `<button type="button" class="fl-chip${on ? " on" : ""}" data-opt="${key}" aria-pressed="${on}" title="${title}">${en}</button>`;
+    const opts = `<div class="fl-opts">
+        <span class="fl-seg">${chip("all", FIND.scope === "all", "All of Tanach", "Search all of Tanach")}${chip("sefer", FIND.scope === "sefer", "This sefer", "Search only this sefer")}</span>
+        <span class="fl-seg">${chip("pes", FIND.pes, "Pesukim", "The pesukim")}${chip("rashi", FIND.rashi, "Rashi", "Rashi")}${chip("mef", FIND.mef, "Meforshim", "Every other meforash")}</span>
+      </div>`;
+    if (!q.trim()) { list.hidden = true; $("#findN").textContent = ""; return; }
+    let body = "";
+    if (!res) body = `<div class="fl-more">Type a little more…</div>`;
+    else {
+      const { he, en } = findSplit(res.q), RX = findRes(he, en);
+      for (const g of res.groups) {
+        if (!g.n && res.done) continue;
+        if (!g.n) continue;
+        const shown = FIND.show[g.key] || 12;
+        body += `<div class="fl-grp"><div class="fl-gh"><span class="en">${esc(g.en)}</span> <span class="he">${esc(g.he)}</span> <small>${g.n}${g.n > g.items.length ? ` (the first ${g.items.length})` : ""}</small></div>` +
+          g.items.slice(0, shown).map((x, k) => {
+            const work = x.k === "c" && x.cid === "midrash" && x.s !== cur ? ` <span class="fl-w">${esc(cmEn(commMeta("midrash"), x.s))}</span>` : "";
+            const ref = `<span class="he">${esc(refHe(x.s, x.c, x.v))}</span> <span class="en">${esc(INDEX.books[x.s].en)} ${x.c}:${x.v}</span>${work}`;
+            return `<button type="button" data-g="${esc(g.key)}" data-k="${k}"><span class="fl-ref">${ref}</span>${x.he ? `<span class="fl-he">${findSnip(x.he, he || "\u0000", 60, RX.he)}</span>` : ""}${x.en ? `<span class="fl-en">${en ? findSnipCI(x.en, en, 60, RX.en) : esc(x.en.slice(0, 120)) + (x.en.length > 120 ? "…" : "")}</span>` : ""}</button>`;
+          }).join("") + (g.items.length > shown ? `<button type="button" class="fl-showmore" data-more="${esc(g.key)}">Show ${Math.min(50, g.items.length - shown)} more</button>` : "") + `</div>`;
+      }
+      const total = res.groups.reduce((t, g) => t + g.n, 0);
+      if (!body && res.done) body = `<div class="fl-more">${FIND.scope === "sefer" ? "Nothing in this sefer has that." : "Nothing in Tanach or the meforshim has that."}</div>`;
+      if (res.busy) body += `<div class="fl-more fl-busy">${esc(res.busy)}</div>`;
+      $("#findN").textContent = FIND.i >= 0 && FIND.hits.length ? `${FIND.i + 1} / ${FIND.hits.length}` : total ? String(total) : res.done ? "0" : "";
+    }
+    const top = list.querySelector(".fl-body") ? list.querySelector(".fl-body").scrollTop : 0;
+    list.innerHTML = opts + `<div class="fl-body">${body}</div>`;
+    list.querySelector(".fl-body").scrollTop = top;
+    list.hidden = false;
+  }
+  // (English found without regard to capitals: marked in the text as written)
+  function findSnipCI(t, needle, n = 60, rx = null) {
+    const lo = t.toLowerCase(); let at = lo.indexOf(needle);
+    if (rx) { const m = rx.exec(t); if (m) at = m.index + m[0].length - m[1].length; }
+    if (at < 0) return esc(t.slice(0, n * 2));
+    let a = Math.max(0, at - n), b = Math.min(t.length, at + needle.length + n);
+    if (a > 0) { const sp = t.indexOf(" ", a); if (sp > 0 && sp < at) a = sp + 1; }
+    if (b < t.length) { const sp = t.lastIndexOf(" ", b); if (sp > at + needle.length) b = sp; }
+    return (a > 0 ? "… " : "") + esc(t.slice(a, at)) + "<mark>" + esc(t.slice(at, at + needle.length)) + "</mark>" + esc(t.slice(at + needle.length, b)) + (b < t.length ? " …" : "");
   }
   function openFind() {
     if (!document.body.classList.contains("scroll-reader")) return;
     const box = $("#findBox"); box.hidden = false; document.body.classList.add("finding");
     const q = $("#findQ"); q.focus(); q.select();
+    if (q.value.trim() && FIND.res && FIND.res.q === q.value) findPaint();
   }
   function closeFind() {
     const box = $("#findBox"); if (!box) return;
     box.hidden = true; $("#findList").hidden = true; document.body.classList.remove("finding");
     if (window.CSS && CSS.highlights) CSS.highlights.delete("find");
   }
-  function findList(q) {
-    const list = $("#findList"), hits = FIND.hits;
-    if (!q.trim()) { list.hidden = true; $("#findN").textContent = ""; return; }
-    $("#findN").textContent = hits.length ? `${hits.length}` : "0";
-    const st = readerState, s = st.slug;
-    list.innerHTML = hits.length ? hits.slice(0, 120).map((x, k) => {
-      const t = st.text, en = htmlToText((t.en[x.c - 1] || [])[x.v - 1] || "");
-      return `<button type="button" data-k="${k}"><span class="fl-ref"><span class="he">${esc(refHe(s, x.c, x.v))}</span> <span class="en">${x.c}:${x.v}</span></span><span class="fl-he">${esc(htmlToText(heText(t.he[x.c - 1][x.v - 1])).slice(0, 90))}</span><span class="fl-en">${esc(en.slice(0, 110))}</span></button>`;
-    }).join("") + (hits.length > 120 ? `<div class="fl-more">and ${hits.length - 120} more — keep typing to narrow it</div>` : "") : `<div class="fl-more">No pasuk here has that.</div>`;
-    list.hidden = false;
-  }
+  // a pasuk of this sefer: there in place; the words marked, its highlight fading
   function findGo(k) {
     const st = readerState, x = FIND.hits[k]; if (!st || !x) return;
     FIND.i = k; $("#findN").textContent = `${k + 1} / ${FIND.hits.length}`; $("#findList").hidden = true;
-    let row = $(`#v-${st.slug}-${x.c}-${x.v}`);
-    if (!row && win.sefer()) row = win.bring(x.c, () => $(`#v-${st.slug}-${x.c}-${x.v}`));
-    if (!row) return;
-    selectVerse(st.slug, x.c, x.v, { scroll: true });
+    findHere(st.slug, x.c, x.v);
+  }
+  function findHere(s, c, v) {
+    const st = readerState; if (!st) return false;
+    let row = $(`#v-${s}-${c}-${v}`);
+    if (!row && win.sefer() && st.slug === s) row = win.bring(c, () => $(`#v-${s}-${c}-${v}`));
+    if (!row) return false;
+    selectVerse(s, c, v, { scroll: true });
     if (win.sefer()) win.above();
     win.note(); trackPosition(true);
     row.classList.remove("flash"); void row.offsetWidth; row.classList.add("flash");
     markFind(row, $("#findQ").value);
+    return true;
   }
-  /* the words found, marked in the pasuk (Custom Highlight API; vowels and cantillation are skipped over) */
+  // a result: a pasuk here, or anywhere else (and a comment) opened where it is, the words marked when it's there
+  function findOpen(x) {
+    $("#findList").hidden = true;
+    const q = $("#findQ").value, st = readerState;
+    if (x.k === "p" && st && st.slug === x.s && !PG && findHere(x.s, x.c, x.v)) return;
+    FIND.keep = x.k === "p" || x.cid === "rashi";
+    openSource(x.k === "p" ? { s: x.s, c: x.c, v: x.v } : { s: x.s, c: x.c, v: x.v, cid: x.cid, i: x.i });
+    const sel = x.k === "p" ? `#v-${x.s}-${x.c}-${x.v}` : `.cu[data-kind="comm"][data-cid="${x.cid}"][data-s="${x.s}"][data-c="${x.c}"][data-v="${x.v}"][data-i="${x.i}"]`;
+    const t0 = Date.now();
+    (function wait() {
+      const el = $(sel);
+      if (el) { setTimeout(() => markFind(el, q), 350); return; }
+      if (Date.now() - t0 < 6000) setTimeout(wait, 150);
+    })();
+  }
+  /* the words found, marked in the pasuk or the comment (Custom Highlight API; vowels and cantillation are skipped over) */
   function markFind(row, q) {
     if (!window.CSS || !CSS.highlights || typeof Highlight === "undefined") return;
     const ranges = [];
@@ -2847,7 +3001,7 @@ ${d.text.slice(0, 16000)}`;
       const map = [], walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let str = "", n;
       while ((n = walker.nextNode())) for (let i = 0; i < n.data.length; i++) {
         let ch = n.data[i];
-        if (heb) { if (/[\u0591-\u05c7]/.test(ch) && ch !== "\u05be") continue; if (!/[\u05d0-\u05ea]/.test(ch)) ch = " "; }
+        if (heb) { if (/[֑-ׇ]/.test(ch) && ch !== "־") continue; if (/[״"׳'`]/.test(ch)) continue; if (!/[א-ת]/.test(ch)) ch = " "; }
         else ch = ch.toLowerCase();
         if (ch === " " && str.endsWith(" ")) continue;
         str += ch; map.push([n, i]);
@@ -2859,25 +3013,42 @@ ${d.text.slice(0, 16000)}`;
         at = str.indexOf(needle, at + needle.length);
       }
     };
-    const words = q.trim().split(/\s+/);
-    mark($(".v-he", row), heNorm(words.filter((w) => /[\u05d0-\u05ea]/.test(w)).join(" ")), true);
-    mark($(".v-en", row), words.filter((w) => !/[\u05d0-\u05ea]/.test(w)).join(" ").toLowerCase(), false);
+    const { he, en } = findSplit(q);
+    const heEl = row.matches(".cu") ? row.querySelector(".cu-he, .c-he, .r-he, [lang=he]") || row : $(".v-he", row);
+    const enEl = row.matches(".cu") ? row.querySelector(".cu-en, .c-en, .r-en") : $(".v-en", row);
+    mark(heEl, he, true);
+    mark(enEl, en, false);
     if (ranges.length) CSS.highlights.set("find", new Highlight(...ranges)); else CSS.highlights.delete("find");
   }
   function wireFind() {
-    let t = 0;
+    let t = 0, t2 = 0;
     $("#findOpen").addEventListener("click", () => ($("#findBox").hidden ? openFind() : closeFind()));
     $("#findClose").addEventListener("click", closeFind);
-    $("#findQ").addEventListener("input", (e) => { clearTimeout(t); t = setTimeout(() => { FIND.hits = findRun(e.target.value); FIND.i = -1; findList(e.target.value); }, 180); });
+    const go = (v) => { FIND.hits = findRun(v); FIND.i = -1; FIND.show = {}; clearTimeout(t2); if (!v.trim()) { FIND.res = null; findPaint(); return; } findPaint(); t2 = setTimeout(() => findAll(v), 120); };
+    $("#findQ").addEventListener("input", (e) => { clearTimeout(t); t = setTimeout(() => go(e.target.value), 260); });
+    $("#findQ").addEventListener("focus", (e) => { if (e.target.value.trim() && FIND.res) findPaint(); });
     $("#findQ").addEventListener("keydown", (e) => {
-      if (e.key === "Enter") { e.preventDefault(); clearTimeout(t); if (FIND.i < 0) FIND.hits = findRun(e.target.value); if (FIND.hits.length) findGo((FIND.i + (e.shiftKey ? -1 : 1) + FIND.hits.length) % FIND.hits.length); }
+      if (e.key === "Enter") { e.preventDefault(); clearTimeout(t); if (FIND.i < 0) FIND.hits = findRun(e.target.value); if (FIND.hits.length) findGo((FIND.i + (e.shiftKey ? -1 : 1) + FIND.hits.length) % FIND.hits.length); else if (!FIND.res || FIND.res.q !== e.target.value) go(e.target.value); }
       if (e.key === "Escape") { e.preventDefault(); closeFind(); }
     });
-    $("#findList").addEventListener("click", (e) => { const b = e.target.closest("[data-k]"); if (b) findGo(+b.dataset.k); });
+    $("#findList").addEventListener("click", (e) => {
+      const o = e.target.closest("[data-opt]");
+      if (o) {
+        const k = o.dataset.opt;
+        if (k === "all" || k === "sefer") FIND.scope = k; else FIND[k] = !FIND[k];
+        FIND.show = {}; findPaint(); findAll($("#findQ").value); return;
+      }
+      const m = e.target.closest("[data-more]"); if (m) { FIND.show[m.dataset.more] = (FIND.show[m.dataset.more] || 12) + 50; findPaint(); return; }
+      const b = e.target.closest("[data-g]"); if (!b || !FIND.res) return;
+      const g = FIND.res.groups.find((x) => x.key === b.dataset.g), x = g && g.items[+b.dataset.k];
+      if (x) findOpen(x);
+    });
     $$(".find-step").forEach((b) => b.addEventListener("click", () => { if (!FIND.hits.length) return; findGo((FIND.i + +b.dataset.d + FIND.hits.length) % FIND.hits.length); }));
     document.addEventListener("keydown", (e) => {
       if ((e.ctrlKey || e.metaKey) && (e.key === "f" || e.key === "F") && document.body.classList.contains("scroll-reader")) { e.preventDefault(); openFind(); }
     });
+    // (a tap outside the box and its list folds the list away)
+    document.addEventListener("pointerdown", (e) => { if (!$("#findList").hidden && !e.target.closest("#findBox")) $("#findList").hidden = true; });
   }
 
   /* ───────── Home ───────── */
@@ -5875,10 +6046,19 @@ ${d.text.slice(0, 16000)}`;
     if (was && st.r.view === "chapter") history.replaceState(null, "", chapterHash(st.slug, was.c));
   }
 
+  /* a pasuk opened (a link, a search, Continue reading, a bookmark) is highlighted, and the highlight fades away
+     (the owner: "highlighted possukim should fade") */
+  let selFadeT = 0;
   function markSelected(s, c, v) {
-    $$(".verse.selected").forEach((x) => x.classList.remove("selected"));
+    $$(".verse.selected, .verse.sel-fade").forEach((x) => x.classList.remove("selected", "sel-fade"));
     const row = $(`#v-${s}-${c}-${v}`); if (!row) return null;
     row.classList.add("selected");
+    clearTimeout(selFadeT);
+    selFadeT = setTimeout(() => {
+      if (!row.classList.contains("selected")) return;
+      row.classList.add("sel-fade");
+      selFadeT = setTimeout(() => { if (row.classList.contains("sel-fade")) { row.classList.remove("selected", "sel-fade"); if (readerState && readerState.sel && readerState.sel.c === c && readerState.sel.v === v) readerState.sel = null; } }, 1700);
+    }, 1900);
     dtChip(row);
     if (readerState) readerState.sel = { s, c, v };
     if (readerState && readerState.r.view === "chapter") history.replaceState(null, "", chapterHash(s, c, v));

@@ -6,7 +6,7 @@
    Other data the reader has opened lately: kept too (the last 60 files), served at once and refreshed in the
    background.
    Fonts: kept once fetched. */
-const SHELL = "tanach-shell-v5", DATA = "tanach-data", RECENT = "tanach-recent", FONTS = "tanach-fonts";
+const SHELL = "tanach-shell-v6", DATA = "tanach-data", RECENT = "tanach-recent", FONTS = "tanach-fonts", SEARCH = "tanach-search";
 const SHELL_FILES = ["./", "index.html", "app.js", "styles.css", "favicon.svg", "apple-touch-icon.png", "icon-192.png", "icon-512.png", "manifest.webmanifest", "data/index.json", "data/manifest.json", "data/lex.json", "data/shabbat-il.json"];
 const BASE = new URL("./", self.location).pathname;
 
@@ -30,6 +30,7 @@ self.addEventListener("fetch", (e) => {
     if (!url.pathname.startsWith(BASE)) return;
     if (url.searchParams.has("dl")) return;                 // a download in progress: straight to the network
     const rel = url.pathname.slice(BASE.length);
+    if (/^data\/search\/.+\.json$/.test(rel)) { e.respondWith(fromSearch(req)); return; }
     if (/^data\/.+\.json$/.test(rel) && !SHELL_FILES.includes(rel)) { e.respondWith(fromData(req)); return; }
     if (req.mode === "navigate" || SHELL_FILES.includes(rel)) e.respondWith(fromShell(req, rel));
     return;
@@ -47,6 +48,16 @@ async function fromData(req) {
     if (res.ok && res.type === "basic") { await recent.put(key, res.clone()); trimRecent(recent); }
     return res;
   });
+  if (old) { net.catch(() => {}); return old; }
+  return net;
+}
+// the texts Find searches (one file a sefer for each meforash): kept once fetched — not among the last 60 — and
+// refreshed in the background
+async function fromSearch(req) {
+  const hit = await caches.match(req.url, { ignoreSearch: true, cacheName: DATA });
+  if (hit) return hit;
+  const cache = await caches.open(SEARCH), key = req.url.split("?")[0], old = await cache.match(key);
+  const net = fetch(req).then(async (res) => { if (res.ok && res.type === "basic") await cache.put(key, res.clone()); return res; });
   if (old) { net.catch(() => {}); return old; }
   return net;
 }

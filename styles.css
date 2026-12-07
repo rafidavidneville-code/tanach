@@ -339,6 +339,9 @@ html, body { overflow-anchor: none; }
 .verse:hover { background: color-mix(in srgb, var(--paper-2) 70%, transparent); }
 .verse.selected { background: var(--hl); box-shadow: inset -3px 0 0 var(--hl-edge); }
 .verse.flash { animation: flash 1.6s ease-out; }
+/* a pasuk opened: its highlight fades away */
+.verse { transition: background-color 1.5s ease, box-shadow 1.5s ease; }
+.verse.selected.sel-fade, body.rashi-all .verse.selected.sel-fade, body.rashi-all .verse.selected.open.sel-fade, .mode-he .verse.selected.sel-fade { background: transparent; box-shadow: inset 0 0 0 transparent; }
 @keyframes flash { 0% { background: var(--hl-edge); } 100% { background: var(--hl); } }
 .v-he { grid-area: he; font-family: var(--f-he); direction: rtl; text-align: right; font-size: var(--he-size); line-height: 1.85; }
 .v-en { grid-area: en; font-family: var(--f-en); font-size: var(--en-size); line-height: 1.6; padding-top: .2em; direction: ltr; text-align: left; }
@@ -1270,6 +1273,24 @@ body.scroll-reader button.find-open { display: inline-flex; }
 .fl-he { direction: rtl; font-family: var(--f-he); font-size: 1rem; }
 .fl-en { font-size: .85rem; color: var(--ink-2); }
 .fl-more { padding: 8px 10px; font-size: .85rem; color: var(--ink-3); }
+/* where to look (all of Tanach / this sefer; pesukim, Rashi, the other meforshim), then the results by group */
+.find-list { padding: 0; display: flex; flex-direction: column; overflow: hidden; }
+.find-list[hidden] { display: none; }
+.fl-opts { display: flex; flex-wrap: wrap; gap: 6px 10px; padding: 8px 10px; border-bottom: 1px solid var(--rule); position: sticky; top: 0; background: var(--card); z-index: 1; }
+.fl-seg { display: inline-flex; gap: 4px; }
+.find-list .fl-chip { display: inline-block; width: auto; padding: 3px 10px; border: 1px solid var(--rule); border-radius: 999px; background: transparent; color: var(--ink-2); font-size: .8rem; cursor: pointer; }
+.find-list .fl-chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.fl-body { overflow-y: auto; padding: 4px; min-height: 0; flex: 1; }
+.fl-grp + .fl-grp { margin-top: 4px; border-top: 1px solid var(--rule-2, var(--rule)); padding-top: 4px; }
+.fl-gh { display: flex; align-items: baseline; gap: 8px; padding: 6px 10px 2px; font-size: .8rem; font-weight: 600; color: var(--ink-2); text-transform: none; }
+.fl-gh .he { font-family: var(--f-he); font-size: .95rem; font-weight: 600; }
+.fl-gh small { margin-inline-start: auto; font-weight: 400; color: var(--ink-3); }
+.fl-ref .he { font-family: var(--f-he); font-size: .9rem; }
+.fl-w { color: var(--ink-3); }
+.fl-he mark, .fl-en mark { background: color-mix(in srgb, var(--gold, #c9a227) 38%, transparent); color: inherit; border-radius: 2px; }
+.fl-he { line-height: 1.45; }
+.find-list .fl-showmore { display: block; width: auto; margin: 2px 10px 6px; padding: 4px 10px; border: 1px solid var(--rule); border-radius: 8px; font-size: .82rem; color: var(--ink-2); }
+.fl-busy { font-style: italic; }
 body.finding .nav-center { visibility: hidden; }
 ::highlight(find) { background-color: color-mix(in srgb, var(--gold) 45%, transparent); color: inherit; }
 @media (max-width: 900px) { .find-box { left: 120px; right: 230px; } }
