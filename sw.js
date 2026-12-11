@@ -6,7 +6,7 @@
    Other data the reader has opened lately: kept too (the last 60 files), served at once and refreshed in the
    background.
    Fonts: kept once fetched. */
-const SHELL = "tanach-shell-v6", DATA = "tanach-data", RECENT = "tanach-recent", FONTS = "tanach-fonts", SEARCH = "tanach-search";
+const SHELL = "tanach-shell-v7", DATA = "tanach-data", RECENT = "tanach-recent", FONTS = "tanach-fonts", SEARCH = "tanach-search";
 const SHELL_FILES = ["./", "index.html", "app.js", "styles.css", "favicon.svg", "apple-touch-icon.png", "icon-192.png", "icon-512.png", "manifest.webmanifest", "data/index.json", "data/manifest.json", "data/lex.json", "data/shabbat-il.json"];
 const BASE = new URL("./", self.location).pathname;
 
