@@ -1689,10 +1689,10 @@ a.dc-tag:hover { color: var(--accent); }
 /* filters: pills of their own width (a native select unseen over each), small inputs, Clear as a link */
 .sp-compact .sp-row { gap: 6px; align-items: center; }
 .fpill { position: relative; display: inline-flex; align-items: stretch; max-width: 100%; min-width: 0; flex: 0 1 auto; border: 1px solid var(--rule); border-radius: 999px; background: var(--card); color: var(--ink-2); font-size: .84rem; line-height: 1.2; }
-.fp-box { position: relative; display: inline-flex; align-items: center; gap: 6px; min-width: 0; padding: 6px 11px 6px 13px; }
+.fp-box { position: relative; display: inline-flex; align-items: center; gap: 6px; min-width: 0; padding-block: 6px; padding-inline: 13px 11px; }
+.fp-l, .fp-v { font-family: var(--f-he-display); }
 .sp-filters .fpill select { position: absolute; inset: 0; width: 100%; height: 100%; min-width: 0; flex: none; margin: 0; padding: 0; border: 0; opacity: 0; cursor: pointer; font-size: 16px; -webkit-appearance: none; appearance: none; }
 .fp-l { white-space: nowrap; }
-.fp-l .he { font-family: var(--f-he-display); color: var(--ink-3); margin-inline-start: 2px; }
 .fp-v { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
 .fp-v:empty { display: none; }
 .fp-ch { width: 9px; height: 6px; flex: none; color: var(--ink-3); }
@@ -1700,9 +1700,9 @@ a.dc-tag:hover { color: var(--accent); }
 .fpill:focus-within { box-shadow: 0 0 0 2px color-mix(in srgb, var(--gold) 45%, transparent); }
 .fpill.set { border-color: var(--gold); background: color-mix(in srgb, var(--gold) 13%, var(--card)); }
 .fpill.set .fp-l { font-size: .72rem; color: var(--ink-3); }
-.fpill.set .fp-l .he, .fpill.set .fp-ch { display: none; }
+.fpill.set .fp-ch { display: none; }
 .fpill.set .fp-box { padding-inline-end: 2px; }
-.fp-x { border: 0; background: none; color: var(--ink-3); font: inherit; font-size: 1.05rem; line-height: 1; padding: 0 11px 0 6px; cursor: pointer; border-radius: 0 999px 999px 0; }
+.fp-x { border: 0; background: none; color: var(--ink-3); font: inherit; font-size: 1.05rem; line-height: 1; padding-block: 0; padding-inline: 6px 11px; cursor: pointer; border-radius: 999px; }
 .fp-x:hover { color: var(--accent); }
 .fp-x[hidden] { display: none; }
 .fpill.off { opacity: .45; pointer-events: none; }
@@ -1720,9 +1720,8 @@ a.dc-tag:hover { color: var(--accent); }
   .sp-filters .sp-chips button { flex: none; white-space: nowrap; }
   .sp-compact .sp-row { gap: 6px 5px; }
   .fpill { font-size: .94rem; }
-  .fp-box { padding: 6px 10px 6px 13px; }
+  .fp-box { padding-block: 6px; padding-inline: 13px 10px; }
   .fpill.set .fp-l { font-size: .76rem; }
-  .fpill .fp-l .he { display: none; }
   .sp-compact .sp-row input { font-size: 16px; padding: 4px 12px; line-height: 1.3; }
   .sp-compact .sp-row input.sp-num { width: 4.4em; }
   .sp-compact .sp-row input.sp-dh { flex: 1 1 9em; width: auto; }
@@ -1871,3 +1870,28 @@ a.dc-tag:hover { color: var(--accent); }
   body.printing { background: #fff; }
   @page { size: A4; margin: 16mm; }
 }
+
+/* ── quotes: red and bold, anything (span.qt), like the pesukim a dvar Torah quotes ── */
+.dvar-body .qt, .dv-rich .qt, .sheet .qt, .sheet .q, .dvar-sum .qt { color: var(--accent); font-weight: 700; }
+.dv-tools .dv-q { color: var(--accent); font-size: .86rem; }
+.dv-qi { font-family: Georgia, serif; font-size: 1.15em; line-height: 0; }
+.dv-qauto { display: inline-flex; align-items: center; gap: 4px; font-size: .8rem; color: var(--ink-3); padding: 0 6px; white-space: nowrap; cursor: pointer; flex: none; }
+.dv-qauto input { margin: 0; }
+/* a note on a sheet: its own small toolbar while you write in it */
+.she-nw { flex: 1; min-width: 0; }
+.she-ntools { display: none; flex-wrap: wrap; gap: 2px; margin-bottom: 2px; }
+.she-n:focus-within .she-ntools { display: flex; }
+.she-ntools button { border: 0; background: none; height: 28px; min-width: 28px; padding: 0 7px; border-radius: 6px; font: inherit; font-size: .84rem; color: var(--ink-2); cursor: pointer; }
+.she-ntools button:hover { background: color-mix(in srgb, var(--gold) 13%, transparent); }
+.she-ntools [data-nq] { color: var(--accent); }
+/* an edited automatic sheet */
+.shp-ed { color: var(--gold); font-size: .8rem; margin-inline-start: -3px; }
+.shpill.edited { border-color: color-mix(in srgb, var(--gold) 65%, var(--rule)); }
+.sh-more { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 10px 0 4px; padding: 8px 12px; border: 1px dashed var(--gold); border-radius: 12px; font-size: .88rem; color: var(--ink-2); }
+.sh-more button { border: 0; border-radius: 999px; background: var(--accent); color: #fff; font: inherit; font-size: .84rem; padding: 5px 12px; cursor: pointer; margin-inline-start: auto; }
+/* suggested divrei Torah while editing a sheet */
+.she-sug { margin-top: 14px; }
+.she-sh { font-size: .74rem; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-3); margin: 0 0 4px; }
+.she-sh .he { text-transform: none; letter-spacing: 0; font-family: var(--f-he-display); margin-inline-start: 4px; }
+.she-sg { border-radius: 10px; }
+.she-sg small { white-space: normal; }
