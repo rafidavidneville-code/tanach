@@ -1841,7 +1841,7 @@ a.dc-tag:hover { color: var(--accent); }
 .she-pick { display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto auto; gap: 0 10px; width: 100%; text-align: start; border: 0; border-bottom: 1px solid var(--rule-2); background: none; font: inherit; color: var(--ink); padding: 6px 4px; cursor: pointer; }
 .she-pick b { font-weight: 500; color: var(--accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .she-pick small { grid-row: 2; font-size: .76rem; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.she-pick span { grid-row: 1 / 3; grid-column: 2; align-self: center; color: var(--accent); }
+.she-pick > span:not(.she-tags) { grid-row: 1 / 4; grid-column: 2; align-self: center; color: var(--accent); }
 .she-pick.in { opacity: .55; cursor: default; }
 .she-pick:hover:not(.in) { background: var(--paper-2); }
 /* the little menus: add to a sheet; export */
@@ -1940,3 +1940,30 @@ a.dc-tag:hover { color: var(--accent); }
   .pk-f select { font-size: 16px; }
   .she-pq { font-size: 16px; }
 }
+
+/* ── themes: your own tags ── */
+.dc-tag.dc-th { background: color-mix(in srgb, var(--gold) 20%, transparent); }
+.tag.th { background: color-mix(in srgb, var(--gold) 18%, var(--card)); }
+.dv-thnew { border: 0; border-bottom: 1px dotted var(--gold) !important; background: transparent; font: inherit; font-size: .9rem; padding: 4px 2px; width: 11em; color: var(--ink); }
+.dv-thnew:focus { outline: none; }
+.dv-thman-b { border: 0; background: none; color: var(--ink-3); font-size: .9rem; width: 28px; height: 28px; border-radius: 6px; cursor: pointer; }
+.dv-thman-b:hover { background: var(--paper-2); color: var(--accent); }
+.dv-thman { flex-basis: 100%; border: 1px solid var(--rule); border-radius: 12px; background: var(--card); padding: 8px 10px; margin: 2px 0 4px; }
+.dv-thm-h { font-size: .78rem; color: var(--ink-3); margin-bottom: 4px; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
+.dv-thm-h .he { font-family: var(--f-he-display); }
+.dv-thm-n { margin-inline-start: auto; font-size: .72rem; }
+.dv-thm-r { display: flex; align-items: center; gap: 8px; padding: 3px 0; border-bottom: 1px solid var(--rule-2); }
+.dv-thm-r input { flex: 1; min-width: 0; border: 0; background: transparent; font: inherit; color: var(--ink); padding: 4px 2px; }
+.dv-thm-r input:focus { outline: none; border-bottom: 1px solid var(--gold); }
+.dv-thm-r small { color: var(--ink-3); font-size: .74rem; }
+.dv-thm-del { border: 0; background: none; color: var(--ink-3); cursor: pointer; width: 28px; height: 28px; border-radius: 6px; }
+.dv-thm-del:hover { color: #a8423f; background: var(--paper-2); }
+/* a sheet's "＋ Dvar Torah": the divrei Torah filters inside the panel */
+.she-panel .sp-filters { margin: 8px 0 6px; }
+.she-panel .sp-chips { margin-inline: 0 !important; padding-inline: 0 !important; -webkit-mask-image: none !important; mask-image: none !important; }
+@media (max-width: 600px) { .she-panel .sp-chips { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent) !important; mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent) !important; } }
+.she-panel .sp-count { font-size: .76rem; color: var(--ink-3); margin: 2px 2px 4px; }
+.she-pick { grid-template-rows: auto auto auto; }
+.she-pick .she-tags { grid-row: 3; grid-column: 1; display: flex; flex-wrap: wrap; gap: 3px; margin-top: 3px; }
+.she-pick .she-tags .dc-tag { font-size: .7rem; }
+.she-pick .she-pk { grid-row: 1 / 4; grid-column: 2; align-self: center; color: var(--accent); }

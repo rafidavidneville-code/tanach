@@ -66,6 +66,7 @@
     bookmarks: { list: true, id: (b) => (b.cid ? `c:${b.cid}:${b.b}:${b.c}:${b.v}:${b.i}` : `p:${b.b}:${b.c}:${b.v}`), ts: (b) => b.t || 0 },
     divrei: { list: true, id: (d) => d.id, ts: (d) => d.u || d.t || 0 },
     sheets: { list: true, id: (x) => x.id, ts: (x) => x.u || x.t || 0 },
+    themes: { list: true, id: (x) => x.id, ts: (x) => x.u || x.t || 0 },
     mytx: { map: true, ts: (x) => (x && x.t) || 0 },
     myhe: { map: true, ts: (x) => (x && x.t) || 0 },
     mytl: { map: true, ts: (x) => (x && x.t) || 0 },          // (your own Hebrew for transliterated words)
@@ -314,7 +315,7 @@
     if (s === "divrei-torah") return { view: "divrei" };
     if (s === "dvar-new") return { view: "dvar-edit", id: null };
     if (s === "sheets") return { view: "sheets" };
-    let sm = s.match(/^sheet-auto-(parsha|haft|chag|mef|intro)-([a-z0-9-]+)$/); if (sm) return { view: "sheet", auto: sm[1], key: sm[2] };
+    let sm = s.match(/^sheet-auto-(parsha|haft|chag|mef|intro|theme)-([a-z0-9-]+)$/); if (sm) return { view: "sheet", auto: sm[1], key: sm[2] };
     sm = s.match(/^sheet-([a-z0-9]+)$/); if (sm) return { view: "sheet", id: sm[1] };
     let d = s.match(/^dvar-edit-([a-z0-9]+)$/); if (d) return { view: "dvar-edit", id: d[1] };
     d = s.match(/^dvar-([a-z0-9]+)$/); if (d) return { view: "dvar", id: d[1] };
@@ -1265,7 +1266,17 @@
         const hit = CHAG_WORDS.find(([, re]) => re.test(d.on.topic.trim()));
         if (hit) { d.on.chag = [hit[0]]; if (chagOf(hit[0]) && d.on.topic.trim().replace(/[^a-zא-ת]/gi, "").length <= chagOf(hit[0])[1].replace(/[^a-z]/gi, "").length + 3) delete d.on.topic; changed = true; }
       }
+      if (d.on && d.on.topic != null) {                        // (a topic → a theme)
+        const x = themeFor(String(d.on.topic)); if (x) d.on.th = [...new Set([...(d.on.th || []), x.id])];
+        delete d.on.topic; changed = true;
+      }
     }
+    { const by = new Map(), dup = new Map();                    // (the same theme made on two devices → one)
+      for (const x of themes.slice().sort((a, b) => (a.t || 0) - (b.t || 0))) { const k = x.name.toLowerCase(); if (by.has(k)) dup.set(x.id, by.get(k).id); else by.set(k, x); }
+      if (dup.size) {
+        themes = themes.filter((x) => !dup.has(x.id)); saveThemes();
+        for (const d of divrei) if (d.on && d.on.th && d.on.th.some((id) => dup.has(id))) { d.on.th = [...new Set(d.on.th.map((id) => dup.get(id) || id))]; changed = true; }
+      } }
     if (changed) saveDivrei();
   }
   const parshaById = (id) => INDEX.parshiot.find((p) => p.id === id);
@@ -1304,6 +1315,21 @@
     ["torahtemimah", "Torah Temimah", "תורה תמימה"], ["metzudot", "Metzudot", "מצודות"], ["alshich", "Alshich", "אלשיך"], ["sfasemes", "Sfas Emes", "שפת אמת"], ["shemmishmuel", "Shem MiShmuel", "שם משמואל"]];
   const mefList = () => COMMENTARIES.map((m) => [m.id, m.midrash ? "Midrash" : m.en, m.midrash ? "מדרש" : m.he]).concat(MEF_EXTRA);
   const mefOf = (id) => mefList().find((x) => x[0] === id);
+  /* themes: your own tags for divrei Torah (the owner, 12 Dec 2026: "add ability to create own tags for divrei Torah
+     under drop down themes") — {id, name, t} in your account (store "themes"); a dvar Torah's on.th = [ids]. Each has
+     its filter (נושא) and its automatic sheet. The old free "topic" of a dvar Torah became a theme. */
+  let themes = store.get("themes", []);
+  const saveThemes = () => store.set("themes", themes);
+  const themeOf = (id) => themes.find((x) => x.id === id);
+  const dvThemes = (d) => ((d.on || {}).th || []).filter((id) => themeOf(id));
+  const themesSorted = () => themes.slice().sort((a, b) => a.name.localeCompare(b.name));
+  function themeFor(name) {
+    name = (name || "").replace(/\s+/g, " ").trim(); if (!name) return null;
+    let x = themes.find((y) => y.name.toLowerCase() === name.toLowerCase());
+    if (!x) { x = { id: "t" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name, t: Date.now() }; themes.push(x); saveThemes(); }
+    return x;
+  }
+  const themeOptions = (count) => themesSorted().map((x) => { const n = count ? count(x.id) : 0; return count && !n ? "" : `<option value="${x.id}">${esc(x.name)}${n ? ` (${n})` : ""}</option>`; }).join("");
   const dvChag = (d) => ((d.on || {}).chag || []);
   const dvMef = (d) => ((d.on || {}).mef || []);
   const dvPtags = (on) => (on && (on.ps || (on.p ? [on.p] : []))) || [];
@@ -1326,7 +1352,6 @@
       else { en.push(b.en); he.push(b.he); }
     }
     for (const id of on.chag || []) { const x = chagOf(id); if (x) { en.push(x[1]); he.push(x[2]); } }
-    if (on.topic) { en.push(on.topic); he.push(on.topic); }
     return [en.join(" · "), he.join(" · ")];
   }
   function onMatches(d, F) {
@@ -1342,7 +1367,7 @@
     if (c && on.c !== c) return false;
     if (v && on.v !== v) return false;
     if (F.rabbi && !dvRabbisOf(d).includes(F.rabbi)) return false;
-    if (F.topic && (on.topic || "") !== F.topic) return false;
+    if (F.th && !(on.th || []).includes(F.th)) return false;
     if (F.chag && !(on.chag || []).includes(F.chag)) return false;
     if (F.mef && !(on.mef || []).includes(F.mef)) return false;
     if (F.intro && !on.intro) return false;
@@ -1880,6 +1905,7 @@
     for (const [id, en, he, g] of CHAGIM) { const l = ds.filter((d) => dvChag(d).includes(id)); out.push({ auto: "chag", key: id, title: en, he, short: [en, he], cg: g, items: l.map(dtItem), n: l.length }); }
     for (const [id, en, he] of mefList()) { const l = ds.filter((d) => dvMef(d).includes(id)); out.push({ auto: "mef", key: id, title: `Explaining ${en}`, he: `ביאורים ב${he}`, short: [en, he], items: withHeads(l), n: l.length }); }
     { const l = ds.filter((d) => (d.on || {}).intro); out.push({ auto: "intro", key: "all", title: "Introductions to the parshiot", he: "פתיחות לפרשיות", short: ["All the introductions", "כל הפתיחות"], items: withHeads(l), n: l.length }); }
+    for (const x of themesSorted()) { const l = ds.filter((d) => dvThemes(d).includes(x.id)); out.push({ auto: "theme", key: x.id, title: x.name, he: "", short: [x.name, ""], items: withHeads(l), n: l.length }); }
     return out;
   }
   const sheetHref = (sh) => sh.auto ? `#sheet-auto-${sh.auto}-${sh.key}` : `#sheet-${sh.id}`;
@@ -1899,7 +1925,7 @@
     return [n.dt ? `${n.dt} ${n.dt === 1 ? "dvar" : "divrei"} Torah` : "", n.p ? `${n.p} ${n.p === 1 ? "pasuk" : "pesukim"}` : "", n.c ? `${n.c} from the meforshim` : ""].filter(Boolean).join(" · ") || "Empty";
   }
   /* ── the Sheets page: yours, then the automatic ones; search and filters ── */
-  const SH_F = { q: "", kind: "", parsha: "", chag: "", mef: "" };
+  const SH_F = { q: "", kind: "", parsha: "", chag: "", mef: "", th: "" };
   function renderSheetsPage() {
     leavePages(); setPicker(null); divreiReady();
     document.title = "Sheets — Tanach Reader"; sheetsTidy();
@@ -1916,6 +1942,7 @@
             <select data-f="parsha" aria-label="Parsha"><option value="">כל הפרשיות</option>${parshaOptions(null, null, true)}</select>
             <select data-f="chag" aria-label="Festival or fast"><option value="">כל החגים והתעניות</option>${chagOptions()}</select>
             <select data-f="mef" aria-label="Meforash explained"><option value="">כל המפרשים</option>${mefOptions()}</select>
+            ${themes.length ? `<select data-f="th" aria-label="Theme"><option value="">כל הנושאים</option>${themeOptions()}</select>` : ""}
             <button type="button" class="sp-clear">Clear</button>
           </div>
         </div>
@@ -1924,20 +1951,21 @@
     $$(".sp-filters select", app).forEach((s) => { s.value = F[s.dataset.f] || ""; });
     pillFilters($(".sp-filters", app));
     const textOf = (sh) => [sh.title, sh.he || "", sh.sub || "", ...(sh.items || []).map((x) => x.k === "h" ? x.text : x.k === "n" ? htmlToText(x.html || "") : ""),
-      ...sheetDts(sh).map((d) => `${dvTitle(d)} ${dvRabbisOf(d).join(" ")} ${(d.on || {}).topic || ""} ${d.text || ""}`)].join(" ");
+      ...sheetDts(sh).map((d) => `${dvTitle(d)} ${dvRabbisOf(d).join(" ")} ${dvThemes(d).map((id) => themeOf(id).name).join(" ")} ${d.text || ""}`)].join(" ");
     const match = (sh) => {
       const ds = sheetDts(sh);
       if (F.parsha && !(sh.auto === "parsha" && sh.key === F.parsha.split(":")[0] && !ptagH(F.parsha)) && !ds.some((d) => onMatches(d, { parsha: F.parsha }))
         && !(sh.items || []).some((x) => x.k !== "dt" && x.s && parshiotAt(x.s, x.c, x.v || 1).some((p) => p.id === F.parsha))) return false;
       if (F.chag && !(sh.auto === "chag" && sh.key === F.chag) && !ds.some((d) => dvChag(d).includes(F.chag))) return false;
       if (F.mef && !(sh.auto === "mef" && sh.key === F.mef) && !ds.some((d) => dvMef(d).includes(F.mef)) && !(sh.items || []).some((x) => x.cid === F.mef)) return false;
+      if (F.th && !(sh.auto === "theme" && sh.key === F.th) && !ds.some((d) => dvThemes(d).includes(F.th))) return false;
       if (F.q) { const t = textOf(sh), he = heNorm(t), en = t.toLowerCase();
         for (const w of F.q.trim().split(/\s+/)) if (/[א-ת]/.test(w) ? !he.includes(heNorm(w)) : !en.includes(w.toLowerCase())) return false; }
       return true;
     };
     // your sheets as cards; the automatic ones as small bubbles (name, Hebrew, how many divrei Torah)
     const card = (sh) => sh.auto
-      ? `<a class="shpill${sh.edited ? " edited" : ""}" href="${sheetHref(sh)}" title="${esc(sh.title)}${sh.he ? ` · ${esc(sh.he)}` : ""}${sh.edited ? " — edited by you" : ""}"><span class="shp-en">${esc(sh.short[0])}</span><span class="shp-he" dir="rtl">${esc(sh.short[1])}</span>${sh.edited ? `<span class="shp-ed" aria-label="edited">✎</span>` : ""}<span class="shp-n" aria-label="${sh.n} ${sh.n === 1 ? "dvar" : "divrei"} Torah">${sh.n}</span></a>`
+      ? `<a class="shpill${sh.edited ? " edited" : ""}" href="${sheetHref(sh)}" title="${esc(sh.title)}${sh.he ? ` · ${esc(sh.he)}` : ""}${sh.edited ? " — edited by you" : ""}"><span class="shp-en">${esc(sh.short[0])}</span>${sh.short[1] ? `<span class="shp-he" dir="rtl">${esc(sh.short[1])}</span>` : ""}${sh.edited ? `<span class="shp-ed" aria-label="edited">✎</span>` : ""}<span class="shp-n" aria-label="${sh.n} ${sh.n === 1 ? "dvar" : "divrei"} Torah">${sh.n}</span></a>`
       : `<a class="shcard" href="${sheetHref(sh)}"><span class="sh-t" dir="auto">${esc(sh.title)}</span>${sh.sub ? `<span class="sh-sub" dir="auto">${esc(sh.sub)}</span>` : ""}
           <span class="sh-cnt">${esc(sheetCount(sh))}${sh.u ? ` · ${esc(dvarDate(sh.u))}` : ""}</span></a>`;
     const group = (en, he, list, cls = "") => list.length ? `<div class="saved-group ${cls}"><div class="group-label saved-label"><span class="en">${esc(en)}<small>${list.length}</small></span><span class="he">${esc(he)}</span></div><div class="${cls === "sh-auto" ? "shpills" : "shcards"}">${list.map(card).join("")}</div></div>` : "";
@@ -1952,6 +1980,7 @@
         for (const [g, en, he] of CHAG_GROUPS) h += group(en, he, au.filter((a) => a.auto === "chag" && a.cg === g), "sh-auto");
         h += group("Meforshim explained", "ביאורים במפרשים", au.filter((a) => a.auto === "mef"), "sh-auto");
         h += group("Introductions", "פתיחות", au.filter((a) => a.auto === "intro"), "sh-auto");
+        h += group("Your themes", "נושאים", au.filter((a) => a.auto === "theme"), "sh-auto");
         if (!live.length && F.kind === "auto") h += `<p class="empty">The automatic sheets fill themselves from your divrei Torah: tag them with a parsha, a festival or fast, the meforash they explain, or as an introduction.</p>`;
       }
       $("#shResults").innerHTML = h || `<p class="empty">${sheets.length || live.length ? "Nothing matches." : "No sheets yet. Make one with “＋ New sheet”, or tap ＋ beside a dvar Torah. Automatic sheets appear here for each parsha, festival and fast, the haftarot, each meforash explained and the introductions, from your divrei Torah’s tags."}</p>`;
@@ -2002,6 +2031,7 @@
   }
   /* ── a sheet: read it, edit it (cleanly, in place), print it or export it ── */
   let SHEET_EDIT = null;
+  const SHEET_DF = { q: "", sec: "", sefer: "", parsha: "", c: "", v: "", rabbi: "", th: "", chag: "", mef: "", intro: "" };   // (the filters of "＋ Dvar Torah", kept while you're here)
   // a pasuk's or a comment's HTML kept to bold, italic and underline (no footnotes, links or classes)
   function inlineOnly(h) {
     const t = richHolder(h || "");
@@ -2124,13 +2154,13 @@
      it, scored: on one of its parshiot, quoting a source on it, quoting a pasuk or meforash in one of its parshiot, the
      same festival or meforash, the same sefer */
   function sheetContext(sh) {
-    const C = { ps: new Set(), hs: new Set(), sefs: new Set(), chag: new Set(), mef: new Set(), keys: new Set(), dts: new Set() };
-    if (sh.auto === "parsha") C.ps.add(sh.key); else if (sh.auto === "chag") C.chag.add(sh.key); else if (sh.auto === "mef") C.mef.add(sh.key);
+    const C = { ps: new Set(), hs: new Set(), sefs: new Set(), chag: new Set(), mef: new Set(), th: new Set(), keys: new Set(), dts: new Set() };
+    if (sh.auto === "parsha") C.ps.add(sh.key); else if (sh.auto === "chag") C.chag.add(sh.key); else if (sh.auto === "mef") C.mef.add(sh.key); else if (sh.auto === "theme") C.th.add(sh.key);
     for (const x of sh.items || []) {
       if (x.k === "dt") {
         const d = divrei.find((y) => y.id === x.id); if (!d) continue; C.dts.add(d.id);
         for (const t of dvPtags(d.on)) (ptagH(t) ? C.hs : C.ps).add(String(t).split(":")[0]);
-        dvChag(d).forEach((c) => C.chag.add(c)); dvMef(d).forEach((m) => C.mef.add(m));
+        dvChag(d).forEach((c) => C.chag.add(c)); dvMef(d).forEach((m) => C.mef.add(m)); dvThemes(d).forEach((t) => C.th.add(t));
         const s = onSefer(d.on || {}); if (s) C.sefs.add(s);
         for (const y of d.src || []) C.keys.add(srcKey(y));
       } else if (x.s && INDEX.books[x.s]) {
@@ -2159,6 +2189,7 @@
       if (qs) { sc += Math.min(qs, 8); why.push(qWhy); }
       const ch = dvChag(d).find((c) => C.chag.has(c)); if (ch && chagOf(ch)) { sc += 3; why.push(`Also ${chagOf(ch)[1]}`); }
       const mf = dvMef(d).find((m) => C.mef.has(m)); if (mf && mefOf(mf)) { sc += 3; why.push(`Also explains ${mefOf(mf)[1]}`); }
+      const tm = dvThemes(d).find((t) => C.th.has(t)); if (tm) { sc += 3; why.push(`Also “${themeOf(tm).name}”`); }
       if (sh.auto === "intro" && (d.on || {}).intro) { sc += 4; why.push("Also an introduction"); }
       if (sh.auto === "haft" && tags.some(ptagH)) { sc += 4; why.push("On a haftarah"); }
       if (!sc) { const s = onSefer(d.on || {}); if (s && C.sefs.has(s)) { sc = 1; why.push(`Also on ${book(s).en}`); } }
@@ -2247,17 +2278,30 @@
       }
       panel.hidden = false;
       if (k === "dt") {
-        const draws = (q) => divrei.slice().sort(byDv).filter((d) => !q || `${dvTitle(d)} ${dvRabbisOf(d).join(" ")} ${onLabel(d.on).join(" ")}`.toLowerCase().includes(q.toLowerCase()))
-          .map((d) => { const inIt = sh.items.some((x) => x.k === "dt" && x.id === d.id); return `<button type="button" class="she-pick${inIt ? " in" : ""}" data-dt="${d.id}"><b dir="auto">${esc(dvTitle(d))}</b><small dir="auto">${esc([dvRabbisOf(d).join(" · "), onLabel(d.on)[0]].filter(Boolean).join(" · "))}</small><span>${inIt ? "✓" : "＋"}</span></button>`; }).join("") || `<p class="empty">No divrei Torah${q ? " match" : " yet"}.</p>`;
-        panel.innerHTML = `<div class="she-ph">Add divrei Torah <button type="button" class="she-px" aria-label="Close">×</button></div><input type="search" class="she-q" placeholder="Search your divrei Torah" aria-label="Search your divrei Torah"><div class="she-picks">${draws("")}</div>`;
-        $(".she-q", panel).addEventListener("input", (ev) => { $(".she-picks", panel).innerHTML = draws(ev.target.value); });
+        // the divrei Torah filters — themes, parsha, sefer, festival, meforash, Rabbi, introductions — and the search
+        const F = SHEET_DF, all = divrei.slice().sort(byDv);
+        const draws = () => {
+          const hits = all.filter((d) => onMatches(d, F) && dvTextMatch(d, F.q));
+          return hits.length ? `<div class="sp-count">${hits.length} of ${all.length}</div>` + hits.map((d) => {
+            const inIt = sheetHas(sh, { k: "dt", id: d.id }), tags = [...dvThemes(d).map((id) => themeOf(id).name), ...dvChag(d).map((c) => (chagOf(c) || [])[1]), ...dvMef(d).map((m) => `Explains ${(mefOf(m) || [])[1]}`), (d.on || {}).intro ? "Introduction" : ""].filter(Boolean);
+            return `<button type="button" class="she-pick${inIt ? " in" : ""}" data-dt="${d.id}"><b dir="auto">${esc(dvTitle(d))}</b><small dir="auto">${esc([dvRabbisOf(d).join(" · "), onLabel(d.on)[0]].filter(Boolean).join(" · "))}</small>${tags.length ? `<span class="she-tags">${tags.map((t) => `<span class="dc-tag" dir="auto">${esc(t)}</span>`).join("")}</span>` : ""}<span class="she-pk">${inIt ? "✓" : "＋"}</span></button>`;
+          }).join("") : `<p class="empty">${all.length ? "Nothing matches." : "No divrei Torah yet."}</p>`;
+        };
+        const open = () => {
+          panel.innerHTML = `<div class="she-ph">Add divrei Torah <span class="he">הוספת דברי תורה</span><button type="button" class="she-px" aria-label="Close">×</button></div>
+            <input type="search" class="she-q" value="${esc(F.q)}" placeholder="Search — title, text, Rabbi, theme…  חיפוש" aria-label="Search your divrei Torah" autocomplete="off">
+            ${dvFiltersHTML(F, all, false)}<div class="she-picks">${draws()}</div>`;
+          const redraw = () => { $(".she-picks", panel).innerHTML = draws(); };
+          dvFiltersWire(panel, F, redraw, open);
+          let t = 0; $(".she-q", panel).addEventListener("input", (ev) => { F.q = ev.target.value; clearTimeout(t); t = setTimeout(redraw, 150); });
+        };
+        open();
         panel.onclick = (ev) => {
           if (ev.target.closest(".she-px")) { panel.hidden = true; return; }
           const b = ev.target.closest("[data-dt]"); if (!b || b.classList.contains("in")) return;
-          unskip(b.dataset.dt); if (sheetAdd(sh, { k: "dt", id: b.dataset.dt }) !== "there") save(); b.classList.add("in"); b.querySelector("span").textContent = "✓";
+          unskip(b.dataset.dt); if (sheetAdd(sh, { k: "dt", id: b.dataset.dt }) !== "there") save(); b.classList.add("in"); $(".she-pk", b).textContent = "✓";
           drawList(); drawSug();
         };
-        $(".she-q", panel).focus();
       } else if (k === "p") pesukimPanel(panel, sh, async (x) => {
         const res = sheetAdd(sh, x);
         if (res === "there") { toast(`${shRangeEn(x)} is already on the sheet`); return false; }
@@ -2350,6 +2394,7 @@
       if (x) { setTo(x.s, x.c, x.v, x.c2, x.v2); res.innerHTML = `<p class="pk-hint">${esc(shRangeEn(x))} — set above; ＋ to add it.</p>`; return; }
       // (the Name as people write it: ה׳ / ד׳ / השם → יהוה, אלקים / אלוקים → אלהים)
       const qn = q.replace(/(^|\s)(?:[הד]['׳"]|השם)(?=\s|$)/g, "$1יהוה").replace(/אלו?ק(?=[יה])/g, "אלה");
+      if (/[A-Za-z]/.test(qn) && !EN_NAMES) { await enNamesReady(); if (my !== fseq) return; }
       const { he, en } = findSplit(qn), RX = findRes(he, en);
       if ((!he || he.replace(/\s/g, "").length < 2) && (!en || en.length < 3)) { res.innerHTML = `<p class="pk-hint">Keep typing…</p>`; return; }
       res.innerHTML = `<p class="pk-hint">מחפש…</p>`;
@@ -2361,13 +2406,13 @@
         const chs = H || E;
         for (let ci = 0; ci < chs.length; ci++) for (let vi = 0; vi < chs[ci].length; vi++) {
           const th = H ? H[ci][vi] || "" : "", te = E ? ((E[ci] || [])[vi] || "") : "";
-          if ((he && !(th.includes(he) && RX.he.test(th))) || (en && !RX.en.test(te))) continue;
+          if ((he && !(th.includes(he) && RX.he.test(th))) || (en && !RX.en.test(normEn(te)))) continue;
           n++; if (hits.length < 60) hits.push({ s, c: ci + 1, v: vi + 1, th: th.replace(/ [פס]$/, ""), te });
         }
       }
       res.innerHTML = hits.length ? `<p class="pk-hint">${n > hits.length ? `${n} pesukim — the first ${hits.length}` : `${n} ${n === 1 ? "pasuk" : "pesukim"}`}${n > 1 ? ` (${esc(B(P.s).he)} first)` : ""}</p>` + hits.map((h) => {
         const x = { k: "p", s: h.s, c: h.c, v: h.v }, on = sheetHas(sh, x);
-        return `<div class="pk-hit" data-s="${h.s}" data-c="${h.c}" data-v="${h.v}"><button type="button" class="pk-go" title="Set the dropdowns to this pasuk"><span class="pk-ref" dir="rtl">${esc(B(h.s).he)} ${num(h.c)}:${num(h.v)}</span><span class="pk-sn" dir="${he ? "rtl" : "ltr"}">${he ? findSnip(h.th, he, 40, RX.he) : findSnipCI(h.te, en, 50, RX.en)}</span></button><button type="button" class="pk-plus" aria-label="Add this pasuk"${on ? " disabled" : ""}>${on ? "✓" : "＋"}</button></div>`;
+        return `<div class="pk-hit" data-s="${h.s}" data-c="${h.c}" data-v="${h.v}"><button type="button" class="pk-go" title="Set the dropdowns to this pasuk"><span class="pk-ref" dir="rtl">${esc(B(h.s).he)} ${num(h.c)}:${num(h.v)}</span><span class="pk-sn" dir="${he ? "rtl" : "ltr"}">${he ? findSnip(h.th, he, 40, RX.he) : enSnip(h.te, RX.en, 50)}</span></button><button type="button" class="pk-plus" aria-label="Add this pasuk"${on ? " disabled" : ""}>${on ? "✓" : "＋"}</button></div>`;
       }).join("") : `<p class="pk-hint">No pasuk has ${esc(q)}.</p>`;
     };
     inp.addEventListener("input", () => { clearTimeout(tq); tq = setTimeout(find, 260); });
@@ -2647,7 +2692,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
      especially on phone"): each native <select> lies unseen over a pill of its own width (not the longest option's)
      that names the filter, or shows what it is set to — gold, with × to clear it; tapping still opens the device's own
      list. Kept up to date on every change in the filters (a page may set one select from another). */
-  const PILL_L = { sefer: ["ספר", "Sefer"], parsha: ["פרשה", "Parsha"], chag: ["חג / תענית", "Festival or fast"], mef: ["מבאר את", "Explains a meforash"], rabbi: ["רב", "Rabbi"], topic: ["נושא", "Topic"], cid: ["מפרש", "Meforash"] };
+  const PILL_L = { sefer: ["ספר", "Sefer"], parsha: ["פרשה", "Parsha"], chag: ["חג / תענית", "Festival or fast"], mef: ["מבאר את", "Explains a meforash"], rabbi: ["רב", "Rabbi"], th: ["נושא", "Theme"], cid: ["מפרש", "Meforash"] };
   const PILL_CH = `<svg class="fp-ch" viewBox="0 0 10 6" aria-hidden="true"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   function pillFilters(root) {
     if (!root) return;
@@ -2668,13 +2713,13 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     if (!root.dataset.pills) { root.dataset.pills = "1"; root.addEventListener("change", sync); }
     sync();
   }
-  const DT_F = { q: "", sec: "", sefer: "", parsha: "", c: "", v: "", rabbi: "", topic: "", chag: "", mef: "", intro: "" };
+  const DT_F = { q: "", sec: "", sefer: "", parsha: "", c: "", v: "", rabbi: "", th: "", chag: "", mef: "", intro: "" };
   /* the Divrei Torah page and its Sheets beside it (#divrei-torah, #sheets) */
   const dtSub = (on) => `<nav class="dt-sub" aria-label="Divrei Torah and sheets"><a href="#divrei-torah" class="${on === "dt" ? "on" : ""}">Divrei Torah <span class="he">דברי תורה</span></a><a href="#sheets" class="${on === "sh" ? "on" : ""}">Sheets <span class="he">דפי מקורות</span></a></nav>`;
   // a dvar Torah's card (with ＋ to put it on a sheet)
   function dvCardHTML(d) {
     const [oe, oh] = onLabel(d.on), n = new Set((d.src || []).map(srcKey)).size;
-    const tags = [...dvMef(d).map((id) => { const m = mefOf(id); return m ? `<span class="dc-tag">${esc(m[1])} · <span class="he">${esc(m[2])}</span></span>` : ""; }), (d.on || {}).intro ? `<span class="dc-tag">Introduction · <span class="he">פתיחה</span></span>` : ""].join("");
+    const tags = [...dvThemes(d).map((id) => `<span class="dc-tag dc-th" dir="auto">${esc(themeOf(id).name)}</span>`), ...dvMef(d).map((id) => { const m = mefOf(id); return m ? `<span class="dc-tag">${esc(m[1])} · <span class="he">${esc(m[2])}</span></span>` : ""; }), (d.on || {}).intro ? `<span class="dc-tag">Introduction · <span class="he">פתיחה</span></span>` : ""].join("");
     const sum = d.summary && d.summary.text ? d.summary.text : (d.text || "").slice(0, 260);
     return `<div class="dcard-w"><a class="dcard" href="#dvar-${d.id}">
         <div class="dc-title" dir="auto">${esc(dvTitle(d))}</div>
@@ -2685,15 +2730,57 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       </a><button type="button" class="dc-add" data-sheet-dt="${d.id}" aria-label="Add “${esc(dvTitle(d))}” to a sheet" title="Add to a sheet">＋</button></div>`;
   }
   const dvRabbis = () => [...new Set(divrei.flatMap((d) => dvRabbisOf(d).map((r) => r.trim())).filter(Boolean))].sort((a, b) => a.localeCompare(b));
-  const dvTopics = () => [...new Set(divrei.map((d) => ((d.on || {}).topic || "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  /* the divrei Torah filters — the Divrei Torah page's, and a sheet's "＋ Dvar Torah" (the owner, 12 Dec 2026: "when
+     adding divrei Torah to sheet include regular divrei Torah search stuff eg tags") */
+  function dvFiltersHTML(F, all, nums = true) {
+    const cnt = (fn) => (x) => all.filter((d) => fn(d, x)).length, rabbis = dvRabbis(), nIntro = all.filter((d) => (d.on || {}).intro).length;
+    const ropts = `<option value="">כל הרבנים</option>` + rabbis.map((v) => `<option value="${esc(v)}">${esc(v)} (${all.filter((d) => dvRabbisOf(d).includes(v)).length})</option>`).join("");
+    const topts = themeOptions(cnt((d, id) => dvThemes(d).includes(id)));
+    return `<div class="sp-filters sp-compact">
+          <div class="sp-chips" data-f="sec">${[["", "All"], ...INDEX.sections.map((s) => [s.id, s.en, s.he])].map(([v, en, he]) => `<button type="button" data-v="${v}" class="${F.sec === v ? "on" : ""}">${esc(en)}${he ? ` <span class="he">${esc(he)}</span>` : ""}</button>`).join("")}<button type="button" class="sp-intro${F.intro ? " on" : ""}" aria-pressed="${!!F.intro}" title="Introductions to a parsha or a sefer">Introductions <span class="he">פתיחות</span>${nIntro ? ` <small>${nIntro}</small>` : ""}</button></div>
+          <div class="sp-row sp-wrap">
+            ${topts ? `<select data-f="th" aria-label="Theme"><option value="">כל הנושאים</option>${topts}</select>` : ""}
+            <select data-f="sefer" aria-label="On which sefer"><option value="">כל הספרים</option>${seferOptions(cnt((d, s) => onSefer(d.on || {}) === s))}</select>
+            <select data-f="parsha" aria-label="On which parsha"><option value="">כל הפרשיות</option>${parshaOptions(cnt((d, id) => onMatches(d, { parsha: id })), null, true)}</select>
+            <select data-f="chag" aria-label="Festival or fast day"><option value="">כל החגים והתעניות</option>${chagOptions(cnt((d, id) => dvChag(d).includes(id)))}</select>
+            <select data-f="mef" aria-label="Explains a meforash"><option value="">כל המפרשים</option>${mefOptions(cnt((d, id) => dvMef(d).includes(id)))}</select>
+            ${rabbis.length ? `<select data-f="rabbi" aria-label="Rabbi">${ropts}</select>` : ""}
+            ${nums ? `<input data-f="c" value="${esc(F.c || "")}" placeholder="פרק" aria-label="Perek (פרק)" class="sp-num" dir="rtl" inputmode="text" enterkeyhint="search">
+            <input data-f="v" value="${esc(F.v || "")}" placeholder="פסוק" aria-label="Pasuk (פסוק)" class="sp-num" dir="rtl" inputmode="text" enterkeyhint="search">` : ""}
+            <button type="button" class="sp-clear">Clear</button>
+          </div>
+        </div>`;
+  }
+  function dvFiltersWire(root, F, draw, reset) {
+    const box = $(".sp-filters", root); if (!box) return;
+    $$("select", box).forEach((s) => { s.value = F[s.dataset.f] || ""; });
+    pillFilters(box);
+    let t = 0;
+    $$("input[data-f]", box).forEach((inp) => inp.addEventListener("input", () => { F[inp.dataset.f] = inp.value; clearTimeout(t); t = setTimeout(draw, 150); }));
+    $$("select", box).forEach((sel) => sel.addEventListener("change", () => {
+      F[sel.dataset.f] = sel.value;
+      if (sel.dataset.f === "parsha" && sel.value) { F.sefer = ptagP(sel.value).range[0]; const ss = $('select[data-f="sefer"]', box); if (ss) ss.value = F.sefer; }
+      if (sel.dataset.f === "sefer" && F.parsha && ptagP(F.parsha).range[0] !== sel.value) { F.parsha = ""; const sp = $('select[data-f="parsha"]', box); if (sp) sp.value = ""; }
+      draw();
+    }));
+    $(".sp-chips", box).addEventListener("click", (e) => {
+      const b = e.target.closest("button"); if (!b) return;
+      if (b.classList.contains("sp-intro")) { F.intro = F.intro ? "" : "1"; b.classList.toggle("on", !!F.intro); b.setAttribute("aria-pressed", String(!!F.intro)); draw(); return; }
+      F.sec = b.dataset.v; $$(".sp-chips button[data-v]", box).forEach((x) => x.classList.toggle("on", x === b)); draw();
+    });
+    $(".sp-clear", box).addEventListener("click", () => { Object.keys(F).forEach((k) => (F[k] = "")); reset(); });
+  }
+  function dvTextMatch(d, q) {
+    if (!q || !q.trim()) return true;
+    const t = `${dvTitle(d)} ${dvRabbisOf(d).join(" ")} ${dvThemes(d).map((id) => themeOf(id).name).join(" ")} ${d.summary ? d.summary.text : ""} ${d.text}`, he = heNorm(t), en = t.toLowerCase();
+    for (const w of q.trim().split(/\s+/)) if (/[א-ת]/.test(w) ? !he.includes(heNorm(w)) : !en.includes(w.toLowerCase())) return false;
+    return true;
+  }
   function renderDivreiPage() {
     leavePages(); setPicker(null); divreiReady();
     document.title = "Divrei Torah — Tanach Reader";
     const F = DT_F, app = $("#app");
     const all = divrei.slice().sort((a, b) => (b.u || b.t) - (a.u || a.t));
-    const cnt = (fn) => (x) => all.filter((d) => fn(d, x)).length;
-    const opts = (vals, allT) => `<option value="">${esc(allT)}</option>` + vals.map((v) => `<option value="${esc(v)}">${esc(v)} (${all.filter((d) => dvRabbisOf(d).includes(v) || (d.on || {}).topic === v).length})</option>`).join("");
-    const rabbis = dvRabbis(), topics = dvTopics(), nIntro = all.filter((d) => (d.on || {}).intro).length;
     app.innerHTML = `<div class="saved-page">
         ${savedTabs("dt")}${dtSub("dt")}
         <div class="dt-actions">
@@ -2702,30 +2789,10 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
           <label class="dt-imp">Import<input type="file" accept="application/json,.json" hidden></label>
         </div>
         <div class="sp-search"><input type="search" id="dtQ" value="${esc(F.q)}" placeholder="Search the divrei Torah — title, text, Rabbi…  חיפוש" autocomplete="off" spellcheck="false" aria-label="Search your divrei Torah"></div>
-        <div class="sp-filters sp-compact">
-          <div class="sp-chips" data-f="sec">${[["", "All"], ...INDEX.sections.map((s) => [s.id, s.en, s.he])].map(([v, en, he]) => `<button type="button" data-v="${v}" class="${F.sec === v ? "on" : ""}">${esc(en)}${he ? ` <span class="he">${esc(he)}</span>` : ""}</button>`).join("")}<button type="button" class="sp-intro${F.intro ? " on" : ""}" aria-pressed="${!!F.intro}" title="Introductions to a parsha or a sefer">Introductions <span class="he">פתיחות</span>${nIntro ? ` <small>${nIntro}</small>` : ""}</button></div>
-          <div class="sp-row sp-wrap">
-            <select data-f="sefer" aria-label="On which sefer"><option value="">כל הספרים</option>${seferOptions(cnt((d, s) => onSefer(d.on || {}) === s))}</select>
-            <select data-f="parsha" aria-label="On which parsha"><option value="">כל הפרשיות</option>${parshaOptions(cnt((d, id) => onMatches(d, { parsha: id })), null, true)}</select>
-            <select data-f="chag" aria-label="Festival or fast day"><option value="">כל החגים והתעניות</option>${chagOptions(cnt((d, id) => dvChag(d).includes(id)))}</select>
-            <select data-f="mef" aria-label="Explains a meforash"><option value="">כל המפרשים</option>${mefOptions(cnt((d, id) => dvMef(d).includes(id)))}</select>
-            ${rabbis.length ? `<select data-f="rabbi" aria-label="Rabbi">${opts(rabbis, "כל הרבנים")}</select>` : ""}
-            ${topics.length ? `<select data-f="topic" aria-label="Topic">${opts(topics, "כל הנושאים")}</select>` : ""}
-            <input data-f="c" value="${esc(F.c)}" placeholder="פרק" aria-label="Perek (פרק)" class="sp-num" dir="rtl" inputmode="text" enterkeyhint="search">
-            <input data-f="v" value="${esc(F.v)}" placeholder="פסוק" aria-label="Pasuk (פסוק)" class="sp-num" dir="rtl" inputmode="text" enterkeyhint="search">
-            <button type="button" class="sp-clear">Clear</button>
-          </div>
-        </div>
+        ${dvFiltersHTML(F, all)}
         <div id="dtResults"></div>
       </div>`;
-    $$(".sp-filters select", app).forEach((s) => { s.value = F[s.dataset.f] || ""; });
-    pillFilters($(".sp-filters", app));
-    const match = (d) => {
-      if (!onMatches(d, F)) return false;
-      if (F.q) { const t = `${dvTitle(d)} ${dvRabbisOf(d).join(" ")} ${(d.on || {}).topic || ""} ${d.summary ? d.summary.text : ""} ${d.text}`, he = heNorm(t), en = t.toLowerCase();
-        for (const w of F.q.trim().split(/\s+/)) { if (/[א-ת]/.test(w) ? !he.includes(heNorm(w)) : !en.includes(w.toLowerCase())) return false; } }
-      return true;
-    };
+    const match = (d) => onMatches(d, F) && dvTextMatch(d, F.q);
     const draw = () => {
       const hits = all.filter(match), res = $("#dtResults");
       if (!all.length) { res.innerHTML = `<p class="empty">No divrei Torah yet. Paste one in with “Add a dvar Torah” — the pesukim and meforshim it quotes are found and linked.</p>`; return; }
@@ -2735,19 +2802,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     draw();
     let t = 0;
     $("#dtQ").addEventListener("input", (e) => { F.q = e.target.value; clearTimeout(t); t = setTimeout(draw, 150); });
-    $$(".sp-filters input[data-f]", app).forEach((inp) => inp.addEventListener("input", () => { F[inp.dataset.f] = inp.value; clearTimeout(t); t = setTimeout(draw, 150); }));
-    $$(".sp-filters select", app).forEach((sel) => sel.addEventListener("change", () => {
-      F[sel.dataset.f] = sel.value;
-      if (sel.dataset.f === "parsha" && sel.value) { F.sefer = ptagP(sel.value).range[0]; $('.sp-filters select[data-f="sefer"]', app).value = F.sefer; }
-      if (sel.dataset.f === "sefer" && F.parsha && ptagP(F.parsha).range[0] !== sel.value) { F.parsha = ""; $('.sp-filters select[data-f="parsha"]', app).value = ""; }
-      draw();
-    }));
-    $(".sp-chips", app).addEventListener("click", (e) => {
-      const b = e.target.closest("button"); if (!b) return;
-      if (b.classList.contains("sp-intro")) { F.intro = F.intro ? "" : "1"; b.classList.toggle("on", !!F.intro); b.setAttribute("aria-pressed", String(!!F.intro)); draw(); return; }
-      F.sec = b.dataset.v; $$(".sp-chips button[data-v]", app).forEach((x) => x.classList.toggle("on", x === b)); draw();
-    });
-    $(".sp-clear", app).addEventListener("click", () => { Object.keys(F).forEach((k) => (F[k] = "")); renderDivreiPage(); });
+    dvFiltersWire(app, F, draw, renderDivreiPage);
     $("#dtResults").addEventListener("click", (e) => { const b = e.target.closest("[data-sheet-dt]"); if (b) { e.preventDefault(); sheetMenu(b, [{ k: "dt", id: b.dataset.sheetDt }]); } });
     $(".dt-exp", app).addEventListener("click", () => {
       const blob = new Blob([JSON.stringify({ divrei, favourites, sheets }, null, 1)], { type: "application/json" });
@@ -2780,7 +2835,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
           <h1 dir="auto">${esc(dvTitle(d))}</h1>
           ${dvRabbisOf(d).length ? `<div class="dvar-rabbi" dir="auto">${dvRabbisOf(d).map(esc).join(" · ")}</div>` : ""}
           ${oe ? `<div class="dvar-on"><span class="en">On ${esc(oe)}</span><span class="he">על ${esc(oh)}</span></div>` : ""}
-          ${dvMef(d).length || (d.on || {}).intro ? `<div class="dc-tags">${dvMef(d).map((id) => { const m = mefOf(id); return m ? `<a class="dc-tag" href="#sheet-auto-mef-${id}">Explains ${esc(m[1])} · <span class="he">${esc(m[2])}</span></a>` : ""; }).join("")}${(d.on || {}).intro ? `<a class="dc-tag" href="#sheet-auto-intro-all">Introduction · <span class="he">פתיחה</span></a>` : ""}</div>` : ""}
+          ${dvMef(d).length || (d.on || {}).intro || dvThemes(d).length ? `<div class="dc-tags">${dvThemes(d).map((id) => `<a class="dc-tag dc-th" href="#sheet-auto-theme-${id}" dir="auto">${esc(themeOf(id).name)}</a>`).join("")}${dvMef(d).map((id) => { const m = mefOf(id); return m ? `<a class="dc-tag" href="#sheet-auto-mef-${id}">Explains ${esc(m[1])} · <span class="he">${esc(m[2])}</span></a>` : ""; }).join("")}${(d.on || {}).intro ? `<a class="dc-tag" href="#sheet-auto-intro-all">Introduction · <span class="he">פתיחה</span></a>` : ""}</div>` : ""}
           <div class="dvar-date">${esc(dvarDate(d.t))}${d.u && d.u !== d.t ? ` · edited ${esc(dvarDate(d.u))}` : ""}</div>
           <section class="dvar-sum" data-id="${d.id}" hidden></section>
           <div class="dvar-body">${linkRich(d.html || plainToRich(d.text), d.src || [], d.qs || [])}</div>
@@ -3224,8 +3279,12 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
               <select id="dvSefer" aria-label="Sefer"><option value="">ספר</option>${seferOptions()}</select>
               <input id="dvPerek" placeholder="Perek" aria-label="Perek" value="${on.c ? on.c : ""}" inputmode="numeric">
               <input id="dvPasuk" placeholder="Pasuk" aria-label="Pasuk" value="${on.v ? on.v : ""}" inputmode="numeric">
-              <input id="dvTopic" list="dvTopicList" placeholder="Topic" aria-label="Topic" value="${esc(on.topic || "")}" dir="auto" autocomplete="off">
-              <datalist id="dvTopicList">${dvTopics().map((r) => `<option value="${esc(r)}">`).join("")}</datalist></div>
+</div>
+            <div class="tagbox" id="dvThemes"><span class="tb-l">Themes <span class="he">נושאים</span></span><span class="tb-tags"></span>
+              <select aria-label="Add a theme — or make a new one"></select>
+              <input type="text" class="dv-thnew" placeholder="A new theme, then Enter" aria-label="A new theme" dir="auto" enterkeyhint="done" autocomplete="off" hidden>
+              <button type="button" class="dv-thman-b" title="Rename or delete your themes" aria-label="Rename or delete your themes">✎</button></div>
+            <div class="dv-thman" hidden></div>
             <div class="tagbox" id="dvChag"><span class="tb-l">Festival / fast <span class="he">חג / תענית</span></span><span class="tb-tags"></span>
               <select aria-label="Add a festival or fast day"><option value="">＋ חג או תענית</option>${chagOptions()}</select></div>
             <div class="tagbox" id="dvMef" title="Only when the dvar Torah is there to explain this meforash — not when it just quotes him"><span class="tb-l">Explains <span class="he">ביאור</span></span><span class="tb-tags"></span>
@@ -3260,7 +3319,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     sef.value = on.s || "";
     sef.addEventListener("change", () => { $(".dv-onnote").hidden = true; });
     // Rabbis and parshiot are tags: as many as it has; a parsha's tag can add its haftarah
-    let rabbis = d ? dvRabbisOf(d).slice() : [], ptags = dvPtags(on).slice(), chags = (on.chag || []).slice(), mefs = (on.mef || []).slice();
+    let rabbis = d ? dvRabbisOf(d).slice() : [], ptags = dvPtags(on).slice(), chags = (on.chag || []).slice(), mefs = (on.mef || []).slice(), ths = (on.th || []).filter((id) => themeOf(id));
     const canSave = () => !!ed.textContent.trim() && !!($("#dvTitle").value.trim() || rabbis.length || ptags.length);
     const upd = () => { const no = !canSave(); saves.forEach((b) => (b.disabled = no)); $(".dv-need").hidden = !(ed.textContent.trim() && no); };
     const drawTags = () => {
@@ -3269,6 +3328,9 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
         return `<span class="tag${ptagH(t) ? " haft" : ""}"><span>${esc(le.replace(/^Parashat /, ""))}</span> <span class="he">${esc(lh)}</span>${!ptagH(t) && !ptags.includes(p.id + ":h") ? `<button type="button" class="tag-h" data-ph="${p.id}">＋ Haftarah</button>` : ""}<button type="button" data-pr="${i}" aria-label="Remove">×</button></span>`; }).join("");
       $("#dvChag .tb-tags").innerHTML = chags.map((id, i) => { const x = chagOf(id); return x ? `<span class="tag"><span>${esc(x[1])}</span> <span class="he">${esc(x[2])}</span><button type="button" data-cr="${i}" aria-label="Remove">×</button></span>` : ""; }).join("");
       $("#dvMef .tb-tags").innerHTML = mefs.map((id, i) => { const x = mefOf(id); return x ? `<span class="tag"><span>${esc(x[1])}</span> <span class="he">${esc(x[2])}</span><button type="button" data-mr="${i}" aria-label="Remove">×</button></span>` : ""; }).join("");
+      ths = ths.filter((id) => themeOf(id));
+      $("#dvThemes .tb-tags").innerHTML = ths.map((id, i) => `<span class="tag th" dir="auto">${esc(themeOf(id).name)}<button type="button" data-thr="${i}" aria-label="Remove">×</button></span>`).join("");
+      $("#dvThemes select").innerHTML = `<option value="">＋ נושא</option>` + themesSorted().filter((x) => !ths.includes(x.id)).map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join("") + `<option value="__new">＋ נושא חדש…</option>`;
       upd();
     };
     const addRabbi = (inp) => { const v = inp.value.replace(/[,،]+$/, "").trim(); if (v && !rabbis.includes(v)) rabbis.push(v); inp.value = ""; drawTags(); };
@@ -3286,6 +3348,34 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     $("#dvChag").addEventListener("click", (e) => { const r = e.target.closest("[data-cr]"); if (r) { chags.splice(+r.dataset.cr, 1); drawTags(); } });
     $("#dvMef select").addEventListener("change", (e) => { const v = e.target.value; if (v && !mefs.includes(v)) mefs.push(v); e.target.value = ""; drawTags(); });
     $("#dvMef").addEventListener("click", (e) => { const r = e.target.closest("[data-mr]"); if (r) { mefs.splice(+r.dataset.mr, 1); drawTags(); } });
+    // themes: pick one, or "＋ נושא חדש…" to name a new one; ✎ to rename or delete them
+    const thSel = $("#dvThemes select"), thNew = $("#dvThemes .dv-thnew"), thMan = $(".dv-thman");
+    thSel.addEventListener("change", () => { const v = thSel.value; thSel.value = ""; if (v === "__new") { thNew.hidden = false; thNew.focus(); return; } if (v && !ths.includes(v)) ths.push(v); drawTags(); });
+    const addNewTh = () => { const x = themeFor(thNew.value); thNew.value = ""; thNew.hidden = true; if (x && !ths.includes(x.id)) { ths.push(x.id); toast(`Theme “${x.name}”`); } drawTags(); if (!thMan.hidden) drawMan(); };
+    thNew.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addNewTh(); } else if (e.key === "Escape") { thNew.value = ""; thNew.hidden = true; } });
+    thNew.addEventListener("blur", () => { if (thNew.value.trim()) addNewTh(); else thNew.hidden = true; });
+    $("#dvThemes").addEventListener("click", (e) => { const r = e.target.closest("[data-thr]"); if (r) { ths.splice(+r.dataset.thr, 1); drawTags(); } });
+    const drawMan = () => {
+      thMan.innerHTML = `<div class="dv-thm-h">Your themes <span class="he">הנושאים שלך</span><span class="dv-thm-n">rename in place · ✕ deletes it from every dvar Torah</span></div>` + (themes.length ? themesSorted().map((x) => `<div class="dv-thm-r" data-id="${x.id}"><input type="text" value="${esc(x.name)}" dir="auto" aria-label="Rename ${esc(x.name)}"><small>${divrei.filter((y) => dvThemes(y).includes(x.id)).length}</small><button type="button" class="dv-thm-del" aria-label="Delete ${esc(x.name)}">✕</button></div>`).join("") : `<p class="dv-note">None yet — “＋ נושא חדש…” makes one.</p>`);
+    };
+    $(".dv-thman-b").addEventListener("click", () => { thMan.hidden = !thMan.hidden; if (!thMan.hidden) drawMan(); });
+    thMan.addEventListener("change", (e) => {
+      const r = e.target.closest(".dv-thm-r"); if (!r) return;
+      const x = themeOf(r.dataset.id), v = e.target.value.replace(/\s+/g, " ").trim(); if (!x || !v) { drawMan(); return; }
+      const same = themes.find((y) => y !== x && y.name.toLowerCase() === v.toLowerCase());
+      if (same) {                                              // (renamed to a theme you have: the two become one)
+        for (const y of divrei) if (y.on && y.on.th && y.on.th.includes(x.id)) y.on.th = [...new Set(y.on.th.map((id) => (id === x.id ? same.id : id)))];
+        ths = [...new Set(ths.map((id) => (id === x.id ? same.id : id)))]; themes = themes.filter((y) => y !== x); saveDivrei();
+      } else { x.name = v; x.u = Date.now(); }
+      saveThemes(); drawMan(); drawTags();
+    });
+    thMan.addEventListener("click", (e) => {
+      const b = e.target.closest(".dv-thm-del"); if (!b || !confirmInline(b, "Delete?")) return;
+      const id = b.closest(".dv-thm-r").dataset.id;
+      themes = themes.filter((x) => x.id !== id);
+      for (const y of divrei) if (y.on && y.on.th && y.on.th.includes(id)) y.on.th = y.on.th.filter((t) => t !== id);
+      ths = ths.filter((t) => t !== id); saveThemes(); saveDivrei(); drawMan(); drawTags();
+    });
     $("#dvTitle").addEventListener("input", upd);
     drawTags();
     // the text as the finder sees it (the editor's own DOM), its sources and mentions in the same offsets
@@ -3319,7 +3409,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       live = richText(ed); src = relocate(r.src, live.text); mentions = r.mentions.filter((x) => live.text.slice(x.a, x.b) === x.q); qspans = relocate(r.quotes || [], live.text);
       dirty = false; status.textContent = src.length ? `${new Set(src.map(srcKey)).size} source${new Set(src.map(srcKey)).size === 1 ? "" : "s"} linked` + (mentions.length ? ` · ${mentions.length} to link` : "") : mentions.length ? `${mentions.length} to link` : "No sources found yet";
       showFound();
-      if (!sef.value && !ptags.length && !$("#dvTopic").value.trim()) {
+      if (!sef.value && !ptags.length && !chags.length && !ths.length) {
         const g = guessOn(src);
         if (g.s) { sef.value = g.s; ptags = (g.ps || []).slice(); $("#dvPerek").value = g.c || ""; $(".dv-onnote").hidden = false; drawTags(); }
       }
@@ -3779,7 +3869,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       if (rin.value.trim()) addRabbi(rin);
       if (!canSave()) { upd(); toast("Add a title, a Rabbi or a parsha first"); return; }
       const now = Date.now(), title = $("#dvTitle").value.trim();
-      const onv = { s: sef.value || "", ps: ptags.slice(), c: numOf($("#dvPerek").value), v: numOf($("#dvPasuk").value), topic: $("#dvTopic").value.trim(), chag: chags.slice(), mef: mefs.slice(), intro: $("#dvIntro").checked };
+      const onv = { s: sef.value || "", ps: ptags.slice(), c: numOf($("#dvPerek").value), v: numOf($("#dvPasuk").value), th: ths.slice(), chag: chags.slice(), mef: mefs.slice(), intro: $("#dvIntro").checked };
       Object.keys(onv).forEach((k) => { if (!onv[k] || (Array.isArray(onv[k]) && !onv[k].length)) delete onv[k]; });
       const oldText = d ? d.text : null;
       const qs2 = remapSrc(live.text, text, qspans).map((x) => ({ a: x.a, b: x.b }));
@@ -3881,17 +3971,53 @@ ${d.text.slice(0, 16000)}`;
     t.he.forEach((ch, ci) => ch.forEach((h, vi) => {
       const c = ci + 1, v = vi + 1;
       if (rg && (c < rg[1] || (c === rg[1] && v < rg[2]) || c > rg[3] || (c === rg[3] && v > rg[4]))) return;
-      out.push({ c, v, he: heNorm(htmlToText(h)), en: htmlToText((t.en[ci] || [])[vi] || "").toLowerCase().replace(/\s+/g, " ") });
+      out.push({ c, v, he: heNorm(htmlToText(h)), en: normEn(htmlToText((t.en[ci] || [])[vi] || "")) });
     }));
     return (st.findIdx = out);
   }
   // a match starts a word — Hebrew allowing its prefix letters (ו, ש, then one of ה ב כ ל מ: "לך לך" finds ולך לך, not המלך לך)
   const reEsc = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const findRes = (he, en) => ({ he: he ? new RegExp(`(?:^| )ו?ש?[הבכלמ]?(${reEsc(he)})`) : null, en: en ? new RegExp(`(?<![\\p{L}\\p{N}])(${reEsc(en)})`, "iu") : null });
+  /* English is matched without its punctuation and case (the owner, 12 Dec 2026: "typing in English in pasuk search
+     doesn't work" — "said let there be light" missed 'said, “Let there'), and with the names people type (Moses,
+     Egypt, God, the LORD) read as the site's English has them (Moshe, Mitzrayim, Elokim, Hashem): data/search/names.json
+     = {JPS form: [site forms]}, from the names map the English was rewritten with, + the divine names. */
+  const normEn = (t) => (t || "").toLowerCase().replace(/[’‘`´]/g, "'").replace(/[^\p{L}\p{N}' ]+/gu, " ").replace(/(?<!\p{L})'|'(?!\p{L})/gu, " ").replace(/\s+/g, " ").trim();
+  let EN_NAMES = null;
+  const enNamesReady = () => (EN_NAMES ? Promise.resolve(EN_NAMES) : fetchJSON("data/search/names.json").then((d) => (EN_NAMES = d || {})).catch(() => (EN_NAMES = {})));
+  function enRx(q) {
+    const w = q.split(" ").filter(Boolean), parts = [];
+    for (let i = 0; i < w.length; ) {
+      let took = 0;
+      if (EN_NAMES) for (let n = Math.min(4, w.length - i); n >= 1; n--) { const k = w.slice(i, i + n).join(" "), alt = EN_NAMES[k]; if (alt) { parts.push(`(?:${[k, ...alt].map(reEsc).join("|")})`); took = n; break; } }
+      if (!took) { parts.push(reEsc(w[i])); took = 1; }
+      i += took;
+    }
+    return new RegExp(`(?<![\\p{L}\\p{N}])(${parts.join(" ")})`, "iu");
+  }
+  const findRes = (he, en) => ({ he: he ? new RegExp(`(?:^| )ו?ש?[הבכלמ]?(${reEsc(he)})`) : null, en: en ? enRx(en) : null });
   const findSplit = (q) => {
     const words = q.trim().split(/\s+/).filter(Boolean);
-    return { he: heNorm(words.filter((w) => /[א-ת]/.test(w)).join(" ")), en: words.filter((w) => !/[א-ת]/.test(w)).join(" ").toLowerCase().replace(/[^\p{L}\p{N}' -]+/gu, " ").replace(/\s+/g, " ").trim() };
+    return { he: heNorm(words.filter((w) => /[א-ת]/.test(w)).join(" ")), en: normEn(words.filter((w) => !/[א-ת]/.test(w)).join(" ")) };
   };
+  // the English found, shown in its own words and punctuation with what matched marked
+  function enNormMap(t) {
+    let s = ""; const map = [], L = /[\p{L}\p{N}]/u;
+    for (let i = 0; i < t.length; i++) {
+      let ch = t[i].toLowerCase(); if ("’‘`´".includes(ch)) ch = "'";
+      if (ch.length === 1 && (L.test(ch) || (ch === "'" && L.test(t[i - 1] || "") && L.test(t[i + 1] || "")))) { s += ch; map.push(i); }
+      else if (s && s[s.length - 1] !== " ") { s += " "; map.push(i); }
+    }
+    return { s, map };
+  }
+  function enSnip(t, rx, n = 60) {
+    const { s, map } = enNormMap(t || ""), m = rx && rx.exec(s);
+    if (!m) return esc((t || "").slice(0, n * 2)) + ((t || "").length > n * 2 ? "…" : "");
+    const a0 = m.index + m[0].length - m[1].length, a = map[a0], b = map[Math.min(map.length - 1, a0 + m[1].length - 1)] + 1;
+    let x = Math.max(0, a - n), y = Math.min(t.length, b + n);
+    if (x > 0) { const sp = t.indexOf(" ", x); if (sp > 0 && sp < a) x = sp + 1; }
+    if (y < t.length) { const sp = t.lastIndexOf(" ", y); if (sp > b) y = sp; }
+    return (x > 0 ? "… " : "") + esc(t.slice(x, a)) + "<mark>" + esc(t.slice(a, b)) + "</mark>" + esc(t.slice(b, y)) + (y < t.length ? " …" : "");
+  }
   function findRun(q) {
     const st = readerState; if (!st || !st.text) return [];
     const { he, en } = findSplit(q); if (!he && !en) return [];
@@ -3928,6 +4054,7 @@ ${d.text.slice(0, 16000)}`;
   const FIND_CAP = 600;                                // (results kept a group — enough to look through)
   async function findAll(q) {
     const my = ++FIND.run, st = readerState, cur = st && st.slug;
+    if (/[A-Za-z]/.test(q) && !EN_NAMES) { await enNamesReady(); if (my !== FIND.run) return; }
     const { he, en } = findSplit(q), RX = findRes(he, en);
     if ((!he || he.replace(/\s/g, "").length < 2) && (!en || en.length < 2)) { FIND.res = null; findPaint(); return; }
     const books = Object.keys(INDEX.books).filter((b) => !/maccabees/.test(b) || b === cur);
@@ -3946,7 +4073,7 @@ ${d.text.slice(0, 16000)}`;
         const chs = H || E;
         for (let ci = 0; ci < chs.length; ci++) for (let vi = 0; vi < chs[ci].length; vi++) {
           const th = H ? H[ci][vi] || "" : "", te = E ? ((E[ci] || [])[vi] || "") : "";
-          if ((he && !(th.includes(he) && RX.he.test(th))) || (en && !RX.en.test(te))) continue;
+          if ((he && !(th.includes(he) && RX.he.test(th))) || (en && !RX.en.test(normEn(te)))) continue;
           g.n++; if (g.items.length < FIND_CAP) g.items.push({ k: "p", s, c: ci + 1, v: vi + 1, he: th.replace(/ [פס]$/, ""), en: te });
         }
       }
@@ -3974,7 +4101,7 @@ ${d.text.slice(0, 16000)}`;
           const list = (chs[ci] || [])[vi] || [];
           for (let i = 0; i < list.length; i++) {
             const th = H ? ((H[ci] || [])[vi] || [])[i] || "" : "", te = E ? (((E[ci] || [])[vi] || [])[i] || "") : "";
-            if ((he && !(th.includes(he) && RX.he.test(th))) || (en && !RX.en.test(te))) continue;
+            if ((he && !(th.includes(he) && RX.he.test(th))) || (en && !RX.en.test(normEn(te)))) continue;
             g.n++; if (g.items.length < FIND_CAP) g.items.push({ k: "c", cid, s, c: ci + 1, v: vi + 1, i, he: th, en: te });
           }
         }
@@ -4005,7 +4132,7 @@ ${d.text.slice(0, 16000)}`;
           g.items.slice(0, shown).map((x, k) => {
             const work = x.k === "c" && x.cid === "midrash" && x.s !== cur ? ` <span class="fl-w">${esc(cmEn(commMeta("midrash"), x.s))}</span>` : "";
             const ref = `<span class="he">${esc(refHe(x.s, x.c, x.v))}</span> <span class="en">${esc(INDEX.books[x.s].en)} ${x.c}:${x.v}</span>${work}`;
-            return `<button type="button" data-g="${esc(g.key)}" data-k="${k}"><span class="fl-ref">${ref}</span>${x.he ? `<span class="fl-he">${findSnip(x.he, he || "\u0000", 60, RX.he)}</span>` : ""}${x.en ? `<span class="fl-en">${en ? findSnipCI(x.en, en, 60, RX.en) : esc(x.en.slice(0, 120)) + (x.en.length > 120 ? "…" : "")}</span>` : ""}</button>`;
+            return `<button type="button" data-g="${esc(g.key)}" data-k="${k}"><span class="fl-ref">${ref}</span>${x.he ? `<span class="fl-he">${findSnip(x.he, he || "\u0000", 60, RX.he)}</span>` : ""}${x.en ? `<span class="fl-en">${en ? enSnip(x.en, RX.en, 60) : esc(x.en.slice(0, 120)) + (x.en.length > 120 ? "…" : "")}</span>` : ""}</button>`;
           }).join("") + (g.items.length > shown ? `<button type="button" class="fl-showmore" data-more="${esc(g.key)}">Show ${Math.min(50, g.items.length - shown)} more</button>` : "") + `</div>`;
       }
       const total = res.groups.reduce((t, g) => t + g.n, 0);
@@ -7782,6 +7909,7 @@ ${d.text.slice(0, 16000)}`;
     if (keys.includes("bookmarks")) bookmarks = store.get("bookmarks", []);
     if (keys.includes("divrei")) { divrei = store.get("divrei", []); DT_INDEX = null; }
     if (keys.includes("sheets")) { sheets = store.get("sheets", []); sheetsTidied = false; }
+    if (keys.includes("themes")) themes = store.get("themes", []);
     if (keys.includes("mytx")) myTx = store.get("mytx", {});
     if (keys.includes("myhe")) myHe = store.get("myhe", {});
     if (keys.includes("mytl")) { myTl = store.get("mytl", {}); if (TRANSLIT) TRANSLIT.mine = mineMap(); }
@@ -7827,7 +7955,7 @@ ${d.text.slice(0, 16000)}`;
   function acctKeptHTML() {
     const nPairs = Object.values(myPairs || {}).reduce((t, l) => t + (Array.isArray(l) ? l.length : 0), 0);
     const rows = [[iconStar, "Favourites", "מועדפים", favourites.length, "#favourites"], [iconBookmark, "Bookmarks", "סימניות", bookmarks.length, "#"],
-      [iconScrollDoc, "Divrei Torah", "דברי תורה", divrei.length, "#divrei-torah"], [iconScrollDoc, "Sheets", "דפי מקורות", sheets.length, "#sheets"], [iconPen, "Your translations", "התרגומים שלי", Object.keys(myTx || {}).length, ""],
+      [iconScrollDoc, "Divrei Torah", "דברי תורה", divrei.length, "#divrei-torah"], [iconScrollDoc, "Sheets", "דפי מקורות", sheets.length, "#sheets"], [iconScrollDoc, "Themes for divrei Torah", "נושאים", themes.length, "#divrei-torah"], [iconPen, "Your translations", "התרגומים שלי", Object.keys(myTx || {}).length, ""],
       [iconLinkP, "Linked phrases", "ביטויים מקושרים", nPairs, ""], [iconPen, "Your Hebrew layouts", "עיצוב העברית", Object.keys(myHe || {}).length, ""], [iconPen, "Your Hebrew for transliterations", "התעתיקים שלי", Object.keys(myTl || {}).length, ""], [iconSliders, "Settings", "הגדרות", "", ""]];
     return `<ul class="acct-kept">${rows.map(([ic, en, he, n, href]) => `<li>${href ? `<a href="${href}">` : "<span>"}${ic}<span class="en">${en}</span><span class="he">${he}</span>${n !== "" ? `<small>${n}</small>` : ""}${href ? "</a>" : "</span>"}</li>`).join("")}</ul>`;
   }
