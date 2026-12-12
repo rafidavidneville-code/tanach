@@ -2258,21 +2258,128 @@
           drawList(); drawSug();
         };
         $(".she-q", panel).focus();
-      } else if (k === "p") {
-        panel.innerHTML = `<div class="she-ph">Add pesukim <button type="button" class="she-px" aria-label="Close">×</button></div>
-          <form class="she-pf"><input type="text" class="she-pq" placeholder="Bereshit 12:1-3 · בראשית יב א-ג · Tehillim 23" aria-label="Which pesukim" autocomplete="off"><button type="submit">＋ Add</button></form><div class="she-pr" aria-live="polite"></div>`;
-        const inp = $(".she-pq", panel), show = () => { const x = parsePesukim(inp.value); $(".she-pr", panel).textContent = inp.value.trim() ? (x ? shRangeEn(x) + "  ·  " + blockRef({ kind: "verse", s: x.s, items: pesukimOf(x) }).plain : "Not a place in Tanach yet…") : "Or add them from your favourites, or in copy mode (＋ Sheet)."; };
-        inp.addEventListener("input", show); show();
-        panel.onclick = (ev) => { if (ev.target.closest(".she-px")) panel.hidden = true; };
-        $(".she-pf", panel).addEventListener("submit", async (ev) => {
-          ev.preventDefault(); const x = parsePesukim(inp.value); if (!x) { toast("Write a place in Tanach — Bereshit 12:1-3"); return; }
-          const res = sheetAdd(sh, x);
-          if (res === "there") { toast(`${shRangeEn(x)} is already on the sheet`); return; }
-          save(); await sheetLoad([x]); inp.value = ""; show(); drawList(); drawSug(); toast(res === "joined" ? `Joined to the pesukim already on it` : `Added ${shRangeEn(x)}`);
-        });
-        inp.focus();
-      }
+      } else if (k === "p") pesukimPanel(panel, sh, async (x) => {
+        const res = sheetAdd(sh, x);
+        if (res === "there") { toast(`${shRangeEn(x)} is already on the sheet`); return false; }
+        save(); await sheetLoad([x]); drawList(); drawSug(); toast(res === "joined" ? "Joined to the pesukim already on it" : `Added ${shRangeEn(x)}`); return true;
+      });
     };
+  }
+  /* ── adding pesukim to a sheet (the owner, 12 Dec 2026: "improve searching for pesukim with dropdowns, in sheets"):
+     dropdowns (in Hebrew) for the sefer, the parsha (Torah), from perek / pasuk to perek / pasuk, with the pesukim shown
+     as you choose; or type a reference, or words of the pasuk (Hebrew or English — found in all of Tanach, this sefer
+     first): tap a pasuk found to set the dropdowns to it, ＋ to add it at once. Starts after the sheet's last pesukim
+     (else at the sheet's parsha, else where you were reading) and moves on after each add. ── */
+  const PK = { s: null };
+  function pesukimPanel(panel, sh, add) {
+    const B = (s) => book(s), V = (s, c) => B(s).verses[c - 1] || 1;
+    // where to start
+    let st = null;
+    const lastP = [...(sh.items || [])].reverse().find(isP);
+    if (lastP) { const e = { c: lastP.c2 || lastP.c, v: lastP.v2 || lastP.v }, n = nextPasuk(lastP.s, e.c, e.v); st = n.c <= B(lastP.s).verses.length ? { s: lastP.s, c: n.c, v: n.v } : { s: lastP.s, c: e.c, v: e.v }; }
+    else if (PK.s && INDEX.books[PK.s.s]) st = PK.s;
+    else if (sh.auto === "parsha") { const p = parshaById(sh.key); if (p) st = { s: p.range[0], c: p.range[1], v: p.range[2] }; }
+    if (!st) { const l = store.get("last", null); st = l && INDEX.books[l.s] ? { s: l.s, c: l.c || 1, v: l.v || 1 } : { s: "genesis", c: 1, v: 1 }; }
+    const P = { s: st.s, c1: st.c, v1: st.v, c2: st.c, v2: st.v };
+    const num = (n) => plainGem(n);
+    const opts = (n, sel) => Array.from({ length: n }, (_, i) => `<option value="${i + 1}"${i + 1 === sel ? " selected" : ""}>${num(i + 1)}</option>`).join("");
+    panel.innerHTML = `<div class="she-ph">Add pesukim <span class="he">הוספת פסוקים</span><button type="button" class="she-px" aria-label="Close">×</button></div>
+      <div class="pk" dir="rtl">
+        <div class="pk-row">
+          <label class="pk-f pk-sf"><span>ספר</span><select class="pk-s" aria-label="Sefer">${seferOptions()}</select></label>
+          <label class="pk-f pk-pf"><span>פרשה</span><select class="pk-p" aria-label="Parsha"></select></label>
+        </div>
+        <div class="pk-row">
+          <span class="pk-g"><span class="pk-gl">מ־</span><label class="pk-f"><span>פרק</span><select class="pk-c1" aria-label="From perek"></select></label><label class="pk-f"><span>פסוק</span><select class="pk-v1" aria-label="From pasuk"></select></label></span>
+          <span class="pk-g"><span class="pk-gl">עד</span><label class="pk-f"><span>פרק</span><select class="pk-c2" aria-label="To perek"></select></label><label class="pk-f"><span>פסוק</span><select class="pk-v2" aria-label="To pasuk"></select></label></span>
+        </div>
+        <div class="pk-pv" aria-live="polite"></div>
+        <button type="button" class="pk-add"></button>
+      </div>
+      <div class="pk-or">or type a place, or words of a pasuk <span class="he">או חפש</span></div>
+      <form class="she-pf"><input type="search" class="she-pq" placeholder="Bereshit 12:1-3 · תהלים כג · ויאמר אלקים יהי אור · let there be light" aria-label="A place in Tanach, or words of a pasuk" autocomplete="off" enterkeyhint="search"></form>
+      <div class="pk-res" aria-live="polite"></div>`;
+    const $p = (q) => $(q, panel), sS = $p(".pk-s"), sP = $p(".pk-p"), c1 = $p(".pk-c1"), v1 = $p(".pk-v1"), c2 = $p(".pk-c2"), v2 = $p(".pk-v2");
+    const item = () => { const x = { k: "p", s: P.s, c: P.c1, v: P.v1 }; if (P.c2 !== P.c1 || P.v2 !== P.v1) { x.c2 = P.c2; x.v2 = P.v2; } return x; };
+    // the parsha (Torah) the start is in
+    const fillParsha = () => {
+      const ps = INDEX.parshiot.filter((p) => p.range[0] === P.s);
+      $p(".pk-pf").hidden = !ps.length;
+      sP.innerHTML = `<option value="">—</option>` + ps.map((p) => `<option value="${p.id}">${esc(p.he)}</option>`).join("");
+      const at = parshiotAt(P.s, P.c1, P.v1)[0]; sP.value = at ? at.id : "";
+    };
+    let seq = 0;
+    const draw = async () => {
+      const n = B(P.s).verses.length;
+      P.c1 = Math.min(Math.max(1, P.c1), n); P.v1 = Math.min(Math.max(1, P.v1), V(P.s, P.c1));
+      P.c2 = Math.min(Math.max(P.c1, P.c2), n); P.v2 = Math.min(Math.max(1, P.v2), V(P.s, P.c2));
+      if (P.c2 === P.c1 && P.v2 < P.v1) P.v2 = P.v1;
+      sS.value = P.s; c1.innerHTML = opts(n, P.c1); v1.innerHTML = opts(V(P.s, P.c1), P.v1);
+      c2.innerHTML = Array.from({ length: n - P.c1 + 1 }, (_, i) => P.c1 + i).map((c) => `<option value="${c}"${c === P.c2 ? " selected" : ""}>${num(c)}</option>`).join("");
+      const lo = P.c2 === P.c1 ? P.v1 : 1;
+      v2.innerHTML = Array.from({ length: V(P.s, P.c2) - lo + 1 }, (_, i) => lo + i).map((v) => `<option value="${v}"${v === P.v2 ? " selected" : ""}>${num(v)}</option>`).join("");
+      fillParsha();
+      const x = item(), ps = pesukimOf(x), ref = blockRef({ kind: "verse", s: x.s, items: ps, first: ps[0], last: ps[ps.length - 1] }).plain, there = sheetHas(sh, x);
+      const ad = $p(".pk-add"); ad.textContent = there ? `✓ ${ref} — on the sheet` : `＋ הוסף ${ref}`; ad.disabled = there;
+      const my = ++seq, pv = $p(".pk-pv");
+      if (!resolved.get(textUrl(P.s))) { pv.innerHTML = `<span class="pk-ld">טוען…</span>`; await loadText(P.s).catch(() => null); if (my !== seq) return; }
+      const t = resolved.get(textUrl(P.s)); if (!t) { pv.textContent = ""; return; }
+      const line = (c, v) => esc(htmlToText(heText((t.he[c - 1] || [])[v - 1] || "")));
+      pv.innerHTML = ps.length === 1 ? `<p>${line(ps[0].c, ps[0].v)}</p>`
+        : `<p><span class="pk-n">${num(ps[0].v)}</span> ${line(ps[0].c, ps[0].v)}</p>${ps.length > 2 ? `<p class="pk-mid">… ${ps.length - 2} ${ps.length - 2 === 1 ? "פסוק" : "פסוקים"} …</p>` : ""}<p><span class="pk-n">${num(ps[ps.length - 1].v)}</span> ${line(ps[ps.length - 1].c, ps[ps.length - 1].v)}</p>`;
+    };
+    const setTo = (s, c, v, c2, v2) => { P.s = s; P.c1 = c; P.v1 = v; P.c2 = c2 || c; P.v2 = v2 || v; draw(); };
+    sS.addEventListener("change", () => setTo(sS.value, 1, 1));
+    sP.addEventListener("change", () => { const p = parshaById(sP.value); if (p) setTo(p.range[0], p.range[1], p.range[2]); });
+    c1.addEventListener("change", () => { const c = +c1.value; setTo(P.s, c, 1); });
+    v1.addEventListener("change", () => { const v = +v1.value; const keep = P.c2 > P.c1 || P.v2 > v; P.v1 = v; if (!keep) { P.c2 = P.c1; P.v2 = v; } draw(); });
+    c2.addEventListener("change", () => { P.c2 = +c2.value; P.v2 = P.c2 === P.c1 ? Math.max(P.v1, P.v2) : V(P.s, P.c2) < P.v2 ? V(P.s, P.c2) : P.v2; draw(); });
+    v2.addEventListener("change", () => { P.v2 = +v2.value; draw(); });
+    $p(".pk-add").addEventListener("click", async () => {
+      const x = item(); if (!(await add(x))) return;
+      PK.s = { s: P.s, c: P.c1, v: P.v1 };
+      const n = nextPasuk(P.s, P.c2, P.v2); if (n.c <= B(P.s).verses.length) setTo(P.s, n.c, n.v); else draw();   // on to the next pasuk
+    });
+    // typing: a place → the dropdowns go there; words → the pesukim that have them
+    const inp = $p(".she-pq"), res = $p(".pk-res");
+    let tq = 0, fseq = 0;
+    const find = async () => {
+      const q = inp.value.trim(), my = ++fseq;
+      if (!q) { res.innerHTML = ""; return; }
+      const x = parsePesukim(q);
+      if (x) { setTo(x.s, x.c, x.v, x.c2, x.v2); res.innerHTML = `<p class="pk-hint">${esc(shRangeEn(x))} — set above; ＋ to add it.</p>`; return; }
+      // (the Name as people write it: ה׳ / ד׳ / השם → יהוה, אלקים / אלוקים → אלהים)
+      const qn = q.replace(/(^|\s)(?:[הד]['׳"]|השם)(?=\s|$)/g, "$1יהוה").replace(/אלו?ק(?=[יה])/g, "אלה");
+      const { he, en } = findSplit(qn), RX = findRes(he, en);
+      if ((!he || he.replace(/\s/g, "").length < 2) && (!en || en.length < 3)) { res.innerHTML = `<p class="pk-hint">Keep typing…</p>`; return; }
+      res.innerHTML = `<p class="pk-hint">מחפש…</p>`;
+      const [HE, EN] = await Promise.all([he ? fetchJSON("data/search/he.json").catch(() => null) : null, en ? srchGet("data/search/en.json") : null]);
+      if (my !== fseq) return;
+      const books = Object.keys(INDEX.books).filter((b) => !/maccabees/.test(b) || b === P.s), order = [P.s, ...books.filter((b) => b !== P.s)], hits = []; let n = 0;
+      for (const s of order) {
+        const H = HE && HE[s], E = EN && EN[s]; if ((he && !H) || (en && !E)) continue;
+        const chs = H || E;
+        for (let ci = 0; ci < chs.length; ci++) for (let vi = 0; vi < chs[ci].length; vi++) {
+          const th = H ? H[ci][vi] || "" : "", te = E ? ((E[ci] || [])[vi] || "") : "";
+          if ((he && !(th.includes(he) && RX.he.test(th))) || (en && !RX.en.test(te))) continue;
+          n++; if (hits.length < 60) hits.push({ s, c: ci + 1, v: vi + 1, th: th.replace(/ [פס]$/, ""), te });
+        }
+      }
+      res.innerHTML = hits.length ? `<p class="pk-hint">${n > hits.length ? `${n} pesukim — the first ${hits.length}` : `${n} ${n === 1 ? "pasuk" : "pesukim"}`}${n > 1 ? ` (${esc(B(P.s).he)} first)` : ""}</p>` + hits.map((h) => {
+        const x = { k: "p", s: h.s, c: h.c, v: h.v }, on = sheetHas(sh, x);
+        return `<div class="pk-hit" data-s="${h.s}" data-c="${h.c}" data-v="${h.v}"><button type="button" class="pk-go" title="Set the dropdowns to this pasuk"><span class="pk-ref" dir="rtl">${esc(B(h.s).he)} ${num(h.c)}:${num(h.v)}</span><span class="pk-sn" dir="${he ? "rtl" : "ltr"}">${he ? findSnip(h.th, he, 40, RX.he) : findSnipCI(h.te, en, 50, RX.en)}</span></button><button type="button" class="pk-plus" aria-label="Add this pasuk"${on ? " disabled" : ""}>${on ? "✓" : "＋"}</button></div>`;
+      }).join("") : `<p class="pk-hint">No pasuk has ${esc(q)}.</p>`;
+    };
+    inp.addEventListener("input", () => { clearTimeout(tq); tq = setTimeout(find, 260); });
+    $p(".she-pf").addEventListener("submit", (e) => { e.preventDefault(); clearTimeout(tq); find(); inp.blur(); });
+    res.addEventListener("click", async (e) => {
+      const hit = e.target.closest(".pk-hit"); if (!hit) return;
+      const s = hit.dataset.s, c = +hit.dataset.c, v = +hit.dataset.v;
+      if (e.target.closest(".pk-plus")) { const b = e.target.closest(".pk-plus"); if (await add({ k: "p", s, c, v })) { b.textContent = "✓"; b.disabled = true; draw(); } return; }
+      setTo(s, c, v); panel.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    });
+    panel.onclick = (ev) => { if (ev.target.closest(".she-px")) panel.hidden = true; };
+    draw();
   }
   /* "Bereshit 12:1-3", "בראשית יב א-ג", "Tehillim 23", "Shemot 12:40-13:2" → {k: "p", s, c, v, c2, v2} */
   function parsePesukim(q) {
