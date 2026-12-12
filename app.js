@@ -2068,7 +2068,8 @@
     if (x.k === "p") {
       const t = resolved.get(textUrl(x.s)); if (!t) return null;
       const ps = pesukimOf(x), one = ps.every((y) => y.c === ps[0].c);
-      return { kind: "p", ref: blockRef({ kind: "verse", s: x.s, items: ps, first: ps[0], last: ps[ps.length - 1] }).plain, refEn: shRangeEn(x),
+      const ref = blockRef({ kind: "verse", s: x.s, items: ps, first: ps[0], last: ps[ps.length - 1] }).plain;
+      return { kind: "p", ref, refEn: shRangeEn(x), badge: ps.length > 1 ? "פסוקים" : "פסוק", loc: ref.replace(/^\(|\)$/g, "").replace(/, /, " "),
         rows: ps.map((y) => ({ n: ps.length > 1 ? `${one ? "" : plainGem(y.c) + ":"}${plainGem(y.v)}` : "", he: esc(htmlToText(heText((t.he[y.c - 1] || [])[y.v - 1] || ""))),
           en: withEn ? inlineOnly((t.en[y.c - 1] || [])[y.v - 1] || "").replace(/<\/?(b|strong)>/g, "").replace(/(<br>\s*){2,}/g, "<br>").replace(/^(<br>\s*)+|(<br>\s*)+$/g, "") : "" })) };
     }
@@ -2078,29 +2079,32 @@
       const cd = commData(x), he = cd.he; if (!he) return null;
       const en = withEn ? cd.en || "" : "";
       const dh = dhOf(he);
-      return { kind: "c", ref: blockRef({ kind: "comm", s: x.s, c: x.c, v: x.v, cid: x.cid, dh, sec: x.cid === "midrash" ? msecOf(x.s, x.c, x.v, x.i) : null }).plain, refEn: `${cmEn(m, x.s)} on ${refEn(x.s, x.c, x.v)}`,
+      const sec = x.cid === "midrash" ? msecOf(x.s, x.c, x.v, x.i) : null;
+      return { kind: "c", ref: blockRef({ kind: "comm", s: x.s, c: x.c, v: x.v, cid: x.cid, dh, sec }).plain, refEn: `${cmEn(m, x.s)} on ${refEn(x.s, x.c, x.v)}`,
+        badge: cmHe(m, x.s), loc: `${sec ? sec + " · " : ""}על ${book(x.s).he} ${plainGem(x.c)}:${plainGem(x.v)}`,
         rows: [{ he: inlineOnly(markQuotes(heComm(he), pqOf(x.cid, x.s, x.c, x.v, x.i))), en: inlineOnly(en) }] };
     }
     if (x.k === "i") {
       const m = commMeta(x.cid); if (!m || !m.introDir) return null;
       const d = resolved.get(m.introDir + x.s + ".json"), sc = d && d.find((y) => y.key === x.key); if (!sc) return null;
       return { kind: "c", ref: `${introName(m)}${sc.parsha ? `, ${ptagLabel(sc.parsha)[1]}` : ` ${book(x.s).he}`}`, refEn: `${cmEn(m, x.s)} · Introduction`,
+        badge: cmHe(m, x.s), loc: `הקדמה${sc.parsha ? ` · ${ptagLabel(sc.parsha)[1]}` : ` · ${book(x.s).he}`}`,
         rows: [{ he: inlineOnly(heComm(sc.he_p[x.p] || "")), en: withEn ? inlineOnly((sc.en_p || [])[x.p] || "") : "" }] };
     }
     return null;
   }
   function sheetItemHTML(x) {
     const it = sheetItemData(x); if (!it) return `<section class="sh-it sh-missing">Something that isn’t here any more (a dvar Torah deleted, or a source not loaded).</section>`;
-    if (it.kind === "h") return `<h2 class="sh-h" dir="auto">${esc(it.text)}</h2>`;
+    if (it.kind === "h") return `<h2 class="sh-h" dir="auto"><span>${esc(it.text)}</span></h2>`;
     if (it.kind === "n") return htmlToText(it.html) ? `<div class="sh-it sh-note dvar-body">${it.html}</div>` : "";
     if (it.kind === "dt") {
       const d = it.d, [oe, oh] = onLabel(d.on);
-      return `<section class="sh-it sh-dt" data-id="${d.id}"><h2 class="sh-dt-t" dir="auto"><a href="#dvar-${d.id}">${esc(dvTitle(d))}</a></h2>
+      return `<section class="sh-it sh-dt" data-id="${d.id}"><div class="sh-dt-k">Dvar Torah <span class="he">דבר תורה</span></div><h2 class="sh-dt-t" dir="auto"><a href="#dvar-${d.id}">${esc(dvTitle(d))}</a></h2>
           ${dvRabbisOf(d).length || oe ? `<div class="sh-meta">${dvRabbisOf(d).length ? `<span dir="auto">${dvRabbisOf(d).map(esc).join(" · ")}</span>` : ""}${oe ? `<span class="en">${esc(oe)}</span><span class="he">${esc(oh)}</span>` : ""}</div>` : ""}
           <div class="dvar-body">${linkRich(d.html || plainToRich(d.text), d.src || [], d.qs || [])}</div></section>`;
     }
-    return `<section class="sh-it sh-${it.kind}"><div class="sh-ref"><span class="he" dir="rtl">${esc(it.ref)}</span><span class="en">${esc(it.refEn)}</span></div>
-        ${it.rows.map((r) => `<div class="sh-row"><p class="sh-he" dir="rtl">${r.n ? `<span class="sh-num">${esc(r.n)}</span> ` : ""}${r.he}</p>${r.en ? `<p class="sh-en" dir="ltr">${r.en}</p>` : ""}</div>`).join("")}</section>`;
+    return `<section class="sh-it sh-src sh-${it.kind}"><header class="sh-src-h" dir="rtl"><span class="sh-badge">${esc(it.badge || "")}</span><span class="sh-loc">${esc(it.loc || it.ref)}</span><span class="sh-refen" dir="ltr">${esc(it.refEn)}</span></header>
+        ${it.rows.map((r) => `<div class="sh-row">${r.n ? `<span class="sh-num" aria-hidden="true">${esc(r.n)}</span>` : ""}<div class="sh-txt"><p class="sh-he" dir="rtl">${r.he}</p>${r.en ? `<p class="sh-en" dir="ltr">${r.en}</p>` : ""}</div></div>`).join("")}</section>`;
   }
   // a compact line for an item while editing (dvar Torah, pesukim, comment)
   function sheetItemBrief(x) {
@@ -2128,8 +2132,8 @@
         <article class="sheet">
           <div class="dvar-top"><a href="#sheets" class="dvar-back">← Sheets</a>
             <span class="dvar-tools"><button type="button" class="sh-edit">Edit</button><button type="button" class="sh-export" aria-haspopup="menu">Export ▾</button>${edited ? `<button type="button" class="sh-reset" title="Throw away your changes: the sheet made by itself again">Undo my edits</button>` : pure ? "" : `<button type="button" class="sh-del">Delete</button>`}</span></div>
-          <h1 dir="auto">${esc(sh.title)}</h1>${sh.he ? `<div class="sh-he-t">${esc(sh.he)}</div>` : ""}
-          ${sh.sub ? `<div class="sh-subt" dir="auto">${esc(sh.sub)}</div>` : ""}
+          <header class="sh-head"><h1 dir="auto">${esc(sh.title)}</h1>${sh.he ? `<div class="sh-he-t">${esc(sh.he)}</div>` : ""}
+          ${sh.sub ? `<div class="sh-subt" dir="auto">${esc(sh.sub)}</div>` : ""}</header>
           ${pure ? `<p class="sh-autonote">Made by itself from your divrei Torah’s tags — every one that belongs. Edit it and your version takes its place here.</p>` : edited ? `<p class="sh-autonote">Your edited version of the automatic sheet.</p>` : ""}
           ${more.length ? `<div class="sh-more"><span>${more.length} more ${more.length === 1 ? "dvar" : "divrei"} Torah ${more.length === 1 ? "belongs" : "belong"} here: ${more.slice(0, 3).map((x) => { const d = divrei.find((y) => y.id === x.id); return d ? `“${esc(dvTitle(d))}”` : ""; }).filter(Boolean).join(", ")}${more.length > 3 ? "…" : ""}</span><button type="button" class="sh-addmore">＋ Add ${more.length === 1 ? "it" : "them"}</button></div>` : ""}
           ${(sh.items || []).length ? (sh.items || []).map(sheetItemHTML).join("") : `<p class="empty">${pure ? "Nothing here yet." : "Nothing on it yet — tap Edit to add divrei Torah, pesukim, headings and notes; or ＋ beside a dvar Torah, a favourite, or in copy mode."}</p>`}
@@ -2502,6 +2506,7 @@
     const h = [`<h1 dir="auto">${esc(sh.title)}</h1>`];
     if (sh.he) h.push(`<p class="sub" dir="rtl">${esc(sh.he)}</p>`);
     if (sh.sub) h.push(`<p class="sub" dir="auto">${esc(sh.sub)}</p>`);
+    h.push(`<hr class="head-rule">`);
     for (const x of sh.items || []) {
       const it = sheetItemData(x, withEn); if (!it) continue;
       if (it.kind === "h") { h.push(`<h2 dir="auto">${esc(it.text)}</h2>`); continue; }
@@ -2515,40 +2520,58 @@
         body.querySelectorAll(".nq").forEach((q) => q.replaceWith(...q.childNodes));
         body.querySelectorAll("[class]").forEach((el) => { if (!/^(src|q|fs-(s|n|l|xl|xxl))$/.test(el.className)) el.removeAttribute("class"); });
         body.querySelectorAll("[data-n], [data-iso], [role], [tabindex], [title], [aria-label]").forEach((el) => ["data-n", "data-iso", "role", "tabindex", "title", "aria-label"].forEach((k) => el.removeAttribute(k)));
-        h.push(`<h2 dir="auto">${esc(dvTitle(d))}</h2>${meta ? `<p class="meta" dir="auto">${esc(meta)}</p>` : ""}<div class="dt">${body.innerHTML}</div>`);
+        h.push(`<div class="dvt"><p class="kind-l">Dvar Torah · דבר תורה</p><h3 dir="auto">${esc(dvTitle(d))}</h3>${meta ? `<p class="meta" dir="auto">${esc(meta)}</p>` : ""}<div class="dt">${body.innerHTML}</div></div>`);
         continue;
       }
-      let s = `<p class="ref" dir="rtl">${esc(it.ref)}</p>`;
-      for (const r of it.rows) s += `<p class="he" dir="rtl">${r.n ? `<b>${esc(r.n)}.</b> ` : ""}${inlineOnly(r.he)}</p>` + (r.en ? `<p class="en" dir="ltr">${r.en}</p>` : "");
-      h.push(`<div class="src-block">${s}</div>`);
+      let s = `<p class="ref" dir="rtl"><span class="badge">${esc(it.badge || "")}</span> ${esc(it.loc || it.ref)}<span class="refen"> · ${esc(it.refEn)}</span></p>`;
+      it.rows.forEach((r, k) => { s += `<div class="row${k === it.rows.length - 1 ? " last" : ""}"><p class="he" dir="rtl">${r.n ? `<span class="num">${esc(r.n)}</span> ` : ""}${inlineOnly(r.he)}</p>` + (r.en ? `<p class="en" dir="ltr">${r.en}</p>` : "") + `</div>`; });
+      h.push(`<div class="src-block ${it.kind === "p" ? "pas" : `comm${settings.rashiScript !== false ? " rashi" : ""}`}">${s}</div>`);
     }
     const out = richHolder(h.join("\n"));
     out.querySelectorAll(".q").forEach((q) => q.setAttribute("style", "color:#9b2c22;font-weight:bold"));
     return { title: sh.title, html: out.innerHTML };
   }
+  // (the site's colours: accent #7b2d26, gold #a5813b, paper #f6f1e6 / #efe7d6, card #fbf8f1, rules #ddd2bd / #e8dfcc,
+  // ink #221b14 / #5a4f43 / #8a7e6f; Rashi script for the meforshim when the site uses it)
   const SHEET_CSS = `
-    .sheet-doc { font-family: "EB Garamond", Georgia, "Times New Roman", serif; font-size: 12pt; line-height: 1.5; color: #1d1a16; }
-    .sheet-doc [dir="rtl"], .sheet-doc .he { font-family: "Frank Ruhl Libre", "SBL Hebrew", "Taamey Frank CLM", "David", "Times New Roman", serif; font-size: 13.5pt; text-align: right; }
-    .sheet-doc h1 { font-size: 21pt; color: #7a2b22; margin: 0 0 4pt; text-align: center; }
-    .sheet-doc .sub { text-align: center; color: #6b6157; margin: 0 0 14pt; font-style: italic; }
-    .sheet-doc h2 { font-size: 15pt; color: #7a2b22; margin: 18pt 0 3pt; border-bottom: 0.5pt solid #d9cdb8; padding-bottom: 2pt; break-after: avoid; page-break-after: avoid; }
-    .sheet-doc .meta { color: #6b6157; font-size: 10.5pt; margin: 0 0 6pt; }
-    .sheet-doc p { margin: 0 0 6pt; }
-    .sheet-doc .ref { color: #7a2b22; font-weight: 700; margin: 12pt 0 3pt; break-after: avoid; page-break-after: avoid; }
-    .sheet-doc .src-block { break-inside: avoid; page-break-inside: avoid; }
-    .sheet-doc .he { margin: 0 0 2pt; }
-    .sheet-doc .en { color: #3b352e; margin: 0 0 6pt; }
+    .sheet-doc { font-family: "EB Garamond", Georgia, "Times New Roman", serif; font-size: 12pt; line-height: 1.5; color: #221b14; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .sheet-doc [dir="rtl"], .sheet-doc .he { font-family: "Noto Serif Hebrew", "Frank Ruhl Libre", "SBL Hebrew", "David", "Times New Roman", serif; text-align: right; }
+    .sheet-doc h1 { font-size: 23pt; color: #7b2d26; margin: 0 0 2pt; text-align: center; font-weight: 600; }
+    .sheet-doc .sub { text-align: center; color: #5a4f43; margin: 0 0 4pt; font-style: italic; }
+    .sheet-doc .sub[dir="rtl"] { font-family: "Frank Ruhl Libre", "Noto Serif Hebrew", serif; font-style: normal; text-align: center; font-size: 14pt; }
+    .sheet-doc .head-rule { border: 0; border-top: 3px double #a5813b; margin: 8pt 0 14pt; }
+    .sheet-doc h2 { display: flex; align-items: center; gap: 10pt; font-size: 14pt; color: #7b2d26; margin: 18pt 0 8pt; font-weight: 600; text-align: center; break-after: avoid; page-break-after: avoid; }
+    .sheet-doc h2::before, .sheet-doc h2::after { content: ""; flex: 1; border-top: 0.75pt solid #a5813b; }
+    .sheet-doc p { margin: 0 0 4pt; }
+    .sheet-doc .src-block { border: 0.75pt solid #ddd2bd; border-right: 3pt solid #7b2d26; border-radius: 8pt; background: #fbf8f1; margin: 0 0 10pt; overflow: hidden; break-inside: avoid; page-break-inside: avoid; }
+    .sheet-doc .src-block.comm { border-right-color: #a5813b; background: #fbf6ea; }
+    .sheet-doc .ref { margin: 0; padding: 4pt 10pt; background: #efe7d6; border-bottom: 0.75pt solid #ddd2bd; color: #7b2d26; font-weight: 700; font-family: "Frank Ruhl Libre", "Noto Serif Hebrew", serif; font-size: 12pt; }
+    .sheet-doc .badge { display: inline-block; background: #7b2d26; color: #fff; border-radius: 9pt; padding: 0 7pt; font-size: 10pt; font-weight: 700; margin-left: 4pt; }
+    .sheet-doc .comm .badge { background: #a5813b; }
+    .sheet-doc .refen { font-family: "EB Garamond", Georgia, serif; font-weight: 400; color: #8a7e6f; font-size: 10pt; }
+    .sheet-doc .row { padding: 5pt 10pt 6pt; border-bottom: 0.5pt solid #e8dfcc; }
+    .sheet-doc .row.last { border-bottom: 0; }
+    .sheet-doc .row .he { font-size: 14pt; line-height: 1.7; margin: 0 0 2pt; }
+    .sheet-doc .comm .row .he { font-size: 12.5pt; line-height: 1.75; text-align: justify; }
+    .sheet-doc .comm.rashi .row .he { font-family: "Noto Rashi Hebrew", "Noto Serif Hebrew", serif; }
+    .sheet-doc .num { display: inline-block; min-width: 13pt; text-align: center; color: #a5813b; font-family: "Frank Ruhl Libre", serif; font-weight: 700; font-size: 10.5pt; border: 0.75pt solid #a5813b; border-radius: 8pt; padding: 0 3pt; margin-left: 3pt; }
+    .sheet-doc .en { color: #5a4f43; margin: 0; font-size: 11.5pt; }
+    .sheet-doc .dvt { border: 0.75pt solid #ddd2bd; border-top: 2.5pt solid #7b2d26; border-radius: 8pt; background: #fbf8f1; padding: 7pt 12pt 9pt; margin: 0 0 10pt; }
+    .sheet-doc .kind-l { font-size: 8.5pt; letter-spacing: .08em; text-transform: uppercase; color: #8a7e6f; margin: 0 0 1pt; }
+    .sheet-doc h3 { font-size: 15pt; color: #7b2d26; margin: 0 0 2pt; font-weight: 600; break-after: avoid; page-break-after: avoid; }
+    .sheet-doc .meta { color: #5a4f43; font-size: 10.5pt; margin: 0 0 6pt; padding-bottom: 4pt; border-bottom: 0.5pt solid #e8dfcc; }
     .sheet-doc .q { color: #9b2c22; font-weight: 700; }
-    .sheet-doc .src { color: #7a2b22; }
-    .sheet-doc .note { background: #f6f0e4; border-inline-start: 3pt solid #c9a227; padding: 6pt 10pt; margin: 8pt 0; }
+    .sheet-doc .src { color: #7b2d26; }
+    .sheet-doc .note { background: #f5ecd7; border-right: 3pt solid #a5813b; border-radius: 6pt; padding: 6pt 10pt; margin: 0 0 10pt; }
     .sheet-doc table { border-collapse: collapse; margin: 0 0 8pt; }
-    .sheet-doc td, .sheet-doc th { border: 0.5pt solid #b9ab92; padding: 3pt 6pt; vertical-align: top; }
+    .sheet-doc td, .sheet-doc th { border: 0.5pt solid #ddd2bd; padding: 3pt 6pt; vertical-align: top; }
     .sheet-doc ul, .sheet-doc ol { margin: 0 0 6pt; padding-inline-start: 18pt; }
     .sheet-doc .fs-s { font-size: 10.5pt; } .sheet-doc .fs-n { font-size: 12pt; } .sheet-doc .fs-l { font-size: 15pt; } .sheet-doc .fs-xl { font-size: 18pt; } .sheet-doc .fs-xxl { font-size: 22pt; }
-    .sheet-doc blockquote { margin: 0 0 6pt; padding-inline-start: 10pt; border-inline-start: 2pt solid #d9cdb8; }`;
+    .sheet-doc blockquote { margin: 0 0 6pt; padding-inline-start: 10pt; border-inline-start: 2pt solid #ddd2bd; }`;
   function sheetHtmlFile(doc) {
     return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(doc.title)}</title>
-<style>body { margin: 0; background: #fbf8f2; } main { max-width: 780px; margin: 0 auto; padding: 28px 22px 60px; } @page { size: A4; margin: 16mm; } @media print { body { background: none; } main { padding: 0; max-width: none; } }${SHEET_CSS}</style></head>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,600;1,400&family=Frank+Ruhl+Libre:wght@400;700&family=Noto+Rashi+Hebrew:wght@400;600&family=Noto+Serif+Hebrew:wght@400;600&display=swap" rel="stylesheet">
+<style>body { margin: 0; background: #f6f1e6; } main { max-width: 780px; margin: 0 auto; padding: 28px 22px 60px; } @page { size: A4; margin: 16mm; } @media print { body { background: none; } main { padding: 0; max-width: none; } }${SHEET_CSS}</style></head>
 <body><main class="sheet-doc">${doc.html}</main></body></html>`;
   }
   // printing here: the sheet alone on the page (everything else hidden while printing — on an iPad, Print, then
@@ -2593,7 +2616,7 @@
     const SZ = { "fs-s": 20, "fs-n": 24, "fs-l": 30, "fs-xl": 36, "fs-xxl": 44 };
     const run = (t, f) => {
       const he = isHe(t);
-      const pr = (f.b ? "<w:b/><w:bCs/>" : "") + (f.i ? "<w:i/><w:iCs/>" : "") + (f.color ? `<w:color w:val="${f.color}"/>` : "") + (f.sz ? `<w:sz w:val="${f.sz}"/><w:szCs w:val="${f.sz + 2}"/>` : "") + (f.u ? '<w:u w:val="single"/>' : "") + (f.va ? `<w:vertAlign w:val="${f.va}"/>` : "") + (he ? "<w:rtl/>" : "");
+      const pr = (f.b ? "<w:b/><w:bCs/>" : "") + (f.i ? "<w:i/><w:iCs/>" : "") + (f.color ? `<w:color w:val="${f.color}"/>` : "") + (f.sz ? `<w:sz w:val="${f.sz}"/><w:szCs w:val="${f.sz + 2}"/>` : "") + (f.u ? '<w:u w:val="single"/>' : "") + (f.shd ? `<w:shd w:val="clear" w:color="auto" w:fill="${f.shd}"/>` : "") + (f.va ? `<w:vertAlign w:val="${f.va}"/>` : "") + (he ? "<w:rtl/>" : "");
       return `<w:r>${pr ? `<w:rPr>${pr}</w:rPr>` : ""}<w:t xml:space="preserve">${xe(t)}</w:t></w:r>`;
     };
     const runsOf = (node, f, acc) => {
@@ -2609,7 +2632,10 @@
         if (tag === "i" || tag === "em") g.i = true;
         if (tag === "u") g.u = true;
         if (tag === "sup") g.va = "superscript"; if (tag === "sub") g.va = "subscript";
-        if (/\bq\b/.test(cl)) { g.color = "9B2C22"; g.b = true; } else if (/\bsrc\b/.test(cl)) g.color = "7A2B22";
+        if (/\bq\b/.test(cl)) { g.color = "9B2C22"; g.b = true; } else if (/\bsrc\b/.test(cl)) g.color = "7B2D26";
+        if (/\bbadge\b/.test(cl)) { g.color = "FFFFFF"; g.b = true; g.shd = n.closest(".comm") ? "A5813B" : "7B2D26"; g.sz = 20; }
+        if (/\brefen\b/.test(cl)) { g.color = "8A7E6F"; g.b = false; g.sz = 19; }
+        if (/\bnum\b/.test(cl)) { g.color = "A5813B"; g.b = true; g.sz = 21; }
         const fs = /\bfs-(s|n|l|xl|xxl)\b/.exec(cl); if (fs) g.sz = SZ["fs-" + fs[1]];
         runsOf(n, g, acc);
       }
@@ -2641,16 +2667,32 @@
       }
       body.push(x + "</w:tbl>");
     };
+    /* a source (pesukim, a meforash): a framed table — its reference on a tinted first row, then a row for each pasuk
+       or comment with a line between, a thick edge on the right in the site's red (pesukim) or gold (meforshim) */
+    const srcTable = (el) => {
+      const comm = /\bcomm\b/.test(el.className), edge = comm ? "A5813B" : "7B2D26", tint = comm ? "FBF6EA" : "FBF8F1";
+      const b = (side, sz, color) => `<w:${side} w:val="single" w:sz="${sz}" w:space="0" w:color="${color}"/>`;
+      let x = `<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/><w:tblBorders>${b("top", 4, "DDD2BD")}${b("left", 4, "DDD2BD")}${b("bottom", 4, "DDD2BD")}${b("right", 24, edge)}${b("insideH", 4, "E8DFCC")}</w:tblBorders><w:tblCellMar><w:top w:w="60" w:type="dxa"/><w:left w:w="160" w:type="dxa"/><w:bottom w:w="60" w:type="dxa"/><w:right w:w="160" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid><w:gridCol/></w:tblGrid>`;
+      const cell = (fill, make, keepNext) => { const keep = body.length; make(); const ps = body.splice(keep).join("") || "<w:p/>"; x += `<w:tr><w:trPr><w:cantSplit/></w:trPr><w:tc><w:tcPr><w:shd w:val="clear" w:color="auto" w:fill="${fill}"/></w:tcPr>${keepNext ? ps.replace(/<w:pPr>/g, "<w:pPr><w:keepNext/>") : ps}</w:tc></w:tr>`; };
+      for (const k of el.children) {
+        if (k.matches("p.ref")) cell("EFE7D6", () => para(k, "Ref"), true);
+        else if (k.matches(".row")) cell(tint, () => { for (const q of k.children) para(q, q.matches(".he") ? (comm ? "CommHe" : "PasukHe") : "EnText"); });
+      }
+      body.push(x + "</w:tbl>", `<w:p><w:pPr><w:spacing w:after="0" w:line="160" w:lineRule="exact"/></w:pPr></w:p>`);
+    };
     const walk = (root) => {
       for (const el of root.children) {
         const tag = el.tagName.toLowerCase(), cl = el.className || "";
+        if (tag === "div" && /\bsrc-block\b/.test(cl)) { srcTable(el); continue; }
+        if (tag === "hr") { body.push(`<w:p><w:pPr><w:pBdr><w:bottom w:val="double" w:sz="6" w:space="1" w:color="A5813B"/></w:pBdr><w:spacing w:after="240"/></w:pPr></w:p>`); continue; }
+        if (tag === "p" && /\bkind-l\b/.test(cl)) { para(el, "Kind"); continue; }
         if (tag === "h1") para(el, "Title");
         else if (tag === "h2") para(el, "Heading1");
         else if (tag === "h3") para(el, "Heading2");
         else if (tag === "ul" || tag === "ol") list(el, 0);
         else if (tag === "table") table(el);
         else if (tag === "blockquote") para(el, "Quote");
-        else if (tag === "div" || tag === "section") { if (/\bnote\b/.test(cl)) { const keep = body.length; walk(el); for (let k = keep; k < body.length; k++) body[k] = body[k].replace("<w:pPr>", '<w:pPr><w:shd w:val="clear" w:color="auto" w:fill="F6F0E4"/>'); } else walk(el); }
+        else if (tag === "div" || tag === "section") { if (/\bnote\b/.test(cl)) { const keep = body.length; walk(el); for (let k = keep; k < body.length; k++) body[k] = body[k].replace("<w:pPr>", '<w:pPr><w:shd w:val="clear" w:color="auto" w:fill="F5ECD7"/>'); } else walk(el); }
         else if (tag === "p") para(el, /\bsub\b/.test(cl) ? "Subtitle" : /\bmeta\b/.test(cl) ? "Meta" : /\bref\b/.test(cl) ? "Ref" : /\ben\b/.test(cl) ? "EnText" : "");
         else para(el, "");
       }
@@ -2661,13 +2703,16 @@
     const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles ${W}>
 <w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Georgia" w:hAnsi="Georgia" w:eastAsia="Georgia" w:cs="Times New Roman"/><w:sz w:val="22"/><w:szCs w:val="26"/><w:lang w:val="en-GB" w:bidi="he-IL"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="100" w:line="288" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>
 <w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>
-${style("Title", "Title", '<w:jc w:val="center"/><w:spacing w:after="60"/>', '<w:b/><w:bCs/><w:color w:val="7A2B22"/><w:sz w:val="40"/><w:szCs w:val="44"/>', "<w:qFormat/>")}
-${style("Subtitle", "Subtitle", '<w:jc w:val="center"/><w:spacing w:after="240"/>', '<w:i/><w:color w:val="6B6157"/><w:sz w:val="22"/><w:szCs w:val="26"/>', "<w:qFormat/>")}
-${style("Heading1", "heading 1", '<w:keepNext/><w:spacing w:before="320" w:after="60"/><w:pBdr><w:bottom w:val="single" w:sz="4" w:space="2" w:color="D9CDB8"/></w:pBdr><w:outlineLvl w:val="0"/>', '<w:b/><w:bCs/><w:color w:val="7A2B22"/><w:sz w:val="30"/><w:szCs w:val="34"/>', "<w:qFormat/>")}
-${style("Heading2", "heading 2", '<w:keepNext/><w:spacing w:before="200" w:after="40"/><w:outlineLvl w:val="1"/>', '<w:b/><w:bCs/><w:sz w:val="26"/><w:szCs w:val="30"/>', "<w:qFormat/>")}
-${style("Meta", "Meta", '<w:spacing w:after="120"/>', '<w:color w:val="6B6157"/><w:sz w:val="20"/><w:szCs w:val="22"/>')}
-${style("Ref", "Reference", '<w:keepNext/><w:spacing w:before="200" w:after="40"/>', '<w:b/><w:bCs/><w:color w:val="7A2B22"/><w:sz w:val="22"/><w:szCs w:val="26"/>')}
-${style("EnText", "English", '<w:spacing w:after="140"/>', '<w:color w:val="3B352E"/>')}
+${style("Title", "Title", '<w:jc w:val="center"/><w:spacing w:after="40"/>', '<w:b/><w:bCs/><w:color w:val="7B2D26"/><w:sz w:val="44"/><w:szCs w:val="48"/>', "<w:qFormat/>")}
+${style("Subtitle", "Subtitle", '<w:jc w:val="center"/><w:spacing w:after="60"/>', '<w:i/><w:color w:val="5A4F43"/><w:sz w:val="23"/><w:szCs w:val="28"/>', "<w:qFormat/>")}
+${style("Heading1", "heading 1", '<w:keepNext/><w:jc w:val="center"/><w:spacing w:before="300" w:after="140"/><w:pBdr><w:bottom w:val="single" w:sz="6" w:space="3" w:color="A5813B"/></w:pBdr><w:outlineLvl w:val="0"/>', '<w:b/><w:bCs/><w:color w:val="7B2D26"/><w:sz w:val="28"/><w:szCs w:val="32"/>', "<w:qFormat/>")}
+${style("Heading2", "heading 2", '<w:keepNext/><w:spacing w:before="0" w:after="40"/><w:outlineLvl w:val="1"/>', '<w:b/><w:bCs/><w:color w:val="7B2D26"/><w:sz w:val="30"/><w:szCs w:val="34"/>', "<w:qFormat/>")}
+${style("Kind", "Kind", '<w:keepNext/><w:spacing w:before="240" w:after="0"/><w:pBdr><w:top w:val="single" w:sz="18" w:space="6" w:color="7B2D26"/></w:pBdr>', '<w:caps/><w:color w:val="8A7E6F"/><w:sz w:val="17"/><w:szCs w:val="19"/><w:spacing w:val="16"/>')}
+${style("PasukHe", "Pasuk", '<w:jc w:val="right"/><w:spacing w:after="40" w:line="300" w:lineRule="auto"/>', '<w:sz w:val="28"/><w:szCs w:val="30"/>')}
+${style("CommHe", "Meforash", '<w:jc w:val="both"/><w:spacing w:after="40" w:line="300" w:lineRule="auto"/>', '<w:sz w:val="24"/><w:szCs w:val="26"/>')}
+${style("Meta", "Meta", '<w:spacing w:after="120"/><w:pBdr><w:bottom w:val="single" w:sz="4" w:space="3" w:color="E8DFCC"/></w:pBdr>', '<w:color w:val="5A4F43"/><w:sz w:val="20"/><w:szCs w:val="22"/>')}
+${style("Ref", "Reference", '<w:keepNext/><w:spacing w:before="0" w:after="0"/>', '<w:b/><w:bCs/><w:color w:val="7B2D26"/><w:sz w:val="23"/><w:szCs w:val="27"/>')}
+${style("EnText", "English", '<w:spacing w:after="40"/>', '<w:color w:val="5A4F43"/><w:sz w:val="21"/>')}
 ${style("Quote", "Quote", '<w:ind w:left="360" w:right="360"/>', "")}
 ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextualSpacing/>', "")}
 <w:style w:type="table" w:styleId="TableGrid"><w:name w:val="Table Grid"/><w:tblPr><w:tblBorders><w:top w:val="single" w:sz="4" w:space="0" w:color="B9AB92"/><w:left w:val="single" w:sz="4" w:space="0" w:color="B9AB92"/><w:bottom w:val="single" w:sz="4" w:space="0" w:color="B9AB92"/><w:right w:val="single" w:sz="4" w:space="0" w:color="B9AB92"/><w:insideH w:val="single" w:sz="4" w:space="0" w:color="B9AB92"/><w:insideV w:val="single" w:sz="4" w:space="0" w:color="B9AB92"/></w:tblBorders><w:tblCellMar><w:left w:w="100" w:type="dxa"/><w:right w:w="100" w:type="dxa"/></w:tblCellMar></w:tblPr></w:style>

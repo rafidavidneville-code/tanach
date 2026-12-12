@@ -1779,31 +1779,61 @@ a.dc-tag:hover { color: var(--accent); }
 .sh-t { color: var(--accent); font-size: 1.02rem; line-height: 1.3; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
 .sh-cnt { font-size: .76rem; color: var(--ink-3); }
 .sh-sub { font-size: .84rem; color: var(--ink-2); font-style: italic; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sheet { max-width: 780px; margin: 0 auto; }
-.sheet h1 { font-size: 1.7rem; color: var(--accent); margin: 10px 0 0; text-align: center; font-weight: 600; }
-.sh-he-t { text-align: center; font-family: var(--f-he-display); font-size: 1.2rem; color: var(--ink-2); }
-.sh-subt { text-align: center; color: var(--ink-2); font-style: italic; margin-top: 2px; }
-.sh-autonote { text-align: center; font-size: .82rem; color: var(--ink-3); margin: 6px 0 0; }
-.sheet .sh-h { font-size: 1.15rem; color: var(--accent); margin: 26px 0 4px; padding-bottom: 3px; border-bottom: 1px solid var(--rule); font-weight: 600; }
-.sh-it { margin: 16px 0; }
-.sh-dt { padding-top: 4px; }
-.sh-dt-t { font-size: 1.2rem; margin: 0 0 2px; font-weight: 600; }
-.sh-dt-t a { color: var(--ink); text-decoration: none; }
-.sh-dt-t a:hover { color: var(--accent); }
-.sh-meta { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: .88rem; color: var(--ink-2); margin-bottom: 8px; }
-.sh-meta .he { font-family: var(--f-he-display); }
-.sh-ref { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; font-size: .86rem; color: var(--accent); border-bottom: 1px dotted var(--rule); padding-bottom: 3px; margin-bottom: 6px; }
-.sh-ref .he { font-family: var(--f-he-display); font-size: 1rem; font-weight: 600; }
-.sh-ref .en { color: var(--ink-3); }
-.sh-p, .sh-c { break-inside: avoid; }
-.sh-row { margin-bottom: 6px; }
-.sh-he { font-family: var(--f-he); font-size: 1.25rem; line-height: 1.75; margin: 0; text-align: right; }
-.sh-c .sh-he { font-size: 1.1rem; }
-.sh-num { color: var(--ink-3); font-size: .8em; }
-.sh-en { font-family: var(--f-en); font-size: 1.02rem; line-height: 1.55; color: var(--ink-2); margin: 2px 0 0; }
-.sh-it.sh-note { background: color-mix(in srgb, var(--gold) 8%, var(--card)); border-inline-start: 3px solid var(--gold); padding: 8px 14px; border-radius: 0 8px 8px 0; }
-.sh-missing { color: var(--ink-3); font-style: italic; font-size: .9rem; }
+/* a sheet, in the site's colours (12 Dec 2026, the owner: "nicer with the colours of the website and clear separations
+   between pesukim and also Rashi"): a title over a gold double rule; each source its own block — pesukim with a red
+   edge, a meforash with a gold edge and its own tint (Rashi script when the site uses it) — its name and place on a
+   tinted strip, every pasuk / comment on its own row with a line between; a dvar Torah a card with a red top */
+.sheet { max-width: 800px; margin: 0 auto; }
 .sheet .dvar-top { margin-bottom: 4px; }
+.sh-head { text-align: center; padding: 6px 0 12px; margin-bottom: 18px; border-bottom: 3px double var(--gold); }
+.sheet h1 { font-family: var(--f-en); font-size: 2rem; line-height: 1.2; color: var(--accent); margin: 8px 0 0; font-weight: 600; letter-spacing: .005em; }
+.sh-he-t { font-family: var(--f-he-display); font-size: 1.3rem; color: var(--ink-2); margin-top: 2px; }
+.sh-subt { color: var(--ink-2); font-style: italic; margin-top: 4px; font-family: var(--f-en); font-size: 1.05rem; }
+.sh-autonote { text-align: center; font-size: .82rem; color: var(--ink-3); margin: -8px 0 14px; }
+.sh-it { margin: 0 0 16px; }
+/* headings: centred between gold lines */
+.sheet .sh-h { display: flex; align-items: center; gap: 14px; margin: 28px 0 14px; font-family: var(--f-en); font-size: 1.25rem; font-weight: 600; color: var(--accent); text-align: center; border: 0; padding: 0; }
+.sheet .sh-h::before, .sheet .sh-h::after { content: ""; flex: 1; border-top: 1px solid color-mix(in srgb, var(--gold) 70%, transparent); }
+.sheet .sh-h span { flex: 0 1 auto; max-width: 80%; }
+/* a source: pesukim or a meforash */
+.sh-src { border: 1px solid var(--rule); border-right: 4px solid var(--accent); border-radius: 14px; background: var(--card); overflow: hidden; box-shadow: 0 1px 2px rgba(60,40,20,.05); break-inside: avoid; }
+.sh-src.sh-c { border-right-color: var(--gold); background: color-mix(in srgb, var(--gold) 5%, var(--card)); }
+.sh-src-h { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 10px; padding: 7px 14px 7px 12px; background: color-mix(in srgb, var(--paper-2) 80%, var(--card)); border-bottom: 1px solid var(--rule); }
+.sh-badge { flex: none; font-family: var(--f-he-display); font-size: .86rem; font-weight: 700; line-height: 1.5; color: #fff; background: var(--accent); border-radius: 999px; padding: 0 10px; }
+.sh-c .sh-badge { background: var(--gold); }
+[data-theme="dark"] .sh-badge { color: #1e1914; }
+.sh-loc { font-family: var(--f-he-display); font-size: 1.05rem; font-weight: 600; color: var(--accent); }
+.sh-c .sh-loc { color: color-mix(in srgb, var(--gold) 55%, var(--ink)); }
+.sh-refen { margin-inline-start: auto; font-family: var(--f-en); font-size: .86rem; color: var(--ink-3); }
+.sh-row { display: flex; align-items: flex-start; gap: 10px; padding: 11px 16px 12px; direction: rtl; }
+.sh-row + .sh-row { border-top: 1px solid var(--rule-2); }
+.sh-num { flex: none; min-width: 1.7em; height: 1.7em; margin-top: .35em; padding: 0 3px; box-sizing: border-box; border: 1px solid color-mix(in srgb, var(--gold) 70%, transparent); border-radius: 999px; color: var(--gold); font-family: var(--f-he-display); font-weight: 700; font-size: .82rem; display: inline-flex; align-items: center; justify-content: center; }
+.sh-txt { flex: 1; min-width: 0; }
+.sh-he { margin: 0; font-family: var(--f-he); font-size: var(--he-size); line-height: 1.85; text-align: right; color: var(--ink); }
+.sh-c .sh-he { font-family: var(--f-rashi); font-size: calc(var(--rashi-size) * 1.12); line-height: 1.85; text-align: justify; }
+.rashi-plain .sh-c .sh-he { font-family: var(--f-he); }
+.sh-c .sh-he b { color: var(--ink); }
+.sh-en { direction: ltr; text-align: left; margin: 6px 0 0; font-family: var(--f-en); font-size: var(--en-size); line-height: 1.55; color: var(--ink-2); }
+.sh-c .sh-en { font-size: calc(var(--en-size) * .95); }
+/* a dvar Torah */
+.sh-dt { border: 1px solid var(--rule); border-top: 3px solid var(--accent); border-radius: 14px; background: var(--card); padding: 12px 18px 14px; box-shadow: 0 1px 2px rgba(60,40,20,.05); }
+.sh-dt-k { font-size: .7rem; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); }
+.sh-dt-k .he { font-family: var(--f-he-display); letter-spacing: 0; text-transform: none; margin-inline-start: 4px; font-size: .85rem; }
+.sh-dt-t { font-family: var(--f-en); font-size: 1.35rem; line-height: 1.25; margin: 2px 0 4px; font-weight: 600; }
+.sh-dt-t a { color: var(--accent); text-decoration: none; }
+.sh-dt-t a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.sh-meta { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: .88rem; color: var(--ink-2); padding-bottom: 8px; margin-bottom: 10px; border-bottom: 1px solid var(--rule-2); }
+.sh-meta .he { font-family: var(--f-he-display); }
+/* a note */
+.sh-it.sh-note { background: color-mix(in srgb, var(--gold) 9%, var(--card)); border: 1px solid color-mix(in srgb, var(--gold) 30%, var(--rule)); border-right: 4px solid var(--gold); padding: 10px 16px; border-radius: 12px; }
+.sh-missing { color: var(--ink-3); font-style: italic; font-size: .9rem; }
+@media (max-width: 600px) {
+  .sheet h1 { font-size: 1.6rem; }
+  .sh-src-h { padding: 6px 12px 6px 10px; }
+  .sh-refen { flex-basis: 100%; margin-inline-start: 0; text-align: left; font-size: .8rem; }
+  .sh-row { padding: 10px 12px 11px; gap: 8px; }
+  .sh-dt { padding: 10px 14px 12px; }
+}
 /* editing a sheet */
 .sheet-edit .dvar-top { position: sticky; top: var(--topbar-h); z-index: 6; background: var(--paper); padding: 6px 0; }
 .sh-saved { flex: 1; text-align: center; font-size: .8rem; color: var(--ink-3); }
