@@ -1056,7 +1056,7 @@
         const s = Math.max(0, x.a - st), e = Math.min(node.data.length, x.b - st);
         const mid = node.splitText(s); mid.splitText(e - s);
         if (x.qOnly) { const sp = document.createElement("span"); sp.className = "dt-qt"; mid.parentNode.insertBefore(sp, mid); sp.appendChild(mid); continue; }   // a pasuk's words beside their reference: red
-        const a = document.createElement("a"); a.className = "dt-src" + (srcFav(x) ? " fav" : "") + (srcIsQuote(x, x.q) ? " dt-q" : ""); a.href = "#"; a.dataset.n = n; a.title = srcLabel(x)[0];
+        const a = document.createElement("a"); a.className = "dt-src" + (x.k === "d" ? " dt-dv" : "") + (srcFav(x) ? " fav" : "") + (srcIsQuote(x, x.q) ? " dt-q" : ""); a.href = x.k === "d" ? `#dvar-${x.id}` : "#"; a.dataset.n = n; a.title = srcLabel(x)[0];
         mid.parentNode.insertBefore(a, mid); a.appendChild(mid);
       }
     }
@@ -1773,7 +1773,8 @@
     while ((m = PASUK_SAYS.exec(text))) { const a = m.index, b = a + m[0].length; if (!covered(a, b) && !out.some((y) => a < y.b && y.a < b)) mentions.push({ kind: "p", a, b }); }
     mentions.sort((x, y) => x.a - y.a);
     return {
-      src: out.map((x) => { const o = x.k === "i" ? { k: "i", s: x.s, cid: x.cid, key: x.key, parsha: x.parsha || null, c: x.c || null, t: x.t, a: x.a, b: x.b } : x.k === "c" ? { k: "c", s: x.s, c: x.c, v: x.v, cid: x.cid, i: x.i, a: x.a, b: x.b } : { k: "p", s: x.s, c: x.c, v: x.v, a: x.a, b: x.b }; if (x.m) o.m = 1; if (x.k === "p" && x.quote && !x.ref) o.qt = 1; if (x.more) o.more = x.more; o.q = text0.slice(x.a, x.b); return o; }),
+      src: out.map((x) => { if (x.k === "d") return { k: "d", id: x.id, a: x.a, b: x.b, m: 1, q: text0.slice(x.a, x.b) };
+        const o = x.k === "i" ? { k: "i", s: x.s, cid: x.cid, key: x.key, parsha: x.parsha || null, c: x.c || null, t: x.t, a: x.a, b: x.b } : x.k === "c" ? { k: "c", s: x.s, c: x.c, v: x.v, cid: x.cid, i: x.i, a: x.a, b: x.b } : { k: "p", s: x.s, c: x.c, v: x.v, a: x.a, b: x.b }; if (x.m) o.m = 1; if (x.k === "p" && x.quote && !x.ref) o.qt = 1; if (x.more) o.more = x.more; o.q = text0.slice(x.a, x.b); return o; }),
       mentions: mentions.map((x) => Object.assign(x, { q: text0.slice(x.a, x.b) })),
       quotes: qspans.filter((x) => !out.some((y) => x.a < y.b && y.a < x.b)).map((x) => ({ a: x.a, b: x.b, q: text0.slice(x.a, x.b) })),
     };
@@ -1806,14 +1807,15 @@
     }
     return out;
   }
-  const srcKey = (x) => (x.k === "i" ? `i:${x.cid}:${x.s}:${x.key}` : x.k === "c" ? `c:${x.cid}:${x.s}:${x.c}:${x.v}:${x.i}` : `p:${x.s}:${x.c}:${x.v || ""}`);
+  const srcKey = (x) => (x.k === "d" ? `d:${x.id}` : x.k === "i" ? `i:${x.cid}:${x.s}:${x.key}` : x.k === "c" ? `c:${x.cid}:${x.s}:${x.c}:${x.v}:${x.i}` : `p:${x.s}:${x.c}:${x.v || ""}`);
   function srcLabel(x) {
+    if (x.k === "d") { const d = divrei.find((y) => y.id === x.id), t = d ? dvTitle(d) : "(deleted)"; return [`Dvar Torah: ${t}`, `דבר תורה: ${t}`]; }
     if (x.k === "i") { const m = commMeta(x.cid) || { en: "", he: "" }, t = x.t || ["Introduction", "הקדמה"]; return [`${m.en} · ${t[0]}`, `${m.he} · ${t[1]}`]; }
     const ref = x.v ? [refEn(x.s, x.c, x.v), refHe(x.s, x.c, x.v)] : [`${book(x.s).en} ${x.c}`, `${book(x.s).he} ${plainGem(x.c)}`];
     if (x.k !== "c") return ref;
     const m = commMeta(x.cid); return [`${cmEn(m, x.s)} on ${ref[0]}`, `${cmHe(m, x.s)} על ${ref[1]}`];
   }
-  const srcFav = (x) => (x.k === "c" ? isCommFav(x.cid, x.s, x.c, x.v, x.i) : x.v ? isFav(x.s, x.c, x.v) : false);
+  const srcFav = (x) => (x.k === "d" ? false : x.k === "c" ? isCommFav(x.cid, x.s, x.c, x.v, x.i) : x.v ? isFav(x.s, x.c, x.v) : false);
   const dvarDate = (t) => { try { return new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }); } catch { return ""; } };
   function sourcesListHTML(d) {
     const seen = new Set(), rows = [];
@@ -1826,7 +1828,7 @@
   function wireDvarSources(root, d) {
     root.addEventListener("click", (e) => {
       const o = e.target.closest(".dt-src, .dt-open");
-      if (o) { e.preventDefault(); const x = d.src[+o.dataset.n]; if (x) openSource(x.k === "i" ? { k: "i", s: x.s, cid: x.cid, key: x.key, parsha: x.parsha, c: x.c, p: 0 } : x.k === "c" ? { s: x.s, c: x.c, v: x.v, cid: x.cid, i: x.i } : { s: x.s, c: x.c, v: x.v || null }); return; }
+      if (o) { e.preventDefault(); const x = d.src[+o.dataset.n]; if (x && x.k === "d") { noteBack(); location.hash = `#dvar-${x.id}`; return; } if (x) openSource(x.k === "i" ? { k: "i", s: x.s, cid: x.cid, key: x.key, parsha: x.parsha, c: x.c, p: 0 } : x.k === "c" ? { s: x.s, c: x.c, v: x.v, cid: x.cid, i: x.i } : { s: x.s, c: x.c, v: x.v || null }); return; }
       const fb = e.target.closest("[data-favsrc]");
       if (fb) {
         const x = d.src[+fb.dataset.favsrc];
@@ -2052,7 +2054,8 @@
   }
   /* ── a sheet: read it, edit it (cleanly, in place), print it or export it ── */
   let SHEET_EDIT = null;
-  const SHEET_DF = { q: "", sec: "", sefer: "", parsha: "", c: "", v: "", rabbi: "", th: "", chag: "", mef: "", intro: "" };   // (the filters of "＋ Dvar Torah", kept while you're here)
+  const SHEET_DF = { q: "", sec: "", sefer: "", parsha: "", c: "", v: "", rabbi: "", th: "", chag: "", mef: "", intro: "" };
+  const LINK_DF = { q: "", sec: "", sefer: "", parsha: "", c: "", v: "", rabbi: "", th: "", chag: "", mef: "", intro: "" };   // (linking to a dvar Torah)   // (the filters of "＋ Dvar Torah", kept while you're here)
   // a pasuk's or a comment's HTML kept to bold, italic and underline (no footnotes, links or classes)
   function inlineOnly(h) {
     const t = richHolder(h || "");
@@ -3178,6 +3181,8 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
           <div class="dvar-body">${linkRich(d.html || plainToRich(d.text), d.src || [], d.qs || [])}</div>
           <h2 class="dvar-sh">Sources <span class="he">מקורות</span></h2>
           <div class="dvar-srcs">${sourcesListHTML(d)}</div>
+          ${(() => { const from = divrei.filter((y) => y.id !== d.id && (y.src || []).some((x) => x.k === "d" && x.id === d.id));
+            return from.length ? `<h2 class="dvar-sh">Linked from <span class="he">מקושר מ־</span></h2><div class="dvar-srcs">${from.map((y) => `<div class="dt-srow"><a href="#dvar-${y.id}" class="dt-from"><span class="en" dir="auto">${esc(dvTitle(y))}</span><span class="he" dir="auto">${esc(dvRabbisOf(y).join(" · "))}</span></a></div>`).join("")}</div>` : ""; })()}
         </article>
       </div>`;
     wireDvarSources($(".dvar", app), d);
@@ -3893,14 +3898,40 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       panel.hidden = false;
       // the perek and pasuk boxes are read as they are typed; only what is shown under them is redrawn
       const readCV = () => { const ci = $(".dvp-c", panel), vi = $(".dvp-v", panel); if (ci) P.c = numOf(ci.value) || null; if (vi) P.v = numOf(vi.value) || null; };
+      /* another dvar Torah (the owner, 13 Dec 2026: "add ability to link text in a dvar Torah to another dvar Torah, with
+         all dvar Torah searches included in the linking process"): the Divrei Torah page's search and filters */
+      const drawDv = () => {
+        const F = LINK_DF, all = divrei.filter((y) => !d || y.id !== d.id).sort(byDv);
+        const list = () => {
+          const hits = all.filter((y) => onMatches(y, F) && dvTextMatch(y, F.q));
+          return hits.length ? `<div class="sp-count">${hits.length} of ${all.length}</div>` + hits.slice(0, 120).map((y) => {
+            const tags = [...dvThemes(y).map((id) => themeOf(id).name), ...dvChag(y).map((c) => (chagOf(c) || [])[1]), ...dvMef(y).map((m) => `Explains ${(mefOf(m) || [])[1]}`), (y.on || {}).intro ? "Introduction" : ""].filter(Boolean);
+            return `<button type="button" class="she-pick dvp-dt${P.dt === y.id ? " on" : ""}" data-dt="${y.id}"><b dir="auto">${esc(dvTitle(y))}</b><small dir="auto">${esc([dvRabbisOf(y).join(" · "), onLabel(y.on)[0]].filter(Boolean).join(" · "))}</small>${tags.length ? `<span class="she-tags">${tags.map((x) => `<span class="dc-tag" dir="auto">${esc(x)}</span>`).join("")}</span>` : ""}<span>${P.dt === y.id ? "✓" : ""}</span></button>`;
+          }).join("") : `<p class="dv-note" dir="ltr">${all.length ? "Nothing matches." : "There are no other divrei Torah yet."}</p>`;
+        };
+        const cms = commsOf(P.s), ics = introsOf(P.s);
+        panel.innerHTML = `<div class="dv-pick dv-pick-dt">
+            <div class="dv-pq" dir="auto">Link “${esc(t.slice(a, b).slice(0, 90))}” to…</div>
+            ${chipsHTML(cms, ics)}
+            <input type="search" class="dvp-q she-q" value="${esc(F.q)}" placeholder="Search — title, text, Rabbi, theme…  חיפוש" aria-label="Search your divrei Torah" autocomplete="off">
+            ${dvFiltersHTML(F, all, true)}
+            <div class="dvp-dts">${list()}</div>
+            <div class="dv-btns"><button type="button" class="dvp-ok"${P.dt ? "" : " disabled"}>Link</button><button type="button" class="dvp-x">Cancel</button></div>
+          </div>`;
+        const redraw = () => { $(".dvp-dts", panel).innerHTML = list(); };
+        dvFiltersWire(panel, F, redraw, drawDv);
+        let tq = 0; $(".dvp-q", panel).addEventListener("input", (ev) => { F.q = ev.target.value; clearTimeout(tq); tq = setTimeout(redraw, 150); });
+      };
+      const chipsHTML = (cms, ics) => `<div class="sp-chips"><button type="button" data-k="p" class="${P.k === "p" ? "on" : ""}">A pasuk <span class="he">פסוק</span></button><button type="button" data-k="c" class="${P.k === "c" ? "on" : ""}" ${cms.length ? "" : "disabled"}>A meforash <span class="he">מפרש</span></button><button type="button" data-k="i" class="${P.k === "i" ? "on" : ""}" ${ics.length ? "" : "disabled"}>An introduction <span class="he">הקדמה</span></button><button type="button" data-k="d" class="${P.k === "d" ? "on" : ""}" title="Another of your divrei Torah">A dvar Torah <span class="he">דבר תורה</span></button></div>`;
       const drawAll = () => {
+        if (P.k === "d") { drawDv(); return; }
         const cms = commsOf(P.s), ics = introsOf(P.s);
         if (P.k === "c" && !cms.some((cm) => cm.id === P.cid)) P.cid = cms[0] ? cms[0].id : "";
         if (P.k === "i" && !ics.some((cm) => cm.id === P.cid)) P.cid = ics[0] ? ics[0].id : "";
         const ms = P.k === "c" ? cms : P.k === "i" ? ics : [];
         panel.innerHTML = `<div class="dv-pick">
             <div class="dv-pq" dir="auto">Link “${esc(t.slice(a, b).slice(0, 90))}” to…</div>
-            <div class="sp-chips"><button type="button" data-k="p" class="${P.k === "p" ? "on" : ""}">A pasuk <span class="he">פסוק</span></button><button type="button" data-k="c" class="${P.k === "c" ? "on" : ""}" ${cms.length ? "" : "disabled"}>A meforash <span class="he">מפרש</span></button><button type="button" data-k="i" class="${P.k === "i" ? "on" : ""}" ${ics.length ? "" : "disabled"} title="${ics.length ? "A meforash's introduction to the sefer or to a parsha" : "No introductions on this sefer"}">An introduction <span class="he">הקדמה</span></button></div>
+            <div class="sp-chips"><button type="button" data-k="p" class="${P.k === "p" ? "on" : ""}">A pasuk <span class="he">פסוק</span></button><button type="button" data-k="c" class="${P.k === "c" ? "on" : ""}" ${cms.length ? "" : "disabled"}>A meforash <span class="he">מפרש</span></button><button type="button" data-k="i" class="${P.k === "i" ? "on" : ""}" ${ics.length ? "" : "disabled"} title="${ics.length ? "A meforash's introduction to the sefer or to a parsha" : "No introductions on this sefer"}">An introduction <span class="he">הקדמה</span></button><button type="button" data-k="d" class="${P.k === "d" ? "on" : ""}" title="Another of your divrei Torah">A dvar Torah <span class="he">דבר תורה</span></button></div>
             <div class="dv-prow"><select class="dvp-s" aria-label="Sefer">${seferOptions()}</select>${P.k !== "i" ? `<input class="dvp-c" inputmode="text" enterkeyhint="next" value="${P.c || ""}" aria-label="Perek" placeholder="Perek"><input class="dvp-v" inputmode="text" enterkeyhint="done" value="${P.v || ""}" aria-label="Pasuk" placeholder="Pasuk">` : ""}
               ${ms.length ? `<select class="dvp-m" aria-label="Meforash">${ms.map((cm) => `<option value="${cm.id}">${esc(cmHe(cm, P.s))}</option>`).join("")}</select>` : ""}</div>
             <div class="dvp-show" dir="rtl"></div>
@@ -3943,12 +3974,15 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       drawAll();
       panel.onclick = (e) => {
         const k = e.target.closest("[data-k]"); if (k && !k.disabled) { readCV(); P.k = k.dataset.k; P.i = null; P.key = null; drawAll(); return; }
+        const dt = e.target.closest(".dvp-dt");
+        if (dt) { P.dt = dt.dataset.dt; $$(".dvp-dt", panel).forEach((x) => { x.classList.toggle("on", x === dt); const m = x.querySelector(":scope > span:last-child"); if (m) m.textContent = x === dt ? "✓" : ""; }); $(".dvp-ok", panel).disabled = false; return; }
         const c1 = e.target.closest(".dvp-c1");
         if (c1) { if (c1.dataset.key != null) P.key = c1.dataset.key; else P.i = +c1.dataset.i; $$(".dvp-c1", panel).forEach((x) => x.classList.toggle("on", x === c1)); $(".dvp-ok", panel).disabled = false; return; }
         if (e.target.closest(".dvp-x")) { closePanel(); return; }
         if (e.target.closest(".dvp-ok")) {
           let x;
-          if (P.k === "i") { const sec = P.list.find((y) => y.key === P.key); if (!sec) return; x = { k: "i", s: P.s, cid: P.cid, key: sec.key, parsha: sec.parsha || null, c: sec.c || null, t: [sec.en || "Introduction", sec.he || "הקדמה"], a, b, m: 1 }; }
+          if (P.k === "d") { if (!P.dt) return; x = { k: "d", id: P.dt, a, b, m: 1 }; }
+          else if (P.k === "i") { const sec = P.list.find((y) => y.key === P.key); if (!sec) return; x = { k: "i", s: P.s, cid: P.cid, key: sec.key, parsha: sec.parsha || null, c: sec.c || null, t: [sec.en || "Introduction", sec.he || "הקדמה"], a, b, m: 1 }; }
           else { readCV(); x = P.k === "c" ? { k: "c", s: P.s, c: P.c, v: P.v, cid: P.cid, i: P.i, a, b, m: 1 } : { k: "p", s: P.s, c: P.c, v: P.v, a, b, m: 1 }; }
           x.q = live.text.slice(a, b);
           src = src.filter((y) => !(y.a < b && a < y.b)).concat([x]).sort((p, q) => p.a - q.a);

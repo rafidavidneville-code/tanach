@@ -1227,6 +1227,12 @@ body.home-view .hero { padding-top: 34px; }
 .dvar-on { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: .9rem; color: var(--ink-2); margin-top: 2px; }
 .dvar-on .he, .dc-on .he { font-family: var(--f-he-display); }
 .dt-src { color: var(--accent); text-decoration: underline; text-decoration-color: var(--gold); text-underline-offset: 3px; }
+/* a link to another dvar Torah: dotted, with a small scroll before it */
+.dt-src.dt-dv { text-decoration-style: dotted; text-decoration-thickness: 1.5px; }
+.dt-src.dt-dv::before { content: "📜"; font-size: .78em; margin-inline-end: .2em; text-decoration: none; display: inline-block; }
+.dv-pick-dt .she-q { width: 100%; box-sizing: border-box; margin: 6px 0; }
+.dv-pick-dt .dvp-dts { max-height: min(46vh, 420px); overflow-y: auto; border-top: 1px solid var(--rule-2); margin-top: 6px; }
+.dvp-dt.on { background: color-mix(in srgb, var(--gold) 14%, transparent); }
 .dt-src.fav { background: color-mix(in srgb, var(--hl) 70%, transparent); border-radius: 3px; }
 .dt-src.fav::after { content: "★"; font-size: .7em; color: var(--gold); margin-inline-start: 2px; vertical-align: super; }
 .dvar-sh { font-size: 1rem; text-transform: uppercase; letter-spacing: .08em; color: var(--ink-3); margin: 22px 0 8px; font-weight: 500; }
