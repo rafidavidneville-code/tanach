@@ -1900,6 +1900,15 @@
       const x = found[t], y = found[t + 1];
       if (!x.ref && !y.ref && y.a >= x.b && /^[\s,.:;()\[\]–—"“”״-]{0,6}$/.test(text.slice(x.b, y.a)) && sameSrc(x, y)) { found.splice(t, 2, Object.assign({}, x, { a: x.a, b: y.b, v: x.v || y.v })); t--; }
     }
+    // a Midrash copied from the site — "(בראשית רבה א, א) its words …", and its English on the next line: its bracket links
+    // that piece of the Midrash, and nothing in the words copied with it is linked (the pesukim it brings are its own;
+    // the owner, 13 Dec 2026: "ensure Midrash is linked correctly, with only the first bracket linked")
+    const zones = await copiedMidrash(text);
+    for (const x of zones) {
+      const gone = (f) => f.a < x.zb && f.b > x.a;
+      for (const l of [found, qspans, named]) for (let k = l.length - 1; k >= 0; k--) if (gone(l[k])) l.splice(k, 1);
+      if (x.s) found.push({ k: "c", cid: "midrash", s: x.s, c: x.c, v: x.v, i: x.i, a: x.a, b: x.b, ref: true });
+    }
     // one link per stretch of text: a link made by hand first; a comment over the pasuk it is on; the longer over the shorter
     const auto = found.filter((f) => !rejected.has(`${srcKey(f)}|${text0.slice(f.a, f.b)}`));
     auto.sort((x, y) => x.a - y.a || (y.b - y.a) - (x.b - x.a));
@@ -1916,6 +1925,7 @@
     const mentions = named.filter((x) => !out.some((y) => x.a < y.b && y.a < x.b)).map((x) => ({ kind: "c", cid: x.cid, a: x.a, b: x.b }));
     PASUK_SAYS.lastIndex = 0;
     while ((m = PASUK_SAYS.exec(text))) { const a = m.index, b = a + m[0].length; if (!covered(a, b) && !out.some((y) => a < y.b && y.a < b)) mentions.push({ kind: "p", a, b }); }
+    for (let k = mentions.length - 1; k >= 0; k--) if (zones.some((z) => mentions[k].a < z.zb && mentions[k].b > z.a)) mentions.splice(k, 1);
     mentions.sort((x, y) => x.a - y.a);
     return {
       src: out.map((x) => { if (x.k === "d") return { k: "d", id: x.id, a: x.a, b: x.b, m: 1, q: text0.slice(x.a, x.b) };
@@ -1923,6 +1933,53 @@
       mentions: mentions.map((x) => Object.assign(x, { q: text0.slice(x.a, x.b) })),
       quotes: qspans.filter((x) => !out.some((y) => x.a < y.b && y.a < x.b)).map((x) => ({ a: x.a, b: x.b, q: text0.slice(x.a, x.b) })),
     };
+  }
+  /* "(בראשית רבה נג, יא, וַתֵּרֶא שָׂרָה)" (how the site copies a piece of the Midrash) → the piece: the section's first
+     piece, or the one opening with those words; and how far the copy runs — to its line's end, and over the next line too
+     when that is its English */
+  async function copiedMidrash(text) {
+    const T = (INDEX && INDEX.midrashTitles) || {}, names = new Map(), out = [];
+    for (const [sl, [he]] of Object.entries(T)) { const l = names.get(he) || []; l.push(sl); names.set(he, l); }
+    if (!names.size) return out;
+    const esc2 = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, "\\s+");
+    const re = new RegExp(`\\((${[...names.keys()].sort((a, b) => b.length - a.length).map(esc2).join("|")})\\s+([^()\\n]{1,120})\\)`, "g");
+    const key = (t) => t.replace(/[\u0591-\u05C7]/g, "").replace(/[^\u05d0-\u05ea]/g, "");
+    let m;
+    while ((m = re.exec(text))) {
+      const a = m.index, b = a + m[0].length, parts = m[2].split(/\s*,\s*/).map((x) => x.trim()).filter(Boolean);
+      let at = null;
+      for (const sl of names.get(m[1].replace(/\s+/g, " ")) || []) {
+        const sec = await fetchJSON(msecUrl(sl)).catch(() => null); if (!sec) continue;
+        for (let n = Math.min(3, parts.length); n >= 1 && !at; n--) {
+          if (!parts.slice(0, n).every((x) => /^[\u05d0-\u05ea"'״׳]{1,5}$/.test(x))) continue;
+          const lbl = key(parts.slice(0, n).join(" ")), dh = key(parts.slice(n).join(" "));
+          const keys = Object.keys(sec).filter((k) => key(sec[k]) === lbl); if (!keys.length) continue;
+          let k0 = keys[0];
+          if (dh) {
+            const H = await loadComm("midrash", sl).catch(() => null);
+            const hit = H && keys.find((k) => { const [c, v, i] = k.split(":").map(Number); const x = H[c - 1] && H[c - 1][v - 1] && H[c - 1][v - 1][i]; const bm = x && /^\s*<b>(.*?)<\/b>/.exec(x); return bm && key(bm[1]).startsWith(dh.slice(0, 12)); });
+            if (hit) k0 = hit;
+          }
+          const [c, v, i] = k0.split(":").map(Number); at = { s: sl, c, v, i };
+        }
+        if (at) break;
+      }
+      let zb = text.indexOf("\n", b); if (zb < 0) zb = text.length;
+      // the line after: its English — the piece's own English (as the site copies it), or English on the very next line
+      const nx = /^(\n\n?)([^\n]*)/.exec(text.slice(zb));
+      if (nx) {
+        const lat = (nx[2].match(/[A-Za-z]/g) || []).length, heb = (nx[2].match(/[\u05d0-\u05ea]/g) || []).length;
+        let mine = false;
+        if (at && lat > 20) {
+          const E = await loadCommEn("midrash", at.s).catch(() => null), e = E && E[at.c - 1] && E[at.c - 1][at.v - 1] && E[at.c - 1][at.v - 1][at.i];
+          const lk = (t) => t.replace(/<[^>]+>/g, " ").toLowerCase().replace(/[^a-z]/g, "").slice(0, 40);
+          mine = !!e && lk(e).length >= 12 && lk(nx[2]).startsWith(lk(e).slice(0, Math.min(40, lk(e).length)));
+        }
+        if (mine || (nx[1] === "\n" && lat > 20 && lat > heb * 2)) zb += nx[0].length;
+      }
+      out.push(Object.assign({ a, b, zb }, at || {}));
+    }
+    return out;
   }
   /* a link takes in an opening bracket or quotation mark right before it, a closing one that closes one inside it,
      and a comma, semicolon, colon or full stop right after it (not where another link starts) */
@@ -9331,10 +9388,23 @@ ${d.text.slice(0, 16000)}`;
     root.addEventListener("change", (e) => { if (e.target.matches(".dict-auto")) { settings.tlAuto = e.target.checked; saveSettings(); toast(e.target.checked ? "Your words become Hebrew as you write" : "Your words stay as you write them — use א Transliterations → Hebrew"); } });
   }
   /* #account — signing in and out, kept apart from Settings; the profile icon on the top bar opens it */
+  /* the Account page's way back (the owner, 13 Dec 2026: "add back button when going onto profile page"): to the page it
+     was opened from — the exact place when the top bar's back step has it, else that page — or Home */
+  let ACCT_FROM = "";
+  window.addEventListener("hashchange", (e) => {
+    let o = ""; try { o = new URL(e.oldURL).hash; } catch {}
+    if (/^#(account|dictionary)$/.test(location.hash) && !/^#(account|dictionary)$/.test(o)) ACCT_FROM = o || "#";
+  });
+  function acctBack() {
+    const t = backTop();
+    if (t && t.hash === ACCT_FROM) { goBack(); return; }
+    location.hash = ACCT_FROM && ACCT_FROM !== "#account" ? ACCT_FROM : "#";
+  }
   function renderAccountPage() {
     leavePages(); setPicker(null);
     document.title = "Account — Tanach Reader";
     $("#app").innerHTML = `<div class="home acct-page">
+        <div class="dvar-top acct-top"><button type="button" class="dvar-back acct-back">← Back</button></div>
         <section class="hero off-hero"><h1 class="off-h1">חשבון</h1><p class="sub">Account</p>
           <p class="intro">Sign in with your email and a password to keep what you save the same on all your devices.</p></section>
         <section class="section"><div class="acct-card" id="acctBox">${acctHTML()}</div>
@@ -9344,6 +9414,7 @@ ${d.text.slice(0, 16000)}`;
           <p class="set-note acct-foot">Each device keeps its own copy too, so everything works offline; when you're signed in, changes go both ways the next time the device is online. Signing out leaves what's on this device here.</p></section>
       </div>`;
     wireAcct($("#acctBox"));
+    $(".acct-back").addEventListener("click", acctBack);
     window.scrollTo(0, 0);
   }
   function wireAcct(b) {
