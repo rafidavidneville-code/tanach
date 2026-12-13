@@ -203,6 +203,7 @@
       t.enM = t.enJ.map((ch, ci) => ch.map((x, vi) => (m[ci] && m[ci][vi]) || x)); return pickEn(t);
     }, () => pickEn(t));
   }
+  const pasukEnName = (slug) => (settings.pasukEn !== "jps" && hasMets(slug) ? "Metsudah" : "JPS 1917");
   function applyPasukEn() {
     const jobs = []; for (const [u, t] of resolved) { const s = textSlug(u); if (s && t && t.en) jobs.push(withMets(s, t)); }
     return Promise.all(jobs);
@@ -5326,7 +5327,7 @@ ${d.text.slice(0, 16000)}`;
       }
       const hk = `${it.s}:${it.c}:${it.v}`, hseder = settings.sedarim && SEDER.has(hk) ? ` <small>· סדר ${esc(SEDER.get(hk))}</small>` : "";
       const top = haftHeadHTML(p, it) + `<div class="pg-head"><span class="he"><a href="${chapterHash(it.s, it.c, it.v)}" title="Open in ${esc(hb.en)}">${esc(hb.he)} ${plainGem(it.c)}:${plainGem(it.v)}</a>${hseder}</span>${pgTools(it.s, it.c, it.v)}</div>
-        <div class="pg-pasuk cu${picks.has(pickKey(it.s, it.c, it.v)) ? " picked" : ""}" data-kind="verse" data-s="${it.s}" data-c="${it.c}" data-v="${it.v}"><div class="cu-he">${pasukPlainHTML(text.he[it.c - 1][it.v - 1])}</div></div>`;
+        <div class="pg-pasuk cu${picks.has(pickKey(it.s, it.c, it.v)) ? " picked" : ""}" data-kind="verse" data-s="${it.s}" data-c="${it.c}" data-v="${it.v}"><div class="cu-he">${markMine(`p:${it.s}:${it.c}:${it.v}`, pasukPlainHTML(text.he[it.c - 1][it.v - 1]), true)}</div></div>`;
       return { top, body: commentaryBody(it.s, it.c, it.v) };
     }
     const { c, v } = it, s = PG.slug;
@@ -5337,7 +5338,7 @@ ${d.text.slice(0, 16000)}`;
     if (b.section === "torah") for (const p of INDEX.parshiot.filter((x) => x.range[0] === s)) for (const stp of aliyahStops(p)) if (stp.c === c && stp.v === v) tags.push(esc(stp.he));
     if (settings.sedarim && SEDER.has(key)) tags.push(`סדר ${esc(SEDER.get(key))}`);
     const top = `<div class="pg-head"><span class="he">${esc(b.he)} ${plainGem(c)}:${plainGem(v)}${tags.length ? ` <small>· ${tags.join(" · ")}</small>` : ""}</span>${pgTools(s, c, v)}</div>
-      <div class="pg-pasuk cu${picks.has(pickKey(s, c, v)) ? " picked" : ""}" data-kind="verse" data-s="${s}" data-c="${c}" data-v="${v}"><div class="cu-he">${pasukPlainHTML(PG.text.he[c - 1][v - 1])}</div></div>`;
+      <div class="pg-pasuk cu${picks.has(pickKey(s, c, v)) ? " picked" : ""}" data-kind="verse" data-s="${s}" data-c="${c}" data-v="${v}"><div class="cu-he">${markMine(`p:${s}:${c}:${v}`, pasukPlainHTML(PG.text.he[c - 1][v - 1]), true)}</div></div>`;
     return { top, body: commentaryBody(s, c, v) };
   }
   function pgTools(s, c, v) {
@@ -5875,6 +5876,7 @@ ${d.text.slice(0, 16000)}`;
   }
   /* the English a comment's pieces are read against: your translation of the whole comment if you wrote one, else the published */
   function mineEnHtml(host, key) {
+    if (host.classList.contains("pg-pasuk")) { const t = resolved.get(textUrl(host.dataset.s)); return { html: t ? enClean(((t.en || [])[+host.dataset.c - 1] || [])[+host.dataset.v - 1] || "") : "" }; }
     const m = myTx[key]; if (m && m.en) return { html: myTxHTML(m), yours: true };
     const d = host.dataset, cm = commMeta(d.cid); if (!cm || !cm.enDir) return { html: "" };
     if (host.classList.contains("pg-c")) {
@@ -5916,6 +5918,8 @@ ${d.text.slice(0, 16000)}`;
     // the English in another order than the Hebrew can leave a stretch with nothing between its neighbours' English:
     // it then reads with the next stretch that has English (or the one before) — the two light up together
     const gaps = segs.filter((x) => !x.pr);
+    // a comment divided only into stages (no English linked): the stretches between have no English either
+    if (!rng.size && segs.some((x) => x.pr && x.pr.stage)) gaps.forEach((g) => { g.en = ""; g.enHtml = ""; g.span = `g${g.n}`; });
     gaps.forEach((g, k) => {
       if (/[a-z0-9]/i.test(g.en)) return;
       const o = gaps.slice(k + 1).find((x) => /[a-z0-9]/i.test(x.en)) || gaps.slice(0, k).reverse().find((x) => /[a-z0-9]/i.test(x.en));
@@ -5926,7 +5930,7 @@ ${d.text.slice(0, 16000)}`;
   let MINE_AT = null;                                  // the piece shown: {key, n}
   function showMinePhrase(sp) {
     if (!PG) return;
-    const host = sp.closest(".pg-c, .pg-para"); if (!host) return;
+    const host = sp.closest(".pg-c, .pg-para, .pg-pasuk"); if (!host) return;
     const P = minePieces(host); if (!P) return;
     const n = +sp.dataset.n, sg = P.segs.find((x) => x.n === n); if (!sg) return;
     if (P.loading) { const d = host.dataset; loadCommEn(d.cid, d.s).then(() => { if (sp.isConnected) showMinePhrase(sp); }, () => {}); }
@@ -5935,8 +5939,8 @@ ${d.text.slice(0, 16000)}`;
     // a stretch between your phrases that another of yours (with no English picked) splits in two reads as one: both light up
     const lit = sg.pr ? sg.els : P.segs.filter((x) => !x.pr && x.span === sg.span).flatMap((x) => x.els);
     lit.forEach((x) => x.classList.add("on"));
-    const cm = commMeta(host.dataset.cid) || {}, s = host.dataset.s || PG.slug;
-    const label = sg.yours ? "Your translation" : [cmEn(cm, s), enSrcFor(host.dataset.cid, s) || cm.enSrc].filter(Boolean).join(" · ");
+    const pas = host.classList.contains("pg-pasuk"), cm = commMeta(host.dataset.cid) || {}, s = host.dataset.s || PG.slug;
+    const label = sg.yours ? "Your translation" : pas ? pasukEnName(s) : [cmEn(cm, s), enSrcFor(host.dataset.cid, s) || cm.enSrc].filter(Boolean).join(" · ");
     const parts = []; for (const x of (sg.pr ? sg.els : lit)) { const k = x.dataset.n; if (parts.length && parts[parts.length - 1][0] === k) parts[parts.length - 1][1] += x.textContent; else parts.push([k, x.textContent]); }
     const heTxt = parts.map((x) => x[1].replace(/\s+/g, " ").trim()).join(" … ");
     let st = $("#pgPhrase");
@@ -5946,21 +5950,21 @@ ${d.text.slice(0, 16000)}`;
         if (e.target.closest(".pgp-x")) { hideMinePhrase(); return; }
         if (e.target.closest(".pgp-copy")) { st._copy && st._copy(); return; }
         const step = e.target.closest(".pgp-step"); if (step) { stepMine(+step.dataset.d); return; }
-        if (e.target.closest(".pgp-open")) { const el = MINE_AT && [...$$("#pgFlow .ph-mine")].find((x) => x.dataset.key === MINE_AT.key); const h = el && el.closest(".pg-c, .pg-para"); hideMinePhrase(); if (h) commPopup(h); }
+        if (e.target.closest(".pgp-open")) { const el = MINE_AT && [...$$("#pgTop .ph-mine, #pgFlow .ph-mine")].find((x) => x.dataset.key === MINE_AT.key); const h = el && el.closest(".pg-c, .pg-para, .pg-pasuk"); hideMinePhrase(); if (h) commPopup(h); }
       });
     }
     const seq = mineSeq(), i = seq.findIndex((x) => x.key === P.key && x.n === n);
     // the bar holds only the English (its ‹ › at the two ends); English that doesn't fit in it comfortably isn't
     // squeezed in — the bar offers the popup instead
     st.innerHTML = `<button type="button" class="pgp-step" data-d="1" aria-label="Next phrase" title="${i < seq.length - 1 ? "Next phrase (←)" : "On to the next pasuk (←)"}">‹</button>
-      <div class="pgp-en" dir="ltr" title="${esc(label)}">${P.loading ? `<span class="pgp-none">…</span>` : sg.en ? sg.enHtml || esc(sg.en) : `<button type="button" class="pgp-open pgp-msg">No English for these words yet — open the popup to link them</button>`}</div>
-      ${host.classList.contains("pg-c") && sg.en && !P.loading ? `<button type="button" class="pgp-copy" aria-label="Copy this phrase and its English" title="Copy this phrase and its English">${iconCopy}</button>` : ""}
+      <div class="pgp-en${!P.loading && !sg.en ? " pgp-heonly" : ""}" dir="${!P.loading && !sg.en ? "rtl" : "ltr"}" title="${esc(label)}">${P.loading ? `<span class="pgp-none">…</span>` : sg.en ? sg.enHtml || esc(sg.en) : `<span class="pgp-he">${esc(heTxt)}</span><button type="button" class="pgp-open pgp-link" title="No English for these words — open the popup to link some">⇄</button>`}</div>
+      ${(host.classList.contains("pg-c") || pas) && !P.loading ? `<button type="button" class="pgp-copy" aria-label="Copy this phrase${sg.en ? " and its English" : ""}" title="Copy this phrase${sg.en ? " (with its English when copying is set to Hebrew + English)" : ""}">${iconCopy}</button>` : ""}
       <button type="button" class="pgp-step" data-d="-1" aria-label="Previous phrase" title="${i > 0 ? "Previous phrase (→)" : "Back to the previous pasuk (→)"}">›</button>`;
     st.setAttribute("aria-label", heTxt);
     st._copy = () => { const u = unitInfo(host); u.heSel = { txt: heTxt }; u.enSel = sg.en; u.phrase = true; copyBlocks(buildBlocks([u])); };
     st.hidden = false;
     const enBox = $(".pgp-en", st);
-    if (!P.loading && sg.en && enBox.scrollHeight > enBox.clientHeight + 2)
+    if (!P.loading && enBox.scrollHeight > enBox.clientHeight + 2)
       enBox.innerHTML = `<button type="button" class="pgp-open pgp-msg">Too long for the bar — open it in the popup</button>`;
     // out from under the strip: if the piece is behind it, the strip goes to the top of the page
     st.classList.remove("top");
@@ -5970,7 +5974,7 @@ ${d.text.slice(0, 16000)}`;
   /* every piece on this pasuk's pages, in reading order */
   function mineSeq() {
     const out = [], seen = new Set();
-    for (const x of $$("#pgFlow .ph-mine")) { const id = x.dataset.key + "|" + x.dataset.n; if (!seen.has(id)) { seen.add(id); out.push({ key: x.dataset.key, n: +x.dataset.n, el: x }); } }
+    for (const x of $$("#pgTop .ph-mine, #pgFlow .ph-mine")) { const id = x.dataset.key + "|" + x.dataset.n; if (!seen.has(id)) { seen.add(id); out.push({ key: x.dataset.key, n: +x.dataset.n, el: x }); } }
     return out;
   }
   function stepMine(d) {
@@ -5984,23 +5988,27 @@ ${d.text.slice(0, 16000)}`;
         if (PG.idx === from) { if (++tries < 40) setTimeout(go, 50); return; }
         const q = mineSeq(); const t = q.length ? (d > 0 ? q[0] : q[q.length - 1]) : null;
         if (!t) return;
-        const pg = pageOf(t.el); if (pg !== PG.page) { PG.page = pg; pagerMove(); }
+        if (!t.el.closest("#pgTop")) { const pg = pageOf(t.el); if (pg !== PG.page) { PG.page = pg; pagerMove(); } }
         showMinePhrase(t.el);
       };
       setTimeout(go, 30);
       return;
     }
-    const pg = pageOf(nx.el); if (pg !== PG.page) { PG.page = pg; pagerMove(); }
+    if (!nx.el.closest("#pgTop")) { const pg = pageOf(nx.el); if (pg !== PG.page) { PG.page = pg; pagerMove(); } }
     showMinePhrase(nx.el);
   }
   function hideMinePhrase() { const st = $("#pgPhrase"); if (st) st.hidden = true; MINE_AT = null; $$(".ph-mine.on").forEach((x) => x.classList.remove("on")); }
 
   function commPopup(el) {
     closeDvarPopup(); hideMinePhrase();
-    const d = el.dataset, cm = commMeta(d.cid) || {}, comm = el.classList.contains("pg-c");
-    const s = comm ? d.s : PG.slug, c = +d.c, v = +d.v, i = +d.i, key = txKeyOf(comm, d, s);
+    const d = el.dataset, pas = el.classList.contains("pg-pasuk"), cm = pas ? { en: "", he: "" } : commMeta(d.cid) || {}, comm = el.classList.contains("pg-c");
+    const s = comm || pas ? d.s : PG.slug, c = +d.c, v = +d.v, i = +d.i, key = pas ? `p:${s}:${c}:${v}` : txKeyOf(comm, d, s);
     let heHtml = "", en = "", ref = "", on = false;
-    if (comm) {
+    if (pas) {
+      const t = resolved.get(textUrl(s)) || {};
+      heHtml = pasukPlainHTML(((t.he || [])[c - 1] || [])[v - 1] || ""); en = ((t.en || [])[c - 1] || [])[v - 1] || "";
+      ref = `${book(s).he} ${plainGem(c)}:${plainGem(v)}`; on = isFav(s, c, v);
+    } else if (comm) {
       heHtml = at(resolved.get(commUrl(d.cid, s)), c, v)[i] || "";
       en = cm.enDir ? at(resolved.get(commEnUrl(d.cid, s)), c, v)[i] || "" : "";
       ref = cm.midrash ? `${cmHe(cm, s)} ${msecOf(s, c, v, i) || extractDH(heComm(heHtml)).dh} · על ${book(s).he} ${plainGem(c)}:${plainGem(v)}` : `${cm.he} על ${book(s).he} ${plainGem(c)}:${plainGem(v)}`;
@@ -6012,22 +6020,22 @@ ${d.text.slice(0, 16000)}`;
       on = isIntroFav(d.cid, s, d.key, +d.p);
     }
     en = enClean(en);
-    const src = comm && clOf(d.cid, s, c, v, i) ? "Claude (AI), from the Hebrew" : enSrcFor(d.cid, s) || cm.enSrc || "";
-    const noneMsg = cm.enDir ? `No English translation of this ${comm ? "comment" : "paragraph"}.` : `${cm.en || "This meforash"} is in Hebrew only.`;
+    const src = pas ? pasukEnName(s) : comm && clOf(d.cid, s, c, v, i) ? "Claude (AI), from the Hebrew" : enSrcFor(d.cid, s) || cm.enSrc || "";
+    const noneMsg = pas ? "No English for this pasuk." : cm.enDir ? `No English translation of this ${comm ? "comment" : "paragraph"}.` : `${cm.en || "This meforash"} is in Hebrew only.`;
     let showPub = false, editing = false, linking = false, pend = { h: null, e: null }, vals = { h: "", e: "" };
-    const pop = document.createElement("div"); pop.className = "dt-pop cm-pop"; pop.setAttribute("role", "dialog"); pop.setAttribute("aria-label", `${cm.en || ""} — translation`);
+    const pop = document.createElement("div"); pop.className = "dt-pop cm-pop" + (pas ? " cm-pas" : ""); pop.setAttribute("role", "dialog"); pop.setAttribute("aria-label", `${pas ? ref : cm.en || ""} — translation`);
     pop.innerHTML = `<div class="dtp-card cmp-card two">
         <button type="button" class="dtp-x" aria-label="Close">${iconX}</button>
-        <div class="cmp-ref"><span class="he">${esc(ref)}</span><span class="en">${esc(cmEn(cm, s) || "")}${comm ? ` · ${esc(book(s).en)} ${c}:${v}` : ""}</span></div>
-        <div class="cmp-cols${comm ? " cu" : ""}"${comm ? ` data-kind="comm" data-cid="${esc(d.cid)}" data-s="${s}" data-c="${c}" data-v="${v}" data-i="${i}"` : ""}><div class="cmp-he${comm ? " cu-he" : ""}" dir="rtl"></div><div class="cmp-en" dir="ltr"></div></div>
+        <div class="cmp-ref"><span class="he">${esc(ref)}</span><span class="en">${pas ? `${esc(book(s).en)} ${c}:${v}` : `${esc(cmEn(cm, s) || "")}${comm ? ` · ${esc(book(s).en)} ${c}:${v}` : ""}`}</span></div>
+        <div class="cmp-cols${comm || pas ? " cu" : ""}"${pas ? ` data-kind="verse" data-s="${s}" data-c="${c}" data-v="${v}"` : comm ? ` data-kind="comm" data-cid="${esc(d.cid)}" data-s="${s}" data-c="${c}" data-v="${v}" data-i="${i}"` : ""}><div class="cmp-he${comm || pas ? " cu-he" : ""}${pas ? " cmp-pasuk" : ""}" dir="rtl"></div><div class="cmp-en" dir="ltr"></div></div>
         <div class="cmp-link" hidden></div>
         <div class="cmp-acts">
-          ${comm ? `<button type="button" class="cmp-copy">${iconCopy}<span>Copy</span></button>` : ""}
+          ${comm || pas ? `<button type="button" class="cmp-copy">${iconCopy}<span>Copy</span></button>` : ""}
           <button type="button" class="cmp-fav ${on ? "on" : ""}" aria-pressed="${on}">${iconStar}<span>${on ? "Favourite" : "Add to favourites"}</span></button>
-          <button type="button" class="cmp-edit"><span>✎ My translation</span></button>
+          ${pas ? "" : `<button type="button" class="cmp-edit"><span>✎ My translation</span></button>`}
           <button type="button" class="cmp-linkbtn"><span>⇄ Link phrases</span></button>
           <button type="button" class="cmp-revall" hidden><span>↺ Revert all</span></button>
-          <button type="button" class="cmp-heedit"><span>✎ Hebrew layout</span></button>
+          ${pas ? "" : `<button type="button" class="cmp-heedit"><span>✎ Hebrew layout</span></button>`}
           <button type="button" class="cmp-herev" hidden><span>↺ Revert Hebrew</span></button>
         </div>
       </div>`;
@@ -6039,7 +6047,7 @@ ${d.text.slice(0, 16000)}`;
     let heEditing = false, heGood = "";
     function drawHe() {
       if (heEditing) { drawHeEditor(); return; }
-      heCol.innerHTML = comm ? markQuotes(pgHebHTML(curHe(), false, !!myHeOf(key)), pqOf(d.cid, s, c, v, i)) : pgHebHTML(curHe(), false, !!myHeOf(key));
+      heCol.innerHTML = pas ? heHtml : comm ? markQuotes(pgHebHTML(curHe(), false, !!myHeOf(key)), pqOf(d.cid, s, c, v, i)) : pgHebHTML(curHe(), false, !!myHeOf(key));
       pairs().forEach((pr, k) => { const tx = textNodes(heCol).text, r = withPunct(tx, findPhrase(tx, pr.hn, pr.hk, NH), pr.ht); if (r) wrapRange(heCol, r[0], r[1], () => { const m = document.createElement("mark"); m.className = `pair p${k % 6}${pairEdited(pr) ? " ed" : ""}`; m.dataset.pid = pr.id; return m; }); });
     }
     function drawEn() {
@@ -6086,12 +6094,13 @@ ${d.text.slice(0, 16000)}`;
         $(`.cl-clear[data-side="${side}"]`, bar).hidden = !vals[side];
       }
       const hp = pend.h, ep = pend.e, et = vals.e.trim(), ht = vals.h.trim();
-      const l = $(".cl-link", bar); l.disabled = !(hp && et);
+      const l = $(".cl-link", bar); l.disabled = !hp; l.textContent = hp && !et ? "Mark as a stage" : "Link";
       const notes = [];
       if (!hp && (et || ht)) notes.push("Highlight the Hebrew words too.");
       if (hp && ht && ht !== hp.t.trim()) notes.push(heSig(ht) === heSig(hp.t) ? "The Hebrew's punctuation will change too." : "Only the punctuation of the Hebrew can be changed — the words stay.");
       if (ep && et && norm(et) !== norm(ep.t)) notes.push(`Your words will show in place of “${ep.t}” — the published translation is kept, and you can go back to it.`);
       else if (!ep && hp && et) notes.push("Your own English for these Hebrew words.");
+      else if (hp && !et) notes.push("With no English, these words become a stage of their own — read one by one in the bar under the page.");
       $(".cl-note", bar).textContent = notes.join(" ");
     }
     // the Revert all button, while this comment has any of your own English
@@ -6234,12 +6243,13 @@ ${d.text.slice(0, 16000)}`;
       const cl = e.target.closest(".cl-clear");
       if (cl) { pend[cl.dataset.side] = null; vals[cl.dataset.side] = ""; syncBar(); return; }
       if (e.target.closest(".cl-link")) {
-        const h = pend.h, ep = pend.e, et = vals.e.trim(), hv = vals.h.trim(); if (!h || !et) return;
+        const h = pend.h, ep = pend.e, et = vals.e.trim(), hv = vals.h.trim(); if (!h) return;
         let ht = h.t;
         if (hv && hv !== h.t.trim()) {
           if (heSig(hv) !== heSig(h.t) || !applyHePunct(h, hv)) { toast("Only the punctuation of the Hebrew can be changed"); return; }
           ht = hv;
         }
+        if (!et) { addPair({ hn: h.n, hk: h.k, ht, en: "", ek: 0, et: "", stage: 1 }); toast("Marked as a stage"); return; }
         if (ep && norm(et) === norm(ep.t)) addPair({ hn: h.n, hk: h.k, ht, en: ep.n, ek: ep.k, et: ep.t });
         else if (ep) addPair({ hn: h.n, hk: h.k, ht, en: ep.n, ek: ep.k, et: ep.t, my: et, myB: !!ep.b });
         else addPair({ hn: h.n, hk: h.k, ht, en: "", ek: 0, et, own: true });
@@ -6275,6 +6285,7 @@ ${d.text.slice(0, 16000)}`;
         return;
       }
       const fb = e.target.closest(".cmp-fav"); if (!fb) return;
+      if (pas) { toggleFav(s, c, v); const now = isFav(s, c, v); fb.classList.toggle("on", now); fb.setAttribute("aria-pressed", String(now)); $("span", fb).textContent = now ? "Favourite" : "Add to favourites"; return; }
       if (comm) toggleCommFav(d.cid, s, c, v, i);
       else { const it = PG.items[PG.idx]; toggleIntroFav(d.cid, s, d.key, +d.p, it && it.c, it && it.v); }
       const now = comm ? isCommFav(d.cid, s, c, v, i) : isIntroFav(d.cid, s, d.key, +d.p);
@@ -6337,6 +6348,9 @@ ${d.text.slice(0, 16000)}`;
       const ph = e.target.closest(".ph-mine");
       if (ph) { if (ph.classList.contains("on")) hideMinePhrase(); else showMinePhrase(ph); return; }
       hideMinePhrase();
+      // the pasuk: its translation, in a popup like a comment's (the owner, 13 Dec 2026: "create translation pop up for
+      // pesukim in pages — allow linking for them as well")
+      if (pp && !unit) { commPopup(pp); return; }
       // nothing linked: a tap anywhere on a comment with a dibbur hamatchil opens the popup (with none: only its first word does)
       if (unit && !$(".ph-mine", unit) && $("b.dh", unit)) commPopup(unit);
     });
@@ -7869,8 +7883,12 @@ ${d.text.slice(0, 16000)}`;
     for (const u of units) {
       if (u.kind === "verse") {
         const text = resolved.get(textUrl(u.s));
-        const he = u.heSel && u.heSel.txt ? u.heSel.txt : htmlToText(heText(text.he[u.c - 1][u.v - 1]));
-        const en = u.enSel != null ? u.enSel : htmlToText(text.en[u.c - 1][u.v - 1]);
+        const fullHe = htmlToText(heText(text.he[u.c - 1][u.v - 1]));
+        const he = u.heSel && u.heSel.txt ? u.heSel.txt : fullHe;
+        // (the owner, 13 Dec 2026: "English should only be copied when the entire pasuk or dibbur hamatchil is copied" —
+        // or with a phrase from the bar under the page, or English you selected yourself)
+        const whole = !(u.heSel && u.heSel.txt) || norm(he).replace(/[\s׃:.,;־-]+/g, "") === norm(fullHe).replace(/[\s׃:.,;־-]+/g, "");
+        const en = u.phrase ? u.enSel || "" : u.enSel != null ? u.enSel : whole ? htmlToText(text.en[u.c - 1][u.v - 1]) : "";
         const prev = blocks[blocks.length - 1];
         if (prev && prev.kind === "verse" && prev.s === u.s) {
           if (prev.items.some((x) => x.c === u.c && x.v === u.v)) continue; // same pasuk shown twice (text + panel)

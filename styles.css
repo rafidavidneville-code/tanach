@@ -1667,6 +1667,14 @@ div.cmp-ta:empty::before { content: attr(data-ph); color: var(--ink-3); }
 .pg-phrase .pgp-copy { position: absolute; top: 4px; right: 56px; width: 26px; height: 26px; border: 0; background: none; color: var(--ink-3); cursor: pointer; display: grid; place-items: center; padding: 0; border-radius: 6px; }
 .pg-phrase .pgp-copy:hover { color: var(--accent); background: var(--paper-2); }
 .pg-phrase .pgp-copy svg { width: 15px; height: 15px; }
+/* a piece with no English (a stage of the dibbur hamatchil, or a pasuk's words not linked): its Hebrew in the bar */
+.pgp-en.pgp-heonly { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.pgp-he { font-family: var(--f-rashi); font-size: calc(var(--rashi-size) * 1.1); line-height: 1.6; color: var(--ink); }
+.rashi-plain .pgp-he, .pg-phrase .pgp-he { font-family: var(--f-he); }
+.pgp-open.pgp-link { flex: none; border: 1px solid var(--rule); background: var(--paper); color: var(--accent); border-radius: 999px; width: 28px; height: 28px; padding: 0; cursor: pointer; font-size: .95rem; line-height: 1; }
+/* the pasuk's own popup (Pages) */
+.cm-pas .cmp-he.cmp-pasuk { font-family: var(--f-he); font-size: calc(var(--he-size) * 1.04); line-height: 1.9; text-align: right; }
+.pg-pasuk.cu:not(.picked) { cursor: pointer; }
 @media (max-width: 560px) { .pg-phrase .pgp-copy { right: 42px; } }
 div.cmp-ta { height: auto; resize: none; width: auto; }
 
