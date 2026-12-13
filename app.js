@@ -4513,14 +4513,41 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       linkMention(k.m);
     }, { passive: false });
     ed.addEventListener("mousedown", (e) => { if (lightT) settle(); downM = e.button === 0 ? mentionAt(e.clientX, e.clientY) : null; if (downM) e.preventDefault(); });
-    ed.addEventListener("click", () => {
+    /* links open while you write (the owner, 14 Dec 2026: "allow clicking on links even whilst editing"): a tap in a linked
+       source puts the caret there as always and shows a small "Open" beside it — the pasuk's or meforash's popup, or the
+       dvar Torah's; ⌘/Ctrl-click opens it at once */
+    const openChip = document.createElement("button");
+    openChip.type = "button"; openChip.className = "dv-openlink"; openChip.hidden = true;
+    caretEl.parentElement.appendChild(openChip);
+    let chipFor = null;
+    const openSrc = (x) => { if (!x) return; if (x.k === "d") dvarPopup([x.id], true); else srcPopup(x); };
+    const hideChip = () => { if (!openChip.hidden) openChip.hidden = true; chipFor = null; };
+    const showChip = (x) => {
+      const sl = getSelection(); let c = null; try { c = caretBox(sl.getRangeAt(0)); } catch {}
+      if (!c) return hideChip();
+      chipFor = x;
+      openChip.innerHTML = `↗ <span class="he">פתח</span> <span>${esc(x.k === "d" ? "the dvar Torah" : x.k === "c" ? cmEn(commMeta(x.cid), x.s) : refHe(x.s, x.c, x.v))}</span>`;
+      openChip.hidden = false;
+      const box = openChip.parentElement.getBoundingClientRect(), w = openChip.offsetWidth;
+      const left = Math.max(4, Math.min(box.width - w - 4, c.x - box.left - w / 2));
+      openChip.style.transform = `translate(${Math.round(left)}px, ${Math.round(c.y - box.top - openChip.offsetHeight - 6)}px)`;
+    };
+    openChip.addEventListener("pointerdown", (e) => e.preventDefault());       // (the caret stays where it is)
+    openChip.addEventListener("click", () => { const x = chipFor; hideChip(); openSrc(x); });
+    ed.addEventListener("keydown", hideChip); ed.addEventListener("blur", () => setTimeout(() => { if (document.activeElement !== openChip) hideChip(); }, 150));
+    window.addEventListener("scroll", () => { if (chipFor) hideChip(); }, { passive: true });
+    ed.addEventListener("click", (e) => {
       if (downM) { const m = downM; downM = null; linkMention(m); return; }
       // (the caret put inside one with the keyboard)
-      const sel = getSelection(); if (!sel.rangeCount || !sel.isCollapsed) return;
+      const sel = getSelection(); if (!sel.rangeCount || !sel.isCollapsed) { hideChip(); return; }
       fresh();
       const at = offsetOf(ed, live.nodes, sel.anchorNode, sel.anchorOffset); if (at == null) return;
-      const m = mentions.find((x) => at >= x.a && at <= x.b); if (!m) return;
-      openPicker(m.a, m.b, m.kind === "c" ? { cid: m.cid } : {});
+      const m = mentions.find((x) => at >= x.a && at <= x.b);
+      if (m) { hideChip(); openPicker(m.a, m.b, m.kind === "c" ? { cid: m.cid } : {}); return; }
+      const x = src.find((y) => at > y.a && at < y.b);
+      if (!x) { hideChip(); return; }
+      if (e.metaKey || e.ctrlKey) { hideChip(); openSrc(x); return; }
+      showChip(x);
     });
     $(".dv-linksel", app).addEventListener("click", () => { if (lightT) settle(); if (selAB) openPicker(selAB[0], selAB[1]); });
     box.addEventListener("click", (e) => {
@@ -5207,9 +5234,19 @@ ${d.text.slice(0, 16000)}`;
     if ((!he || he.replace(/\s/g, "").length < 2) && (!en || en.length < 2)) { FIND.res = null; findPaint(); return; }
     const books = Object.keys(INDEX.books).filter((b) => !/maccabees/.test(b) || b === cur);
     const order = FIND.scope === "sefer" ? [cur].filter(Boolean) : [cur, ...books.filter((b) => b !== cur)].filter(Boolean);
-    const res = FIND.res = { q, groups: [], busy: "", done: false };
+    const res = FIND.res = { q, run: my, groups: [], busy: "", done: false };
     const stale = () => my !== FIND.run;
-    let painted = 0; const paint = (force) => { if (force || Date.now() - painted > 250) { painted = Date.now(); findPaint(); } };
+    let painted = 0; const paint = (force) => { if (force || Date.now() - painted > 300) { painted = Date.now(); findPaint(); } };
+    /* the page stays smooth while more is found (the owner, 14 Dec 2026: "reduce lag when searching … you should still be
+       able to scroll through those that have [been found]"): a break every 8 ms of work, and none of it while the list is
+       being scrolled */
+    let slice = performance.now();
+    const breathe = async () => {
+      if (performance.now() - slice < 12) return;
+      await new Promise((r) => { const ch = new MessageChannel(); ch.port1.onmessage = () => r(); ch.port2.postMessage(0); });   // (no timer's wait)
+      while (Date.now() - (FIND.scrollAt || 0) < 220 && !stale()) await new Promise((r) => setTimeout(r, 120));
+      slice = performance.now();
+    };
     // the pesukim
     if (FIND.pes) {
       const g = { key: "p", en: "Pesukim", he: "פסוקים", items: [], n: 0 }; res.groups.push(g);
@@ -5218,15 +5255,16 @@ ${d.text.slice(0, 16000)}`;
       if (stale()) return;
       const near = [];                                  // (the words next to each other come first, then all of them anywhere)
       for (const s of order) {
+        await breathe(); if (stale()) return;
         const H = HE && HE[s]; if (he && !H) continue;
         const chs = H || INDEX.books[s].verses.map((n) => Array(n).fill(""));
-        for (let ci = 0; ci < chs.length; ci++) for (let vi = 0; vi < chs[ci].length; vi++) {
+        for (let ci = 0; ci < chs.length; ci++) { if (ci % 4 === 3) { await breathe(); if (stale()) return; } for (let vi = 0; vi < chs[ci].length; vi++) {
           const th = H ? H[ci][vi] || "" : "";
           if (he && !(th.includes(he) && RX.he.test(th))) continue;
           let sc = 3, te = EN0 && EN0[s] ? ((EN0[s][ci] || [])[vi] || "") : "";
           if (en) { [sc, te] = enBest(ENS(s, ci, vi), RX.en); if (!sc) continue; }
           g.n++; near.push([sc, { k: "p", s, c: ci + 1, v: vi + 1, he: th.replace(/ [פס]$/, ""), en: te }]);
-        }
+        } }
       }
       g.items = near.sort((a, b) => b[0] - a[0]).slice(0, FIND_CAP).map((x) => x[1]);
       paint(true);
@@ -5250,7 +5288,7 @@ ${d.text.slice(0, 16000)}`;
         if ((he && !H) || (en && !E)) continue;
         const g = G.get(cid), chs = H || E;
         g.near = g.near || [];
-        for (let ci = 0; ci < chs.length; ci++) for (let vi = 0; vi < (chs[ci] || []).length; vi++) {
+        for (let ci = 0; ci < chs.length; ci++) { await breathe(); if (stale()) return; for (let vi = 0; vi < (chs[ci] || []).length; vi++) {
           const list = (chs[ci] || [])[vi] || [];
           for (let i = 0; i < list.length; i++) {
             const th = H ? ((H[ci] || [])[vi] || [])[i] || "" : "", te = E ? (((E[ci] || [])[vi] || [])[i] || "") : "";
@@ -5259,17 +5297,54 @@ ${d.text.slice(0, 16000)}`;
             g.n++; const it = { k: "c", cid, s, c: ci + 1, v: vi + 1, i, he: th, en: te };
             if (sc >= 3) { if (g.items.length < FIND_CAP) g.items.push(it); } else if (g.near.length < FIND_CAP * 4) g.near.push([sc, it]);
           }
-        }
-        if (k % 4 === 3) await new Promise((r) => setTimeout(r, 0));    // (the page stays responsive)
+        } }
+        await breathe();
         if (stale()) return;
       }
     }
     for (const g of res.groups) if (g.near && g.near.length) { g.items = g.items.concat(g.near.sort((a, b) => b[0] - a[0]).map((x) => x[1])).slice(0, FIND_CAP); g.near = null; }
     res.busy = ""; res.done = true; paint(true);
   }
+  function findItemHTML(g, x, k, he, en, RX, cur) {
+    const work = x.k === "c" && x.cid === "midrash" && x.s !== cur ? ` <span class="fl-w">${esc(cmEn(commMeta("midrash"), x.s))}</span>` : "";
+    const ref = `<span class="he">${esc(refHe(x.s, x.c, x.v))}</span> <span class="en">${esc(INDEX.books[x.s].en)} ${x.c}:${x.v}</span>${work}`;
+    return `<button type="button" data-g="${esc(g.key)}" data-k="${k}"><span class="fl-ref">${ref}</span>${x.he ? `<span class="fl-he">${findSnip(x.he, he || "\u0000", 60, RX.he)}</span>` : ""}${x.en ? `<span class="fl-en">${en ? enSnip(x.en, RX.en, 60) : esc(x.en.slice(0, 120)) + (x.en.length > 120 ? "…" : "")}</span>` : ""}</button>`;
+  }
+  const findGrpHead = (g) => `<span class="en">${esc(g.en)}</span> <span class="he">${esc(g.he)}</span> <small>${g.n}${g.n > g.items.length ? ` (the first ${g.items.length})` : ""}</small>`;
+  /* while the search goes on, what is new is added to the list as it stands — nothing redrawn under the reader's finger;
+     the list is drawn whole when the words change and once at the end */
+  function findPaintMore(list, res) {
+    const bodyEl = list.querySelector(".fl-body");
+    if (list.hidden || !bodyEl || bodyEl.dataset.run !== String(res.run) || res.done) return false;
+    const { he, en } = findSplit(res.q), RX = findRes(he, en), cur = readerState && readerState.slug;
+    let busy = bodyEl.querySelector(".fl-busy");
+    if (!busy) { busy = document.createElement("div"); busy.className = "fl-more fl-busy"; bodyEl.appendChild(busy); }
+    for (const g of res.groups) {
+      if (!g.n || !g.items.length) continue;
+      let el = bodyEl.querySelector(`.fl-grp[data-key="${g.key}"]`);
+      if (!el) { el = document.createElement("div"); el.className = "fl-grp"; el.dataset.key = g.key; el.innerHTML = `<div class="fl-gh"></div>`; bodyEl.insertBefore(el, busy); }
+      const gh = el.querySelector(".fl-gh"), h = findGrpHead(g); if (gh.innerHTML !== h) gh.innerHTML = h;
+      const shown = FIND.show[g.key] || 12, have = el.querySelectorAll("button[data-k]").length, upto = Math.min(shown, g.items.length);
+      let more = el.querySelector(".fl-showmore");
+      if (upto > have) {
+        let add = ""; for (let k = have; k < upto; k++) add += findItemHTML(g, g.items[k], k, he, en, RX, cur);
+        if (more) more.insertAdjacentHTML("beforebegin", add); else el.insertAdjacentHTML("beforeend", add);
+      }
+      more = el.querySelector(".fl-showmore");
+      if (g.items.length > shown) {
+        if (!more) { el.insertAdjacentHTML("beforeend", `<button type="button" class="fl-showmore" data-more="${esc(g.key)}"></button>`); more = el.querySelector(".fl-showmore"); }
+        const t = `Show ${Math.min(50, g.items.length - shown)} more`; if (more.textContent !== t) more.textContent = t;
+      } else if (more) more.remove();
+    }
+    if (busy.textContent !== (res.busy || "")) busy.textContent = res.busy || "";
+    const total = res.groups.reduce((t, g) => t + g.n, 0);
+    $("#findN").textContent = FIND.i >= 0 && FIND.hits.length ? `${FIND.i + 1} / ${FIND.hits.length}` : total ? String(total) : "";
+    return true;
+  }
   function findPaint() {
     const list = $("#findList"); if (!list) return;
     const res = FIND.res, q = $("#findQ").value, cur = readerState && readerState.slug;
+    if (res && q.trim() && res.q === q && findPaintMore(list, res)) return;
     const chip = (key, on, en, title) => `<button type="button" class="fl-chip${on ? " on" : ""}" data-opt="${key}" aria-pressed="${on}" title="${title}">${en}</button>`;
     const opts = `<div class="fl-opts">
         <span class="fl-seg">${chip("all", FIND.scope === "all", "All of Tanach", "Search all of Tanach")}${chip("sefer", FIND.scope === "sefer", "This sefer", "Search only this sefer")}</span>
@@ -5284,12 +5359,8 @@ ${d.text.slice(0, 16000)}`;
         if (!g.n && res.done) continue;
         if (!g.n) continue;
         const shown = FIND.show[g.key] || 12;
-        body += `<div class="fl-grp"><div class="fl-gh"><span class="en">${esc(g.en)}</span> <span class="he">${esc(g.he)}</span> <small>${g.n}${g.n > g.items.length ? ` (the first ${g.items.length})` : ""}</small></div>` +
-          g.items.slice(0, shown).map((x, k) => {
-            const work = x.k === "c" && x.cid === "midrash" && x.s !== cur ? ` <span class="fl-w">${esc(cmEn(commMeta("midrash"), x.s))}</span>` : "";
-            const ref = `<span class="he">${esc(refHe(x.s, x.c, x.v))}</span> <span class="en">${esc(INDEX.books[x.s].en)} ${x.c}:${x.v}</span>${work}`;
-            return `<button type="button" data-g="${esc(g.key)}" data-k="${k}"><span class="fl-ref">${ref}</span>${x.he ? `<span class="fl-he">${findSnip(x.he, he || "\u0000", 60, RX.he)}</span>` : ""}${x.en ? `<span class="fl-en">${en ? enSnip(x.en, RX.en, 60) : esc(x.en.slice(0, 120)) + (x.en.length > 120 ? "…" : "")}</span>` : ""}</button>`;
-          }).join("") + (g.items.length > shown ? `<button type="button" class="fl-showmore" data-more="${esc(g.key)}">Show ${Math.min(50, g.items.length - shown)} more</button>` : "") + `</div>`;
+        body += `<div class="fl-grp" data-key="${esc(g.key)}"><div class="fl-gh">${findGrpHead(g)}</div>` +
+          g.items.slice(0, shown).map((x, k) => findItemHTML(g, x, k, he, en, RX, cur)).join("") + (g.items.length > shown ? `<button type="button" class="fl-showmore" data-more="${esc(g.key)}">Show ${Math.min(50, g.items.length - shown)} more</button>` : "") + `</div>`;
       }
       const total = res.groups.reduce((t, g) => t + g.n, 0);
       if (!body && res.done) body = `<div class="fl-more">${FIND.scope === "sefer" ? "Nothing in this sefer has that." : "Nothing in Tanach or the meforshim has that."}</div>`;
@@ -5297,8 +5368,10 @@ ${d.text.slice(0, 16000)}`;
       $("#findN").textContent = FIND.i >= 0 && FIND.hits.length ? `${FIND.i + 1} / ${FIND.hits.length}` : total ? String(total) : res.done ? "0" : "";
     }
     const top = list.querySelector(".fl-body") ? list.querySelector(".fl-body").scrollTop : 0;
-    list.innerHTML = opts + `<div class="fl-body">${body}</div>`;
-    list.querySelector(".fl-body").scrollTop = top;
+    list.innerHTML = opts + `<div class="fl-body" data-run="${res ? res.run : ""}">${body}</div>`;
+    const fb = list.querySelector(".fl-body"); fb.scrollTop = top;
+    fb.addEventListener("scroll", () => { FIND.scrollAt = Date.now(); }, { passive: true });
+    fb.addEventListener("touchmove", () => { FIND.scrollAt = Date.now(); }, { passive: true });
     list.hidden = false;
   }
   // (English found without regard to capitals: marked in the text as written)
