@@ -6571,7 +6571,7 @@ ${d.text.slice(0, 16000)}`;
     const target = !row && !card && r.v ? $(`#v-${slug}-${r.c}-${r.v}`) : null;
     const el = row || card || target || $(`#perek-${slug}-${c0}`);
     win.below(el.getBoundingClientRect().top);
-    if (row) window.scrollTo(0, row.getBoundingClientRect().top + window.scrollY - a.top);
+    if (row) { selfScrollAt = Date.now(); window.scrollTo(0, row.getBoundingClientRect().top + window.scrollY - a.top); }
     else if (card) card.scrollIntoView({ block: "start" });
     else if (target) { selectVerse(slug, r.c, r.v, { scroll: true }); target.classList.add("flash"); }
     else if (c0 > 1) el.scrollIntoView({ block: "start" });
@@ -6579,6 +6579,7 @@ ${d.text.slice(0, 16000)}`;
     win.above();
     if (restoreSel) { const q = restoreSel; restoreSel = null; markSelected(q.s, q.c, q.v); }
     win.note();
+    if (row && a.back) guardPlace(5000);              // (put back after Safari reloaded the page: keep it there)
     showPendingComment();
     trackPosition(true);
     preloadForCopy();
@@ -6623,6 +6624,28 @@ ${d.text.slice(0, 16000)}`;
   window.addEventListener("scroll", () => { if (Date.now() - selfScrollAt > 120) lastScrollAt = Date.now(); }, { passive: true });
   window.addEventListener("touchstart", () => { touching = true; }, { passive: true });
   window.addEventListener("touchend", () => { touching = false; lastScrollAt = Date.now(); }, { passive: true });
+  /* your place, guarded (the owner, 13 Dec 2026: "sometimes when you go off and back on to the site, the scroll jumps to a
+     different pasuk a bit later"): for a few seconds after the page comes back — reloaded by Safari and put back on
+     your pasuk, or only shown again — a scroll you didn't make (Safari putting back an old scroll position of its
+     own, in a page now laid out differently) is undone: the pasuk you were on goes back to its height on the screen.
+     Any touch, wheel, key or click of yours ends the guard. */
+  const GUARD = { until: 0, s: null, c: 0, v: 0, top: 0 };
+  function guardPlace(ms) {
+    if (PG || !readerState || !$(".reader")) return;
+    const a = win.anchorAt(); if (!a || !a.row) return;
+    const d = a.row.dataset; Object.assign(GUARD, { until: Date.now() + ms, s: d.s, c: +d.c, v: +d.v, top: a.row.getBoundingClientRect().top });
+  }
+  const unguard = () => { GUARD.until = 0; };
+  ["touchstart", "wheel", "keydown", "pointerdown", "mousedown"].forEach((ev) => window.addEventListener(ev, unguard, { passive: true, capture: true }));
+  window.addEventListener("hashchange", unguard);
+  window.addEventListener("scroll", () => {
+    if (!GUARD.until || Date.now() > GUARD.until || Date.now() - selfScrollAt < 150 || PG) return;
+    const row = $(`#v-${GUARD.s}-${GUARD.c}-${GUARD.v}`); if (!row) return;
+    const d = row.getBoundingClientRect().top - GUARD.top;
+    if (Math.abs(d) > 3) { selfScrollAt = Date.now(); window.scrollTo(0, window.scrollY + d); }
+  }, { passive: true });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") guardPlace(4000); else unguard(); });
+  window.addEventListener("pageshow", () => setTimeout(() => guardPlace(4000), 0));
 
   /* ── Scroll: keeping your place ──
      A sefer is not put on the page whole. Only the perakim around where you're reading are there — a few screens
@@ -6853,8 +6876,9 @@ ${d.text.slice(0, 16000)}`;
   function restoreAnchor() {
     const a = pendingAnchor; pendingAnchor = null;
     const row = a && $(`#v-${a.s}-${a.c}-${a.v}`);
-    if (row) window.scrollTo(0, row.getBoundingClientRect().top + window.scrollY - a.top);
+    if (row) { selfScrollAt = Date.now(); window.scrollTo(0, row.getBoundingClientRect().top + window.scrollY - a.top); }
     win.note();
+    if (row && a.back) guardPlace(5000);              // (put back after Safari reloaded the page: keep it there)
     if (restoreSel) { const r = restoreSel; restoreSel = null; markSelected(r.s, r.c, r.v); }
   }
   let suppressOpen = false;
@@ -8411,7 +8435,19 @@ ${d.text.slice(0, 16000)}`;
     if (keys.includes("myhe")) myHe = store.get("myhe", {});
     if (keys.includes("mytl")) { myTl = store.get("mytl", {}); if (TRANSLIT) TRANSLIT.mine = mineMap(); }
     if (keys.includes("pairs")) myPairs = store.get("pairs", {});
-    if (keys.includes("settings")) { const view = settings.view; Object.assign(settings, store.get("settings", {}), { view }); applySettings(); }
+    if (keys.includes("settings")) {
+      // a setting changed on another device: taken in the way the Settings panel does it, keeping your place (taking
+      // them in all at once without that moved the page under you)
+      const view = settings.view, before = JSON.parse(JSON.stringify(settings)), spot = captureSpot();
+      Object.assign(settings, store.get("settings", {}), { view });
+      const diff = Object.keys(Object.assign({}, before, settings)).filter((k) => k !== "view" && JSON.stringify(before[k]) !== JSON.stringify(settings[k]));
+      applySettings();
+      if (diff.length && (readerState || PG)) {
+        const heavy = diff.find((k) => ["pasukEn", "nikkud", "taamim", "petuchot", "sedarim", "haftarah", "haftCustom"].includes(k));   // (the page drawn again once)
+        if (heavy) afterSettingChange(heavy, spot); else diff.forEach((k) => afterSettingChange(k, spot));
+        return;
+      }
+    }
     if (PG) pagerRefresh(pagerSpot());
     else if (readerState) {
       $$(".verse[data-s]").forEach((r) => syncMarks(r.dataset.s, +r.dataset.c, +r.dataset.v));
@@ -9215,7 +9251,7 @@ ${d.text.slice(0, 16000)}`;
     buildSedarim();
     OFF.init = initOffline();
     const back = takePlace();
-    if (back) { pendingAnchor = { s: back.s, c: back.c, v: back.v, top: back.top }; suppressOpen = true; restoreSel = back.sel || null; }
+    if (back) { pendingAnchor = { s: back.s, c: back.c, v: back.v, top: back.top, back: true }; suppressOpen = true; restoreSel = back.sel || null; }
     route();
   }
   boot();
