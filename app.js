@@ -6734,6 +6734,7 @@ ${d.text.slice(0, 16000)}`;
       <div class="reader-wrap">
         <article class="reader">
           <header class="reader-head">
+            ${nb.prev ? `<a class="prev-top" href="${nb.prev.hash}" aria-label="The previous parsha: ${esc(nb.prev.en)}"><span class="k">← Previous parsha</span> <span class="v">${esc(nb.prev.en)} · <span class="he">${esc(nb.prev.he)}</span></span></a>` : ""}
             <div class="crumb"><a href="#">Tanach</a> · ${esc(sec.en)} · <a href="${chapterHash(slug, pr[1])}">${esc(b.en)}</a></div>
             <h1>פרשת ${esc(r.p.he)}</h1>
             <div class="en-title">Parashat ${esc(r.p.en)}</div>
@@ -8092,6 +8093,21 @@ ${d.text.slice(0, 16000)}`;
     return { he, en };
   }
 
+  /* the Hebrew a meforash's English opens with — its dibbur hamatchil (בראשית, … · <b>ויכל אלהים "And all …"</b> ·
+     וישקל אברהם לעפרן: …) — taken off: when it is the English's bold opening, or is followed by a comma, stop, colon or
+     dash; a Hebrew word the English sentence starts with (תהו signifies …) stays */
+  function dropHeLead(t, boldLead) {
+    const m = /^[\s"“'(]*[\u0590-\u05FF][\u0590-\u05FF\s"״׳'’`.,:;־\-–—()\[\]]*?(?=[A-Za-z0-9“"‘(]|$)/.exec(t || "");
+    if (!m) return t;
+    const lead = m[0], heOnly = lead.replace(/[^\u0590-\u05FF\s]/g, "").trim();
+    if (!heOnly || heOnly.split(/\s+/).length > 16) return t;
+    const fromBold = !!boldLead && norm(boldLead).replace(/[^\u0590-\u05FF\s]/g, "").trim().startsWith(heOnly);
+    if (!fromBold && !/[,.:;–—-]\s*$/.test(lead)) return t;
+    let rest = t.slice(lead.length).replace(/^[\s,.:;–—-]+/, "");
+    if (!rest || !/[A-Za-z]/.test(rest)) return t;
+    if (/^[a-z]/.test(rest)) rest = rest[0].toUpperCase() + rest.slice(1);
+    return rest;
+  }
   function buildBlocks(units) {
     const blocks = [];
     for (const u of units) {
@@ -8120,7 +8136,12 @@ ${d.text.slice(0, 16000)}`;
         // a meforash's English goes only with the whole comment — or with a phrase copied from the My Translation bar
         let en = u.phrase ? u.enSel || "" : whole ? htmlToText(d.en) : "";
         if (!en && whole && !u.phrase) { const domEn = u.el && u.el.querySelector(".cu-en"); if (domEn) en = htmlToText(domEn.innerHTML); }
-        blocks.push({ kind: "comm", s: u.s, c: u.c, v: u.v, cid: u.cid, dh, enDH: extractDH(d.en).dh, he: [he], en: [en], sec: u.cid === "midrash" ? msecOf(u.s, u.c, u.v, u.i) : null });
+        // (the owner, 13 Dec 2026: "the Hebrew dibbur hamatchil is not included in the English of the copy, as it is
+        // already in the reference") — בראשית, at the beginning … → At the beginning …
+        let enDH = extractDH(d.en).dh;
+        const bare = dropHeLead(en, enDH);
+        if (bare !== en) { en = bare; enDH = HE_CHAR.test(enDH) ? dropHeLead(enDH, enDH) : enDH; if (HE_CHAR.test(enDH) || !en.startsWith(enDH)) enDH = ""; }
+        blocks.push({ kind: "comm", s: u.s, c: u.c, v: u.v, cid: u.cid, dh, enDH, he: [he], en: [en], sec: u.cid === "midrash" ? msecOf(u.s, u.c, u.v, u.i) : null });
       }
     }
     return blocks;

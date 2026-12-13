@@ -254,6 +254,11 @@ body.pages-mode .copybar-inner { direction: rtl; padding: 0 12px; }
 .reader { padding: 22px 28px 80px; max-width: 1020px; width: 100%; margin: 0 auto; }
 .reader-head { text-align: center; padding: 14px 0 6px; }
 .reader-head .crumb { font-size: .76rem; text-transform: uppercase; letter-spacing: .12em; color: var(--ink-3); }
+/* the previous parsha, at the top of a parsha (the owner, 13 Dec 2026) */
+.reader-head .prev-top { display: inline-flex; align-items: baseline; gap: 6px; flex-wrap: wrap; justify-content: center; margin: 0 0 12px; padding: 5px 14px; border: 1px solid var(--rule); border-radius: 999px; background: var(--card); color: var(--ink-2); text-decoration: none; font-size: .86rem; }
+.reader-head .prev-top:hover { border-color: var(--gold); color: var(--accent); }
+.reader-head .prev-top .k { color: var(--accent); font-weight: 600; }
+.reader-head .prev-top .he { font-family: var(--f-he-display); }
 .reader-head .crumb a { text-decoration: none; }
 .reader-head .crumb a:hover { color: var(--accent); }
 .reader-head h1 { margin: 6px 0 0; font-family: var(--f-he-display); font-weight: 700; font-size: clamp(2.1rem, 5vw, 2.9rem); line-height: 1.1; direction: rtl; }
