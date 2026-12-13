@@ -2236,3 +2236,72 @@ body.pane:not(.pane-full) .pg-w { display: none; }
 .dv-caret[hidden] { display: none; }
 .dv-caret.blink { animation: dvblink 1.05s step-end infinite; }
 @keyframes dvblink { 0%, 55% { opacity: 1; } 56%, 100% { opacity: 0; } }
+
+/* ── the editor as a document (the owner, 13 Dec 2026: "make it clear, with a line, where the document ends even whilst
+   editing … the things at the bottom could be integrated better … separate edit options into categories") ── */
+.dvar-edit .dv-doc { background: var(--card); border: 1px solid var(--rule); border-radius: 16px; box-shadow: 0 1px 2px rgba(60, 40, 20, .05), 0 8px 26px rgba(60, 40, 20, .06); padding: 0 22px; }
+.dvar-edit .dv-doc .dv-tools { background: var(--card); margin: 0 -22px; padding: 8px 14px; border-radius: 16px 16px 0 0; border-bottom: 1px solid var(--rule-2); top: calc(var(--topbar-h) + 4px); }
+.dvar-edit #dvText, .dvar-edit .dv-doc .dv-rich { min-height: 38vh; padding: 18px 0 22px; }
+@media (max-width: 600px) { .dvar-edit .dv-doc { padding: 0 14px; border-radius: 12px; } .dvar-edit .dv-doc .dv-tools { margin: 0 -14px; padding: 8px 10px; } .dv-tools .dv-row { margin-inline: -10px; padding-inline: 10px; } }
+/* the tabs: one kind of tools at a time */
+.dv-tabrow { gap: 6px !important; }
+.dv-tabs { display: inline-flex; padding: 3px; gap: 2px; border-radius: 999px; background: color-mix(in srgb, var(--gold) 10%, var(--paper)); border: 1px solid var(--rule-2); flex: none; }
+.dvar-edit .dv-tools .dv-tab { height: 30px; padding: 0 12px; border: 0; border-radius: 999px; background: transparent; color: var(--ink-2); font-size: .86rem; font-weight: 500; }
+.dvar-edit .dv-tools .dv-tab .he { font-family: var(--f-he-display); color: var(--ink-3); font-size: .9rem; margin-inline-start: 3px; }
+.dvar-edit .dv-tools .dv-tab.on { background: var(--card); color: var(--accent); box-shadow: 0 1px 3px rgba(60, 40, 20, .14); }
+.dvar-edit .dv-tools .dv-tab.on .he { color: var(--accent); }
+@media (max-width: 760px) { .dvar-edit .dv-tools .dv-tab .he { display: none; } }
+.dv-tsp { flex: 1 1 0; min-width: 4px; }
+.dv-pane[hidden] { display: none !important; }
+.dv-pane { min-height: 34px; }
+.dvar-edit .dv-chip { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid var(--rule); border-radius: 999px; background: var(--card); color: var(--ink-2); font-size: .84rem; cursor: pointer; }
+.dv-pnote { color: var(--ink-3); font-size: .8rem; }
+.dvar-edit .dv-linksel:not(:disabled) { background: var(--accent); color: #fff; border-color: var(--accent); }
+/* where it ends: a line, "סוף · End", and its own foot — what's saved, what was found, Done */
+.dv-docend { border-top: 1px dashed color-mix(in srgb, var(--gold) 55%, var(--rule)); margin: 0 -22px; padding: 0 22px; position: relative; }
+@media (max-width: 600px) { .dv-docend { margin: 0 -14px; padding: 0 14px; } }
+.dv-endmark { position: absolute; top: 0; left: 50%; transform: translate(-50%, -52%); padding: 1px 12px; border-radius: 999px; background: var(--card); border: 1px solid var(--rule-2); color: var(--ink-3); font-size: .7rem; letter-spacing: .14em; text-transform: uppercase; font-family: var(--f-ui); }
+.dv-endbar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; padding: 16px 0 14px; }
+.dv-endbar .dv-status { min-height: 0; font-size: .82rem; }
+.dv-saved { font-size: .82rem; color: var(--ink-3); display: inline-flex; align-items: center; gap: 5px; }
+.dv-saved.ok::before { content: "✓"; color: #2f7d55; font-weight: 700; }
+.dv-saved.busy { color: var(--ink-3); font-style: italic; }
+.dv-saved.draft { color: #9a6a1a; }
+.dv-saved:not(:empty) + .dv-status:not(:empty)::before { content: "·"; margin-inline-end: 10px; color: var(--ink-3); }
+.dv-endbar .dv-save { padding: 8px 22px; border-radius: 999px; border: 1px solid var(--accent); background: var(--accent); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+.dv-endbar .dv-save:disabled { opacity: .45; cursor: default; }
+.dv-undoall { border: 0; background: none; color: var(--ink-3); font: inherit; font-size: .82rem; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.dv-undoall:hover { color: #a8423f; }
+.dvar-edit .dv-h { font-size: .85rem; color: var(--ink-3); }
+/* the sources found: a card of their own */
+.dv-found:empty { display: none; }
+.dv-srcs { margin-top: 6px; padding: 12px 16px 6px; border: 1px solid var(--rule-2); border-radius: 14px; background: color-mix(in srgb, var(--card) 60%, transparent); }
+.dv-srch { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.dv-srct { font-size: .78rem; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-3); font-weight: 600; }
+.dv-srct .he { font-family: var(--f-he-display); letter-spacing: 0; text-transform: none; font-weight: 400; margin-inline-start: 4px; }
+.dv-pill { font-size: .74rem; padding: 1px 9px; border-radius: 999px; background: color-mix(in srgb, #2f7d55 13%, transparent); color: #2f7d55; }
+.dv-pill.red { background: color-mix(in srgb, #a8423f 12%, transparent); color: #a8423f; }
+.dv-srcs .dv-note { margin: 6px 0 4px; font-size: .8rem; }
+.dv-srch2 { margin-top: 12px; font-size: .78rem; letter-spacing: .1em; text-transform: uppercase; color: #a8423f; font-weight: 600; }
+.dv-srch2 .he { font-family: var(--f-he-display); letter-spacing: 0; text-transform: none; font-weight: 400; }
+.dv-srows .dt-srow:first-child { border-top: 0; }
+/* the page itself: no credits at its foot, no bouncing past it */
+body:has(.dvar-edit) .site-footer { display: none; }
+html:has(.dvar-edit), html:has(.dvar-edit) body { overscroll-behavior-y: none; }
+.dv-caret.blink2 { animation: dvblink2 1.05s step-end infinite; }
+@keyframes dvblink2 { 0%, 55% { opacity: 1; } 56%, 100% { opacity: 0; } }
+.dv-side { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+/* on a phone: the four tabs across the top, the tab's tools under them with Link and ↶ ↷ beside them */
+@media (max-width: 600px) {
+  .dvar-edit .dv-tools { grid-template-columns: minmax(0, 1fr) auto; column-gap: 6px; }
+  .dv-tools .dv-row.dv-tabrow { display: contents; }
+  .dv-tabrow .dv-tsp { display: none; }
+  .dv-tabrow .dv-tabs { grid-column: 1 / -1; grid-row: 1; display: flex; }
+  .dvar-edit .dv-tools .dv-tab { flex: 1 1 0; padding: 0 4px; font-size: .84rem; }
+  .dv-tabrow .dv-side { grid-column: 2; grid-row: 2; gap: 4px; }
+  .dv-tools .dv-pane { grid-column: 1; grid-row: 2; margin-inline-end: 0 !important; }
+  .dv-tools .dv-pane { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 16px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 16px), transparent); padding-inline-end: 16px !important; }
+  .dv-tabrow .dv-lbl { display: none; }
+  .dvar-edit .dv-tabrow .dv-linksel { padding: 0 10px; }
+  .dv-tabrow .dv-hist button { width: 30px; padding: 0; }
+}
