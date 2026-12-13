@@ -2156,14 +2156,25 @@ body.split-full { overflow: hidden; }
 }
 
 /* ── inside the pane: its own bar in place of the top bar's contents ── */
-body.pane, body.pane.has-lists, body.pane.has-parsha, body.pane.pages-mode.has-parsha:not(.has-lists) { --topbar-h: 48px !important; }
-body.pane .topbar { padding: 0 8px; gap: 6px; align-items: center; padding-top: 0 !important; }
-body.pane .topbar > :not(.pane-bar) { display: none !important; }
+body.pane:not(.pane-full), body.pane.has-lists:not(.pane-full), body.pane.has-parsha:not(.pane-full), body.pane.pages-mode.has-parsha:not(.has-lists):not(.pane-full) { --topbar-h: 48px !important; }
+body.pane:not(.pane-full) .topbar { padding: 0 8px; gap: 6px; align-items: center; padding-top: 0 !important; }
+body.pane .topbar > :not(.pane-bar):not(.nav-center) { display: none !important; }
+body.pane:not(.pane-full) .topbar > .nav-center { display: none !important; }
+/* full screen: the top bar's own lists — the perek picker, aliyah, pasuk, parsha and sedarim — as in Scroll (the owner,
+   13 Dec 2026: "when in full screen all dropdowns should be like in scroll"); the pane's three lists go */
+body.pane.pane-full .topbar { padding-left: 8px; padding-right: 8px; gap: 6px; }
+body.pane.pane-full .pane-bar { display: contents; }
+body.pane.pane-full .pane-sels, body.pane.pane-full .pane-sp { display: none; }
+body.pane.pane-full .pane-back { order: 0; }
+body.pane.pane-full .topbar > .nav-center { order: 1; margin: 0 auto; }
+body.pane.pane-full #paneFull, body.pane.pane-full #paneShrink, body.pane.pane-full .pane-x { order: 2; }
+@media (max-width: 700px) { body.pane.pane-full.has-lists .pane-bar > * { align-self: flex-start; } }
 body.pane .site-footer, body.pane .copybar { display: none !important; }
 .pane-bar { display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0; }
 .pane-sels { display: flex; align-items: center; gap: 5px; min-width: 0; flex: 0 1 auto; overflow: hidden; }
 .pane-sel { position: relative; display: inline-flex; align-items: center; height: 34px; padding: 0 12px; border: 1px solid var(--rule); border-radius: 999px; background: var(--card); color: var(--accent); cursor: pointer; flex: none; max-width: 42vw; }
 .pane-sel .he { font-family: var(--f-he-display); font-size: 1rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+button.pane-sel { font: inherit; }
 .pane-sel select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 16px; }
 .pane-sel:hover { border-color: var(--gold); }
 .pane-sel.pane-s { flex: 0 1 auto; min-width: 0; }
@@ -2305,3 +2316,8 @@ html:has(.dvar-edit), html:has(.dvar-edit) body { overscroll-behavior-y: none; }
   .dvar-edit .dv-tabrow .dv-linksel { padding: 0 10px; }
   .dv-tabrow .dv-hist button { width: 30px; padding: 0; }
 }
+/* the document's foot kept apart from what's under it (the owner, 13 Dec 2026: "prevent merging of bottom of document
+   with things beneath it") */
+.dvar-edit .dv-doc { margin-bottom: 10px; }
+.dvar-edit .dv-found:not(:empty) { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--rule-2); }
+.dvar-edit { padding-bottom: 36vh; }
