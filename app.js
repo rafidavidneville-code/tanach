@@ -2690,12 +2690,36 @@
     .sheet-doc.eco .meta { border-bottom: 0.5pt dotted #000 !important; }
     .sheet-doc.eco .note { border-right: 1.5pt solid #000 !important; padding: 2pt 9pt 2pt 0; font-style: italic; }
     .sheet-doc.eco .q { font-weight: 700; }
-    .sheet-doc.eco td, .sheet-doc.eco th { border-color: #000 !important; }`;
+    .sheet-doc.eco td, .sheet-doc.eco th { border-color: #000 !important; }
+    .sheet-doc .kp { break-inside: avoid; page-break-inside: avoid; }
+    .sheet-doc .kn { height: 64pt; margin-bottom: -64pt; pointer-events: none; }`;
+  /* a heading never ends a page (the owner, 13 Dec 2026: "headings in sheets don't start at the bottom of a page — there
+     should always be at least a few lines beneath it"): a section heading before a source block (kept whole) is
+     wrapped with it; any other heading (with the label and details that go with it) is wrapped with an empty 64pt
+     block that overlaps what follows. The wrapper may not be split, so when fewer than ~4 lines fit under the heading
+     it goes over to the next page (WebKit ignores break-after: avoid). For printing and the web page; the PDF has its
+     own rule (sheetPdf), Word keepNext. */
+  function keepHeads(root) {
+    const heads = root.querySelectorAll("h2, h3, p.ref, p.kind-l");
+    const done = new Set();
+    heads.forEach((h) => {
+      if (done.has(h)) return;
+      const grp = [h]; let n = h.nextElementSibling;
+      while (n && n.matches("h3, p.meta, p.kind-l") && grp.length < 4) { grp.push(n); n = n.nextElementSibling; }
+      grp.forEach((x) => done.add(x));
+      const w = document.createElement("div"); w.className = "kp";
+      h.before(w); grp.forEach((x) => w.append(x));
+      if (n && n.matches(".src-block, .note") && h.matches("h2")) { w.append(n); return; }   // (a source block is kept whole: the heading goes with it)
+      const k = document.createElement("div"); k.className = "kn"; k.setAttribute("aria-hidden", "true"); w.append(k);
+    });
+    return root;
+  }
+  const keptHtml = (html) => { const d = document.createElement("div"); d.innerHTML = html; return keepHeads(d).innerHTML; };
   function sheetHtmlFile(doc) {
     return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(doc.title)}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,600;1,400&family=Frank+Ruhl+Libre:wght@400;700&family=Noto+Rashi+Hebrew:wght@400;600&family=Noto+Serif+Hebrew:wght@400;600&display=swap" rel="stylesheet">
 <style>body { margin: 0; background: #f6f1e6; } main { max-width: 780px; margin: 0 auto; padding: 28px 22px 60px; } @page { size: A4; margin: 16mm; } @media print { body { background: none; } main { padding: 0; max-width: none; } }${SHEET_CSS}</style></head>
-<body${doc.eco ? ' style="background:#fff"' : ""}><main class="sheet-doc${doc.eco ? " eco" : ""}">${doc.html}</main></body></html>`;
+<body${doc.eco ? ' style="background:#fff"' : ""}><main class="sheet-doc${doc.eco ? " eco" : ""}">${keptHtml(doc.html)}</main></body></html>`;
   }
   // printing here: the sheet alone on the page (everything else hidden while printing — on an iPad, Print, then
   // "Save to Files" for a PDF)
@@ -2710,7 +2734,7 @@
     setTimeout(() => { window.removeEventListener("beforeprint", mark); if (!opened && isIOS()) pdfFlow(doc, sh, "Printing didn't open here, so here is a PDF to print"); }, 1200);
     let area = $("#printArea"); if (area) area.remove();
     area = document.createElement("div"); area.id = "printArea";
-    area.innerHTML = `<style>${SHEET_CSS}</style><div class="sheet-doc${doc.eco ? " eco" : ""}">${doc.html}</div>`;
+    area.innerHTML = `<style>${SHEET_CSS}</style><div class="sheet-doc${doc.eco ? " eco" : ""}">${keptHtml(doc.html)}</div>`;
     document.body.append(area); document.body.classList.add("printing");
     const done = () => { document.body.classList.remove("printing"); area.remove(); window.removeEventListener("afterprint", done); };
     window.addEventListener("afterprint", done);
@@ -2754,8 +2778,18 @@
       const cuts = new Set([total]), keep = [];
       d.querySelectorAll(":scope > *, .row, p, li, tr, h1, h2, h3, blockquote").forEach((el) => {
         const r = el.getBoundingClientRect(); cuts.add(Math.round(r.top - t0)); cuts.add(Math.round(r.bottom - t0));
-        if (el.matches("h1, h2, h3, p.ref, p.kind-l, p.meta")) keep.push([Math.round(r.top - t0), Math.round(r.bottom - t0)]);
+        if (el.matches("h1, h2, h3, p.ref, p.kind-l, p.meta")) {
+          let s = el;                                   // (a heading that opens a framed block: the frame goes with it)
+          while (s.parentElement && s.parentElement !== d && Math.abs(s.parentElement.getBoundingClientRect().top - r.top) < 16) s = s.parentElement;
+          const a = Math.round(s.getBoundingClientRect().top - t0); cuts.add(a);
+          keep.push([a, Math.round(r.bottom - t0)]);
+        }
       });
+      // headings that follow one another (label, title, details) go as one
+      keep.sort((x, y) => x[0] - y[0]);
+      const heads = [];
+      for (const [a, b] of keep) { const l = heads[heads.length - 1]; if (l && a - l[1] <= 24) l[1] = Math.max(l[1], b); else heads.push([a, b]); }
+      const UNDER = 72;                                 // at least ~3 lines under a heading on its page
       d.querySelectorAll("p, li").forEach((el) => {
         if (el.getBoundingClientRect().height < 80) return;
         const rg = document.createRange(); rg.selectNodeContents(el);
@@ -2765,7 +2799,9 @@
       for (let y0 = 0; y0 < total - 2; ) {
         let y1 = cl.filter((y) => y > y0 && y <= y0 + CH).pop();
         if (y1 == null) y1 = Math.min(total, y0 + CH);
-        const k = keep.find(([a, b]) => Math.abs(b - y1) <= 3 && a > y0 + CH * .3); if (k) y1 = k[0];   // (no heading left at a page's foot)
+        if (y1 < total) {                               // (no heading left at a page's foot: it goes over with what it heads)
+          const k = heads.filter(([a, b]) => a > y0 + CH * .25 && a < y1 && y1 - b < UNDER).pop(); if (k) y1 = k[0];
+        }
         pages.push([y0, y1]); y0 = y1;
       }
       // each page, drawn by the browser
@@ -2959,7 +2995,7 @@ ${style("Heading2", "heading 2", '<w:keepNext/><w:spacing w:before="0" w:after="
 ${style("Kind", "Kind", '<w:keepNext/><w:spacing w:before="240" w:after="0"/><w:pBdr><w:top w:val="single" w:sz="18" w:space="6" w:color="7B2D26"/></w:pBdr>', '<w:caps/><w:color w:val="8A7E6F"/><w:sz w:val="17"/><w:szCs w:val="19"/><w:spacing w:val="16"/>')}
 ${style("PasukHe", "Pasuk", '<w:jc w:val="right"/><w:spacing w:after="40" w:line="300" w:lineRule="auto"/>', '<w:sz w:val="28"/><w:szCs w:val="30"/>')}
 ${style("CommHe", "Meforash", '<w:jc w:val="both"/><w:spacing w:after="40" w:line="300" w:lineRule="auto"/>', '<w:sz w:val="24"/><w:szCs w:val="26"/>')}
-${style("Meta", "Meta", '<w:spacing w:after="120"/><w:pBdr><w:bottom w:val="single" w:sz="4" w:space="3" w:color="E8DFCC"/></w:pBdr>', '<w:color w:val="5A4F43"/><w:sz w:val="20"/><w:szCs w:val="22"/>')}
+${style("Meta", "Meta", '<w:keepNext/><w:spacing w:after="120"/><w:pBdr><w:bottom w:val="single" w:sz="4" w:space="3" w:color="E8DFCC"/></w:pBdr>', '<w:color w:val="5A4F43"/><w:sz w:val="20"/><w:szCs w:val="22"/>')}
 ${style("Ref", "Reference", '<w:keepNext/><w:spacing w:before="0" w:after="0"/>', '<w:b/><w:bCs/><w:color w:val="7B2D26"/><w:sz w:val="23"/><w:szCs w:val="27"/>')}
 ${style("EnText", "English", '<w:spacing w:after="40"/>', '<w:color w:val="5A4F43"/><w:sz w:val="21"/>')}
 ${style("Quote", "Quote", '<w:ind w:left="360" w:right="360"/>', "")}

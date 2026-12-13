@@ -1897,7 +1897,7 @@ a.dc-tag:hover { color: var(--accent); }
 @media print {
   body.printing > *:not(#printArea) { display: none !important; }
   body.printing #printArea { display: block; }
-  body.printing { background: #fff; }
+  body.printing { background: #fff; display: block !important; padding-top: 0 !important; min-height: 0 !important; }   /* (a flex body upsets page breaks) */
   @page { size: A4; margin: 16mm; }
 }
 
