@@ -2470,6 +2470,7 @@
     const pop = document.createElement("div"); pop.className = "sh-pop sh-exp"; pop.setAttribute("role", "menu");
     pop.innerHTML = `<div class="sh-pop-h">Export <span class="he">ייצוא</span><button type="button" class="sh-pop-x" aria-label="Close">×</button></div>
       <label class="sh-pop-o"><input type="checkbox" class="sh-en" ${settings.sheetEn === false ? "" : "checked"}> With the English of pesukim and meforshim</label>
+      <label class="sh-pop-o sh-pop-eco" title="The same layout in black only — no colours, no shading, no boxes — for Print, the PDF, the web page and Word"><input type="checkbox" class="sh-eco" ${settings.sheetEco ? "checked" : ""}> Eco print — no colours, no boxes <span class="he">חסכוני</span></label>
       <div class="sh-pop-l">
         <button type="button" data-x="edit"><span>Edit in Word or Google Docs</span><small>${navigator.canShare ? "Pick Word or Docs in the list that opens" : "A Word document, ready to open in Word or Google Docs"} — colours, blocks and styles kept</small></button>
         <button type="button" data-x="pdf"><span>PDF — print, GoodNotes, Files</span><small>A PDF made here${navigator.canShare ? ", then the list to send it to: Print, GoodNotes, Save to Files…" : ", to open, print or keep"}</small></button>
@@ -2490,7 +2491,8 @@
       if (e.target.closest(".sh-pop-x")) { close(); return; }
       const b = e.target.closest("[data-x]"); if (!b) return;
       const en = $(".sh-en", pop).checked; settings.sheetEn = en; saveSettings();
-      const doc = sheetDoc(sh, en), name = (sh.title || "sheet").replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 80) || "sheet";
+      const eco = $(".sh-eco", pop).checked; settings.sheetEco = eco; saveSettings();
+      const doc = sheetDoc(sh, en, eco), name = (sh.title || "sheet").replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 80) || "sheet";
       close();
       if (b.dataset.x === "print") printSheet(doc, sh);
       else if (b.dataset.x === "pdf") pdfFlow(doc, sh);
@@ -2586,7 +2588,7 @@
   }
   /* the sheet as plain HTML to print or export: title, then each thing — a dvar Torah with its title, Rabbis and what
      it's on; pesukim and comments with their reference (Hebrew, as copying writes it) and English if wanted */
-  function sheetDoc(sh, withEn) {
+  function sheetDoc(sh, withEn, eco = false) {
     const h = [`<h1 dir="auto">${esc(sh.title)}</h1>`];
     if (sh.he) h.push(`<p class="sub" dir="rtl">${esc(sh.he)}</p>`);
     if (sh.sub) h.push(`<p class="sub" dir="auto">${esc(sh.sub)}</p>`);
@@ -2612,8 +2614,8 @@
       h.push(`<div class="src-block ${it.kind === "p" ? "pas" : `comm${settings.rashiScript !== false ? " rashi" : ""}`}">${s}</div>`);
     }
     const out = richHolder(h.join("\n"));
-    out.querySelectorAll(".q").forEach((q) => q.setAttribute("style", "color:#9b2c22;font-weight:bold"));
-    return { title: sh.title, html: out.innerHTML };
+    out.querySelectorAll(".q").forEach((q) => q.setAttribute("style", eco ? "font-weight:bold" : "color:#9b2c22;font-weight:bold"));
+    return { title: sh.title, html: out.innerHTML, eco };
   }
   // (the site's colours: accent #7b2d26, gold #a5813b, paper #f6f1e6 / #efe7d6, card #fbf8f1, rules #ddd2bd / #e8dfcc,
   // ink #221b14 / #5a4f43 / #8a7e6f; Rashi script for the meforshim when the site uses it)
@@ -2651,12 +2653,28 @@
     .sheet-doc td, .sheet-doc th { border: 0.5pt solid #ddd2bd; padding: 3pt 6pt; vertical-align: top; }
     .sheet-doc ul, .sheet-doc ol { margin: 0 0 6pt; padding-inline-start: 18pt; }
     .sheet-doc .fs-s { font-size: 10.5pt; } .sheet-doc .fs-n { font-size: 12pt; } .sheet-doc .fs-l { font-size: 15pt; } .sheet-doc .fs-xl { font-size: 18pt; } .sheet-doc .fs-xxl { font-size: 22pt; }
-    .sheet-doc blockquote { margin: 0 0 6pt; padding-inline-start: 10pt; border-inline-start: 2pt solid #ddd2bd; }`;
+    .sheet-doc blockquote { margin: 0 0 6pt; padding-inline-start: 10pt; border-inline-start: 2pt solid #ddd2bd; }
+    /* eco print (the owner, 13 Dec 2026: "same format minus all colours and the boxes in the background"): black only,
+       no shading or boxes — a thin rule under each reference, dotted lines between pesukim, the headings' lines */
+    .sheet-doc.eco, .sheet-doc.eco * { color: #000 !important; background: none !important; background-color: transparent !important; box-shadow: none !important; }
+    .sheet-doc.eco .src-block, .sheet-doc.eco .dvt, .sheet-doc.eco .note { border: 0 !important; border-radius: 0 !important; margin: 0 0 13pt; padding: 0; overflow: visible; }
+    .sheet-doc.eco .ref { padding: 0 0 2pt; margin: 0 0 3pt; border-bottom: 0.75pt solid #000 !important; }
+    .sheet-doc.eco .badge { border: 0.75pt solid #000; border-radius: 9pt; padding: 0 6pt; margin-left: 5pt; font-weight: 700; }
+    .sheet-doc.eco .row { padding: 4pt 0 5pt; border-bottom: 0.5pt dotted #000 !important; }
+    .sheet-doc.eco .row.last { border-bottom: 0 !important; }
+    .sheet-doc.eco .num { border-color: #000 !important; }
+    .sheet-doc.eco .head-rule { border-top-color: #000 !important; }
+    .sheet-doc.eco h2::before, .sheet-doc.eco h2::after { border-top-color: #000 !important; }
+    .sheet-doc.eco .dvt { border-top: 0.75pt solid #000 !important; padding-top: 5pt; }
+    .sheet-doc.eco .meta { border-bottom: 0.5pt dotted #000 !important; }
+    .sheet-doc.eco .note { border-right: 1.5pt solid #000 !important; padding: 2pt 9pt 2pt 0; font-style: italic; }
+    .sheet-doc.eco .q { font-weight: 700; }
+    .sheet-doc.eco td, .sheet-doc.eco th { border-color: #000 !important; }`;
   function sheetHtmlFile(doc) {
     return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(doc.title)}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,600;1,400&family=Frank+Ruhl+Libre:wght@400;700&family=Noto+Rashi+Hebrew:wght@400;600&family=Noto+Serif+Hebrew:wght@400;600&display=swap" rel="stylesheet">
 <style>body { margin: 0; background: #f6f1e6; } main { max-width: 780px; margin: 0 auto; padding: 28px 22px 60px; } @page { size: A4; margin: 16mm; } @media print { body { background: none; } main { padding: 0; max-width: none; } }${SHEET_CSS}</style></head>
-<body><main class="sheet-doc">${doc.html}</main></body></html>`;
+<body${doc.eco ? ' style="background:#fff"' : ""}><main class="sheet-doc${doc.eco ? " eco" : ""}">${doc.html}</main></body></html>`;
   }
   // printing here: the sheet alone on the page (everything else hidden while printing — on an iPad, Print, then
   // "Save to Files" for a PDF)
@@ -2671,7 +2689,7 @@
     setTimeout(() => { window.removeEventListener("beforeprint", mark); if (!opened && isIOS()) pdfFlow(doc, sh, "Printing didn't open here, so here is a PDF to print"); }, 1200);
     let area = $("#printArea"); if (area) area.remove();
     area = document.createElement("div"); area.id = "printArea";
-    area.innerHTML = `<style>${SHEET_CSS}</style><div class="sheet-doc">${doc.html}</div>`;
+    area.innerHTML = `<style>${SHEET_CSS}</style><div class="sheet-doc${doc.eco ? " eco" : ""}">${doc.html}</div>`;
     document.body.append(area); document.body.classList.add("printing");
     const done = () => { document.body.classList.remove("printing"); area.remove(); window.removeEventListener("afterprint", done); };
     window.addEventListener("afterprint", done);
@@ -2706,7 +2724,7 @@
     const host = document.createElement("div");
     host.setAttribute("aria-hidden", "true");
     host.style.cssText = `position:fixed;left:-30000px;top:0;width:${CW}px;background:#fff;pointer-events:none`;
-    host.innerHTML = `<style>${SHEET_CSS}</style><div class="sheet-doc">${doc.html}</div>`;
+    host.innerHTML = `<style>${SHEET_CSS}</style><div class="sheet-doc${doc.eco ? " eco" : ""}">${doc.html}</div>`;
     document.body.append(host);
     try {
       if (document.fonts && document.fonts.ready) await document.fonts.ready;
@@ -2730,7 +2748,7 @@
         pages.push([y0, y1]); y0 = y1;
       }
       // each page, drawn by the browser
-      const xml = new XMLSerializer().serializeToString(Object.assign(document.createElement("div"), { innerHTML: `<style>${fonts}\n${SHEET_CSS} .sheet-doc{background:#fff}</style><div class="sheet-doc">${doc.html}</div>` }));
+      const xml = new XMLSerializer().serializeToString(Object.assign(document.createElement("div"), { innerHTML: `<style>${fonts}\n${SHEET_CSS} .sheet-doc{background:#fff}</style><div class="sheet-doc${doc.eco ? " eco" : ""}">${doc.html}</div>` }));
       const out = [];
       for (let i = 0; i < pages.length; i++) {
         progress(i + 1, pages.length);
@@ -2743,7 +2761,7 @@
         const c = document.createElement("canvas"); c.width = PDF_W * PDF_S; c.height = PDF_H * PDF_S;
         const x = c.getContext("2d"); x.fillStyle = "#ffffff"; x.fillRect(0, 0, c.width, c.height);
         x.drawImage(img, 0, 0, c.width, c.height);
-        x.fillStyle = "#8a7e6f"; x.font = `${11 * PDF_S}px Georgia, serif`; x.textAlign = "center";
+        x.fillStyle = doc.eco ? "#000000" : "#8a7e6f"; x.font = `${11 * PDF_S}px Georgia, serif`; x.textAlign = "center";
         x.fillText(`${doc.title} · ${i + 1} / ${pages.length}`, c.width / 2, (PDF_H - PDF_M / 2) * PDF_S);
         const blob = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.9));
         if (!blob) throw new Error("canvas");
@@ -2880,11 +2898,12 @@
        or comment with a line between, a thick edge on the right in the site's red (pesukim) or gold (meforshim) */
     const srcTable = (el) => {
       const comm = /\bcomm\b/.test(el.className), edge = comm ? "A5813B" : "7B2D26", tint = comm ? "FBF6EA" : "FBF8F1", TW = 9752;
-      const b = (side, sz, color) => `<w:${side} w:val="single" w:sz="${sz}" w:space="0" w:color="${color}"/>`;
-      let x = `<w:tbl><w:tblPr><w:tblW w:w="${TW}" w:type="dxa"/><w:tblLayout w:type="fixed"/><w:tblBorders>${b("top", 4, "DDD2BD")}${b("left", 4, "DDD2BD")}${b("bottom", 4, "DDD2BD")}${b("right", 24, edge)}${b("insideH", 4, "E8DFCC")}</w:tblBorders><w:tblCellMar><w:top w:w="60" w:type="dxa"/><w:left w:w="160" w:type="dxa"/><w:bottom w:w="60" w:type="dxa"/><w:right w:w="160" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid><w:gridCol w:w="${TW}"/></w:tblGrid>`;
+      const b = (side, sz, color, val = "single") => `<w:${side} w:val="${val}" w:sz="${sz}" w:space="0" w:color="${color}"/>`, nil = (side) => `<w:${side} w:val="nil"/>`;
+      const borders = doc.eco ? `${nil("top")}${nil("left")}${nil("bottom")}${nil("right")}${b("insideH", 4, "000000", "dotted")}` : `${b("top", 4, "DDD2BD")}${b("left", 4, "DDD2BD")}${b("bottom", 4, "DDD2BD")}${b("right", 24, edge)}${b("insideH", 4, "E8DFCC")}`;
+      let x = `<w:tbl><w:tblPr><w:tblW w:w="${TW}" w:type="dxa"/><w:tblLayout w:type="fixed"/><w:tblBorders>${borders}</w:tblBorders><w:tblCellMar><w:top w:w="60" w:type="dxa"/><w:left w:w="160" w:type="dxa"/><w:bottom w:w="60" w:type="dxa"/><w:right w:w="160" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid><w:gridCol w:w="${TW}"/></w:tblGrid>`;
       const cell = (fill, make, keepNext) => { const keep = body.length; make(); const ps = body.splice(keep).join("") || "<w:p/>"; x += `<w:tr><w:trPr><w:cantSplit/></w:trPr><w:tc><w:tcPr><w:tcW w:w="${TW}" w:type="dxa"/><w:shd w:val="clear" w:color="auto" w:fill="${fill}"/></w:tcPr>${keepNext ? ps.replace(/<w:pPr>/g, "<w:pPr><w:keepNext/>") : ps}</w:tc></w:tr>`; };
       for (const k of el.children) {
-        if (k.matches("p.ref")) cell("EFE7D6", () => para(k, "Ref"), true);
+        if (k.matches("p.ref")) cell("EFE7D6", () => para(k, "Ref", doc.eco ? '<w:pBdr><w:bottom w:val="single" w:sz="6" w:space="1" w:color="000000"/></w:pBdr>' : ""), true);
         else if (k.matches(".row")) cell(tint, () => { for (const q of k.children) para(q, q.matches(".he") ? (comm ? "CommHe" : "PasukHe") : "EnText"); });
       }
       body.push(x + "</w:tbl>", `<w:p><w:pPr><w:spacing w:after="0" w:line="160" w:lineRule="exact"/></w:pPr></w:p>`);
@@ -2930,6 +2949,8 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     const BUL = [["bullet", "•"], ["bullet", "◦"], ["bullet", "▪"], ["bullet", "•"], ["bullet", "◦"]], DEC = [["decimal", "%1."], ["lowerLetter", "%2."], ["lowerRoman", "%3."], ["decimal", "%4."], ["lowerLetter", "%5."]];
     const numbering = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:numbering ${W}><w:abstractNum w:abstractNumId="0"><w:multiLevelType w:val="hybridMultilevel"/>${lvls(BUL)}</w:abstractNum><w:abstractNum w:abstractNumId="1"><w:multiLevelType w:val="hybridMultilevel"/>${lvls(DEC)}</w:abstractNum>
 <w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>${ordered.map((_, k) => `<w:num w:numId="${k + 2}"><w:abstractNumId w:val="1"/>${[0, 1, 2, 3, 4].map((l) => `<w:lvlOverride w:ilvl="${l}"><w:startOverride w:val="1"/></w:lvlOverride>`).join("")}</w:num>`).join("")}</w:numbering>`;
+    // eco: black only, no shading
+    const ink = (x) => (doc.eco ? x.replace(/<w:shd [^>]*\/>/g, "").replace(/(w:color w:val=|w:color=)"[0-9A-Fa-f]{6}"/g, '$1"000000"') : x);
     const document = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document ${W} xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>${body.join("")}<w:sectPr><w:footerReference w:type="default" r:id="rId4"/><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1077" w:right="1077" w:bottom="1077" w:left="1077" w:header="567" w:footer="567" w:gutter="0"/></w:sectPr></w:body></w:document>`;
     const R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
     return zipStore([
@@ -2937,11 +2958,11 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       { name: "_rels/.rels", data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${R}/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>` },
       { name: "docProps/core.xml", data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>${xe(doc.title || "")}</dc:title><dc:creator>Tanach Reader</dc:creator><dcterms:created xsi:type="dcterms:W3CDTF">${new Date().toISOString().replace(/\.\d+Z$/, "Z")}</dcterms:created></cp:coreProperties>` },
       { name: "word/_rels/document.xml.rels", data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${R}/styles" Target="styles.xml"/><Relationship Id="rId2" Type="${R}/numbering" Target="numbering.xml"/><Relationship Id="rId3" Type="${R}/settings" Target="settings.xml"/><Relationship Id="rId4" Type="${R}/footer" Target="footer1.xml"/></Relationships>` },
-      { name: "word/document.xml", data: document },
-      { name: "word/styles.xml", data: styles },
+      { name: "word/document.xml", data: ink(document) },
+      { name: "word/styles.xml", data: ink(styles) },
       { name: "word/numbering.xml", data: numbering },
       { name: "word/settings.xml", data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:settings ${W}><w:zoom w:percent="100"/><w:defaultTabStop w:val="720"/><w:characterSpacingControl w:val="doNotCompress"/><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat><w:themeFontLang w:val="en-GB" w:bidi="he-IL"/></w:settings>` },
-      { name: "word/footer1.xml", data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:ftr ${W}><w:p><w:pPr><w:jc w:val="center"/><w:spacing w:after="0"/></w:pPr><w:r><w:rPr><w:color w:val="8A7E6F"/><w:sz w:val="17"/>${isHe(doc.title || "") ? "<w:rtl/>" : ""}</w:rPr><w:t xml:space="preserve">${xe(doc.title || "")}</w:t></w:r><w:r><w:rPr><w:color w:val="8A7E6F"/><w:sz w:val="17"/></w:rPr><w:t xml:space="preserve"> · </w:t></w:r><w:fldSimple w:instr=" PAGE "><w:r><w:rPr><w:color w:val="8A7E6F"/><w:sz w:val="17"/></w:rPr><w:t>1</w:t></w:r></w:fldSimple></w:p></w:ftr>` },
+      { name: "word/footer1.xml", data: ink(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:ftr ${W}><w:p><w:pPr><w:jc w:val="center"/><w:spacing w:after="0"/></w:pPr><w:r><w:rPr><w:color w:val="8A7E6F"/><w:sz w:val="17"/>${isHe(doc.title || "") ? "<w:rtl/>" : ""}</w:rPr><w:t xml:space="preserve">${xe(doc.title || "")}</w:t></w:r><w:r><w:rPr><w:color w:val="8A7E6F"/><w:sz w:val="17"/></w:rPr><w:t xml:space="preserve"> · </w:t></w:r><w:fldSimple w:instr=" PAGE "><w:r><w:rPr><w:color w:val="8A7E6F"/><w:sz w:val="17"/></w:rPr><w:t>1</w:t></w:r></w:fldSimple></w:p></w:ftr>`) },
     ], "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
   }
   /* the search filters' dropdowns as small pills (the owner, 11 Dec 2026: "improve formatting of search drop downs …
