@@ -92,7 +92,7 @@
   const DEFAULTS = {
     mode: "side", nikkud: true, taamim: true, theme: "paper",
     rashiScript: true, rashiEn: true, rashiOpen: false, rashiLines: false, notes: true, copyFmt: "both",
-    maftir: true, weekday: false, haftarah: true, haftCustom: "a", petuchot: true, sedarim: true, view: "scroll", myPhrases: true, mfStrip: true, redQuotes: true, listPasuk: true, listParsha: true, listSeder: true,
+    pasukEn: "metsudah", maftir: true, weekday: false, haftarah: true, haftCustom: "a", petuchot: true, sedarim: true, view: "scroll", myPhrases: true, mfStrip: true, redQuotes: true, listPasuk: true, listParsha: true, listSeder: true,
     pg_rashi: true, pg_ibnezra: true, pg_ramban: true, pg_rashbam: true, pg_bachya: true, pg_sforno: true, pg_kliyakar: true, pg_orhachaim: true, pg_beishalevi: true, pg_malbim: true, pg_guraryeh: true, pg_midrash: true, pg_chizkuni: true, pg_baalhaturim: true, pg_radak: true, pg_ralbag: true, pg_abarbanel: true,
     pg_order: ["rashi", "ibnezra", "ramban", "rashbam", "chizkuni", "baalhaturim", "bachya", "sforno", "kliyakar", "orhachaim", "radak", "ralbag", "abarbanel", "beishalevi", "malbim", "guraryeh", "midrash"],
   };
@@ -181,11 +181,32 @@
     const sl = slugOf(url); if (sl) touchSlug(sl);
     if (!cache.has(url)) cache.set(url, fetch(url)
       .then((r) => { if (!r.ok) { if (r.status === 404) MISSING.add(url); throw new Error(r.status + " " + url); } return r.json(); })
+      .then((d) => { const ts = textSlug(url); return ts && d && d.en ? withMets(ts, d) : d; })
       .then((d) => { resolved.set(url, d); return d; })
       .catch((e) => { cache.delete(url); throw e; }));
     return cache.get(url);
   }
   const textUrl = (slug) => `data/text/${slug}.json`;
+  /* the pesukim's English (the owner, 13 Dec 2026: "switch to metsudah, but leave an option to use the jps"): Metsudah —
+     the translation the Rashi English comes from, so a pasuk and Rashi's dibbur hamatchil read alike — where Sefaria has
+     it (the Torah, Shoftim–Melachim, the five Megillot: data/en-metsudah/<slug>.json, listed in INDEX.enAlt.metsudah;
+     tools/build_metsudah.py), else JPS 1917. A text keeps both (enJ, enM) and its en is the one chosen in Settings ›
+     Translation, so whatever shows, copies, searches or exports a pasuk follows the choice. */
+  function metsUrl(slug) { return `data/en-metsudah/${slug}.json`; }
+  function hasMets(slug) { return !!(INDEX && INDEX.enAlt && (INDEX.enAlt.metsudah || []).includes(slug)); }
+  function textSlug(url) { const m = /^data\/text\/([a-z0-9-]+)\.json$/.exec(url); return m ? m[1] : null; }
+  function pickEn(t) { t.enJ = t.enJ || t.en; t.en = settings.pasukEn !== "jps" && t.enM ? t.enM : t.enJ; return t; }
+  function withMets(slug, t) {
+    t.enJ = t.enJ || t.en;
+    if (settings.pasukEn === "jps" || t.enM || !hasMets(slug)) return Promise.resolve(pickEn(t));
+    return fetchJSON(metsUrl(slug)).then((m) => {                 // (a pasuk Metsudah lacks keeps the JPS)
+      t.enM = t.enJ.map((ch, ci) => ch.map((x, vi) => (m[ci] && m[ci][vi]) || x)); return pickEn(t);
+    }, () => pickEn(t));
+  }
+  function applyPasukEn() {
+    const jobs = []; for (const [u, t] of resolved) { const s = textSlug(u); if (s && t && t.en) jobs.push(withMets(s, t)); }
+    return Promise.all(jobs);
+  }
   const commUrl = (cid, slug) => commMeta(cid).dir + slug + ".json";
   const commEnUrl = (cid, slug) => commMeta(cid).enDir + slug + ".json";
   const loadText = (slug) => fetchJSON(textUrl(slug));
@@ -2402,7 +2423,7 @@
       const { he, en } = findSplit(qn), RX = findRes(he, en);
       if ((!he || he.replace(/\s/g, "").length < 2) && (!en || en.length < 3)) { res.innerHTML = `<p class="pk-hint">Keep typing…</p>`; return; }
       res.innerHTML = `<p class="pk-hint">מחפש…</p>`;
-      const [HE, EN] = await Promise.all([he ? fetchJSON("data/search/he.json").catch(() => null) : null, en ? srchGet("data/search/en.json") : null]);
+      const [HE, EN] = await Promise.all([he ? fetchJSON("data/search/he.json").catch(() => null) : null, en ? srchEn() : null]);
       if (my !== fseq) return;
       const books = Object.keys(INDEX.books).filter((b) => !/maccabees/.test(b) || b === P.s), order = [P.s, ...books.filter((b) => b !== P.s)], hits = []; let n = 0;
       for (const s of order) {
@@ -4303,6 +4324,11 @@ ${d.text.slice(0, 16000)}`;
   }
   // the plain texts searched — kept while there's room (about 24 million letters), the oldest let go
   const SRCH = { mem: new Map(), size: 0 };
+  /* the pesukim's English for searching: JPS, with Metsudah's in its sefarim when that is the translation chosen */
+  async function srchEn() {
+    const [E, M] = await Promise.all([srchGet("data/search/en.json"), settings.pasukEn !== "jps" ? srchGet("data/search/en-metsudah.json") : null]);
+    return E && M ? Object.assign({}, E, M) : E;
+  }
   async function srchGet(url, plainEn) {
     if (SRCH.mem.has(url)) { const x = SRCH.mem.get(url); SRCH.mem.delete(url); SRCH.mem.set(url, x); return x.d; }
     let d;
@@ -4343,7 +4369,7 @@ ${d.text.slice(0, 16000)}`;
     if (FIND.pes) {
       const g = { key: "p", en: "Pesukim", he: "פסוקים", items: [], n: 0 }; res.groups.push(g);
       res.busy = "Searching the pesukim…"; paint(true);
-      const [HE, EN] = await Promise.all([he ? fetchJSON("data/search/he.json").catch(() => null) : null, en ? srchGet("data/search/en.json") : null]);
+      const [HE, EN] = await Promise.all([he ? fetchJSON("data/search/he.json").catch(() => null) : null, en ? srchEn() : null]);
       if (stale()) return;
       for (const s of order) {
         const H = HE && HE[s], E = EN && EN[s]; if ((he && !H) || (en && !E)) continue;
@@ -8346,6 +8372,9 @@ ${d.text.slice(0, 16000)}`;
         <div class="chk-row" role="group" aria-label="Lists in the top bar"><span class="chk-lbl">Top-bar lists</span>${[["listPasuk", "Pasuk"], ["listParsha", "Parsha"], ["listSeder", "Sedarim"]].map(([k, l]) =>
           `<label class="chk"><input type="checkbox" data-key="${k}" ${settings[k] ? "checked" : ""}><span>${l}</span></label>`).join("")}</div></div>`)}
       ${scroll ? scrollBox + pagesBox : pagesBox + scrollBox}
+      ${sec("Translation", "תרגום", `
+        ${seg("pasukEn", [["metsudah", "Metsudah"], ["jps", "JPS 1917"]])}
+        <p class="set-note">The English of the pesukim. Metsudah — the translation the Rashi English comes from — is there for the Torah, Shoftim, Shmuel, Melachim and the five Megillot; the other sefarim are in JPS either way.</p>`)}
       ${sec("Text", "טקסט", `
         ${tog("nikkud", "Nikkud")}
         ${tog("taamim", "Ta'amim")}
@@ -8612,6 +8641,14 @@ ${d.text.slice(0, 16000)}`;
     if (section) { const el = $(`#settingsBody [data-sec="${section}"]`); if (el) { el.scrollIntoView({ block: "start" }); el.classList.add("flash"); setTimeout(() => el.classList.remove("flash"), 1200); } }
   }
   function afterSettingChange(key, spot) {
+    if (key === "pasukEn") {                     // every text loaded takes the translation chosen, then the page is drawn again
+      applyPasukEn().then(() => {
+        if (!readerState || !current || current.view === "home") return;
+        if (PG && $(".pager")) pagerRefresh(spot ? spot.pages : pagerSpot(), false);
+        else rerenderKeepingPlace();
+      });
+      return;
+    }
     if (key === "view") {
       if (readerState && current && current.view !== "home") morphLayout(switchLayout);
       return;
@@ -8791,7 +8828,7 @@ ${d.text.slice(0, 16000)}`;
   }
   /* what can be downloaded for a sefer */
   const DL_KINDS = () => [
-    { id: "text", en: "Tanach text", sub: "Hebrew + English", he: "מקרא", files: (s) => [`data/text/${s}.json`, "data/search/he.json", "data/translit.json", ...(INDEX.comm && Object.values(INDEX.comm).some((l) => l.includes(s)) ? [`data/counts/${s}.json`, `data/pq/${s}.json`] : [])] },
+    { id: "text", en: "Tanach text", sub: "Hebrew + English", he: "מקרא", files: (s) => [`data/text/${s}.json`, ...(hasMets(s) ? [metsUrl(s)] : []), "data/search/he.json", "data/translit.json", ...(INDEX.comm && Object.values(INDEX.comm).some((l) => l.includes(s)) ? [`data/counts/${s}.json`, `data/pq/${s}.json`] : [])] },
     ...COMMENTARIES.map((c) => ({ id: c.id, en: c.en, sub: c.note ? `with English · ${c.note} only` : "with English", he: c.he,
       files: (s) => avail(c, s) ? [c.dir + s + ".json", c.enDir && c.enDir + s + ".json", c.introDir && INDEX.intros && (INDEX.intros[c.id] || []).includes(s) && c.introDir + s + ".json", hasAlign(c.id, s) && alignUrl(c.id, s), hasCl(c.id, s) && clUrl(c.id, s)].filter(Boolean) : [] })),
   ];
