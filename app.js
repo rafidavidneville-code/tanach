@@ -334,6 +334,7 @@
     if (s === "offline") return { view: "offline" };
     if (s === "favourites" || s === "favorites") return { view: "favourites" };
     if (s === "account") return { view: "account" };
+    if (s === "dictionary") return { view: "dict" };
     if (s === "divrei-torah") return { view: "divrei" };
     if (s === "dvar-new") return { view: "dvar-edit", id: null };
     if (s === "sheets") return { view: "sheets" };
@@ -420,6 +421,7 @@
     else if (r.view === "offline") renderOffline();
     else if (r.view === "favourites") work = renderFavPage();
     else if (r.view === "account") renderAccountPage();
+    else if (r.view === "dict") renderDictPage();
     else if (r.view === "divrei") renderDivreiPage();
     else if (r.view === "dvar") renderDvarPage(r.id);
     else if (r.view === "dvar-edit") renderDvarEdit(r.id);
@@ -765,7 +767,6 @@
   const RICH_DROP = new Set(["script", "style", "meta", "link", "title", "head", "xml", "svg", "math", "img", "picture", "video", "audio", "iframe", "object", "embed", "input", "button", "select", "textarea", "canvas", "template", "noscript", "colgroup", "col", "caption"]);
   const RICH_BLOCK = new Set(["p", "div", "h1", "h2", "h3", "h4", "h5", "h6", "li", "blockquote", "pre", "section", "article", "header", "footer", "tr", "td", "th", "table", "thead", "tbody", "tfoot", "dt", "dd", "dl", "figcaption", "address", "center", "main", "aside", "nav", "figure"]);
   const HE_CHAR = /[֐-׿]/;
-  const FS_LEVELS = ["s", "", "l", "xl", "xxl"];                        // the editor's text sizes (class fs-…)
   /* nested list items [{lv, ol, html, start}] → <ul>/<ol>, a deeper item inside the one before it */
   function renderList(items) {
     let h = ""; const stack = [];
@@ -776,7 +777,7 @@
       if (!top || top.lv < it.lv) { h += `<${tag}${st}>`; stack.push({ tag, lv: it.lv }); }
       else if (top.tag !== tag) { h += `</li></${top.tag}><${tag}${st}>`; top.tag = tag; }
       else h += "</li>";
-      h += `<li dir="auto">${it.html}`;
+      h += `<li dir="auto"${it.al ? ` class="al-${it.al}"` : ""}>${it.html}`;
     }
     while (stack.length) h += `</li></${stack.pop().tag}>`;
     return h;
@@ -807,6 +808,9 @@
       if (tag === "sup" || on(/vertical-align:super/)) g.sup = true;
       if (tag === "sub" || on(/vertical-align:sub/)) g.sub = true;
       const fs = /(?:^|\s)fs-(s|n|l|xl|xxl)(?:\s|$)/.exec(n.getAttribute("class") || ""); if (fs) g.fs = fs[1];
+      // a line's alignment: the editor's own (al-l, al-c, al-r); from anywhere else, only centred text (Word's, a web page's)
+      const al = /(?:^|\s)al-([lcr])(?:\s|$)/.exec(n.getAttribute("class") || "");
+      if (al) g.al = al[1]; else if (/(^|;)text-align:center/.test(st) || (n.getAttribute("align") || "").toLowerCase() === "center" || tag === "center") g.al = "c";
       const kl = " " + (n.getAttribute("class") || "") + " ";
       if (/ (qt|q|dt-qt|pq) /.test(kl) || isRed(st)) { g.q = true; g.nq = false; }       // a quote: red and bold (red pasted in is one)
       if (/ nq /.test(kl)) { g.nq = true; g.q = false; }
@@ -845,7 +849,7 @@
     const tidy = (h) => h.replace(/(<br>)+$/, "").replace(/^(\s|<br>)+|(\s|<br>)+$/g, "").replace(/(<br>\s*){3,}/g, "<br><br>").replace(/<\/(b|i|u)><\1>/g, "").replace(/\s{2,}/g, " ");
     const inlineHTML = (n, f, opts) => tidy(inline(n, f, [], opts).join(""));
     const blocks = []; let cur = null, items = null;
-    const flushP = () => { if (cur) { const h = tidy(cur.html); if (h.replace(/<[^>]+>/g, "").trim()) blocks.push(`<${cur.tag} dir="auto">${h}</${cur.tag}>`); } cur = null; };
+    const flushP = () => { if (cur) { const h = tidy(cur.html); if (h.replace(/<[^>]+>/g, "").trim()) blocks.push(`<${cur.tag} dir="auto"${cur.al ? ` class="al-${cur.al}"` : ""}>${h}</${cur.tag}>`); } cur = null; };
     const flushL = () => { if (items && items.length) blocks.push(renderList(items)); items = null; };
     const flush = () => { flushP(); flushL(); };
     const addItem = (it) => { flushP(); if (!it.html.replace(/<[^>]+>/g, "").trim()) return; (items = items || []).push(it); };
@@ -856,10 +860,10 @@
         const tag = n.tagName.toLowerCase(), st = styleOf(n); if (hidden(st) || RICH_DROP.has(tag)) continue;
         const g = flagsOf(n, tag, st, f);
         if (tag === "ul" || tag === "ol") { listItems(n, depth + 1, g); continue; }
-        if (tag !== "li") { const h = inlineHTML(n, g, { skipLists: true }); if (h) addItem({ lv: depth, ol, html: h }); continue; }
+        if (tag !== "li") { const h = inlineHTML(n, g, { skipLists: true }); if (h) addItem({ lv: depth, ol, html: h, al: g.al }); continue; }
         const lv = +n.getAttribute("aria-level") || depth;
         const lst = /list-style-type:([a-z-]+)/.exec(st), lol = lst ? !/^(disc|circle|square|none)$/.test(lst[1]) : ol;
-        addItem({ lv, ol: lol, html: inlineHTML(n, g, { skipLists: true }), start: first ? start : 0 }); first = false;
+        addItem({ lv, ol: lol, html: inlineHTML(n, g, { skipLists: true }), start: first ? start : 0, al: g.al }); first = false;
         for (const c of n.children) { const ct = c.tagName.toLowerCase(); if (ct === "ul" || ct === "ol") listItems(c, lv + 1, g); else if (ct === "table") { flush(); table(c, g); } }
       }
     };
@@ -871,7 +875,7 @@
     };
     const walk = (node, f) => {
       for (const n of node.childNodes) {
-        if (n.nodeType === 3) { const t = n.data.replace(/[\r\n\t]+/g, " ").replace(/ /g, " "); if (t.trim() || cur) { flushL(); if (!cur) cur = { tag: "p", html: "" }; cur.html += wrap(esc(t), f); } continue; }
+        if (n.nodeType === 3) { const t = n.data.replace(/[\r\n\t]+/g, " ").replace(/ /g, " "); if (t.trim() || cur) { flushL(); if (!cur) cur = { tag: "p", html: "", al: f.al }; cur.html += wrap(esc(t), f); } continue; }
         if (n.nodeType !== 1) continue;
         const tag = n.tagName.toLowerCase();
         if (RICH_DROP.has(tag) || tag.includes(":")) continue;
@@ -879,7 +883,7 @@
         const g = flagsOf(n, tag, st, f);
         if (tag === "br") { if (cur) cur.html += "<br>"; continue; }
         if (tag === "ul" || tag === "ol") { flushP(); listItems(n, 1, g); continue; }
-        if (tag === "li") { addItem({ lv: +n.getAttribute("aria-level") || 1, ol: false, html: inlineHTML(n, g, { skipLists: true }) }); continue; }
+        if (tag === "li") { addItem({ lv: +n.getAttribute("aria-level") || 1, ol: false, html: inlineHTML(n, g, { skipLists: true }), al: g.al }); continue; }
         if (tag === "table") { flush(); table(n, g); continue; }
         if (tag === "tr" || tag === "td" || tag === "th" || tag === "tbody" || tag === "thead" || tag === "tfoot") { walk(n, g); continue; }
         // Word's list paragraphs: <p style="mso-list:l0 level2 lfo1"> with the bullet or number in a hidden span
@@ -894,10 +898,10 @@
           if (n.querySelector(BLOCKISH)) { flush(); walk(n, g); flush(); continue; }   // a wrapper (a <div> of paragraphs)
           flush();
           const bt = /^h[1-6]$/.test(tag) ? "h3" : tag === "blockquote" ? "blockquote" : "p";
-          cur = { tag: bt, html: inlineHTML(n, g) }; flushP(); continue;
+          cur = { tag: bt, html: inlineHTML(n, g), al: g.al }; flushP(); continue;
         }
         if (n.querySelector(BLOCKISH)) { flush(); walk(n, g); flush(); continue; }   // Google Docs: <b id="docs-internal-guid…"> around everything
-        flushL(); if (!cur) cur = { tag: "p", html: "" }; cur.html += inline(n, g, []).join("");
+        flushL(); if (!cur) cur = { tag: "p", html: "", al: f.al }; cur.html += inline(n, g, []).join("");
       }
     };
     walk(doc.body, { b: false, bcs: false, i: false, ics: false });
@@ -1242,8 +1246,12 @@
     });
     // anything the browser put in by itself (drag and drop, an app's own paste) is cleaned too
     ed.addEventListener("input", (e) => {
-      if (e.inputType === "insertFromPaste" || e.inputType === "insertFromDrop" || e.inputType === "insertReplacementText") {
-        if (/\s(style|class)=|<(span|font|o:p|meta|table)/i.test(ed.innerHTML)) { ed.innerHTML = sanitizeRich(ed.innerHTML); placeCaretEnd(ed); }
+      if (e.inputType === "insertFromPaste" || e.inputType === "insertFromDrop") {
+        if (/\sstyle=|<(font|o:p|meta)\b|\sclass="(?!(?:qt|nq|q|al-[lcr]|fs-(?:s|n|l|xl|xxl))")/i.test(ed.innerHTML)) {
+          const at = selOffsets(ed) || (() => { const sl = getSelection(); if (!sl.rangeCount || !ed.contains(sl.anchorNode)) return null; const L = richText(ed), o = offsetOf(ed, L.nodes, sl.anchorNode, sl.anchorOffset); return o == null ? null : [o, o]; })();
+          ed.innerHTML = sanitizeRich(ed.innerHTML);
+          if (at) reselect(ed, at[1], at[1]); else placeCaretEnd(ed);
+        }
       }
       onChange();
     });
@@ -2551,10 +2559,15 @@
     const inner = (el) => {                                    // a dvar Torah's or a note's body, its looks written in
       const b = el.cloneNode(true);
       b.querySelectorAll(".src").forEach((x) => { x.style.color = "#7b2d26"; x.removeAttribute("class"); });
-      b.querySelectorAll("[class]").forEach((x) => { const f = /fs-(s|n|l|xl|xxl)/.exec(x.className); if (f) x.style.fontSize = FS["fs-" + f[1]]; if (!x.classList.contains("q")) x.removeAttribute("class"); });
+      b.querySelectorAll("[class]").forEach((x) => {
+        const f = /fs-(s|n|l|xl|xxl)/.exec(x.className); if (f) x.style.fontSize = FS["fs-" + f[1]];
+        const al = /(?:^|\s)al-([lcr])(?:\s|$)/.exec(x.className); if (al) x.style.textAlign = { l: "left", c: "center", r: "right" }[al[1]];
+        if (x.classList.contains("subh")) { x.style.fontWeight = "bold"; x.style.fontSize = "13.5pt"; x.style.margin = "8pt 0 3pt"; }
+        if (!x.classList.contains("q")) x.removeAttribute("class");
+      });
       b.querySelectorAll("table").forEach((t) => { t.style.borderCollapse = "collapse"; t.style.margin = "4pt 0 8pt"; });
       b.querySelectorAll("td, th").forEach((c) => { c.style.border = "1px solid #ddd2bd"; c.style.padding = "3pt 6pt"; c.style.verticalAlign = "top"; });
-      b.querySelectorAll("p").forEach((x) => { x.style.margin = "0 0 6pt"; });
+      b.querySelectorAll("p").forEach((x) => { if (!x.style.margin) x.style.margin = "0 0 6pt"; });
       fixDirs(b); return b.innerHTML;
     };
     const box = (st, html) => `<table style="width:100%;border-collapse:collapse;margin:0 0 12pt"><tbody><tr><td style="${st}">${html}</td></tr></tbody></table>`;
@@ -2632,7 +2645,9 @@
         body.querySelectorAll("a, button, .dt-fav, sup.dt-n").forEach((a) => { if (a.matches("button, .dt-fav, sup.dt-n")) a.remove(); else { const sp = document.createElement("span"); sp.className = "src"; sp.append(...a.childNodes); a.replaceWith(sp); } });
         body.querySelectorAll(".dt-qt, .qt").forEach((q) => { q.className = "q"; });
         body.querySelectorAll(".nq").forEach((q) => q.replaceWith(...q.childNodes));
-        body.querySelectorAll("[class]").forEach((el) => { if (!/^(src|q|fs-(s|n|l|xl|xxl))$/.test(el.className)) el.removeAttribute("class"); });
+        body.querySelectorAll(".al-l, .al-c, .al-r").forEach((el) => { el.style.textAlign = { l: "left", c: "center", r: "right" }[/al-([lcr])/.exec(el.className)[1]]; });
+        body.querySelectorAll("h1, h2, h3, h4, h5, h6").forEach((h) => { const p = document.createElement("p"); for (const at of h.attributes) if (at.name !== "class") p.setAttribute(at.name, at.value); p.className = "subh"; p.append(...h.childNodes); h.replaceWith(p); });
+        body.querySelectorAll("[class]").forEach((el) => { if (!/^(src|q|subh|fs-(s|n|l|xl|xxl))$/.test(el.className)) el.removeAttribute("class"); });
         body.querySelectorAll("[data-n], [data-iso], [role], [tabindex], [title], [aria-label]").forEach((el) => ["data-n", "data-iso", "role", "tabindex", "title", "aria-label"].forEach((k) => el.removeAttribute(k)));
         h.push(`<div class="dvt"><p class="kind-l">Dvar Torah · דבר תורה</p><h3 dir="auto">${esc(dvTitle(d))}</h3>${meta ? `<p class="meta" dir="auto">${esc(meta)}</p>` : ""}<div class="dt">${body.innerHTML}</div></div>`);
         continue;
@@ -2657,6 +2672,8 @@
     .sheet-doc h2 { display: flex; align-items: center; gap: 10pt; font-size: 14pt; color: #7b2d26; margin: 18pt 0 8pt; font-weight: 600; text-align: center; break-after: avoid; page-break-after: avoid; }
     .sheet-doc h2::before, .sheet-doc h2::after { content: ""; flex: 1; border-top: 0.75pt solid #a5813b; }
     .sheet-doc p { margin: 0 0 4pt; }
+    .sheet-doc .subh { font-weight: 700; font-size: 13.5pt; margin: 8pt 0 3pt; break-after: avoid; page-break-after: avoid; }
+    .sheet-doc .al-l, .sheet-doc [dir].al-l { text-align: left; } .sheet-doc .al-c, .sheet-doc [dir].al-c { text-align: center; } .sheet-doc .al-r, .sheet-doc [dir].al-r { text-align: right; }
     .sheet-doc .src-block { border: 0.75pt solid #ddd2bd; border-right: 3pt solid #7b2d26; border-radius: 8pt; background: #fbf8f1; margin: 0 0 10pt; overflow: hidden; break-inside: avoid; page-break-inside: avoid; }
     .sheet-doc .src-block.comm { border-right-color: #a5813b; background: #fbf6ea; }
     .sheet-doc .ref { margin: 0; padding: 4pt 10pt; background: #efe7d6; border-bottom: 0.75pt solid #ddd2bd; color: #7b2d26; font-weight: 700; font-family: "Frank Ruhl Libre", "Noto Serif Hebrew", serif; font-size: 12pt; }
@@ -2931,9 +2948,17 @@
       }
       return acc;
     };
+    // a line aligned by hand (al-l / al-c / al-r, or its style): Word's left and right in a right-to-left paragraph are
+    // its start and end, so they are turned round there
+    const jcOf = (el) => {
+      const c = /(?:^|\s)al-([lcr])(?:\s|$)/.exec(el.className || ""), t = c ? { l: "left", c: "center", r: "right" }[c[1]] : (el.style && el.style.textAlign) || "";
+      if (t === "center") return '<w:jc w:val="center"/>';
+      if (t !== "left" && t !== "right") return "";
+      return `<w:jc w:val="${(t === "left") !== rtlOf(el) ? "left" : "right"}"/>`;
+    };
     const para = (el, style, ppr = "", f = {}) => {
       const acc = runsOf(el, f, []); if (!acc.length && !style) return;
-      body.push(`<w:p><w:pPr>${style ? `<w:pStyle w:val="${style}"/>` : ""}${ppr}${rtlOf(el) ? "<w:bidi/>" : ""}</w:pPr>${acc.join("")}</w:p>`);
+      body.push(`<w:p><w:pPr>${style ? `<w:pStyle w:val="${style}"/>` : ""}${ppr}${rtlOf(el) ? "<w:bidi/>" : ""}${jcOf(el)}</w:pPr>${acc.join("")}</w:p>`);
     };
     const list = (el, lvl) => {
       const num = el.tagName === "OL" ? (ordered.push(1), ordered.length + 1) : 1;
@@ -2985,7 +3010,7 @@
         else if (tag === "table") table(el);
         else if (tag === "blockquote") para(el, "Quote");
         else if (tag === "div" || tag === "section") { if (/\bnote\b/.test(cl)) { const keep = body.length; walk(el); for (let k = keep; k < body.length; k++) body[k] = body[k].replace("<w:pPr>", '<w:pPr><w:shd w:val="clear" w:color="auto" w:fill="F5ECD7"/>'); } else walk(el); }
-        else if (tag === "p") para(el, /\bsub\b/.test(cl) ? "Subtitle" : /\bmeta\b/.test(cl) ? "Meta" : /\bref\b/.test(cl) ? "Ref" : /\ben\b/.test(cl) ? "EnText" : "");
+        else if (tag === "p") para(el, /\bsubh\b/.test(cl) ? "SubHead" : /\bsub\b/.test(cl) ? "Subtitle" : /\bmeta\b/.test(cl) ? "Meta" : /\bref\b/.test(cl) ? "Ref" : /\ben\b/.test(cl) ? "EnText" : "");
         else para(el, "");
       }
     };
@@ -2999,6 +3024,7 @@ ${style("Title", "Title", '<w:jc w:val="center"/><w:spacing w:after="40"/>', '<w
 ${style("Subtitle", "Subtitle", '<w:jc w:val="center"/><w:spacing w:after="60"/>', '<w:i/><w:color w:val="5A4F43"/><w:sz w:val="23"/><w:szCs w:val="28"/>', "<w:qFormat/>")}
 ${style("Heading1", "heading 1", '<w:keepNext/><w:jc w:val="center"/><w:spacing w:before="300" w:after="140"/><w:pBdr><w:bottom w:val="single" w:sz="6" w:space="3" w:color="A5813B"/></w:pBdr><w:outlineLvl w:val="0"/>', '<w:b/><w:bCs/><w:color w:val="7B2D26"/><w:sz w:val="28"/><w:szCs w:val="32"/>', "<w:qFormat/>")}
 ${style("Heading2", "heading 2", '<w:keepNext/><w:spacing w:before="0" w:after="40"/><w:outlineLvl w:val="1"/>', '<w:b/><w:bCs/><w:color w:val="7B2D26"/><w:sz w:val="30"/><w:szCs w:val="34"/>', "<w:qFormat/>")}
+${style("SubHead", "Subheading", '<w:keepNext/><w:spacing w:before="160" w:after="60"/>', '<w:b/><w:bCs/><w:sz w:val="27"/><w:szCs w:val="31"/>')}
 ${style("Kind", "Kind", '<w:keepNext/><w:spacing w:before="240" w:after="0"/><w:pBdr><w:top w:val="single" w:sz="18" w:space="6" w:color="7B2D26"/></w:pBdr>', '<w:caps/><w:color w:val="8A7E6F"/><w:sz w:val="17"/><w:szCs w:val="19"/><w:spacing w:val="16"/>')}
 ${style("PasukHe", "Pasuk", '<w:jc w:val="right"/><w:spacing w:after="40" w:line="300" w:lineRule="auto"/>', '<w:sz w:val="28"/><w:szCs w:val="30"/>')}
 ${style("CommHe", "Meforash", '<w:jc w:val="both"/><w:spacing w:after="40" w:line="300" w:lineRule="auto"/>', '<w:sz w:val="24"/><w:szCs w:val="26"/>')}
@@ -3234,8 +3260,33 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
   const saveMyTl = () => { store.set("mytl", myTl); if (TRANSLIT) TRANSLIT.mine = mineMap(); };
   function mineMap() {
     const m = new Map(); let n = 1;
-    for (const [k, x] of Object.entries(myTl || {})) { if (!x || !x.he || !k) continue; m.set(k, x); n = Math.max(n, k.split(" ").length); }
+    for (const [k, x] of Object.entries(myTl || {})) { if (!x || !(x.he || x.off) || !k) continue; m.set(k, x); n = Math.max(n, k.split(" ").length); }
     m.maxN = n; return m;
+  }
+  /* your dictionary's words in a stretch of text [lo, hi]: [{a, b, he}] — the longest of yours that fits, as the finder
+     reads them (Yaakov's: the name; a capital where you asked for one); never a word you keep in English letters */
+  const tlAutoOn = () => settings.tlAuto !== false;
+  function mineRuns(text, lo = 0, hi = text.length) {
+    const M = TRANSLIT ? TRANSLIT.mine : mineMap(); if (!M.size) return [];
+    const toks = [], re = /[A-Za-z][A-Za-z'’ʼ]*/g; let m;
+    while ((m = re.exec(text))) {
+      if (m.index > hi + 2) break;
+      let w = m[0], b = m.index + w.length; while (/['’ʼ]$/.test(w)) { w = w.slice(0, -1); b--; }
+      const pos = /^(.+?)(?:['’ʼ](?:s|re|ll|ve|d|m))$/i.exec(w); if (pos && !M.has(tlNorm(w))) { w = pos[1]; b = m.index + w.length; }
+      toks.push({ a: m.index, b, n: tlNorm(w), cap: /^[A-Z]/.test(w) });
+    }
+    const joined = (i, j) => /^[ \t -]+$/.test(text.slice(toks[i].b, toks[j].a)), out = [];
+    for (let i = 0; i < toks.length; i++) {
+      for (let n = Math.min(M.maxN, toks.length - i); n >= 1; n--) {
+        let ok = true; for (let j = i; ok && j < i + n - 1; j++) if (!joined(j, j + 1)) ok = false;
+        if (!ok) continue;
+        const x = M.get(toks.slice(i, i + n).map((t) => t.n).join(" "));
+        if (!x || (x.cap && !toks[i].cap)) continue;
+        if (x.he && !x.off && toks[i + n - 1].b > lo && toks[i].a < hi) out.push({ a: toks[i].a, b: toks[i + n - 1].b, he: x.he });
+        i += n - 1; break;
+      }
+    }
+    return out;
   }
   /* the transliteration lists: the hand-made one (names, terms — data/translit.json, [latin, hebrew, kind]) and the one
      made from the vowelled Tanach and Rashi (data/translit-gen.json, {spelling: "heb|heb", "*…" = only inside a phrase}),
@@ -3267,7 +3318,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     if (HE) for (const chs of Object.values(HE)) for (const vs of chs) for (const t of vs) { if (!t) continue; const w = t.split(" "); for (let i = 0; i + 1 < w.length; i++) bi.add(w[i] + " " + w[i + 1]); }
     for (const p of BI || []) bi.add(p);              // and the pairs of the Mishnah, the Gemara, the siddur … (kal vachomer)
     const set = (k) => new Set(((gen || {})[k] || "").split(" "));
-    TRANSLIT = { man, exm, maxN, gen: gen || {}, bi, en: set("~en"), enx: set("~enx"), cx: (gen || {})["~cx"] || {}, nmen: set("~nmen"), exc: set("~exc"), lzen: set("~lzen"), loose,
+    TRANSLIT = { rows, man, exm, maxN, gen: gen || {}, bi, en: set("~en"), enx: set("~enx"), cx: (gen || {})["~cx"] || {}, nmen: set("~nmen"), exc: set("~exc"), lzen: set("~lzen"), loose,
       ph: phIndex((gen || {})["~ph"] || []), mine: mineMap(), dic: set("~dic"), enn: set("~enn"), enf: set("~enf"), lt: (gen || {})["~lt"] || {}, lta: set("~lta"), ltb: set("~ltb") };
     return TRANSLIT;
   }
@@ -3335,6 +3386,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
         if (!ok) continue;
         const x = T.mine.get(toks.slice(i, i + n).map((t) => t.n).join(" "));
         if (!x || (x.cap && !toks[i].cap)) continue;
+        if (x.off) { for (let j = i; j < i + n; j++) toks[j].skip = true; i += n - 1; break; }      // (kept in English letters)
         for (let j = i; j < i + n; j++) toks[j].man = j === i ? { n, he: x.he, only: false, mine: true } : "in";
         i += n - 1; break;
       }
@@ -3636,20 +3688,19 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
             <p class="dv-note dv-onnote" hidden>Filled in from its sources — change it if it's on something else.</p>
           </div>
           <div class="dv-tools" role="toolbar" aria-label="Formatting">
-            <button type="button" class="dv-undo" data-hist="undo" aria-label="Undo" title="Undo (⌘Z)" disabled>↶</button><button type="button" class="dv-redo" data-hist="redo" aria-label="Redo" title="Redo (⇧⌘Z)" disabled>↷</button>
-            <span class="dv-sep" aria-hidden="true"></span>
-            <button type="button" data-cmd="bold" aria-label="Bold"><b>B</b></button><button type="button" data-cmd="italic" aria-label="Italic"><i>I</i></button><button type="button" data-cmd="underline" aria-label="Underline"><u>U</u></button>
-            <span class="dv-sep" aria-hidden="true"></span>
-            <button type="button" class="dv-q" data-q="sel" title="Make the selected words a quote — red and bold — or no longer one" aria-label="Quote: the selected words red and bold"><span class="dv-qi">❝</span> Quote</button><button type="button" class="dv-q" data-q="he" title="Make every Hebrew word a quote (not the transliterations)" aria-label="Make all the Hebrew quotes"><span class="dv-qi">❝</span> All Hebrew</button><label class="dv-qauto" title="Quote the Hebrew by itself whenever you paste, add a file or save (not transliterations; Hebrew you take out of a quote stays out)"><input type="checkbox" class="dv-qauto-in"${quoteAuto() ? " checked" : ""}> Auto</label>
-            <span class="dv-sep" aria-hidden="true"></span>
-            <button type="button" data-cmd="insertUnorderedList" aria-label="Bulleted list" title="Bulleted list">• List</button><button type="button" data-cmd="insertOrderedList" aria-label="Numbered list" title="Numbered list">1. List</button><button type="button" data-ind="1" aria-label="Make the list item deeper" title="Deeper (a list inside the list)">⇥</button><button type="button" data-ind="-1" aria-label="Make the list item less deep" title="Less deep">⇤</button>
-            <span class="dv-sep" aria-hidden="true"></span>
-            <button type="button" data-fs="-1" aria-label="Smaller text" title="Smaller text (select the words first)"><span class="dv-a-s">A</span>−</button><button type="button" data-fs="1" aria-label="Larger text" title="Larger text (select the words first)"><span class="dv-a-l">A</span>+</button>
-            <span class="dv-sep" aria-hidden="true"></span>
-            <button type="button" class="dv-linksel" disabled title="Select words in the text, then link them to a pasuk or a meforash">🔗 Link the selected words</button>
-            <button type="button" class="dv-tlit" title="Write transliterated words (Shabbos, Bereishis, Moshe…) in Hebrew">א Transliterations → Hebrew</button>
-            <button type="button" class="dv-tlman" disabled title="Select words written in English letters, then type their Hebrew yourself">✎ Type the Hebrew</button>
-            <label class="dv-file">Upload a file<input type="file" accept=".docx,.rtf,.txt,.md,.html,.htm,text/plain,text/rtf,text/html,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden></label>
+            <div class="dv-row">
+              <span class="dv-grp"><button type="button" class="dv-undo" data-hist="undo" aria-label="Undo" title="Undo (⌘Z)" disabled>↶</button><button type="button" class="dv-redo" data-hist="redo" aria-label="Redo" title="Redo (⇧⌘Z)" disabled>↷</button></span>
+              <span class="dv-grp"><button type="button" data-cmd="bold" aria-label="Bold" title="Bold (⌘B)"><b>B</b></button><button type="button" data-cmd="italic" aria-label="Italic" title="Italic (⌘I)"><i>I</i></button><button type="button" data-cmd="underline" aria-label="Underline" title="Underline (⌘U)"><u>U</u></button></span>
+              <span class="dv-grp"><button type="button" class="dv-subh" data-blk="h3" title="A subheading — bold and a little larger than the text (tap again for ordinary text)"><b class="dv-hi">H</b> Subheading</button></span>
+              <span class="dv-grp" role="group" aria-label="Alignment"><button type="button" data-al="l" aria-label="Align left" title="Align left">${iconAlL}</button><button type="button" data-al="c" aria-label="Centre" title="Centre">${iconAlC}</button><button type="button" data-al="r" aria-label="Align right" title="Align right">${iconAlR}</button></span>
+              <span class="dv-grp" role="group" aria-label="Lists"><button type="button" data-cmd="insertUnorderedList" aria-label="Bulleted list" title="Bulleted list">${iconUl}</button><button type="button" data-cmd="insertOrderedList" aria-label="Numbered list" title="Numbered list">${iconOl}</button><button type="button" data-ind="-1" aria-label="Make the list item less deep" title="Less deep">⇤</button><button type="button" data-ind="1" aria-label="Make the list item deeper" title="Deeper (a list inside the list)">⇥</button></span>
+              <span class="dv-grp dv-grp-q" role="group" aria-label="Quotes"><button type="button" class="dv-q" data-q="sel" title="Make the selected words a quote — red and bold — or no longer one" aria-label="Quote: the selected words red and bold"><span class="dv-qi">❝</span> Quote</button><button type="button" class="dv-q" data-q="he" title="Make every Hebrew word a quote (not the transliterations)" aria-label="Make all the Hebrew quotes">All Hebrew</button><label class="dv-qauto" title="Quote the Hebrew by itself whenever you paste, add a file or save (not transliterations; Hebrew you take out of a quote stays out)"><input type="checkbox" class="dv-qauto-in"${quoteAuto() ? " checked" : ""}> Auto</label></span>
+            </div>
+            <div class="dv-row dv-row2">
+              <button type="button" class="dv-act dv-linksel" disabled title="Select words in the text, then link them to a pasuk, a meforash or another dvar Torah">🔗 Link selected words</button>
+              <span class="dv-grp dv-grp-act" role="group" aria-label="Hebrew"><button type="button" class="dv-act dv-tlit" title="Write transliterated words (Shabbos, Bereishis, Moshe…) in Hebrew">א Transliterations → Hebrew</button><button type="button" class="dv-act dv-repl" title="Replace a word (typed or selected) everywhere in it — with Hebrew, and keep it in your dictionary if you like">⇄ Replace</button><button type="button" class="dv-act dv-dict" title="Your dictionary: the words you write in English letters and their Hebrew">📖 Dictionary</button></span>
+              <label class="dv-act dv-file" title="Word (.docx), RTF or text">⬆ Upload a file<input type="file" accept=".docx,.rtf,.txt,.md,.html,.htm,text/plain,text/rtf,text/html,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden></label>
+            </div>
           </div>
           <div class="dv-panel" hidden></div>
           <div id="dvText" class="dv-rich" contenteditable="true" dir="auto" role="textbox" aria-multiline="true" aria-label="The dvar Torah" data-ph="Paste the dvar Torah here — Hebrew, English or both. Bold, italics, lists and tables from Word, Google Docs, GoodNotes or a web page are kept. The pesukim and meforshim it quotes are found and linked by themselves.">${d ? d.html || plainToRich(d.text) : ""}</div>
@@ -3658,7 +3709,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
           <div class="dv-found"></div>
         </div>
       </div>`;
-    const ed = $("#dvText"), saves = $$(".dv-save", app), box = $(".dv-found"), sef = $("#dvSefer"), panel = $(".dv-panel"), status = $(".dv-status");
+    const ed = $("#dvText"), saves = $$(".dv-save", app), box = $(".dv-found"), sef = $("#dvSefer"), panel = $(".dv-panel"), status = $(".dv-status"), tools = $(".dv-tools", app);
     sef.value = on.s || "";
     sef.addEventListener("change", () => { $(".dv-onnote").hidden = true; });
     // Rabbis and parshiot are tags: as many as it has; a parsha's tag can add its haftarah
@@ -3764,7 +3815,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     };
     /* back and forward (undo / redo): the editor keeps its own history — the browser's can't follow the changes the page
        makes itself (transliterations, a file, lines split) — a step per pause in typing, per button, per paste */
-    let hist = [], fut = [], curSnap = null, histT = 0, lastRange = null;
+    let hist = [], fut = [], curSnap = null, histT = 0, lastRange = null, toolAt = 0;
     const caretAt = () => {
       const sl = getSelection(); if (!sl.rangeCount || !ed.contains(sl.anchorNode)) return null;
       const r = sl.getRangeAt(0), L = richText(ed), a = offsetOf(ed, L.nodes, r.startContainer, r.startOffset), b = offsetOf(ed, L.nodes, r.endContainer, r.endOffset);
@@ -3796,40 +3847,67 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     });
     document.addEventListener("selectionchange", function keepRange() {
       if (!document.body.contains(ed)) { document.removeEventListener("selectionchange", keepRange); return; }
-      const sl = getSelection(); if (sl.rangeCount && ed.contains(sl.anchorNode)) lastRange = sl.getRangeAt(0).cloneRange();
+      const sl = getSelection(); if (!sl.rangeCount || !ed.contains(sl.anchorNode)) return;
+      if (sl.isCollapsed && Date.now() - toolAt < 700 && lastRange && !lastRange.collapsed) return;   // (a tap on the toolbar took the selection away: the words stay chosen)
+      lastRange = sl.getRangeAt(0).cloneRange();
     });
     const backToSel = () => {
       const sl = getSelection();
-      if (!(sl.rangeCount && ed.contains(sl.anchorNode)) && lastRange && ed.contains(lastRange.startContainer)) { ed.focus(); sl.removeAllRanges(); sl.addRange(lastRange); }
+      const lost = !(sl.rangeCount && ed.contains(sl.anchorNode)) || (sl.isCollapsed && lastRange && !lastRange.collapsed && Date.now() - toolAt < 1500);
+      if (lost && lastRange && ed.contains(lastRange.startContainer)) { ed.focus(); sl.removeAllRanges(); sl.addRange(lastRange); }
       else ed.focus();
     };
-    // text size: the selected words a step smaller or larger (small, normal, large, larger, largest)
-    const resize = (step) => {
+    /* the lines the cursor or the selection is in (the owner, 13 Dec 2026: "add word alignment (left to right, right to
+       left or centre), add subheading option which puts things in bold and a bit larger than the rest of the text"):
+       the innermost blocks it touches; words typed straight into the editor are made a paragraph first */
+    const LEAF = "p, h1, h2, h3, h4, h5, h6, li, blockquote, div";
+    const selBlocks = () => {
       const sl = getSelection();
-      if (!sl.rangeCount || sl.isCollapsed || !ed.contains(sl.anchorNode)) { toast("Select the words to make smaller or larger"); return; }
-      const sizeAt = (n) => { if (n.nodeType === 1 && n.childNodes[sl.getRangeAt(0).startOffset]) n = n.childNodes[sl.getRangeAt(0).startOffset]; const el = (n.nodeType === 1 ? n : n.parentElement).closest("[class*='fs-']"); const m = el && ed.contains(el) && /(?:^|\s)fs-(s|n|l|xl|xxl)(?:\s|$)/.exec(el.className); return m ? (m[1] === "n" ? "" : m[1]) : ""; };
-      const lv = Math.max(0, Math.min(FS_LEVELS.length - 1, FS_LEVELS.indexOf(sizeAt(sl.getRangeAt(0).startContainer)) + step));
-      document.execCommand("fontSize", false, "7");
-      let first = null, last = null;
-      for (const fo of [...ed.querySelectorAll('font[size="7"]')]) {
-        fo.querySelectorAll("[class*='fs-']").forEach((x) => x.replaceWith(...x.childNodes));
-        const outer = fo.parentElement && fo.parentElement.closest("[class*='fs-']"), cls = FS_LEVELS[lv] || (outer && ed.contains(outer) ? "n" : "");
-        const kids = [...fo.childNodes]; if (!kids.length) { fo.remove(); continue; }
-        let sp = null;
-        if (cls) { sp = document.createElement("span"); sp.className = "fs-" + cls; sp.append(...kids); fo.replaceWith(sp); }
-        else fo.replaceWith(...kids);
-        // a size span that now holds only this: no longer needed around it
-        let up = (sp || kids[0]).parentElement;
-        while (up && up !== ed && /(?:^|\s)fs-/.test(up.className || "") && [...up.childNodes].every((x) => x === sp || kids.includes(x) || (x.nodeType === 3 && !x.data.trim()))) { const p2 = up.parentElement; up.replaceWith(...up.childNodes); up = p2; }
-        if (sp) { first = first || sp; last = sp; } else { first = first || kids[0]; last = kids[kids.length - 1]; }
+      const r = sl.rangeCount && ed.contains(sl.anchorNode) ? sl.getRangeAt(0) : lastRange && ed.contains(lastRange.startContainer) ? lastRange : null;
+      if (!r) return [];
+      const loose = [...ed.childNodes].some((n) => (n.nodeType === 3 && n.data.trim()) || (n.nodeType === 1 && !n.matches(LEAF + ", ul, ol, table, br")));
+      if (loose) {                                     // (a run of words and line breaks between blocks: a paragraph of its own)
+        const was = caretAt(); let run = [];
+        const wrapRun = () => { if (run.some((n) => n.textContent.trim())) { const p = document.createElement("p"); p.setAttribute("dir", "auto"); run[0].before(p); p.append(...run); } run = []; };
+        for (const n of [...ed.childNodes]) { if (n.nodeType === 1 && n.matches(LEAF + ", ul, ol, table")) wrapRun(); else run.push(n); }
+        wrapRun();
+        if (was) reselect(ed, was[0], was[1]);
       }
-      ed.querySelectorAll("font").forEach((x) => x.replaceWith(...x.childNodes));
-      if (first) {                                                       // (still selected: another step)
-        const r = document.createRange();
-        if (first.nodeType === 1) r.setStart(first, 0); else r.setStartBefore(first);
-        if (last.nodeType === 1) r.setEnd(last, last.childNodes.length); else r.setEndAfter(last);
-        sl.removeAllRanges(); sl.addRange(r);
+      const r2 = sl.rangeCount && ed.contains(sl.anchorNode) ? sl.getRangeAt(0) : r;
+      return [...ed.querySelectorAll(LEAF)].filter((el) => !el.querySelector(LEAF) && r2.intersectsNode(el));
+    };
+    const blockOf = (n) => { const el = n && (n.nodeType === 1 ? n : n.parentElement); const b = el && el.closest(LEAF); return b && ed.contains(b) && b !== ed ? b : null; };
+    const toggleSub = () => {
+      const bl = selBlocks().filter((el) => !el.closest("li, td, th"));
+      if (!bl.length) { toast("Put the cursor in the line to make a subheading"); return false; }
+      const was = caretAt(), on = bl.every((el) => /^H[1-6]$/.test(el.tagName));
+      for (const el of bl) {
+        const n = document.createElement(on ? "p" : "h3");
+        for (const at of el.attributes) n.setAttribute(at.name, at.value);
+        if (!n.hasAttribute("dir")) n.setAttribute("dir", "auto");
+        n.append(...el.childNodes); el.replaceWith(n);
       }
+      if (was) reselect(ed, was[0], was[1]);
+      return true;
+    };
+    const alignTo = (k) => {
+      const was = caretAt(), bl = selBlocks();
+      if (!bl.length) { toast("Put the cursor in the line to align"); return false; }
+      const all = bl.every((el) => el.classList.contains("al-" + k));
+      for (const el of bl) { el.classList.remove("al-l", "al-c", "al-r"); if (!all) el.classList.add("al-" + k); if (!el.className) el.removeAttribute("class"); }
+      if (was) reselect(ed, was[0], was[1]);
+      return true;
+    };
+    // the toolbar shows what the cursor is in: bold, a subheading, centred …
+    const toolState = () => {
+      const sl = getSelection(); if (!sl.rangeCount || !ed.contains(sl.anchorNode)) return;
+      const q = (c) => { try { return document.queryCommandState(c); } catch { return false; } };
+      for (const b of $$("[data-cmd]", tools)) b.classList.toggle("on", q(b.dataset.cmd));
+      const bl = blockOf(sl.anchorNode), al = bl && /(?:^|\s)al-([lcr])(?:\s|$)/.exec(bl.className || "");
+      for (const b of $$("[data-al]", tools)) b.classList.toggle("on", !!al && al[1] === b.dataset.al);
+      $(".dv-subh", tools).classList.toggle("on", !!bl && /^H[1-6]$/.test(bl.tagName));
+      const an = sl.anchorNode.nodeType === 1 ? sl.anchorNode : sl.anchorNode.parentElement;
+      $('[data-q="sel"]', tools).classList.toggle("on", !!(an && an.closest(".qt") && ed.contains(an.closest(".qt"))));
     };
     // a list item one level deeper or less deep
     const indent = (d) => {
@@ -3839,11 +3917,14 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       ed.querySelectorAll("blockquote").forEach((q) => { if (!q.textContent.trim()) q.remove(); });
     };
     splitMixedLines(ed, true); fixIsoDirs(ed);
+    try { document.execCommand("defaultParagraphSeparator", false, "p"); } catch {}
+    setTimeout(() => { if (document.body.contains(ed)) loadTranslit().catch(() => {}); }, 2500);
     upd(); if (d) detect(); else showFound();
     wireRichEditor(ed, changed, () => commit());
     commit();
-    const tools = $(".dv-tools", app), keepSel = (e) => { if (e.target.closest("[data-cmd], [data-hist], [data-fs], [data-ind], [data-q], .dv-linksel, .dv-tlman")) e.preventDefault(); };
+    const keepSel = (e) => { if (e.target.closest("[data-cmd], [data-hist], [data-al], [data-blk], [data-ind], [data-q], .dv-linksel, .dv-repl")) e.preventDefault(); };
     tools.addEventListener("mousedown", keepSel); tools.addEventListener("pointerdown", keepSel);
+    ["touchstart", "pointerdown", "mousedown"].forEach((ev) => tools.addEventListener(ev, () => { toolAt = Date.now(); }, { capture: true, passive: true }));
     tools.addEventListener("click", (e) => {
       const h = e.target.closest("[data-hist]"); if (h) { if (!h.disabled) (h.dataset.hist === "undo" ? undo : redo)(); return; }
       const qb = e.target.closest("[data-q]");
@@ -3856,15 +3937,17 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
         }
         changed(); commit(); return;
       }
-      const c = e.target.closest("[data-cmd]"), z = e.target.closest("[data-fs]"), n = e.target.closest("[data-ind]");
-      if (!c && !z && !n) return;
+      const al = e.target.closest("[data-al]"), bk = e.target.closest("[data-blk]");
+      if (al || bk) { commit(); backToSel(); if (al ? alignTo(al.dataset.al) : toggleSub()) { fixIsoDirs(ed); changed(); commit(); toolState(); } return; }
+      const c = e.target.closest("[data-cmd]"), n = e.target.closest("[data-ind]");
+      if (!c && !n) return;
       commit(); backToSel();
       try { document.execCommand("styleWithCSS", false, false); } catch {}
       const was = caretAt();
-      if (c) document.execCommand(c.dataset.cmd); else if (z) resize(+z.dataset.fs); else indent(+n.dataset.ind);
+      if (c) document.execCommand(c.dataset.cmd); else indent(+n.dataset.ind);
       // (making a list can leave the caret at the item's start: back where it was, to go on typing)
-      if (was && !z) { const L = richText(ed), r = rangeAt(ed, L.nodes, was[0], was[1]); if (r) { const sl = getSelection(); sl.removeAllRanges(); sl.addRange(r); } }
-      changed(); commit();
+      if (was) { const L = richText(ed), r = rangeAt(ed, L.nodes, was[0], was[1]); if (r) { const sl = getSelection(); sl.removeAllRanges(); sl.addRange(r); } }
+      changed(); commit(); toolState();
     });
     // linking by hand: the words selected in the text, or a mention from the list
     let selAB = null;
@@ -3875,12 +3958,47 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
         const r = s.getRangeAt(0); live = richText(ed);
         const a = offsetOf(ed, live.nodes, r.startContainer, r.startOffset), b = offsetOf(ed, live.nodes, r.endContainer, r.endOffset);
         if (a != null && b != null && b > a) { let x = a, y = b; while (x < y && /\s/.test(live.text[x])) x++; while (y > x && /\s/.test(live.text[y - 1])) y--; selAB = [x, y]; }
-      } else if (s.rangeCount && ed.contains(s.getRangeAt(0).commonAncestorContainer)) selAB = null;   // a click elsewhere in the text
+      } else if (s.rangeCount && ed.contains(s.getRangeAt(0).commonAncestorContainer) && Date.now() - toolAt > 700) selAB = null;   // a click elsewhere in the text (not a tap on the toolbar that took the selection away)
       $(".dv-linksel").disabled = !selAB;
-      $(".dv-tlman").disabled = !(selAB && /[A-Za-z]/.test(live.text.slice(selAB[0], selAB[1])));
+      toolState();
     });
-    // the picker opens as a sheet at the foot of the screen, the words it links marked and kept in view above it
-    const closePanel = () => { panel.hidden = true; panel.innerHTML = ""; panel.style.bottom = panel.style.maxHeight = ""; if (window.CSS && CSS.highlights) CSS.highlights.delete("dvpick"); };
+    /* the sheet at the foot of the screen (linking, transliterations, replacing, the dictionary): it opens with the
+       keyboard down, so it is seen whole, and while it is open it is put at the foot of what is seen every frame — above
+       the keyboard only while a box in it is being typed in — so scrolling never leaves it floating (the owner, 13 Dec
+       2026: "when scrolling whilst linking words or transliterating the bottom bar becomes disconnected from the bottom
+       of the screen") */
+    const vv = window.visualViewport;
+    let sheetRAF = 0, sheetTok = 0;
+    const fitSheet = () => {
+      if (panel.hidden || !document.body.contains(panel)) { panel.style.bottom = panel.style.maxHeight = ""; return false; }
+      const ae = document.activeElement;
+      const typing = !!ae && panel.contains(ae) && (ae.isContentEditable || ae.tagName === "TEXTAREA" || (ae.tagName === "INPUT" && !/^(checkbox|radio|button|submit|file|range)$/.test(ae.type)));
+      const kb = typing && vv ? Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)) : 0;
+      const bt = kb > 40 ? kb + "px" : "", mh = kb > 40 ? Math.max(180, Math.round(vv.height * 0.8)) + "px" : "";
+      if (panel.style.bottom !== bt) panel.style.bottom = bt;
+      if (panel.style.maxHeight !== mh) panel.style.maxHeight = mh;
+      return true;
+    };
+    const trackSheet = () => {
+      if (sheetRAF) return;
+      document.documentElement.classList.add("dv-sheet-on");
+      const step = () => { if (fitSheet()) sheetRAF = requestAnimationFrame(step); else { sheetRAF = 0; document.documentElement.classList.remove("dv-sheet-on"); } };
+      step();
+    };
+    const showSheet = (html) => {
+      panel.onclick = panel.onchange = panel.oninput = panel.onkeydown = null;
+      if (html != null) panel.innerHTML = html;
+      panel.hidden = false; panel.scrollTop = 0;
+      if (document.activeElement === ed) ed.blur();               // the keyboard goes down: the sheet is seen whole
+      trackSheet();
+      return ++sheetTok;
+    };
+    const sheetLive = (tok) => tok === sheetTok && !panel.hidden && document.body.contains(panel);
+    const closePanel = () => {
+      sheetTok++; panel.hidden = true; panel.innerHTML = ""; panel.style.bottom = panel.style.maxHeight = "";
+      panel.onclick = panel.onchange = panel.oninput = panel.onkeydown = null;
+      if (window.CSS && CSS.highlights) { CSS.highlights.delete("dvpick"); CSS.highlights.delete("dvfind"); }
+    };
     const revealPick = (a, b) => {
       const r = rangeAt(ed, live.nodes, a, b); if (!r) return;
       if (window.CSS && CSS.highlights && typeof Highlight !== "undefined") CSS.highlights.set("dvpick", new Highlight(r));
@@ -3896,7 +4014,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       const commsOf = (s) => COMMENTARIES.filter((cm) => (INDEX.comm[cm.id] || []).includes(s));
       const introsOf = (s) => COMMENTARIES.filter((cm) => cm.introDir && INDEX.intros && (INDEX.intros[cm.id] || []).includes(s));
       let seq = 0;
-      panel.hidden = false;
+      showSheet();
       // the perek and pasuk boxes are read as they are typed; only what is shown under them is redrawn
       const readCV = () => { const ci = $(".dvp-c", panel), vi = $(".dvp-v", panel); if (ci) P.c = numOf(ci.value) || null; if (vi) P.v = numOf(vi.value) || null; };
       /* another dvar Torah (the owner, 13 Dec 2026: "add ability to link text in a dvar Torah to another dvar Torah, with
@@ -4041,16 +4159,6 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       const m = mentions.find((x) => at >= x.a && at <= x.b); if (!m) return;
       openPicker(m.a, m.b, m.kind === "c" ? { cid: m.cid } : {});
     });
-    // the sheet stays above the on-screen keyboard while the perek and pasuk are typed
-    const vv = window.visualViewport;
-    const fitSheet = () => {
-      if (!document.body.contains(ed)) { vv.removeEventListener("resize", fitSheet); vv.removeEventListener("scroll", fitSheet); return; }
-      if (panel.hidden) { panel.style.bottom = panel.style.maxHeight = ""; return; }
-      const kb = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
-      panel.style.bottom = kb > 40 ? kb + "px" : "";
-      panel.style.maxHeight = kb > 40 ? Math.max(180, Math.round(vv.height * 0.8)) + "px" : "";
-    };
-    if (vv) { vv.addEventListener("resize", fitSheet); vv.addEventListener("scroll", fitSheet); }
     $(".dv-linksel", app).addEventListener("click", () => { if (selAB) openPicker(selAB[0], selAB[1]); });
     box.addEventListener("click", (e) => {
       const r = e.target.closest(".dv-rm");
@@ -4064,7 +4172,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       live = richText(ed);
       const edits = [];
       for (const r of runs.slice().reverse()) {
-        const rep = "\u2067" + r.he + "\u2069"; let first = true;
+        const rep = r.plain ? r.he : "\u2067" + r.he + "\u2069"; let first = true;
         for (let k = live.nodes.length - 1; k >= 0; k--) {
           const [node, st] = live.nodes[k], en = st + node.data.length;
           if (en <= r.a || st >= r.b) continue;
@@ -4082,107 +4190,163 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       src = shiftAll(src); mentions = shiftAll(mentions); qspans = shiftAll(qspans);
       fixIsoDirs(ed);
     };
-    /* typing the Hebrew yourself (the owner: "a way to manually transliterate words"): the selected words, what the lists
-       would write (to tap), a box for the Hebrew (with Hebrew letters to tap if the keyboard has none), here only or
-       everywhere in this dvar Torah, and remembered for next time if wanted; your words listed with their Hebrew */
+    /* replacing words everywhere in it (the owner, 13 Dec 2026: "add button to type in English word (or highlight) and
+       replace all instances of it with another (Hebrew) word. Add option to add this to a personal dictionary where in
+       the future this transliteration will automatically be turned to Hebrew"): what to find — typed, or the selected
+       words — and what to write instead; Hebrew is written as Hebrew (a right-to-left island). Each place it stands as a
+       word, not inside the English of a pasuk it quotes; the places are marked in the text as you type. For words in
+       English letters, what the lists would write is offered, and "Add to my dictionary" keeps it (see dictRuns) */
     const HE_KEYS = ["קראטוןםפ", "שדגכעיחלךף", "זסבהנמצתץ"];
-    $(".dv-tlman", app).addEventListener("click", async () => {
-      if (!selAB) return;
-      const [a, b] = selAB, T = await loadTranslit();
-      live = richText(ed);
-      const lat = live.text.slice(a, b).replace(/\s+/g, " ").trim();
-      if (!/[A-Za-z]/.test(lat)) { toast("Select words written in English letters"); return; }
-      const key = tlKey(lat), cap = T ? capOnly(lat, T) : false, sug = [];
-      const add = (h) => { h = (h || "").replace(/^[*!]/, "").trim(); if (h && HE_CHAR.test(h) && !sug.includes(h)) sug.push(h); };
-      if (T) {
-        const x = T.mine.get(key); if (x) add(x.he);
-        const hs = findTranslit(lat, T, []);
-        if (hs.length) { let o = "", p = 0; for (const h of hs) { o += lat.slice(p, h.a) + h.he; p = h.b; } o += lat.slice(p); if (!/[A-Za-z]/.test(o)) add(o.replace(/\s+/g, " ")); }
-        const ws = lat.match(/[A-Za-z'’`ʼ]+/g) || [];
-        if (ws.length === 1) {
-          const n = tlNorm(ws[0]), raw = ws[0].toLowerCase().replace(/['’`ʼ]/g, "");
-          const ex = T.exm.get(raw); if (ex) add(ex.he);
-          const mm = T.man.get(n); if (mm) add(mm.he);
-          if (T.lt[raw]) add(T.lt[raw]);
-          for (const h of (T.gen[n] || "").replace(/^[*!]/, "").split("|").slice(0, 6)) add(h);
-        } else {
-          const each = ws.map((w) => { const n = tlNorm(w), raw = w.toLowerCase().replace(/['’`ʼ]/g, ""); const ex = T.exm.get(raw), mm = T.man.get(n); return (ex && ex.he) || (mm && mm.he) || (T.gen[n] || "").replace(/^[*!]/, "").split("|")[0]; });
-          if (each.every(Boolean)) add(each.join(" "));
-        }
+    const kbHTML = () => `<div class="dvm-kb" hidden dir="rtl">${HE_KEYS.map((r) => `<div>${[...r].map((c) => `<button type="button" data-k="${c}">${c}</button>`).join("")}</div>`).join("")}<div><button type="button" data-k="׳">׳</button><button type="button" data-k="״">״</button><button type="button" data-k="־">־</button><button type="button" data-k=" " class="dvm-sp">רווח</button><button type="button" data-k="⌫" aria-label="Delete">⌫</button></div></div>`;
+    const kbTap = (e, inp) => {                                       // (Hebrew letters to tap, if the keyboard has none)
+      const kt = e.target.closest(".dvm-kbt"); if (kt) { const kb = $(".dvm-kb", panel); kb.hidden = !kb.hidden; kt.setAttribute("aria-expanded", String(!kb.hidden)); return true; }
+      const k = e.target.closest(".dvm-kb [data-k]"); if (!k) return false;
+      const c = k.dataset.k, p = inp.selectionStart ?? inp.value.length, q = inp.selectionEnd ?? p;
+      if (c === "⌫") { const p2 = p === q ? Math.max(0, p - 1) : p; inp.value = inp.value.slice(0, p2) + inp.value.slice(q); inp.setSelectionRange(p2, p2); }
+      else { inp.value = inp.value.slice(0, p) + c + inp.value.slice(q); inp.setSelectionRange(p + c.length, p + c.length); }
+      inp.dispatchEvent(new Event("input", { bubbles: true }));
+      return true;
+    };
+    // what the lists would write for words in English letters: yours, the whole phrase, each word's spellings
+    const tlSuggest = (lat, T) => {
+      const sug = [], add = (h) => { h = (h || "").replace(/^[*!]/, "").trim(); if (h && HE_CHAR.test(h) && !sug.includes(h)) sug.push(h); };
+      if (!T || !/[A-Za-z]/.test(lat)) return sug;
+      const x = T.mine.get(tlKey(lat)); if (x && x.he) add(x.he);
+      const hs = findTranslit(lat, T, []);
+      if (hs.length) { let o = "", p = 0; for (const h of hs) { o += lat.slice(p, h.a) + h.he; p = h.b; } o += lat.slice(p); if (!/[A-Za-z]/.test(o)) add(o.replace(/\s+/g, " ")); }
+      const ws = lat.match(/[A-Za-z'’`ʼ]+/g) || [];
+      if (ws.length === 1) {
+        const n = tlNorm(ws[0]), raw = ws[0].toLowerCase().replace(/['’`ʼ]/g, "");
+        const ex = T.exm.get(raw); if (ex) add(ex.he);
+        const mm = T.man.get(n); if (mm) add(mm.he);
+        if (T.lt[raw]) add(T.lt[raw]);
+        for (const h of (T.gen[n] || "").replace(/^[*!]/, "").split("|").slice(0, 6)) add(h);
+      } else if (ws.length > 1) {
+        const each = ws.map((w) => { const n = tlNorm(w), raw = w.toLowerCase().replace(/['’`ʼ]/g, ""); const ex = T.exm.get(raw), mm = T.man.get(n); return (ex && ex.he) || (mm && mm.he) || (T.gen[n] || "").replace(/^[*!]/, "").split("|")[0]; });
+        if (each.every(Boolean)) add(each.join(" "));
       }
-      // the same words elsewhere in it (not in a pasuk's English)
-      const sefs = src.filter((x) => x.k === "p").flatMap((x) => [x.s, ...(x.more || []).map((y) => y[0])]).concat([sef.value, onSefer({ ps: ptags })]);
-      let skip = []; try { skip = await pasukEnSpans(live.text, src, qspans, sefs); } catch (e) { skip = []; }
+      return sug;
+    };
+    const reEsc = (w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    // each place the words stand as words: [a, b] in the text
+    const placesOf = (find, cap) => {
+      const ws = find.trim().split(/\s+/).filter(Boolean); if (!ws.length) return [];
+      const L = "[\\p{L}\\p{M}\\p{N}]", re = new RegExp(`(?<!${L})${ws.map(reEsc).join("[\\s\\u00a0\\-־]+")}(?!${L})`, cap ? "gu" : "giu");
       live = richText(ed);
-      const reW = new RegExp(`(?<![A-Za-z'’ʼ])${lat.split(" ").map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("[\\s\\u00a0-]+")}(?![A-Za-z'’ʼ])`, cap ? "g" : "gi");
-      const all = [...live.text.matchAll(reW)].map((m) => [m.index, m.index + m[0].length])
-        .filter(([x, y]) => (x === a && y === b) || !skip.some(([p, q]) => x < q && p < y));
-      if (!all.some(([x, y]) => x === a && y === b)) all.push([a, b]);
-      const mine = Object.entries(myTl || {}).sort((p, q) => (q[1].t || 0) - (p[1].t || 0));
-      panel.hidden = false;
-      panel.innerHTML = `<div class="dv-pick dvm"><div class="dv-pq">Write <b>${esc(lat)}</b> in Hebrew</div>
-          ${sug.length ? `<div class="dvm-sug">${sug.map((h) => `<button type="button" class="dvm-s" dir="rtl" lang="he">${esc(h)}</button>`).join("")}</div>` : ""}
-          <div class="dvm-row"><input type="text" class="dvm-he" dir="rtl" lang="he" placeholder="הקלידו את העברית כאן" value="${esc(sug[0] || "")}" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="The Hebrew">
-            <button type="button" class="dvm-kbt" aria-expanded="false" title="Hebrew letters to tap">⌨ א–ת</button></div>
-          <div class="dvm-kb" hidden dir="rtl">${HE_KEYS.map((r) => `<div>${[...r].map((c) => `<button type="button" data-k="${c}">${c}</button>`).join("")}</div>`).join("")}<div><button type="button" data-k="׳">׳</button><button type="button" data-k="״">״</button><button type="button" data-k="־">־</button><button type="button" data-k=" " class="dvm-sp">רווח</button><button type="button" data-k="⌫" aria-label="Delete">⌫</button></div></div>
-          ${all.length > 1 ? `<label class="dvm-opt"><input type="checkbox" class="dvm-all" checked> Everywhere in this dvar Torah (${all.length} times)</label>` : ""}
-          <label class="dvm-opt"><input type="checkbox" class="dvm-keep" checked> Remember it — write “${esc(lat)}” this way from now on${cap ? " (when it has a capital)" : ""}</label>
-          <div class="dv-btns"><button type="button" class="dvm-ok">Write it in Hebrew</button><button type="button" class="dvp-x">Cancel</button></div>
-          ${mine.length ? `<details class="dvm-mine"><summary>Your words (${mine.length})</summary><div class="dvm-list">${mine.map(([k, x]) => `<div class="dvm-w"><span>${esc(x.lat)}</span> → <span class="he" dir="rtl" lang="he">${esc(x.he)}</span>${x.cap ? ` <span class="dv-tag">capital</span>` : ""}<button type="button" class="dvm-del" data-k="${esc(k)}" aria-label="Forget ${esc(x.lat)}">✕</button></div>`).join("")}</div></details>` : ""}
-        </div>`;
-      const inp = $(".dvm-he", panel);
-      setTimeout(() => { inp.focus(); inp.select(); }, 30);
-      panel.onchange = null;
-      inp.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); $(".dvm-ok", panel).click(); } else if (e.key === "Escape") $(".dvp-x", panel).click(); };
-      panel.onclick = (e) => {
-        if (e.target.closest(".dvp-x")) { panel.hidden = true; panel.innerHTML = ""; return; }
-        const sg = e.target.closest(".dvm-s"); if (sg) { inp.value = sg.textContent; inp.focus(); return; }
-        const kt = e.target.closest(".dvm-kbt"); if (kt) { const kb = $(".dvm-kb", panel); kb.hidden = !kb.hidden; kt.setAttribute("aria-expanded", String(!kb.hidden)); return; }
-        const k = e.target.closest(".dvm-kb [data-k]");
-        if (k) {
-          const c = k.dataset.k, p = inp.selectionStart ?? inp.value.length, q = inp.selectionEnd ?? p;
-          if (c === "⌫") { const p2 = p === q ? Math.max(0, p - 1) : p; inp.value = inp.value.slice(0, p2) + inp.value.slice(q); inp.setSelectionRange(p2, p2); }
-          else { inp.value = inp.value.slice(0, p) + c + inp.value.slice(q); inp.setSelectionRange(p + c.length, p + c.length); }
-          return;
-        }
-        const del = e.target.closest(".dvm-del");
-        if (del) { delete myTl[del.dataset.k]; saveMyTl(); del.closest(".dvm-w").remove(); const sm = $(".dvm-mine summary", panel); if (sm) sm.textContent = `Your words (${Object.keys(myTl).length})`; toast("Forgotten"); return; }
-        if (!e.target.closest(".dvm-ok")) return;
-        const he = inp.value.trim().replace(/\s+/g, " ");
-        if (!HE_CHAR.test(he)) { toast("Type the Hebrew first"); inp.focus(); return; }
-        commit();
-        const where = $(".dvm-all", panel) && $(".dvm-all", panel).checked ? all : [[a, b]];
-        writeHebrew(where.sort((x, y) => x[0] - y[0]).map(([x, y]) => ({ a: x, b: y, he })));
-        if ($(".dvm-keep", panel).checked && key) { myTl[key] = { lat, he, cap, t: Date.now() }; saveMyTl(); }
-        panel.hidden = true; panel.innerHTML = ""; selAB = null; $(".dv-tlman").disabled = true; $(".dv-linksel").disabled = true;
-        toast(where.length > 1 ? `Written in Hebrew ${where.length} times` : "Written in Hebrew"); changed(); commit();
+      return [...live.text.matchAll(re)].map((m) => [m.index, m.index + m[0].length]);
+    };
+    const openReplace = () => {
+      live = richText(ed);
+      const pre = selAB ? live.text.slice(selAB[0], selAB[1]).replace(/\s+/g, " ").trim().slice(0, 80) : "";
+      const tok = showSheet(`<div class="dv-pick dvr">
+          <div class="dv-pq">Replace words <span class="he">החלפת מילים</span></div>
+          <label class="dvr-f"><span>Find</span><input type="text" class="dvr-find" dir="auto" value="${esc(pre)}" placeholder="A word — e.g. Shabbos" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="next" aria-label="The words to find"></label>
+          <div class="dvr-n" aria-live="polite"></div>
+          <label class="dvr-f"><span>With</span><span class="dvm-row"><input type="text" class="dvm-he dvr-to" dir="auto" lang="he" placeholder="עברית" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" aria-label="What to write instead"><button type="button" class="dvm-kbt" aria-expanded="false" title="Hebrew letters to tap">⌨ א–ת</button></span></label>
+          ${kbHTML()}
+          <div class="dvm-sug"></div>
+          <label class="dvm-opt dvr-keepl"><input type="checkbox" class="dvr-keep" checked> <span>Add to my dictionary — write it in Hebrew by itself from now on</span></label>
+          <div class="dv-btns"><button type="button" class="dvr-ok" disabled>Replace</button><button type="button" class="dvp-x">Cancel</button><button type="button" class="dvr-dict">📖 Dictionary</button></div>
+        </div>`);
+      const fIn = $(".dvr-find", panel), tIn = $(".dvr-to", panel), nEl = $(".dvr-n", panel), ok = $(".dvr-ok", panel), sugEl = $(".dvm-sug", panel), keepL = $(".dvr-keepl", panel);
+      (pre ? tIn : fIn).focus();                     // (while the tap is still the user's: the iPad's keyboard comes up)
+      let T = TRANSLIT, skip = null, hits = [], out = [], cap = false, tq = 0, autoTo = true;
+      const findTxt = () => fIn.value.replace(/\s+/g, " ").trim();
+      const mark = () => {
+        if (!(window.CSS && CSS.highlights && typeof Highlight !== "undefined")) return;
+        const rs = hits.map(([x, y]) => rangeAt(ed, live.nodes, x, y)).filter(Boolean);
+        if (rs.length) CSS.highlights.set("dvfind", new Highlight(...rs)); else CSS.highlights.delete("dvfind");
       };
-    });
+      const draw = () => {
+        if (!sheetLive(tok)) return;
+        const f = findTxt(), lat = /[A-Za-z]/.test(f) && !HE_CHAR.test(f);
+        const sug = lat ? tlSuggest(f, T) : [];
+        sugEl.innerHTML = sug.map((h) => `<button type="button" class="dvm-s" dir="rtl" lang="he">${esc(h)}</button>`).join("");
+        if (autoTo) tIn.value = sug[0] || "";                  // (what the lists would write, until you type your own)
+        const to = tIn.value.trim();
+        cap = lat && T ? capOnly(f, T) : false;
+        const all = f ? placesOf(f, cap) : [];
+        hits = all.filter(([x, y]) => !(skip || []).some(([p, q]) => x < q && p < y)); out = all.filter((h) => !hits.includes(h));
+        nEl.innerHTML = !f ? `<span class="dv-note">Type a word, or select it in the text first.</span>` : hits.length ? `Found <b>${hits.length}</b> time${hits.length === 1 ? "" : "s"}${out.length ? ` <span class="dv-note">· ${out.length} more in the English of a pasuk it quotes, left as ${out.length === 1 ? "it is" : "they are"}</span>` : ""}` : `<span class="dv-note">Not found${out.length ? " (only in the English of a pasuk it quotes)" : ""}.</span>`;
+        ok.disabled = !hits.length || !to;
+        ok.textContent = hits.length > 1 ? `Replace all ${hits.length}` : "Replace";
+        keepL.hidden = !(lat && HE_CHAR.test(to) || lat && !to);
+        $("span", keepL).textContent = `Add to my dictionary — write “${f.slice(0, 40) || "it"}” in Hebrew by itself from now on${cap ? " (with a capital)" : ""}`;
+        mark();
+      };
+      draw();
+      // (the lists and the pesukim's English, once: then counted again)
+      (async () => {
+        try {
+          const sefs = src.filter((x) => x.k === "p").flatMap((x) => [x.s, ...(x.more || []).map((y) => y[0])]).concat([sef.value, onSefer({ ps: ptags })]);
+          skip = await pasukEnSpans(live.text, src, qspans, sefs);
+        } catch { skip = []; }
+        T = await loadTranslit().catch(() => null);
+        draw();
+      })();
+      panel.oninput = (e) => { if (e.target === tIn) autoTo = false; if (e.target === fIn || e.target === tIn) { clearTimeout(tq); tq = setTimeout(draw, e.target === fIn ? 180 : 60); } };
+      panel.onkeydown = (e) => {
+        if (e.key === "Escape") { closePanel(); return; }
+        if (e.key !== "Enter") return;
+        e.preventDefault();
+        if (e.target === fIn) { tIn.focus(); tIn.select(); } else if (e.target === tIn && !ok.disabled) ok.click();
+      };
+      panel.onclick = (e) => {
+        if (kbTap(e, tIn)) return;
+        if (e.target.closest(".dvp-x")) { closePanel(); return; }
+        if (e.target.closest(".dvr-dict")) { openDict(); return; }
+        const sg = e.target.closest(".dvm-s"); if (sg) { tIn.value = sg.textContent; autoTo = false; draw(); return; }
+        if (!e.target.closest(".dvr-ok") || ok.disabled) return;
+        clearTimeout(tq); draw();
+        const f = findTxt(), to = tIn.value.trim().replace(/\s+/g, " "); if (!hits.length || !to) return;
+        commit();
+        const he = HE_CHAR.test(to);
+        writeHebrew(hits.slice().sort((x, y) => x[0] - y[0]).map(([x, y]) => ({ a: x, b: y, he: to, plain: !he })));
+        const keep = !keepL.hidden && $(".dvr-keep", panel).checked && he && /[A-Za-z]/.test(f);
+        if (keep && tlKey(f)) { myTl[tlKey(f)] = { lat: f, he: to, cap, t: Date.now() }; saveMyTl(); }
+        const n = hits.length; closePanel(); selAB = null; $(".dv-linksel").disabled = true;
+        toast(`Replaced ${n === 1 ? "once" : `${n} times`}${keep ? " — and kept in your dictionary" : ""}`); changed(); commit();
+      };
+    };
+    $(".dv-repl", app).addEventListener("click", openReplace);
+    // your dictionary, in the sheet (the same as on its page — Account → My dictionary)
+    const openDict = () => {
+      showSheet(`<div class="dv-pick dvd"><div class="dvd-top"><div class="dv-pq">My dictionary <span class="he">המילון שלי</span></div><button type="button" class="dvp-x">Close</button></div><div class="dvd-box"></div></div>`);
+      wireDict($(".dvd-box", panel), { sheet: true });
+      panel.onclick = (e) => { if (e.target.closest(".dvd-top .dvp-x")) closePanel(); };
+    };
+    $(".dv-dict", app).addEventListener("click", openDict);
     // transliterated words → Hebrew (Shabbos → שבת, Bereishis → בראשית, Moshe → משה, vayomer Hashem el Moshe →
     // ויאמר ה' אל משה), after a look at the list
     $(".dv-tlit", app).addEventListener("click", async () => {
-      status.textContent = "Looking for transliterations…";
-      clearTimeout(timer); if (dirty) await detect();
-      const T = await loadTranslit();
-      if (!T) { status.textContent = ""; toast("The list of transliterations couldn't be loaded"); return; }
-      live = richText(ed);
-      const sefs = src.filter((x) => x.k === "p").flatMap((x) => [x.s, ...(x.more || []).map((y) => y[0])]).concat([sef.value, onSefer({ ps: ptags })]);
-      let skip = []; try { skip = await pasukEnSpans(live.text, src, qspans, sefs); } catch (e) { skip = []; }
-      status.textContent = "";
-      live = richText(ed);
-      const hits = findTranslit(live.text, T, skip);
-      panel.hidden = false;
-      if (!hits.length) { panel.innerHTML = `<div class="dv-pick"><p class="dv-note">No transliterated words found.</p><div class="dv-btns"><button type="button" class="dvp-x">Close</button></div></div>`; panel.onclick = (e) => { if (e.target.closest(".dvp-x")) { panel.hidden = true; panel.innerHTML = ""; } }; return; }
+      const tok = showSheet(`<div class="dv-pick"><p class="dv-note dv-wait">Looking for words written in English letters…</p><div class="dv-btns"><button type="button" class="dvp-x">Cancel</button></div></div>`);
+      panel.onclick = (e) => { if (e.target.closest(".dvp-x")) closePanel(); };
+      let T, skip = [], hits;
+      try {
+        clearTimeout(timer); if (dirty) await detect();
+        T = await loadTranslit();
+        if (!sheetLive(tok)) return;
+        if (!T) { panel.innerHTML = `<div class="dv-pick"><p class="dv-note">The list of transliterations couldn't be loaded — check the connection and try again.</p><div class="dv-btns"><button type="button" class="dvp-x">Close</button></div></div>`; return; }
+        live = richText(ed);
+        const sefs = src.filter((x) => x.k === "p").flatMap((x) => [x.s, ...(x.more || []).map((y) => y[0])]).concat([sef.value, onSefer({ ps: ptags })]);
+        try { skip = await pasukEnSpans(live.text, src, qspans, sefs); } catch (e) { skip = []; }
+        if (!sheetLive(tok)) return;
+        live = richText(ed);
+        hits = findTranslit(live.text, T, skip);
+      } catch (err) {
+        if (sheetLive(tok)) panel.innerHTML = `<div class="dv-pick"><p class="dv-note">Something went wrong looking for transliterations: ${esc(String((err && err.message) || err))}</p><div class="dv-btns"><button type="button" class="dvp-x">Close</button></div></div>`;
+        return;
+      }
+      if (!hits.length) { panel.innerHTML = `<div class="dv-pick"><p class="dv-note">No transliterated words found. To change a word the lists don't know, use ⇄ Replace.</p><div class="dv-btns"><button type="button" class="dvp-x">Close</button></div></div>`; return; }
       const groups = new Map();
       for (const h of hits) { const k = `${h.lat.toLowerCase()}\u0000${h.he}`; const g = groups.get(k) || { lat: h.lat, he: h.he, n: 0, phrase: h.phrase, mine: h.mine }; g.n++; groups.set(k, g); }
       const list = [...groups.entries()].sort((a, b) => (b[1].phrase ? 1 : 0) - (a[1].phrase ? 1 : 0) || b[1].n - a[1].n || a[1].lat.localeCompare(b[1].lat));
       panel.innerHTML = `<div class="dv-pick"><div class="dv-pq">Write these in Hebrew? Untick any to keep as they are; tap the Hebrew to change it.</div>
           <div class="dvt-list">${list.map(([k, g], i) => `<div class="dvt-row"><label><input type="checkbox" checked data-i="${i}"> <span>${esc(g.lat)}</span></label> → <input type="text" class="dvt-he" dir="rtl" lang="he" data-i="${i}" value="${esc(g.he)}" size="${Math.max(4, g.he.length + 1)}" autocomplete="off" spellcheck="false" aria-label="Hebrew for ${esc(g.lat)}">${g.mine ? ` <span class="dv-tag">yours</span>` : ""}${g.phrase ? ` <span class="dv-tag">phrase</span>` : ""}${g.n > 1 ? ` <span class="dv-tag">×${g.n}</span>` : ""}</div>`).join("")}</div>
-          <label class="dvm-opt"><input type="checkbox" class="dvt-keep" checked> Remember the Hebrew I change — write those words that way from now on</label>
+          <label class="dvm-opt"><input type="checkbox" class="dvt-keep" checked> Add the Hebrew I change to my dictionary — write those words that way from now on</label>
           <div class="dv-btns"><button type="button" class="dvt-ok">Change ${list.length === 1 ? "it" : `${list.length}`}</button><button type="button" class="dvp-x">Cancel</button></div></div>`;
-      panel.onchange = null;
       panel.onclick = (e) => {
-        if (e.target.closest(".dvp-x")) { panel.hidden = true; panel.innerHTML = ""; return; }
+        if (e.target.closest(".dvp-x")) { closePanel(); return; }
         if (!e.target.closest(".dvt-ok")) return;
         commit();
         const on2 = new Set(); $$(".dvt-row input[type=checkbox]", panel).forEach((c) => { if (c.checked) on2.add(list[+c.dataset.i][0]); });
@@ -4206,16 +4370,58 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
           else runs.push({ a: h.a, b: h.b, he: h.he });
         }
         writeHebrew(runs);
-        panel.hidden = true; panel.innerHTML = ""; toast(runs.length ? `Changed ${chosen.length} to Hebrew` : "Nothing changed"); changed(); commit();
+        closePanel(); toast(runs.length ? `Changed ${chosen.length} to Hebrew` : "Nothing changed"); changed(); commit();
       };
     });
     $(".dv-qauto-in", app).addEventListener("change", (e) => {
       settings.heQuote = e.target.checked; saveSettings();
       if (e.target.checked) { commit(); if (quoteHebrew(ed)) { changed(); commit(); toast("The Hebrew is in quotes now"); } }
     });
+    /* your dictionary as you write (the owner, 13 Dec 2026: "a personal dictionary where in the future this
+       transliteration will automatically be turned to Hebrew"): words of yours written in English letters become their
+       Hebrew as soon as they are finished (a space, a stop, a new line), and in what you paste or upload — a step of their
+       own, so ↶ takes them back to English. Hebrew just before them, with only a space or a comma between, joins them in
+       one right-to-left island, so the words read in order. (Account → My dictionary: on or off.) */
+    const dictRuns = (lo, hi) => {
+      live = richText(ed); const t = live.text, out = [];
+      const nodeAt = (pos) => live.nodes.findIndex(([n, st]) => pos >= st && pos < st + n.data.length);
+      for (const r of mineRuns(t, lo, hi)) {
+        const prev = out[out.length - 1];
+        if (prev && /^[ \t\u00A0]*[,;:]?[ \t\u00A0]*$/.test(t.slice(prev.b, r.a)) && nodeAt(prev.a) === nodeAt(r.a)) { prev.he += t.slice(prev.b, r.a).replace(/\s+/g, " ") + r.he; prev.b = r.b; continue; }
+        const m = /\u2067([^\u2066-\u2069\n]*)\u2069([ \t\u00A0]*[,;:]?[ \t\u00A0]*)$/.exec(t.slice(0, r.a));
+        if (m && (!prev || prev.b <= r.a - m[0].length) && nodeAt(r.a - m[0].length) === nodeAt(r.a)) out.push({ a: r.a - m[0].length, b: r.b, he: m[1] + m[2].replace(/\s+/g, " ") + r.he });
+        else out.push(Object.assign({}, r));
+      }
+      return out;
+    };
+    const applyDict = (runs, caret) => {
+      if (!runs.length) return false;
+      commit();
+      const shift = runs.filter((r) => caret != null && r.b <= caret).reduce((n, r) => n + r.he.length + 2 - (r.b - r.a), 0);
+      writeHebrew(runs);
+      if (caret != null) reselect(ed, caret + shift, caret + shift);
+      changed(); commit();
+      return true;
+    };
+    const dictOn = () => tlAutoOn() && Object.values(myTl || {}).some((x) => x && x.he && !x.off);
+    ed.addEventListener("input", (e) => {
+      if (e.isComposing || !dictOn()) return;
+      const it = e.inputType || "", dd = e.data || "";
+      if (!(((it === "insertText" || it === "insertReplacementText") && /[\s.,;:!?)\]"”’]$/.test(dd)) || it === "insertParagraph" || it === "insertLineBreak")) return;
+      const c = caretAt(); if (!c || c[0] !== c[1]) return;
+      const t = live.text, runs = dictRuns(Math.max(0, c[0] - 400), c[0]).filter((r) => /^[\s.,;:!?)\]"”’]{1,3}$/.test(t.slice(r.b, c[0])));
+      if (runs.length) applyDict(runs.slice(-1), c[0]);
+    });
+    let pasteAt = null;
+    $(".dvar-edit", app).addEventListener("paste", (e) => { if (ed.contains(e.target)) { const c = caretAt(); pasteAt = c ? Math.min(c[0], c[1]) : null; } }, true);
     // quoting the Hebrew by itself: after a paste (the paste handler has put it in by then), a file, and on saving
     const autoQ = () => { if (!quoteAuto()) return false; const sl = selOffsets(ed) || (() => { const c = caretAt(); return c; })(); const did = quoteHebrew(ed); if (did && sl) reselect(ed, sl[0], sl[1]); return did; };
-    ed.addEventListener("paste", () => setTimeout(() => { if (autoQ()) { changed(); commit(); } }, 0));
+    ed.addEventListener("paste", () => setTimeout(() => {
+      if (autoQ()) { changed(); commit(); }
+      const c = caretAt();
+      if (dictOn() && pasteAt != null && c) applyDict(dictRuns(pasteAt, c[0]), c[0]);
+      pasteAt = null;
+    }, 0));
     $(".dv-file input", app).addEventListener("change", async (e) => {
       const file = e.target.files[0]; if (!file) return; e.target.value = "";
       const name = file.name.toLowerCase(); let html = "";
@@ -4227,9 +4433,12 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       } catch { toast("That file couldn't be read — Word (.docx), RTF or text files work"); return; }
       if (!html) { toast("That file is empty"); return; }
       commit();
-      if (ed.textContent.trim()) ed.insertAdjacentHTML("beforeend", html); else ed.innerHTML = html;
+      const n0 = ed.textContent.trim() ? richText(ed).text.length : 0;
+      if (n0) ed.insertAdjacentHTML("beforeend", html); else ed.innerHTML = html;
       if (!$("#dvTitle").value.trim()) { const h = richHolder(html).querySelector("h3"); $("#dvTitle").value = h ? h.textContent.trim() : file.name.replace(/\.[^.]+$/, ""); }
-      autoQ(); changed(); commit(); toast("File added");
+      autoQ(); changed(); commit();
+      if (dictOn()) { live = richText(ed); applyDict(dictRuns(n0, live.text.length), null); }
+      toast("File added");
     });
     saves.forEach((b) => b.addEventListener("click", async () => {
       clearTimeout(timer);
@@ -5066,6 +5275,11 @@ ${d.text.slice(0, 16000)}`;
   const iconCopy = `<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><rect x="8.5" y="8.5" width="11" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M15.5 5.5v-1a1.5 1.5 0 0 0-1.5-1.5H6A1.5 1.5 0 0 0 4.5 4.5V14A1.5 1.5 0 0 0 6 15.5h1" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>`;
   const iconUser = `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="8.6" r="3.7" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M4.6 20c.9-3.7 3.9-5.8 7.4-5.8s6.5 2.1 7.4 5.8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>`;
   const iconPen = `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4.5 19.5l1-4.2L15.8 5a2 2 0 0 1 2.9 0l.3.3a2 2 0 0 1 0 2.9L8.7 18.5z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M13.8 7l3.2 3.2" stroke="currentColor" stroke-width="1.6"/></svg>`;
+  const svgLines = (d) => `<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>`;
+  const iconAlL = svgLines("M3 5h14M3 9h9M3 13h14M3 17h9"), iconAlC = svgLines("M3 5h14M5.5 9h9M3 13h14M5.5 17h9"), iconAlR = svgLines("M3 5h14M8 9h9M3 13h14M8 17h9");
+  const iconUl = `<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><g fill="currentColor"><circle cx="4" cy="5.5" r="1.4"/><circle cx="4" cy="10" r="1.4"/><circle cx="4" cy="14.5" r="1.4"/></g><path d="M8 5.5h9M8 10h9M8 14.5h9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>`;
+  const iconOl = `<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><g fill="currentColor" font-size="5.6" font-family="system-ui, sans-serif" font-weight="700"><text x="1.6" y="7.4">1</text><text x="1.6" y="12">2</text><text x="1.6" y="16.6">3</text></g><path d="M8 5.5h9M8 10h9M8 14.5h9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>`;
+  const iconBook = `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4.5 5.5c2.6-1.2 5.2-1.2 7.5.6 2.3-1.8 4.9-1.8 7.5-.6v13c-2.6-1.2-5.2-1.2-7.5.6-2.3-1.8-4.9-1.8-7.5-.6z M12 6.1v13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
   const iconLinkP = `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1.2 1.2M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.2-1.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`;
   const iconSliders = `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="16" cy="7" r="2.2" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="10" cy="17" r="2.2" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>`;
 
@@ -8541,8 +8755,129 @@ ${d.text.slice(0, 16000)}`;
     const nPairs = Object.values(myPairs || {}).reduce((t, l) => t + (Array.isArray(l) ? l.length : 0), 0);
     const rows = [[iconStar, "Favourites", "מועדפים", favourites.length, "#favourites"], [iconBookmark, "Bookmarks", "סימניות", bookmarks.length, "#"],
       [iconScrollDoc, "Divrei Torah", "דברי תורה", divrei.length, "#divrei-torah"], [iconScrollDoc, "Sheets", "דפי מקורות", sheets.length, "#sheets"], [iconScrollDoc, "Themes for divrei Torah", "נושאים", themes.length, "#divrei-torah"], [iconPen, "Your translations", "התרגומים שלי", Object.keys(myTx || {}).length, ""],
-      [iconLinkP, "Linked phrases", "ביטויים מקושרים", nPairs, ""], [iconPen, "Your Hebrew layouts", "עיצוב העברית", Object.keys(myHe || {}).length, ""], [iconPen, "Your Hebrew for transliterations", "התעתיקים שלי", Object.keys(myTl || {}).length, ""], [iconSliders, "Settings", "הגדרות", "", ""]];
+      [iconLinkP, "Linked phrases", "ביטויים מקושרים", nPairs, ""], [iconPen, "Your Hebrew layouts", "עיצוב העברית", Object.keys(myHe || {}).length, ""], [iconBook, "My dictionary", "המילון שלי", Object.keys(myTl || {}).length, "#dictionary"], [iconSliders, "Settings", "הגדרות", "", ""]];
     return `<ul class="acct-kept">${rows.map(([ic, en, he, n, href]) => `<li>${href ? `<a href="${href}">` : "<span>"}${ic}<span class="en">${en}</span><span class="he">${he}</span>${n !== "" ? `<small>${n}</small>` : ""}${href ? "</a>" : "</span>"}</li>`).join("")}</ul>`;
+  }
+  /* ── My dictionary (the owner, 13 Dec 2026: "This dictionary should be visible from a button my dictionary on
+     profile page, it should include the automatic dictionary which should be made editable"): the words you write in
+     English letters and the Hebrew they're written in (myTl, synced) — add, change, delete; and the automatic
+     dictionary (the hand-made list of names and terms, the names of Tanach in every spelling, and the spellings made
+     from the vowelled Tanach) to search, where a word's Hebrew can be changed (it becomes yours) or a word kept in
+     English letters (off: never changed). The same in the editor's sheet (📖 Dictionary). ── */
+  function renderDictPage() {
+    leavePages(); setPicker(null);
+    document.title = "My dictionary — Tanach Reader";
+    $("#app").innerHTML = `<div class="saved-page dict-page">
+        <div class="dvar-top"><a href="#account" class="dvar-back">← Account</a></div>
+        <h1 class="dict-h1">My dictionary <span class="he">המילון שלי</span></h1>
+        <p class="dict-intro">The Hebrew for words you write in English letters. When you write a dvar Torah, your words become Hebrew by themselves as you type or paste them, and <b>א Transliterations → Hebrew</b> uses them before anything else.</p>
+        <div id="dictBox"></div></div>`;
+    wireDict($("#dictBox"));
+  }
+  const DICT_KIND = { n: "name", t: "term", nm: "name in Tanach", ex: "English name", g: "from Tanach", lt: "letter" };
+  // the automatic dictionary's entries for a search (English letters or Hebrew), or the hand-made list A–Z
+  function dictAuto(T, q, lim) {
+    const out = [], seen = new Set(), cap = (w) => w.replace(/(^|\s)([a-z])/g, (m, a, b) => a + b.toUpperCase());
+    const add = (lat, he, kind, alts) => { const key = tlKey(lat); if (!key || seen.has(key)) return false; seen.add(key); out.push({ lat, he, kind, key, alts: alts || [] }); return out.length >= lim; };
+    const rows = (T.rows || []).slice().sort((a, b) => a[0].localeCompare(b[0]));
+    q = (q || "").trim();
+    if (!q) { for (const [lat, he, k] of rows) if (add(lat, he, k)) break; return { list: out, more: rows.length > out.length }; }
+    const gen = T.gen || {}, nm = gen["~nm"] || {}, ex = gen["~ex"] || {};
+    if (HE_CHAR.test(q)) {
+      const hq = q.replace(/[֑-ׇ]/g, "");
+      const exact = (he) => he === hq, part = (he) => he.includes(hq);
+      for (const test of [exact, part]) {
+        for (const [lat, he, k] of rows) if (test(he) && add(lat, he, k)) return { list: out, more: true };
+        for (const [he, lats] of Object.entries(nm)) if (test(he) && add(cap(lats.split("|")[0]), he, "nm")) return { list: out, more: true };
+        for (const [he, lats] of Object.entries(ex)) if (test(he) && add(cap(lats.split("|")[0]), he, "ex")) return { list: out, more: true };
+        for (const [k, v] of Object.entries(gen)) { if (k[0] === "~" || !v.includes(hq)) continue; const hs = v.replace(/^[*!]/, "").split("|"); if (hs.some(test) && add(k, hs.find(test), "g", hs.filter((h) => !test(h)))) return { list: out, more: true }; }
+      }
+      return { list: out, more: false };
+    }
+    const lq = q.toLowerCase().replace(/['’`ʼ]/g, ""), nq = tlKey(q);
+    if (!nq) return { list: out, more: false };
+    const eq = (k) => k === nq, pre = (k) => k.startsWith(nq);
+    for (const test of [eq, pre]) {
+      for (const [lat, he, k] of rows) { const rk = tlKey(lat); if ((test(rk) || (test === pre && lat.toLowerCase().replace(/['’`ʼ]/g, "").includes(lq))) && add(lat, he, k)) return { list: out, more: true }; }
+      for (const [he, lats] of Object.entries(nm)) for (const l of lats.split("|")) if (test(l) && add(cap(l), he, "nm")) return { list: out, more: true };
+      for (const [he, lats] of Object.entries(ex)) for (const l of lats.split("|")) if (test(tlKey(l)) && add(cap(l), he, "ex")) return { list: out, more: true };
+      for (const [k, v] of Object.entries(gen)) { if (k[0] === "~" || !test(k)) continue; const hs = v.replace(/^[*!]/, "").split("|"); if (add(k, hs[0], "g", hs.slice(1))) return { list: out, more: true }; }
+      for (const [k, he] of Object.entries(gen["~lt"] || {})) if (test(tlNorm(k)) && add(cap(k), he, "lt")) return { list: out, more: true };
+    }
+    return { list: out, more: false };
+  }
+  function wireDict(root, opt = {}) {
+    let T = TRANSLIT, q = "", lim = 60, tq = 0, editing = null;
+    root.innerHTML = `<div class="dict${opt.sheet ? " dict-sheet" : ""}">
+        <input type="search" class="dict-q" placeholder="Search — English letters or Hebrew  חיפוש" aria-label="Search the dictionary" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <label class="dvm-opt dict-autol"><input type="checkbox" class="dict-auto"${tlAutoOn() ? " checked" : ""}> <span>Write my words in Hebrew by themselves as I type or paste a dvar Torah</span></label>
+        <section class="dict-sec"><h2 class="dict-h">My words <span class="he">המילים שלי</span> <small class="dict-n"></small></h2>
+          <div class="dict-add"><input type="text" class="dict-lat" dir="ltr" placeholder="In English letters — Shabbos" aria-label="The word in English letters" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="next"><span class="dict-ar" aria-hidden="true">→</span><input type="text" class="dict-he" dir="rtl" lang="he" placeholder="בעברית — שבת" aria-label="Its Hebrew" autocomplete="off" spellcheck="false" enterkeyhint="done"><button type="button" class="dict-addb">Add</button></div>
+          <div class="dict-mine"></div></section>
+        <section class="dict-sec"><h2 class="dict-h">The automatic dictionary <span class="he">המילון האוטומטי</span></h2>
+          <p class="dv-note">Names and terms written by hand, every name in Tanach in its spellings, and the words of Tanach as they're spelt in English letters. Change a word's Hebrew (it becomes yours), or keep a word in English letters — it's never changed.</p>
+          <div class="dict-alist"><p class="dv-note">Loading…</p></div></section>
+      </div>`;
+    const $r = (sel) => root.querySelector(sel);
+    const mineList = () => Object.entries(myTl || {}).filter(([k, x]) => x && k && (x.he || x.off)).sort((a, b) => a[1].lat.localeCompare(b[1].lat));
+    const matchQ = (lat, he) => { if (!q) return true; if (HE_CHAR.test(q)) return (he || "").includes(q); const l = q.toLowerCase(); return lat.toLowerCase().includes(l) || tlKey(lat).startsWith(tlKey(q) || "\u0000"); };
+    const rowHTML = (key, lat, he, extra, btns, alts, where) => editing === where + key
+      ? `<div class="dict-row dict-ed" data-key="${esc(key)}" data-lat="${esc(lat)}"><span class="dict-lat-t" dir="ltr">${esc(lat)}</span><span class="dict-ar">→</span><input type="text" class="dict-edin" dir="rtl" lang="he" value="${esc(he || "")}" aria-label="The Hebrew for ${esc(lat)}" autocomplete="off" spellcheck="false" enterkeyhint="done"><button type="button" class="dict-save">Save</button><button type="button" class="dict-cancel">Cancel</button></div>`
+      : `<div class="dict-row" data-key="${esc(key)}" data-lat="${esc(lat)}" data-he="${esc(he || "")}"><span class="dict-lat-t" dir="ltr">${esc(lat)}</span><span class="dict-ar">→</span><span class="dict-he-t" dir="rtl" lang="he">${he ? esc(he) : `<i class="dict-keep">kept in English</i>`}${alts && alts.length ? `<small class="dict-alts"> · ${alts.slice(0, 3).map(esc).join(" · ")}</small>` : ""}</span>${extra}<span class="dict-btns">${btns}</span></div>`;
+    const drawMine = () => {
+      const all = mineList(), rows = all.filter(([k, x]) => matchQ(x.lat, x.he));
+      $r(".dict-n").textContent = all.length ? String(all.length) : "";
+      $r(".dict-mine").innerHTML = rows.length ? rows.map(([k, x]) => rowHTML(k, x.lat, x.off ? "" : x.he, x.cap ? `<span class="dv-tag">with a capital</span>` : "", `${x.off ? "" : `<button type="button" class="dict-edit" aria-label="Change the Hebrew for ${esc(x.lat)}">✎</button>`}<button type="button" class="dict-del" aria-label="Delete ${esc(x.lat)}" title="${x.off ? "Let the automatic dictionary change it again" : "Delete"}">✕</button>`, null, "m")).join("")
+        : `<p class="dv-note">${all.length ? "None of yours match." : "None yet — add one above, or use ⇄ Replace or ✎ in a dvar Torah."}</p>`;
+    };
+    const drawAuto = () => {
+      const box = $r(".dict-alist"); if (!box) return;
+      if (!T) { box.innerHTML = `<p class="dv-note">Loading…</p>`; return; }
+      const { list, more } = dictAuto(T, q, lim);
+      box.innerHTML = (list.length ? list.map((x) => {
+        const mine = (myTl || {})[x.key];
+        const tag = `<span class="dv-tag">${esc(DICT_KIND[x.kind] || "")}</span>${mine ? ` <span class="dv-tag dict-yours">${mine.off ? "kept in English" : `yours: ${esc(mine.he)}`}</span>` : ""}`;
+        return rowHTML(x.key, x.lat, x.he, tag, mine ? `<button type="button" class="dict-undo" title="Back to the automatic Hebrew">Undo</button>` : `<button type="button" class="dict-edit" aria-label="Change the Hebrew for ${esc(x.lat)}">✎</button><button type="button" class="dict-off" title="Keep it in English letters — never change it">Keep in English</button>`, x.alts, "a");
+      }).join("") : `<p class="dv-note">${q ? "Nothing in the automatic dictionary matches." : ""}</p>`) + (more ? `<button type="button" class="dict-more">Show more</button>` : "");
+    };
+    const drawAll = () => { drawMine(); drawAuto(); };
+    drawAll();
+    if (!T) loadTranslit().then((t) => { T = t; if (root.isConnected) drawAuto(); }).catch(() => { const b = $r(".dict-alist"); if (b) b.innerHTML = `<p class="dv-note">The automatic dictionary couldn't be loaded — check the connection.</p>`; });
+    const put = (key, x) => { if (x) myTl[key] = Object.assign({ t: Date.now() }, x); else delete myTl[key]; saveMyTl(); };
+    const addOne = () => {
+      const lat = $r(".dict-lat").value.replace(/\s+/g, " ").trim(), he = $r(".dict-he").value.replace(/\s+/g, " ").trim(), key = tlKey(lat);
+      if (!key) { toast("Type the word in English letters"); $r(".dict-lat").focus(); return; }
+      if (!HE_CHAR.test(he)) { toast("Type its Hebrew"); $r(".dict-he").focus(); return; }
+      put(key, { lat, he, cap: T ? capOnly(lat, T) : false });
+      $r(".dict-lat").value = $r(".dict-he").value = ""; $r(".dict-lat").focus();
+      toast(`“${lat}” → ${he}`); drawAll();
+    };
+    root.addEventListener("click", (e) => {
+      const row = e.target.closest(".dict-row"), key = row && row.dataset.key;
+      if (e.target.closest(".dict-addb")) { addOne(); return; }
+      if (e.target.closest(".dict-more")) { lim += 100; drawAuto(); return; }
+      if (!row) return;
+      if (e.target.closest(".dict-edit")) { editing = (row.closest(".dict-mine") ? "m" : "a") + key; drawAll(); const i = root.querySelector(".dict-ed .dict-edin"); if (i) { i.focus(); i.select(); } return; }
+      if (e.target.closest(".dict-cancel")) { editing = null; drawAll(); return; }
+      if (e.target.closest(".dict-save")) {
+        const he = row.querySelector(".dict-edin").value.replace(/\s+/g, " ").trim();
+        if (!HE_CHAR.test(he)) { toast("Type its Hebrew"); return; }
+        const lat = (myTl[key] && myTl[key].lat) || row.dataset.lat;
+        put(key, { lat, he, cap: (myTl[key] && myTl[key].cap) || (T ? capOnly(lat, T) : false) }); editing = null; drawAll(); toast("Saved"); return;
+      }
+      if (e.target.closest(".dict-del")) { const x = myTl[key]; put(key, null); drawAll(); toast(x && x.off ? "The automatic dictionary will change it again" : "Deleted"); return; }
+      if (e.target.closest(".dict-undo")) { put(key, null); drawAll(); toast("Back to the automatic Hebrew"); return; }
+      if (e.target.closest(".dict-off")) { put(key, { lat: row.dataset.lat, he: "", off: 1 }); drawAll(); toast(`“${row.dataset.lat}” stays in English letters`); }
+    });
+    root.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter") return;
+      if (e.target.matches(".dict-lat")) { e.preventDefault(); $r(".dict-he").focus(); }
+      else if (e.target.matches(".dict-he")) { e.preventDefault(); addOne(); }
+      else if (e.target.matches(".dict-edin")) { e.preventDefault(); const b = e.target.closest(".dict-row").querySelector(".dict-save"); if (b) b.click(); }
+      else if (e.target.matches(".dict-q")) e.preventDefault();
+    });
+    root.addEventListener("input", (e) => { if (e.target.matches(".dict-q")) { clearTimeout(tq); tq = setTimeout(() => { q = e.target.value.trim(); lim = 60; editing = null; drawAll(); }, 200); } });
+    root.addEventListener("change", (e) => { if (e.target.matches(".dict-auto")) { settings.tlAuto = e.target.checked; saveSettings(); toast(e.target.checked ? "Your words become Hebrew as you write" : "Your words stay as you write them — use א Transliterations → Hebrew"); } });
   }
   /* #account — signing in and out, kept apart from Settings; the profile icon on the top bar opens it */
   function renderAccountPage() {
@@ -8551,7 +8886,8 @@ ${d.text.slice(0, 16000)}`;
     $("#app").innerHTML = `<div class="home acct-page">
         <section class="hero off-hero"><h1 class="off-h1">חשבון</h1><p class="sub">Account</p>
           <p class="intro">Sign in with your email and a password to keep what you save the same on all your devices.</p></section>
-        <section class="section"><div class="acct-card" id="acctBox">${acctHTML()}</div></section>
+        <section class="section"><div class="acct-card" id="acctBox">${acctHTML()}</div>
+          <a class="acct-dict" href="#dictionary">${iconBook}<span><b>My dictionary</b> <span class="he">המילון שלי</span><small>Words you write in English letters and their Hebrew — yours, and the automatic dictionary</small></span><span class="acct-go" aria-hidden="true">›</span></a></section>
         <section class="section"><div class="section-head"><h2>Kept in your account</h2><span class="he">נשמר בחשבון</span></div>
           <div id="acctKept">${acctKeptHTML()}</div>
           <p class="set-note acct-foot">Each device keeps its own copy too, so everything works offline; when you're signed in, changes go both ways the next time the device is online. Signing out leaves what's on this device here.</p></section>

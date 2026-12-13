@@ -1193,14 +1193,20 @@ body.home-view .hero { padding-top: 34px; }
 .dvar-body p, .dvar-body li, .dvar-body blockquote, .dv-rich p, .dv-rich li, .dv-rich div { font-family: var(--f-en); font-size: 1.12rem; line-height: 1.7; }
 /* Hebrew inside an English paragraph (a quotation, a word written in Hebrew): the site's Hebrew face, not whatever
    the device falls back to (EB Garamond has no Hebrew) */
-.dvar-body :is(p, li, blockquote):dir(ltr), .dv-rich :is(p, li, div):dir(ltr) { font-family: "EB Garamond", "Noto Serif Hebrew", Georgia, serif; }
+.dvar-body :is(p, li, blockquote, h3):dir(ltr), .dv-rich :is(p, li, div, h3):dir(ltr) { font-family: "EB Garamond", "Noto Serif Hebrew", Georgia, serif; }
 /* a paragraph whose lines run different ways (a pasuk, its English): each line a block of its own direction */
 .dvar-body .dv-ln { display: block; }
 .dvar-body .dv-ln:dir(rtl) { font-family: var(--f-he); }
 .dvar-body .dv-ln:dir(ltr) { font-family: "EB Garamond", "Noto Serif Hebrew", Georgia, serif; }
 .dvar-body p, .dvar-body blockquote, .dv-rich p { margin: 0 0 1em; }
 .dvar-body :is(p, li, blockquote, h3):dir(rtl), .dv-rich :is(p, li, div, h3):dir(rtl) { font-family: var(--f-he); }
-.dvar-body h3, .dv-rich h3 { font-size: 1.22rem; margin: 1.2em 0 .5em; color: var(--ink); }
+/* a subheading: bold and a little larger than the text */
+.dvar-body h3, .dv-rich h3 { font-family: var(--f-en); font-size: 1.32rem; font-weight: 700; line-height: 1.4; margin: 1.1em 0 .45em; color: var(--ink); }
+:is(.dvar-body, .dv-rich) :is(h1, h2, h4) { font-size: 1.32rem; font-weight: 700; line-height: 1.4; margin: 1.1em 0 .45em; }
+/* a line aligned by hand */
+:is(.dvar-body, .dv-rich) .al-l { text-align: left; }
+:is(.dvar-body, .dv-rich) .al-c { text-align: center; }
+:is(.dvar-body, .dv-rich) .al-r { text-align: right; }
 .dvar-body ul, .dvar-body ol, .dv-rich ul, .dv-rich ol { margin: 0 0 1em; padding-inline-start: 1.6em; }
 /* nested lists (from the editor's ⇥, Word, Google Docs, GoodNotes): a step in, another bullet or numbering */
 :is(.dvar-body, .dv-rich) :is(li, ul, ol) > :is(ul, ol) { margin: .25em 0 .35em; }
@@ -1324,12 +1330,14 @@ body.finding .nav-center { visibility: hidden; }
 .dv-tools .dv-sep { width: 1px; height: 22px; background: var(--rule); margin: 0 2px; }
 .dv-tools [data-hist] { font-size: 1.15rem; }
 .dv-tools [data-hist]:disabled { opacity: .4; cursor: default; }
-.dv-tools [data-cmd^="insert"], .dv-tools [data-ind], .dv-tools [data-fs] { font-size: .9rem; }
-.dv-tools .dv-a-s { font-size: .8em; } .dv-tools .dv-a-l { font-size: 1.15em; }
+.dv-tools [data-ind] { font-size: .95rem; }
 .dv-panel { border: 1px solid var(--rule); border-radius: 12px; background: var(--card); padding: 10px 12px; }
 /* opens as a sheet at the foot of the screen, over the text, wherever the words being linked are */
-.dv-panel:not([hidden]) { position: fixed; z-index: 70; left: 0; right: 0; bottom: 0; max-height: 72vh; overflow: auto; border-radius: 16px 16px 0 0; border-bottom: 0; box-shadow: 0 -10px 34px rgba(0,0,0,.18); padding: 14px max(16px, calc((100vw - 760px) / 2)) calc(14px + env(safe-area-inset-bottom)); }
+.dv-panel:not([hidden]) { position: fixed; z-index: 70; left: 0; right: 0; bottom: 0; max-height: 72vh; overflow: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; border-radius: 16px 16px 0 0; border-bottom: 0; box-shadow: 0 -10px 34px rgba(0,0,0,.18); padding: 14px max(16px, calc((100vw - 760px) / 2)) calc(14px + env(safe-area-inset-bottom)); }
 ::highlight(dvpick) { background-color: color-mix(in srgb, #2f6fb5 30%, transparent); }
+::highlight(dvfind) { background-color: color-mix(in srgb, #e0b43a 55%, transparent); }
+/* (while the sheet is open the page doesn't bounce past its ends — the sheet stays put at the foot) */
+html.dv-sheet-on, html.dv-sheet-on body { overscroll-behavior-y: none; }
 .dv-pick { display: grid; gap: 8px; }
 .dv-pq { font-size: .95rem; color: var(--ink); }
 .dv-prow { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -1772,16 +1780,39 @@ a.dc-tag:hover { color: var(--accent); }
 .dv-intro { display: inline-flex; align-items: center; gap: 6px; font-size: .86rem; color: var(--ink-2); cursor: pointer; min-height: 32px; }
 .dv-intro .he { font-family: var(--f-he-display); color: var(--ink-3); }
 .dv-meta .dv-onnote { flex-basis: 100%; margin: 0; font-size: .8rem; }
-.dvar-edit .dv-tools { position: sticky; top: calc(var(--topbar-h) + 44px); z-index: 5; background: var(--paper); gap: 2px; padding: 4px 0; margin: 0; border-bottom: 1px solid var(--rule-2); }
-@media (max-width: 600px) { .dvar-edit .dv-tools { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } }
-.dvar-edit .dv-tools::-webkit-scrollbar { display: none; }
-.dvar-edit .dv-tools button, .dvar-edit .dv-file { border-color: transparent; background: transparent; height: 32px; min-width: 32px; padding: 0 8px; border-radius: 7px; white-space: nowrap; flex: none; }
-.dvar-edit .dv-tools button:hover:not(:disabled), .dvar-edit .dv-file:hover { background: color-mix(in srgb, var(--gold) 13%, transparent); }
-.dvar-edit .dv-tools button.on { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); }
-.dvar-edit .dv-tools .dv-linksel, .dvar-edit .dv-tools .dv-tlit, .dvar-edit .dv-tools .dv-tlman, .dvar-edit .dv-file { font-size: .84rem; color: var(--accent); }
-.dvar-edit .dv-tools .dv-linksel:disabled, .dvar-edit .dv-tools .dv-tlman:disabled { color: var(--ink-3); }
+/* the toolbar (the owner, 13 Dec 2026: "the options are very cluttered — you can use bubbles to separate"): two rows of
+   bubbles — the first how the text looks, the second what can be done with it */
+.dvar-edit .dv-tools { position: sticky; top: calc(var(--topbar-h) + 44px); z-index: 5; background: var(--paper); display: grid; gap: 6px; padding: 8px 0; margin: 0; border-bottom: 1px solid var(--rule-2); }
+.dv-tools .dv-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+@media (max-width: 600px) { .dv-tools .dv-row { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -16px; padding-inline: 16px; } .dv-tools .dv-row::-webkit-scrollbar { display: none; } }
+.dv-grp { display: inline-flex; align-items: center; gap: 0; padding: 2px; border: 1px solid var(--rule); border-radius: 999px; background: var(--card); flex: none; box-shadow: 0 1px 2px rgba(60, 40, 20, .05); }
+.dvar-edit .dv-tools button, .dvar-edit .dv-tools .dv-file { font: inherit; cursor: pointer; white-space: nowrap; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
+.dvar-edit .dv-grp button { height: 30px; min-width: 30px; padding: 0 6px; border: 0; border-radius: 999px; background: transparent; color: var(--ink-2); font-size: .92rem; }
+.dvar-edit .dv-grp button svg { display: block; }
+.dvar-edit .dv-grp button:hover:not(:disabled) { background: color-mix(in srgb, var(--gold) 15%, transparent); }
+.dvar-edit .dv-grp button.on { background: color-mix(in srgb, var(--accent) 13%, transparent); color: var(--accent); }
+.dvar-edit .dv-grp button:disabled { opacity: .4; cursor: default; }
+.dvar-edit .dv-grp .dv-qauto { height: 30px; padding: 0 8px 0 4px; font-size: .8rem; }
+.dvar-edit .dv-grp-q .dv-q { color: var(--accent); font-size: .86rem; padding: 0 7px; }
+.dvar-edit .dv-subh { font-size: .86rem; padding: 0 9px 0 7px; }
+.dvar-edit .dv-subh .dv-hi { font-family: var(--f-en); font-size: 1.12rem; line-height: 1; }
+/* the second row: things to do, in the accent */
+.dvar-edit .dv-act { height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--rule)); background: color-mix(in srgb, var(--accent) 5%, var(--card)); color: var(--accent); font-size: .85rem; }
+.dvar-edit .dv-grp-act { padding: 2px; border-color: color-mix(in srgb, var(--accent) 28%, var(--rule)); background: color-mix(in srgb, var(--accent) 5%, var(--card)); }
+.dvar-edit .dv-grp-act .dv-act { border: 0; background: transparent; height: 30px; padding: 0 10px; color: var(--accent); font-size: .85rem; }
+.dvar-edit .dv-grp-act .dv-act + .dv-act { box-shadow: inset 1px 0 0 color-mix(in srgb, var(--accent) 18%, transparent); border-radius: 0; }
+.dvar-edit .dv-grp-act .dv-act:first-child { border-radius: 999px 0 0 999px; } .dvar-edit .dv-grp-act .dv-act:last-child { border-radius: 0 999px 999px 0; }
+.dvar-edit .dv-act:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 11%, var(--card)); }
+.dvar-edit .dv-linksel:disabled { color: var(--ink-3); border-color: var(--rule); background: transparent; cursor: default; }
+/* the details (Rabbis, parshiot, what it's on …): a card of their own, each a bubble */
+.dvar-edit .dv-meta { background: color-mix(in srgb, var(--card) 70%, transparent); border: 1px solid var(--rule-2); border-radius: 14px; padding: 8px 10px; gap: 6px; }
+.dvar-edit .dv-meta .tagbox { background: var(--card); border: 1px solid var(--rule-2); border-radius: 16px; padding: 1px 6px 1px 11px; }
+.dvar-edit .dv-meta .dv-intro { padding: 0 4px; }
 .dvar-edit #dvText, .dv-rich { border: 0; border-radius: 0; background: transparent; padding: 10px 0 24px; min-height: 55vh; box-shadow: none; }
 .dvar-edit #dvText:focus { border: 0; outline: none; }
+/* the cursor: a clear line in the site's colour (the owner: "there should be a flashing vertical line as in all typing apps") */
+.dv-rich, .she-nin, .dvar-edit input, .dv-panel input, .dict input { caret-color: var(--accent); }
+.dv-rich { -webkit-user-select: text; user-select: text; }
 .dv-rich:empty::before { content: attr(data-ph); color: var(--ink-3); pointer-events: none; }
 
 /* ── Sheets ── */
@@ -2030,3 +2061,59 @@ a.dc-tag:hover { color: var(--accent); }
 .sh-pdf-b { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 4px 4px; }
 .sh-pdf-b > * { border: 1px solid var(--rule); border-radius: 999px; padding: 7px 14px; font: inherit; font-size: .9rem; color: var(--accent); background: var(--card); text-decoration: none; cursor: pointer; }
 .sh-pdf-b .sh-pdf-share { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+/* ── Replacing words; My dictionary ── */
+.dvr { gap: 10px; }
+.dvr-f { display: grid; grid-template-columns: 3.6em 1fr; align-items: center; gap: 8px; font-size: .9rem; color: var(--ink-2); }
+.dvr-find { font: inherit; font-size: 1.05rem; padding: 8px 12px; border: 1px solid var(--rule); border-radius: 8px; background: var(--paper); color: var(--ink); min-width: 0; }
+.dvr-f > *, .dvr .dvm-row { min-width: 0; }
+.dvr .dvm-he, .dvr-find { width: 100%; box-sizing: border-box; min-width: 0; }
+.dv-panel:not([hidden]) { overflow-x: hidden; }
+.dvr-n { font-size: .9rem; color: var(--ink-2); margin: -4px 0 0 calc(3.6em + 8px); }
+.dvr-n .dv-note { margin: 0; }
+.dvr .dvm-sug, .dvr .dvm-kb { margin-inline-start: calc(3.6em + 8px); }
+.dvr .dvm-he { font-family: var(--f-he); }
+.dvr .dv-btns { flex-wrap: wrap; }
+.dvr .dvr-dict { margin-inline-start: auto; border-color: var(--rule); color: var(--ink-2); }
+.dvd-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.dvd-top .dvp-x { padding: 6px 14px; border-radius: 999px; border: 1px solid var(--rule); background: var(--card); color: var(--ink-2); font: inherit; cursor: pointer; }
+.dict-page { max-width: 760px; margin: 0 auto; }
+.dict-h1 { font-family: var(--f-he-display); font-size: 1.7rem; color: var(--accent); margin: 12px 0 4px; }
+.dict-h1 .he { font-size: .8em; color: var(--ink-3); margin-inline-start: 8px; }
+.dict-intro { color: var(--ink-2); font-size: .95rem; margin: 0 0 14px; }
+.dict { display: grid; gap: 12px; }
+.dict-q { font: inherit; font-size: 1rem; padding: 9px 14px; border: 1px solid var(--rule); border-radius: 999px; background: var(--card); color: var(--ink); width: 100%; box-sizing: border-box; }
+.dict-sec { border: 1px solid var(--rule-2); border-radius: 14px; background: var(--card); padding: 10px 12px; display: grid; gap: 6px; }
+.dict-h { font-size: 1.02rem; margin: 0; color: var(--ink); font-family: var(--f-en); display: flex; align-items: baseline; gap: 8px; }
+.dict-h .he { font-family: var(--f-he-display); color: var(--ink-3); font-weight: 400; }
+.dict-h small { margin-inline-start: auto; min-width: 22px; padding: 0 7px; border-radius: 999px; background: color-mix(in srgb, var(--gold) 18%, transparent); color: var(--ink-2); font-size: .74rem; text-align: center; }
+.dict-h small:empty { display: none; }
+.dict-add { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 2px 0 6px; border-bottom: 1px solid var(--rule-2); }
+.dict-add input { font: inherit; padding: 6px 10px; border: 1px solid var(--rule); border-radius: 8px; background: var(--paper); color: var(--ink); min-width: 0; flex: 1 1 9em; }
+.dict-add .dict-he, .dict-edin { font-family: var(--f-he); font-size: 1.08rem; }
+.dict-addb, .dict-save, .dict-cancel, .dict-more { padding: 6px 14px; border-radius: 999px; border: 1px solid var(--accent); background: var(--card); color: var(--accent); font: inherit; font-size: .86rem; cursor: pointer; }
+.dict-addb, .dict-save { background: var(--accent); color: #fff; }
+.dict-more { justify-self: start; margin-top: 4px; }
+.dict-mine, .dict-alist { display: grid; }
+.dict-mine { max-height: none; }
+.dict-sheet .dict-mine { max-height: 32vh; overflow-y: auto; }
+.dict-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 6px 2px; border-bottom: 1px solid var(--rule-2); font-size: .95rem; min-height: 34px; }
+.dict-row:last-child { border-bottom: 0; }
+.dict-ar { color: var(--ink-3); }
+.dict-lat-t { color: var(--ink); }
+.dict-he-t { font-family: var(--f-he); font-size: 1.1rem; color: var(--ink); }
+.dict-alts { font-size: .82rem; color: var(--ink-3); }
+.dict-keep { font-family: var(--f-en); font-size: .85rem; color: var(--ink-3); }
+.dict-row .dv-tag { font-size: .72rem; }
+.dict-yours { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 40%, transparent); }
+.dict-btns { margin-inline-start: auto; display: inline-flex; gap: 4px; }
+.dict-btns button { border: 1px solid transparent; background: none; color: var(--ink-3); cursor: pointer; font: inherit; font-size: .82rem; padding: 3px 8px; border-radius: 999px; }
+.dict-btns button:hover { border-color: var(--rule); color: var(--accent); }
+.dict-edin { flex: 1 1 8em; min-width: 0; padding: 5px 10px; border: 1px solid var(--rule); border-radius: 8px; background: var(--paper); color: var(--ink); }
+.acct-dict { display: flex; align-items: center; gap: 12px; max-width: 520px; margin: 12px auto 0; box-sizing: border-box; padding: 12px 16px; border: 1px solid var(--rule); border-radius: 14px; background: var(--card); color: var(--ink); text-decoration: none; }
+.acct-dict:hover { border-color: var(--gold); }
+.acct-dict svg { width: 22px; height: 22px; color: var(--accent); flex: none; }
+.acct-dict b { color: var(--accent); font-weight: 600; }
+.acct-dict .he { font-family: var(--f-he-display); color: var(--ink-3); margin-inline-start: 6px; }
+.acct-dict small { display: block; color: var(--ink-3); font-size: .8rem; margin-top: 2px; }
+.acct-dict .acct-go { margin-inline-start: auto; color: var(--ink-3); font-size: 1.4rem; }
