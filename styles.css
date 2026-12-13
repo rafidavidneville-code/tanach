@@ -1997,3 +1997,13 @@ a.dc-tag:hover { color: var(--accent); }
 .she-pick .she-tags { grid-row: 3; grid-column: 1; display: flex; flex-wrap: wrap; gap: 3px; margin-top: 3px; }
 .she-pick .she-tags .dc-tag { font-size: .7rem; }
 .she-pick .she-pk { grid-row: 1 / 4; grid-column: 2; align-self: center; color: var(--accent); }
+
+/* the PDF card */
+.sh-pdf { gap: 6px; }
+.sh-pdf.pdf-card:not(.sheet-bottom) { left: 50%; top: 30%; transform: translateX(-50%); width: min(360px, 92vw); }
+@media (min-width: 561px) { .sh-pdf.pdf-card.sheet-bottom { left: 50% !important; right: auto; bottom: 24px; width: min(380px, 92vw) !important; transform: translateX(-50%); } }
+.sh-pdf-why { margin: 0 6px; font-size: .84rem; color: var(--ink-2); }
+.sh-pdf-st { margin: 2px 6px 6px; font-size: .9rem; color: var(--ink); }
+.sh-pdf-b { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 4px 4px; }
+.sh-pdf-b > * { border: 1px solid var(--rule); border-radius: 999px; padding: 7px 14px; font: inherit; font-size: .9rem; color: var(--accent); background: var(--card); text-decoration: none; cursor: pointer; }
+.sh-pdf-b .sh-pdf-share { background: var(--accent); color: #fff; border-color: var(--accent); }

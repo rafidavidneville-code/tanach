@@ -2471,10 +2471,13 @@
     pop.innerHTML = `<div class="sh-pop-h">Export <span class="he">ייצוא</span><button type="button" class="sh-pop-x" aria-label="Close">×</button></div>
       <label class="sh-pop-o"><input type="checkbox" class="sh-en" ${settings.sheetEn === false ? "" : "checked"}> With the English of pesukim and meforshim</label>
       <div class="sh-pop-l">
-        <button type="button" data-x="print"><span>Print, or save as a PDF</span><small>The device's print — "Save to Files" / "Save as PDF"</small></button>
-        <button type="button" data-x="docx"><span>Word document (.docx)</span><small>Word, Pages, Google Docs</small></button>
+        <button type="button" data-x="edit"><span>Edit in Word or Google Docs</span><small>${navigator.canShare ? "Pick Word or Docs in the list that opens" : "A Word document, ready to open in Word or Google Docs"} — colours, blocks and styles kept</small></button>
+        <button type="button" data-x="pdf"><span>PDF — print, GoodNotes, Files</span><small>A PDF made here${navigator.canShare ? ", then the list to send it to: Print, GoodNotes, Save to Files…" : ", to open, print or keep"}</small></button>
+        <button type="button" data-x="copy"><span>Copy for Google Docs or Word</span><small>Then paste into a document: the blocks and colours come with it</small></button>
+        <button type="button" data-x="goodnotes"><span>Copy for GoodNotes or Notes</span><small>Then paste into a text box: colours, bold and lines between pesukim</small></button>
+        <button type="button" data-x="print"><span>Print</span><small>The device's print${isIOS() ? " (or a PDF where printing can't open)" : " — or \"Save as PDF\" there"}</small></button>
+        <button type="button" data-x="docx"><span>Download the Word document (.docx)</span><small>Word, Pages, Google Docs, LibreOffice</small></button>
         <button type="button" data-x="html"><span>Web page (.html)</span><small>Opens in any browser; to send or keep</small></button>
-        <button type="button" data-x="copy"><span>Copy everything</span><small>To paste into Google Docs, GoodNotes, an email…</small></button>
         <button type="button" data-x="txt"><span>Text (.txt)</span><small>Plain text, no formatting</small></button>
       </div>`;
     document.body.append(pop);
@@ -2489,12 +2492,93 @@
       const en = $(".sh-en", pop).checked; settings.sheetEn = en; saveSettings();
       const doc = sheetDoc(sh, en), name = (sh.title || "sheet").replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 80) || "sheet";
       close();
-      if (b.dataset.x === "print") printSheet(doc);
+      if (b.dataset.x === "print") printSheet(doc, sh);
+      else if (b.dataset.x === "pdf") pdfFlow(doc, sh);
+      else if (b.dataset.x === "goodnotes") writeClipboard(sheetPasteHtml(doc, false)).then((ok) => toast(ok ? "Copied — paste it into GoodNotes, Notes or an email" : "Couldn't copy here"));
       else if (b.dataset.x === "docx") { download(docxOf(doc), name + ".docx"); toast("Word document made"); }
       else if (b.dataset.x === "html") { download(new Blob([sheetHtmlFile(doc)], { type: "text/html" }), name + ".html"); toast("Web page made"); }
       else if (b.dataset.x === "txt") { download(new Blob([textOfRich(doc.html)], { type: "text/plain;charset=utf-8" }), name + ".txt"); toast("Text file made"); }
-      else if (b.dataset.x === "copy") writeClipboard({ html: `<meta charset="utf-8"><div>${doc.html}</div>`, plain: textOfRich(doc.html) }).then((ok) => toast(ok ? "Copied — paste it anywhere" : "Couldn't copy here"));
+      else if (b.dataset.x === "copy") writeClipboard(sheetPasteHtml(doc, true)).then((ok) => toast(ok ? "Copied — paste it into a Google Doc or Word document" : "Couldn't copy here"));
+      else if (b.dataset.x === "edit") {
+        // the Word document handed to the device's share list (on an iPad: Word, Docs …), else downloaded
+        const blob = docxOf(doc), fname = name + ".docx", file = typeof File === "function" ? new File([blob], fname, { type: blob.type }) : null;
+        const fallback = () => { download(blob, fname); toast("Word document made — open it in Word, or in Google Drive with Google Docs"); };
+        if (file && navigator.canShare && navigator.canShare({ files: [file] })) navigator.share({ files: [file], title: sh.title }).catch((err) => { if (!err || err.name !== "AbortError") fallback(); });
+        else fallback();
+      }
     });
+  }
+  /* "Copy for Google Docs or Word" (the owner, 13 Dec 2026: "allow for easy editing of a sheet in word or docs, keeping
+     the format"): the sheet as HTML whose look is all written into it — each source a table (a tinted reference row, a
+     row per pasuk / comment, the red or gold edge), the dvar Torah and notes one-cell tables, explicit right-to-left —
+     because pasting into a document keeps inline styles and tables, not a page's classes */
+  function sheetPasteHtml(doc, tables = true) {
+    const root = richHolder(doc.html), out = [];
+    const F_EN = "Georgia, 'EB Garamond', 'Times New Roman', serif", F_HE = "'Frank Ruhl Libre', 'Noto Serif Hebrew', 'Times New Roman', serif", F_RA = "'Noto Rashi Hebrew', 'Frank Ruhl Libre', 'Times New Roman', serif";
+    const FS = { "fs-s": "10.5pt", "fs-n": "12pt", "fs-l": "15pt", "fs-xl": "18pt", "fs-xxl": "22pt" };
+    const dirOf = (el) => { const d = el.getAttribute("dir"); if (d === "rtl" || d === "ltr") return d; const m = /[A-Za-z\u05D0-\u05EA]/.exec(el.textContent || ""); return m && /[\u05D0-\u05EA]/.test(m[0]) ? "rtl" : "ltr"; };
+    const fixDirs = (box) => box.querySelectorAll("p, li, h1, h2, h3, h4, blockquote, td, th").forEach((el) => { const d = dirOf(el); el.setAttribute("dir", d); el.style.direction = d; if (!el.style.textAlign && el.tagName !== "TD" && el.tagName !== "TH") el.style.textAlign = d === "rtl" ? "right" : "left"; });
+    const inner = (el) => {                                    // a dvar Torah's or a note's body, its looks written in
+      const b = el.cloneNode(true);
+      b.querySelectorAll(".src").forEach((x) => { x.style.color = "#7b2d26"; x.removeAttribute("class"); });
+      b.querySelectorAll("[class]").forEach((x) => { const f = /fs-(s|n|l|xl|xxl)/.exec(x.className); if (f) x.style.fontSize = FS["fs-" + f[1]]; if (!x.classList.contains("q")) x.removeAttribute("class"); });
+      b.querySelectorAll("table").forEach((t) => { t.style.borderCollapse = "collapse"; t.style.margin = "4pt 0 8pt"; });
+      b.querySelectorAll("td, th").forEach((c) => { c.style.border = "1px solid #ddd2bd"; c.style.padding = "3pt 6pt"; c.style.verticalAlign = "top"; });
+      b.querySelectorAll("p").forEach((x) => { x.style.margin = "0 0 6pt"; });
+      fixDirs(b); return b.innerHTML;
+    };
+    const box = (st, html) => `<table style="width:100%;border-collapse:collapse;margin:0 0 12pt"><tbody><tr><td style="${st}">${html}</td></tr></tbody></table>`;
+    for (const el of root.children) {
+      if (el.matches("h1")) out.push(`<h1 dir="${dirOf(el)}" style="text-align:center;color:#7b2d26;font-family:${F_EN};font-size:22pt;font-weight:bold;margin:0 0 2pt">${el.innerHTML}</h1>`);
+      else if (el.matches("p.sub")) { const rtl = dirOf(el) === "rtl"; out.push(`<p dir="${rtl ? "rtl" : "ltr"}" style="text-align:center;color:#5a4f43;font-family:${rtl ? F_HE : F_EN};font-size:${rtl ? "14pt" : "12pt"};${rtl ? "" : "font-style:italic;"}margin:0 0 2pt">${el.innerHTML}</p>`); }
+      else if (el.matches("hr")) out.push(`<hr style="border:0;border-top:3px double #a5813b;height:0;margin:8pt 0 14pt">`);
+      else if (el.matches("h2")) out.push(`<h2 dir="${dirOf(el)}" style="text-align:center;color:#7b2d26;font-family:${F_EN};font-size:14pt;font-weight:bold;border-bottom:1px solid #a5813b;padding-bottom:3pt;margin:18pt 0 10pt">${el.innerHTML}</h2>`);
+      else if (el.matches(".src-block") && !tables) {
+        // (for GoodNotes, Notes, Mail: tables don't paste there, so the reference is a coloured line, each pasuk or
+        // comment its own paragraphs, and short lines set them apart)
+        const comm = el.classList.contains("comm"), edge = comm ? "#a5813b" : "#7b2d26";
+        const ref = el.querySelector("p.ref").cloneNode(true);
+        ref.querySelectorAll(".badge").forEach((x) => { x.removeAttribute("class"); x.setAttribute("style", `background-color:${edge};color:#ffffff;font-weight:bold;font-size:11pt`); x.innerHTML = `&nbsp;${x.innerHTML}&nbsp;`; });
+        ref.querySelectorAll(".refen").forEach((x) => { x.removeAttribute("class"); x.setAttribute("style", `color:#8a7e6f;font-weight:normal;font-family:${F_EN};font-size:10.5pt`); });
+        out.push(`<p dir="rtl" style="direction:rtl;text-align:right;font-family:${F_HE};font-size:13pt;font-weight:bold;color:${edge};margin:14pt 0 6pt;border-bottom:1px solid ${edge};padding-bottom:2pt">${ref.innerHTML}</p>`);
+        const rows = [...el.querySelectorAll(".row")];
+        rows.forEach((r, k) => {
+          const he = r.querySelector("p.he"), en = r.querySelector("p.en");
+          if (he) he.querySelectorAll(".num").forEach((x) => { x.removeAttribute("class"); x.setAttribute("style", "color:#a5813b;font-weight:bold"); x.innerHTML = `(${x.innerHTML})`; });
+          if (he) out.push(`<p dir="rtl" style="direction:rtl;text-align:right;font-family:${comm && el.classList.contains("rashi") ? F_RA : F_HE};font-size:${comm ? "13pt" : "15pt"};line-height:1.6;color:#221b14;margin:0 0 3pt">${he.innerHTML}</p>`);
+          if (en) out.push(`<p dir="ltr" style="direction:ltr;text-align:left;font-family:${F_EN};font-size:12pt;color:#5a4f43;margin:0 0 4pt">${en.innerHTML}</p>`);
+          if (k < rows.length - 1) out.push(`<p style="text-align:center;color:#b9a57a;font-size:9pt;margin:2pt 0">· · ·</p>`);
+        });
+        out.push(`<p style="text-align:center;color:${edge};font-size:9pt;margin:6pt 0 10pt">━━━━━━━━━━</p>`);
+      }
+      else if (el.matches(".src-block")) {
+        const comm = el.classList.contains("comm"), edge = comm ? "#a5813b" : "#7b2d26", tint = comm ? "#fbf6ea" : "#fbf8f1", cell = `border:1px solid #ddd2bd;border-right:4px solid ${edge};`;
+        const ref = el.querySelector("p.ref").cloneNode(true);
+        ref.querySelectorAll(".badge").forEach((x) => { x.removeAttribute("class"); x.setAttribute("style", `background-color:${edge};color:#ffffff;font-weight:bold;font-size:10pt`); x.innerHTML = `&nbsp;${x.innerHTML}&nbsp;`; });
+        ref.querySelectorAll(".refen").forEach((x) => { x.removeAttribute("class"); x.setAttribute("style", `color:#8a7e6f;font-weight:normal;font-family:${F_EN};font-size:10pt`); });
+        let rows = "";
+        for (const r of el.querySelectorAll(".row")) {
+          const he = r.querySelector("p.he"), en = r.querySelector("p.en");
+          if (he) he.querySelectorAll(".num").forEach((x) => { x.removeAttribute("class"); x.setAttribute("style", "color:#a5813b;font-weight:bold;font-size:10.5pt"); x.innerHTML = `(${x.innerHTML})`; });
+          rows += `<tr><td style="${cell}background-color:${tint};padding:6pt 10pt">${he ? `<p dir="rtl" style="direction:rtl;text-align:${comm ? "justify" : "right"};font-family:${comm && el.classList.contains("rashi") ? F_RA : F_HE};font-size:${comm ? "12.5pt" : "14pt"};line-height:1.6;color:#221b14;margin:0 0 3pt">${he.innerHTML}</p>` : ""}${en ? `<p dir="ltr" style="direction:ltr;text-align:left;font-family:${F_EN};font-size:11.5pt;color:#5a4f43;margin:0">${en.innerHTML}</p>` : ""}</td></tr>`;
+        }
+        out.push(`<table style="width:100%;border-collapse:collapse;margin:0 0 12pt"><tbody><tr><td dir="rtl" style="${cell}background-color:#efe7d6;padding:4pt 10pt;direction:rtl;text-align:right;font-family:${F_HE};font-size:12pt;font-weight:bold;color:#7b2d26">${ref.innerHTML}</td></tr>${rows}</tbody></table>`);
+      }
+      else if (el.matches(".dvt") && !tables) {
+        const k = el.querySelector(".kind-l"), h3 = el.querySelector("h3"), meta = el.querySelector(".meta"), dt = el.querySelector(".dt");
+        out.push(`${k ? `<p style="font-family:${F_EN};font-size:9pt;letter-spacing:1px;color:#8a7e6f;margin:14pt 0 0">${k.innerHTML.toUpperCase()}</p>` : ""}${h3 ? `<p dir="${dirOf(h3)}" style="font-family:${F_EN};font-size:16pt;font-weight:bold;color:#7b2d26;margin:0 0 2pt">${h3.innerHTML}</p>` : ""}${meta ? `<p dir="${dirOf(meta)}" style="font-size:11pt;color:#5a4f43;margin:0 0 6pt">${meta.innerHTML}</p>` : ""}${dt ? inner(dt) : ""}<p style="text-align:center;color:#7b2d26;font-size:9pt;margin:6pt 0 10pt">━━━━━━━━━━</p>`);
+      }
+      else if (el.matches(".note") && !tables) out.push(`<p style="color:#a5813b;font-size:9pt;margin:8pt 0 0">NOTE</p>${inner(el)}`);
+      else if (el.matches(".dvt")) {
+        const k = el.querySelector(".kind-l"), h3 = el.querySelector("h3"), meta = el.querySelector(".meta"), dt = el.querySelector(".dt");
+        out.push(box("border:1px solid #ddd2bd;border-top:3px solid #7b2d26;background-color:#fbf8f1;padding:7pt 12pt 9pt",
+          `${k ? `<p style="font-family:${F_EN};font-size:8.5pt;letter-spacing:1px;color:#8a7e6f;margin:0">${k.innerHTML.toUpperCase()}</p>` : ""}${h3 ? `<h3 dir="${dirOf(h3)}" style="font-family:${F_EN};font-size:15pt;font-weight:bold;color:#7b2d26;margin:0 0 2pt">${h3.innerHTML}</h3>` : ""}${meta ? `<p dir="${dirOf(meta)}" style="font-size:10.5pt;color:#5a4f43;margin:0 0 6pt">${meta.innerHTML}</p>` : ""}${dt ? inner(dt) : ""}`));
+      }
+      else if (el.matches(".note")) out.push(box("border:1px solid #e5d6b3;border-right:4px solid #a5813b;background-color:#f5ecd7;padding:6pt 10pt", inner(el)));
+      else out.push(el.outerHTML);
+    }
+    const html = `<meta charset="utf-8"><div style="font-family:${F_EN};font-size:12pt;line-height:1.5;color:#221b14">${out.join("")}</div>`;
+    return { html, plain: tables ? textOfRich(doc.html) : textOfRich(out.join("")) };
   }
   function download(blob, name) {
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove();
@@ -2576,7 +2660,15 @@
   }
   // printing here: the sheet alone on the page (everything else hidden while printing — on an iPad, Print, then
   // "Save to Files" for a PDF)
-  function printSheet(doc) {
+  const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const isStandalone = () => navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
+  function printSheet(doc, sh) {
+    // (the owner, 13 Dec 2026: "opening print doesn't work on iPad for sheets" — a home-screen app on an iPad can't
+    // print at all, and some in-app browsers can't either: there a PDF is made and handed over to print or keep)
+    if (isIOS() && isStandalone()) { pdfFlow(doc, sh, "Printing can't open from the home-screen app, so here is a PDF to print"); return; }
+    let opened = false; const mark = () => { opened = true; };
+    window.addEventListener("beforeprint", mark, { once: true });
+    setTimeout(() => { window.removeEventListener("beforeprint", mark); if (!opened && isIOS()) pdfFlow(doc, sh, "Printing didn't open here, so here is a PDF to print"); }, 1200);
     let area = $("#printArea"); if (area) area.remove();
     area = document.createElement("div"); area.id = "printArea";
     area.innerHTML = `<style>${SHEET_CSS}</style><div class="sheet-doc">${doc.html}</div>`;
@@ -2584,6 +2676,122 @@
     const done = () => { document.body.classList.remove("printing"); area.remove(); window.removeEventListener("afterprint", done); };
     window.addEventListener("afterprint", done);
     window.print();   // (in the tap itself, for Safari; what's set aside for printing is hidden on the screen, so it can wait for afterprint)
+  }
+  /* ── a PDF made here (the owner, 13 Dec 2026: print on an iPad, GoodNotes): the sheet laid out on A4 pages (breaks
+     between lines, never after a heading or a reference), each page drawn by the browser itself — its HTML in an SVG
+     <foreignObject>, loaded from a data: URL (WebKit lets the canvas be read then) — at twice the size, the site's
+     fonts written into it; the pages (JPEG) put into a PDF written by hand. Then: Share (Print, GoodNotes, Files…),
+     Open, Download. ── */
+  const PDF_W = 794, PDF_H = 1123, PDF_M = 50, PDF_S = 2;   // A4 at 96 dpi; margins; drawn at twice the size
+  let PDF_FONTS = null;
+  const b64 = (buf) => { const u = new Uint8Array(buf); let s = ""; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
+  async function pdfFonts() {                                  // the site's fonts as @font-face rules with the files written in
+    if (PDF_FONTS != null) return PDF_FONTS;
+    try {
+      const link = [...document.querySelectorAll('link[rel="stylesheet"]')].find((l) => /fonts\.googleapis\.com/.test(l.href));
+      if (!link) return (PDF_FONTS = "");
+      const css = await (await fetch(link.href)).text(), out = [];
+      const blocks = css.split(/(?=\/\*\s*[\w-]+\s*\*\/\s*@font-face)/).filter((b) => /@font-face/.test(b) && /EB Garamond|Frank Ruhl Libre|Noto Serif Hebrew|Noto Rashi Hebrew/.test(b) && /\/\*\s*(hebrew|latin|latin-ext)\s*\*\//.test(b));
+      await Promise.all(blocks.map(async (b, k) => {
+        const m = /url\((https:[^)]+)\)/.exec(b); if (!m) return;
+        const r = await fetch(m[1]); if (!r.ok) return;
+        out[k] = b.replace(/\/\*[^*]*\*\//, "").replace(m[1], `data:font/woff2;base64,${b64(await r.arrayBuffer())}`);
+      }));
+      PDF_FONTS = out.filter(Boolean).join("\n");
+    } catch { PDF_FONTS = ""; }
+    return PDF_FONTS;
+  }
+  async function sheetPdf(doc, progress = () => {}) {
+    const fonts = await pdfFonts(), CW = PDF_W - 2 * PDF_M, CH = PDF_H - 2 * PDF_M - 18;
+    const host = document.createElement("div");
+    host.setAttribute("aria-hidden", "true");
+    host.style.cssText = `position:fixed;left:-30000px;top:0;width:${CW}px;background:#fff;pointer-events:none`;
+    host.innerHTML = `<style>${SHEET_CSS}</style><div class="sheet-doc">${doc.html}</div>`;
+    document.body.append(host);
+    try {
+      if (document.fonts && document.fonts.ready) await document.fonts.ready;
+      const d = $(".sheet-doc", host), t0 = d.getBoundingClientRect().top, total = Math.ceil(d.getBoundingClientRect().height);
+      // where a page may end: between blocks, rows, paragraphs and the lines of a paragraph
+      const cuts = new Set([total]), keep = [];
+      d.querySelectorAll(":scope > *, .row, p, li, tr, h1, h2, h3, blockquote").forEach((el) => {
+        const r = el.getBoundingClientRect(); cuts.add(Math.round(r.top - t0)); cuts.add(Math.round(r.bottom - t0));
+        if (el.matches("h1, h2, h3, p.ref, p.kind-l, p.meta")) keep.push([Math.round(r.top - t0), Math.round(r.bottom - t0)]);
+      });
+      d.querySelectorAll("p, li").forEach((el) => {
+        if (el.getBoundingClientRect().height < 80) return;
+        const rg = document.createRange(); rg.selectNodeContents(el);
+        for (const r of rg.getClientRects()) cuts.add(Math.round(r.bottom - t0) + 1);
+      });
+      const cl = [...cuts].filter((y) => y > 0).sort((a, b) => a - b), pages = [];
+      for (let y0 = 0; y0 < total - 2; ) {
+        let y1 = cl.filter((y) => y > y0 && y <= y0 + CH).pop();
+        if (y1 == null) y1 = Math.min(total, y0 + CH);
+        const k = keep.find(([a, b]) => Math.abs(b - y1) <= 3 && a > y0 + CH * .3); if (k) y1 = k[0];   // (no heading left at a page's foot)
+        pages.push([y0, y1]); y0 = y1;
+      }
+      // each page, drawn by the browser
+      const xml = new XMLSerializer().serializeToString(Object.assign(document.createElement("div"), { innerHTML: `<style>${fonts}\n${SHEET_CSS} .sheet-doc{background:#fff}</style><div class="sheet-doc">${doc.html}</div>` }));
+      const out = [];
+      for (let i = 0; i < pages.length; i++) {
+        progress(i + 1, pages.length);
+        const [y0, y1] = pages[i], h = y1 - y0;
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${PDF_W * PDF_S}" height="${PDF_H * PDF_S}" viewBox="0 0 ${PDF_W} ${PDF_H}"><foreignObject x="${PDF_M}" y="${PDF_M}" width="${CW}" height="${h}"><div xmlns="http://www.w3.org/1999/xhtml" style="width:${CW}px;height:${h}px;overflow:hidden"><div style="margin-top:${-y0}px;width:${CW}px">${xml}</div></div></foreignObject></svg>`;
+        const img = new Image();
+        await new Promise((ok, no) => { img.onload = ok; img.onerror = () => no(new Error("page image")); img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg); });
+        try { await img.decode(); } catch {}
+        await new Promise((r) => setTimeout(r, i ? 60 : 250));        // (WebKit: the fonts inside the image settle)
+        const c = document.createElement("canvas"); c.width = PDF_W * PDF_S; c.height = PDF_H * PDF_S;
+        const x = c.getContext("2d"); x.fillStyle = "#ffffff"; x.fillRect(0, 0, c.width, c.height);
+        x.drawImage(img, 0, 0, c.width, c.height);
+        x.fillStyle = "#8a7e6f"; x.font = `${11 * PDF_S}px Georgia, serif`; x.textAlign = "center";
+        x.fillText(`${doc.title} · ${i + 1} / ${pages.length}`, c.width / 2, (PDF_H - PDF_M / 2) * PDF_S);
+        const blob = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.9));
+        if (!blob) throw new Error("canvas");
+        out.push({ bytes: new Uint8Array(await blob.arrayBuffer()), w: c.width, h: c.height });
+      }
+      return pdfFromJpegs(out, doc.title);
+    } finally { host.remove(); }
+  }
+  function pdfFromJpegs(pages, title) {
+    const enc = new TextEncoder(), parts = [], offs = []; let len = 0;
+    const add = (x) => { const b = typeof x === "string" ? enc.encode(x) : x; parts.push(b); len += b.length; };
+    const obj = (n, ...body) => { offs[n] = len; add(`${n} 0 obj\n`); body.forEach(add); add("\nendobj\n"); };
+    const W = 595.28, H = 841.89, N = pages.length;
+    add("%PDF-1.4\n"); add(new Uint8Array([37, 226, 227, 207, 211, 10]));
+    const t16 = [...(title || "")].map((ch) => ch.codePointAt(0)).flatMap((cp) => cp > 0xffff ? [0xd800 + ((cp - 0x10000) >> 10), 0xdc00 + ((cp - 0x10000) & 0x3ff)] : [cp]).map((u) => u.toString(16).padStart(4, "0")).join("");
+    obj(1, "<< /Type /Catalog /Pages 2 0 R >>");
+    obj(2, `<< /Type /Pages /Count ${N} /Kids [${pages.map((_, i) => `${4 + 3 * i} 0 R`).join(" ")}] >>`);
+    obj(3, `<< /Title <FEFF${t16}> /Creator (Tanach Reader) >>`);
+    pages.forEach((p, i) => {
+      const pn = 4 + 3 * i, cs = `q ${W} 0 0 ${H} 0 0 cm /Im${i} Do Q`;
+      obj(pn, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /XObject << /Im${i} ${pn + 2} 0 R >> >> /Contents ${pn + 1} 0 R >>`);
+      obj(pn + 1, `<< /Length ${cs.length} >>\nstream\n`, cs, "\nendstream");
+      obj(pn + 2, `<< /Type /XObject /Subtype /Image /Width ${p.w} /Height ${p.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${p.bytes.length} >>\nstream\n`, p.bytes, "\nendstream");
+    });
+    const xref = len, n = 4 + 3 * N;
+    add(`xref\n0 ${n}\n0000000000 65535 f \n` + Array.from({ length: n - 1 }, (_, k) => `${String(offs[k + 1]).padStart(10, "0")} 00000 n \n`).join(""));
+    add(`trailer\n<< /Size ${n} /Root 1 0 R /Info 3 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+    return new Blob(parts, { type: "application/pdf" });
+  }
+  // making it (a few seconds), then a small card to send it on — the tap there lets the share list open
+  async function pdfFlow(doc, sh, why) {
+    $$(".sh-pop").forEach((x) => x.remove());
+    const card = document.createElement("div"); card.className = "sh-pop sh-pdf"; card.setAttribute("role", "dialog"); card.setAttribute("aria-label", "PDF");
+    card.innerHTML = `<div class="sh-pop-h">PDF <span class="he">להדפסה ולשמירה</span><button type="button" class="sh-pop-x" aria-label="Close">×</button></div>${why ? `<p class="sh-pdf-why">${esc(why)}.</p>` : ""}<p class="sh-pdf-st" aria-live="polite">Making the pages…</p><div class="sh-pdf-b"></div>`;
+    document.body.append(card); card.classList.add("sheet-bottom", "pdf-card");
+    const close = () => card.remove();
+    card.addEventListener("click", (e) => { if (e.target.closest(".sh-pop-x")) close(); });
+    const name = (sh && sh.title || doc.title || "sheet").replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 80) || "sheet";
+    let pdf;
+    try { pdf = await sheetPdf(doc, (i, n) => { const st = $(".sh-pdf-st", card); if (st) st.textContent = `Making page ${i} of ${n}…`; }); }
+    catch (err) { const st = $(".sh-pdf-st", card); if (st) st.textContent = "The PDF couldn't be made here — try “Edit in Word or Google Docs”, then print from there."; return; }
+    if (!card.isConnected) return;
+    const file = typeof File === "function" ? new File([pdf], name + ".pdf", { type: "application/pdf" }) : null, url = URL.createObjectURL(pdf);
+    const share = !!(file && navigator.canShare && navigator.canShare({ files: [file] }));
+    $(".sh-pdf-st", card).textContent = `Ready — ${Math.max(1, Math.round(pdf.size / 1024))} KB.`;
+    $(".sh-pdf-b", card).innerHTML = `${share ? `<button type="button" class="sh-pdf-share">Share — Print, GoodNotes, Files…</button>` : ""}<a class="sh-pdf-open" href="${url}" target="_blank" rel="noopener">Open</a><a class="sh-pdf-dl" href="${url}" download="${esc(name)}.pdf">Download</a>`;
+    if (share) $(".sh-pdf-share", card).addEventListener("click", () => navigator.share({ files: [file], title: name }).then(close).catch(() => {}));
+    setTimeout(() => URL.revokeObjectURL(url), 10 * 60 * 1000);
   }
   /* ── a Word document (.docx) made here from the sheet's HTML: paragraphs (right to left for Hebrew), headings,
      lists, tables, bold / italic / underline, the quotations of pesukim in red — in a zip made by hand ── */
@@ -2656,12 +2864,13 @@
     const table = (el) => {
       const rows = [...el.rows]; if (!rows.length) return;
       const cols = Math.max(...rows.map((r) => [...r.cells].reduce((n, c) => n + (c.colSpan || 1), 0)));
-      let x = `<w:tbl><w:tblPr><w:tblStyle w:val="TableGrid"/><w:tblW w:w="0" w:type="auto"/>${rtlOf(el) ? "<w:bidiVisual/>" : ""}</w:tblPr><w:tblGrid>${"<w:gridCol/>".repeat(cols)}</w:tblGrid>`;
+      const cw = Math.floor(9752 / cols);
+      let x = `<w:tbl><w:tblPr><w:tblStyle w:val="TableGrid"/><w:tblW w:w="${cw * cols}" w:type="dxa"/>${rtlOf(el) ? "<w:bidiVisual/>" : ""}</w:tblPr><w:tblGrid>${`<w:gridCol w:w="${cw}"/>`.repeat(cols)}</w:tblGrid>`;
       for (const r of rows) {
         x += "<w:tr>";
         for (const c of r.cells) {
           const keep = body.length; para(c, "", "", c.tagName === "TH" ? { b: true } : {}); const ps = body.splice(keep).join("") || "<w:p/>";
-          x += `<w:tc><w:tcPr>${c.colSpan > 1 ? `<w:gridSpan w:val="${c.colSpan}"/>` : ""}</w:tcPr>${ps}</w:tc>`;
+          x += `<w:tc><w:tcPr><w:tcW w:w="${cw * (c.colSpan || 1)}" w:type="dxa"/>${c.colSpan > 1 ? `<w:gridSpan w:val="${c.colSpan}"/>` : ""}</w:tcPr>${ps}</w:tc>`;
         }
         x += "</w:tr>";
       }
@@ -2670,10 +2879,10 @@
     /* a source (pesukim, a meforash): a framed table — its reference on a tinted first row, then a row for each pasuk
        or comment with a line between, a thick edge on the right in the site's red (pesukim) or gold (meforshim) */
     const srcTable = (el) => {
-      const comm = /\bcomm\b/.test(el.className), edge = comm ? "A5813B" : "7B2D26", tint = comm ? "FBF6EA" : "FBF8F1";
+      const comm = /\bcomm\b/.test(el.className), edge = comm ? "A5813B" : "7B2D26", tint = comm ? "FBF6EA" : "FBF8F1", TW = 9752;
       const b = (side, sz, color) => `<w:${side} w:val="single" w:sz="${sz}" w:space="0" w:color="${color}"/>`;
-      let x = `<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/><w:tblBorders>${b("top", 4, "DDD2BD")}${b("left", 4, "DDD2BD")}${b("bottom", 4, "DDD2BD")}${b("right", 24, edge)}${b("insideH", 4, "E8DFCC")}</w:tblBorders><w:tblCellMar><w:top w:w="60" w:type="dxa"/><w:left w:w="160" w:type="dxa"/><w:bottom w:w="60" w:type="dxa"/><w:right w:w="160" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid><w:gridCol/></w:tblGrid>`;
-      const cell = (fill, make, keepNext) => { const keep = body.length; make(); const ps = body.splice(keep).join("") || "<w:p/>"; x += `<w:tr><w:trPr><w:cantSplit/></w:trPr><w:tc><w:tcPr><w:shd w:val="clear" w:color="auto" w:fill="${fill}"/></w:tcPr>${keepNext ? ps.replace(/<w:pPr>/g, "<w:pPr><w:keepNext/>") : ps}</w:tc></w:tr>`; };
+      let x = `<w:tbl><w:tblPr><w:tblW w:w="${TW}" w:type="dxa"/><w:tblLayout w:type="fixed"/><w:tblBorders>${b("top", 4, "DDD2BD")}${b("left", 4, "DDD2BD")}${b("bottom", 4, "DDD2BD")}${b("right", 24, edge)}${b("insideH", 4, "E8DFCC")}</w:tblBorders><w:tblCellMar><w:top w:w="60" w:type="dxa"/><w:left w:w="160" w:type="dxa"/><w:bottom w:w="60" w:type="dxa"/><w:right w:w="160" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid><w:gridCol w:w="${TW}"/></w:tblGrid>`;
+      const cell = (fill, make, keepNext) => { const keep = body.length; make(); const ps = body.splice(keep).join("") || "<w:p/>"; x += `<w:tr><w:trPr><w:cantSplit/></w:trPr><w:tc><w:tcPr><w:tcW w:w="${TW}" w:type="dxa"/><w:shd w:val="clear" w:color="auto" w:fill="${fill}"/></w:tcPr>${keepNext ? ps.replace(/<w:pPr>/g, "<w:pPr><w:keepNext/>") : ps}</w:tc></w:tr>`; };
       for (const k of el.children) {
         if (k.matches("p.ref")) cell("EFE7D6", () => para(k, "Ref"), true);
         else if (k.matches(".row")) cell(tint, () => { for (const q of k.children) para(q, q.matches(".he") ? (comm ? "CommHe" : "PasukHe") : "EnText"); });
@@ -2721,16 +2930,18 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     const BUL = [["bullet", "•"], ["bullet", "◦"], ["bullet", "▪"], ["bullet", "•"], ["bullet", "◦"]], DEC = [["decimal", "%1."], ["lowerLetter", "%2."], ["lowerRoman", "%3."], ["decimal", "%4."], ["lowerLetter", "%5."]];
     const numbering = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:numbering ${W}><w:abstractNum w:abstractNumId="0"><w:multiLevelType w:val="hybridMultilevel"/>${lvls(BUL)}</w:abstractNum><w:abstractNum w:abstractNumId="1"><w:multiLevelType w:val="hybridMultilevel"/>${lvls(DEC)}</w:abstractNum>
 <w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>${ordered.map((_, k) => `<w:num w:numId="${k + 2}"><w:abstractNumId w:val="1"/>${[0, 1, 2, 3, 4].map((l) => `<w:lvlOverride w:ilvl="${l}"><w:startOverride w:val="1"/></w:lvlOverride>`).join("")}</w:num>`).join("")}</w:numbering>`;
-    const document = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document ${W} xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>${body.join("")}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1077" w:right="1077" w:bottom="1077" w:left="1077" w:header="567" w:footer="567" w:gutter="0"/></w:sectPr></w:body></w:document>`;
+    const document = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document ${W} xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>${body.join("")}<w:sectPr><w:footerReference w:type="default" r:id="rId4"/><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1077" w:right="1077" w:bottom="1077" w:left="1077" w:header="567" w:footer="567" w:gutter="0"/></w:sectPr></w:body></w:document>`;
     const R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
     return zipStore([
-      { name: "[Content_Types].xml", data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>` },
+      { name: "[Content_Types].xml", data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/><Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/><Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>` },
       { name: "_rels/.rels", data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${R}/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>` },
       { name: "docProps/core.xml", data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>${xe(doc.title || "")}</dc:title><dc:creator>Tanach Reader</dc:creator><dcterms:created xsi:type="dcterms:W3CDTF">${new Date().toISOString().replace(/\.\d+Z$/, "Z")}</dcterms:created></cp:coreProperties>` },
-      { name: "word/_rels/document.xml.rels", data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${R}/styles" Target="styles.xml"/><Relationship Id="rId2" Type="${R}/numbering" Target="numbering.xml"/></Relationships>` },
+      { name: "word/_rels/document.xml.rels", data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${R}/styles" Target="styles.xml"/><Relationship Id="rId2" Type="${R}/numbering" Target="numbering.xml"/><Relationship Id="rId3" Type="${R}/settings" Target="settings.xml"/><Relationship Id="rId4" Type="${R}/footer" Target="footer1.xml"/></Relationships>` },
       { name: "word/document.xml", data: document },
       { name: "word/styles.xml", data: styles },
       { name: "word/numbering.xml", data: numbering },
+      { name: "word/settings.xml", data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:settings ${W}><w:zoom w:percent="100"/><w:defaultTabStop w:val="720"/><w:characterSpacingControl w:val="doNotCompress"/><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat><w:themeFontLang w:val="en-GB" w:bidi="he-IL"/></w:settings>` },
+      { name: "word/footer1.xml", data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:ftr ${W}><w:p><w:pPr><w:jc w:val="center"/><w:spacing w:after="0"/></w:pPr><w:r><w:rPr><w:color w:val="8A7E6F"/><w:sz w:val="17"/>${isHe(doc.title || "") ? "<w:rtl/>" : ""}</w:rPr><w:t xml:space="preserve">${xe(doc.title || "")}</w:t></w:r><w:r><w:rPr><w:color w:val="8A7E6F"/><w:sz w:val="17"/></w:rPr><w:t xml:space="preserve"> · </w:t></w:r><w:fldSimple w:instr=" PAGE "><w:r><w:rPr><w:color w:val="8A7E6F"/><w:sz w:val="17"/></w:rPr><w:t>1</w:t></w:r></w:fldSimple></w:p></w:ftr>` },
     ], "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
   }
   /* the search filters' dropdowns as small pills (the owner, 11 Dec 2026: "improve formatting of search drop downs …
