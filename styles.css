@@ -2158,18 +2158,21 @@ body.split-full { overflow: hidden; }
 /* ── inside the pane: its own bar in place of the top bar's contents ── */
 body.pane:not(.pane-full), body.pane.has-lists:not(.pane-full), body.pane.has-parsha:not(.pane-full), body.pane.pages-mode.has-parsha:not(.has-lists):not(.pane-full) { --topbar-h: 48px !important; }
 body.pane:not(.pane-full) .topbar { padding: 0 8px; gap: 6px; align-items: center; padding-top: 0 !important; }
-body.pane .topbar > :not(.pane-bar):not(.nav-center) { display: none !important; }
-body.pane:not(.pane-full) .topbar > .nav-center { display: none !important; }
+body.pane:not(.pane-full) .topbar > :not(.pane-bar) { display: none !important; }
+/* full screen: the whole top bar as on the site — lists, find, favourites, copy mode, search, settings (the owner, 14 Dec
+   2026: "add all top bar options to full screen in split screen") — and the pane's own shrink and close at its end */
+body.pane.pane-full .topbar > .brand, body.pane.pane-full #splitBtn, body.pane.pane-full .pane-back, body.pane.pane-full #paneCopy { display: none !important; }
 /* full screen: the top bar's own lists — the perek picker, aliyah, pasuk, parsha and sedarim — as in Scroll (the owner,
    13 Dec 2026: "when in full screen all dropdowns should be like in scroll"); the pane's three lists go */
 body.pane.pane-full .topbar { padding-left: 8px; padding-right: 8px; gap: 6px; }
 body.pane.pane-full .pane-bar { display: contents; }
 body.pane.pane-full .pane-sels, body.pane.pane-full .pane-sp { display: none; }
-body.pane.pane-full .pane-back { order: 0; }
-body.pane.pane-full .topbar > .nav-center { order: 1; margin: 0 auto; }
-body.pane.pane-full #paneFull, body.pane.pane-full #paneShrink, body.pane.pane-full .pane-x { order: 2; }
+body.pane.pane-full #paneFull, body.pane.pane-full #paneShrink, body.pane.pane-full .pane-x { order: 5; }
 @media (max-width: 700px) { body.pane.pane-full.has-lists .pane-bar > * { align-self: flex-start; } }
-body.pane .site-footer, body.pane .copybar { display: none !important; }
+body.pane .site-footer { display: none !important; }
+/* copy mode lives in the pane (the owner, 14 Dec 2026), not on the dvar Torah's side */
+body.split-on #copyModeBtn { display: none !important; }
+#paneCopy[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
 .pane-bar { display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0; }
 .pane-sels { display: flex; align-items: center; gap: 5px; min-width: 0; flex: 0 1 auto; overflow: hidden; }
 .pane-sel { position: relative; display: inline-flex; align-items: center; height: 34px; padding: 0 12px; border: 1px solid var(--rule); border-radius: 999px; background: var(--card); color: var(--accent); cursor: pointer; flex: none; max-width: 42vw; }
@@ -2184,7 +2187,7 @@ button.pane-sel { font: inherit; }
 .pane-btn[hidden] { display: none; }
 .pane-back { color: var(--accent); font-family: var(--f-he-display); font-size: .95rem; font-weight: 600; padding: 0 10px 0 6px; display: none; }
 body.pane.pages-mode .pane-back { display: inline-flex; }
-body.pane .pg-back, body.pane .back-pill { display: none !important; }
+body.pane:not(.pane-full) .pg-back, body.pane .back-pill { display: none !important; }
 /* Pages beside: downwards, a pasuk a page, the next pasuk at the foot */
 body.pane:not(.pane-full) .pg-viewport { overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 8px 12px 10px; }
 body.pane:not(.pane-full) .pg-stage { height: auto; display: block; }
@@ -2251,7 +2254,7 @@ body.pane:not(.pane-full) .pg-w { display: none; }
 /* ── the editor as a document (the owner, 13 Dec 2026: "make it clear, with a line, where the document ends even whilst
    editing … the things at the bottom could be integrated better … separate edit options into categories") ── */
 .dvar-edit .dv-doc { background: var(--card); border: 1px solid var(--rule); border-radius: 16px; box-shadow: 0 1px 2px rgba(60, 40, 20, .05), 0 8px 26px rgba(60, 40, 20, .06); padding: 0 22px; }
-.dvar-edit .dv-doc .dv-tools { background: var(--card); margin: 0 -22px; padding: 8px 14px; border-radius: 16px 16px 0 0; border-bottom: 1px solid var(--rule-2); top: calc(var(--topbar-h) + 4px); }
+.dvar-edit .dv-doc .dv-tools { background: var(--card); margin: 0 -22px; padding: 8px 14px; border-radius: 16px 16px 0 0; border-bottom: 1px solid var(--rule-2); top: calc(var(--topbar-h) + var(--dvtop-h, 46px)); }
 .dvar-edit #dvText, .dvar-edit .dv-doc .dv-rich { min-height: 38vh; padding: 18px 0 22px; }
 @media (max-width: 600px) { .dvar-edit .dv-doc { padding: 0 14px; border-radius: 12px; } .dvar-edit .dv-doc .dv-tools { margin: 0 -14px; padding: 8px 10px; } .dv-tools .dv-row { margin-inline: -10px; padding-inline: 10px; } }
 /* the tabs: one kind of tools at a time */

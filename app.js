@@ -4809,6 +4809,9 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
        as it has a title, a Rabbi, a parsha or a sefer; before that, a draft kept on this device that comes back when you
        start a new one). "Undo all changes" puts back what it was when you opened it. Done finishes it: its sources looked
        for once more, its summary, its page. */
+    // the tools stay stuck right under the Back · Editing · Done bar (they had slid under it — undo and redo with them)
+    const topBar = $(".dvar-edit .dvar-top", app);
+    if (topBar && window.ResizeObserver) new ResizeObserver(() => { if (topBar.isConnected) $(".dvar-edit", app).style.setProperty("--dvtop-h", topBar.offsetHeight + "px"); }).observe(topBar);
     const titleEl = $("#dvTitle"), perekEl = $("#dvPerek"), pasukEl = $("#dvPasuk"), introEl = $("#dvIntro"), savedEl = $(".dv-saved", app), headEl = $(".dv-h", app), undoAllB = $(".dv-undoall", app);
     let saved = d, autoT = 0, lastSig = "", savedAt = 0, ready = false;
     const orig = d ? JSON.parse(JSON.stringify(d)) : null, openText = d ? d.text : null;
@@ -7958,6 +7961,7 @@ ${d.text.slice(0, 16000)}`;
   /* where you are on the screen, kept for this tab: if Safari reloads the page when you come back to it,
      you're put back on the same pasuk at the same height */
   function savePlace(row) {
+    if (PANE && innerHeight < 80) return;          // (the pane put away: its size is nothing, its "place" the sefer's end)
     try {
       if (!row) { sessionStorage.removeItem(SS + "place"); return; }
       // (not while the address already names another page — the moment between leaving the reader and the next page)
@@ -10162,6 +10166,9 @@ ${d.text.slice(0, 16000)}`;
      reader: on the divrei Torah, the sheets, home … ═════════ */
   const SPLIT = { el: null, frame: null, on: false, full: false, src: "", pending: null };
   const splitAt = () => { try { return localStorage.getItem("tanach:splitat") || ""; } catch { return ""; } };
+  // where the pane was last in this session (the owner, 14 Dec 2026: "split screen should save last place for that
+  // session") — opened there again, even after the page is reloaded; its exact scroll is the pane's own (sessionStorage)
+  const splitSessAt = () => { try { return sessionStorage.getItem("tanach:splitat:s") || ""; } catch { return ""; } };
   function splitHost() {
     if (SPLIT.el) return SPLIT.el;
     const el = document.createElement("aside"); el.className = "split"; el.id = "split"; el.hidden = true;
@@ -10207,6 +10214,7 @@ ${d.text.slice(0, 16000)}`;
   }
   // where it opens: what you asked for, else what this dvar Torah or sheet is on, else where it was last
   function splitStart() {
+    const ss = splitSessAt(); if (ss) return ss;
     const cv = current || {};
     const d = (cv.view === "dvar" || cv.view === "dvar-edit") && divrei.find((y) => y.id === cv.id);
     if (d && d.on) {
@@ -10248,7 +10256,7 @@ ${d.text.slice(0, 16000)}`;
   window.__tanachSplit = {
     ready: () => { const t = SPLIT.pending; SPLIT.pending = null; return { target: t, full: SPLIT.full }; },
     close: splitClose, full: splitFull,
-    at: (h) => { try { localStorage.setItem("tanach:splitat", h); } catch {} },
+    at: (h) => { if (!SPLIT.on) return; try { localStorage.setItem("tanach:splitat", h); sessionStorage.setItem("tanach:splitat:s", h); } catch {} },
   };
   // what the pane writes (a favourite, a translation of yours, a sheet …): taken in here and sent on with your account
   window.addEventListener("message", (e) => {
@@ -10313,7 +10321,7 @@ ${d.text.slice(0, 16000)}`;
     if (vS.dataset.k !== vk) { vS.dataset.k = vk; vS.innerHTML = Array.from({ length: b.verses[at.c - 1] || 0 }, (_, i) => `<option value="${i + 1}">${plainGem(i + 1)}</option>`).join(""); }
     if (vS.value !== String(at.v || 1)) vS.value = String(at.v || 1);
     $("#paneSV").textContent = b.he; $("#paneCV").textContent = `פרק ${plainGem(at.c)}`; $("#paneVV").textContent = `פסוק ${plainGem(at.v || 1)}`;
-    try { window.parent.__tanachSplit.at(chapterHash(at.s, at.c, at.v || null)); } catch {}
+    if (innerHeight >= 80) try { window.parent.__tanachSplit.at(chapterHash(at.s, at.c, at.v || null)); } catch {}
   }
   function paneBoot() {
     document.body.classList.add("pane");
@@ -10328,6 +10336,7 @@ ${d.text.slice(0, 16000)}`;
           <label class="pane-sel"><span class="he" id="paneVV">פסוק</span><select id="paneV" aria-label="Pasuk"></select></label>
         </div>
         <span class="pane-sp"></span>
+        <button type="button" class="pane-btn" id="paneCopy" aria-pressed="false" title="Copy mode — tap pesukim and meforshim to copy them" aria-label="Copy mode"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="8.5" y="8.5" width="11" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M15.5 5.5v-1a1.5 1.5 0 0 0-1.5-1.5H5.5A1.5 1.5 0 0 0 4 4.5V13a1.5 1.5 0 0 0 1.5 1.5h1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
         <button type="button" class="pane-btn" id="paneFull" title="Full screen — this pasuk in Pages" aria-label="Full screen">${iconFull}</button>
         <button type="button" class="pane-btn" id="paneShrink" title="Back beside the page" aria-label="Back beside the page" hidden>${iconShrink}</button>
         <button type="button" class="pane-btn pane-x" id="paneClose" title="Close" aria-label="Close">${iconX}</button>
@@ -10338,6 +10347,13 @@ ${d.text.slice(0, 16000)}`;
     $("#paneC").addEventListener("click", () => openPicker($("#paneS").value));
     $("#paneV").addEventListener("change", (e) => { e.target.blur(); const sl = $("#paneS").value, c = +$("#paneC").dataset.c || 1, v = +e.target.value; if (readerState && (readerState.slug === sl || PG)) goToPlace(sl, c, v); else go(chapterHash(sl, c, v)); });
     $("#paneBack").addEventListener("click", () => closePages());
+    // copy mode, here in the pane: the site's own (its bar at the pane's foot)
+    const cmb = $("#copyModeBtn"), pcb = $("#paneCopy");
+    if (cmb && pcb) {
+      pcb.addEventListener("click", () => cmb.click());
+      const sync = () => pcb.setAttribute("aria-pressed", cmb.getAttribute("aria-pressed") || "false");
+      new MutationObserver(sync).observe(cmb, { attributes: true, attributeFilter: ["aria-pressed"] }); sync();
+    }
     $("#paneFull").addEventListener("click", () => paneFull(true));
     $("#paneShrink").addEventListener("click", () => paneFull(false));
     $("#paneClose").addEventListener("click", () => { try { window.parent.__tanachSplit.close(); } catch {} });
