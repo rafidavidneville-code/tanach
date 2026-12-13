@@ -6934,7 +6934,9 @@ ${d.text.slice(0, 16000)}`;
     }
     if (slug !== listsSlug) { listsSlug = slug; updateTopLists(null); }
   }
+  let HERE_POS = null;                          // where the reader is now (Scroll's reading line, Pages' pasuk)
   function updateTopLists(pos) {
+    HERE_POS = pos || null;
     const box = $("#topLists"); if (!box || box.hidden) return;
     const set = (sel, lbl, val, text) => { if (sel.value !== val) sel.value = val; if (lbl.textContent !== text) lbl.textContent = text; };
     if (!$("#parshaSelWrap").hidden) {
@@ -8005,8 +8007,17 @@ ${d.text.slice(0, 16000)}`;
     const b = book(slug);
     $("#pickerTitle").innerHTML = `${esc(b.en)} <span class="he">${esc(b.he)}</span>`;
     $("#pickerBack").hidden = false;
-    const curC = current && current.view === "chapter" && current.slug === slug ? current.c : 0;
+    // the perek you're in now (where you've scrolled or paged to; in a haftarah, its own perek in its sefer) — the
+    // owner, 13 Dec 2026: "on the perek dropdown, highlight the current perek you are in"
+    const here = HERE_POS ? [HERE_POS.at, HERE_POS].filter(Boolean).find((x) => x.s === slug && x.c) : null;
+    const curC = here ? here.c : current && current.view === "chapter" && current.slug === slug ? current.c : 0;
     const ps = INDEX.parshiot.filter((p) => p.range[0] === slug);
+    const showCur = () => {                     // (the highlighted perek scrolled into the list's view)
+      const a = $("#pickerBody a.current"), bd = $("#pickerBody"); if (!a || !bd) return;
+      const r = a.getBoundingClientRect(), rb = bd.getBoundingClientRect();
+      if (r.top < rb.top + 8 || r.bottom > rb.bottom - 8) bd.scrollTop += r.top - rb.top - (rb.height - r.height) / 2;
+    };
+    requestAnimationFrame(showCur);
     const box = (c) => `<a href="${chapterHash(slug, c)}" class="${c === curC ? "current" : ""}" title="${esc(b.en)} ${c}"><span>${plainGem(c)}</span></a>`;
     if (!ps.length) { $("#pickerBody").innerHTML = `<div class="ch-grid">${b.verses.map((_, i) => box(i + 1)).join("")}</div>`; return; }
 
