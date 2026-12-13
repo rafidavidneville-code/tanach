@@ -2204,3 +2204,25 @@ body.pane:not(.pane-full) .pg-w { display: none; }
 .dtp-tags { margin-top: 8px; }
 .dtp-date { color: var(--ink-3); font-size: .8rem; margin-top: 6px; }
 .set-note { color: var(--ink-3); font-size: .85rem; margin: 0 0 6px; }
+
+/* ── sefarim beyond Tanach: a tag box with a dropdown that searches (the owner, 13 Dec 2026) ── */
+.sf-box { position: relative; display: inline-flex; flex: 1 1 14em; min-width: 12em; }
+.dv-meta .tagbox .sf-in { width: 100%; max-width: none; flex: 1 1 auto; }
+.sf-list { position: absolute; z-index: 40; top: calc(100% + 6px); inset-inline-start: -8px; width: min(360px, 86vw); max-height: min(340px, 52vh); overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+  background: var(--card); border: 1px solid var(--rule); border-radius: 14px; box-shadow: 0 12px 32px rgba(40, 25, 10, .18); padding: 6px; }
+.sf-list[hidden] { display: none; }
+.sf-g { position: sticky; top: -6px; background: var(--card); padding: 8px 10px 4px; font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); border-bottom: 1px solid var(--rule-2); z-index: 1; }
+.sf-g .he { font-family: var(--f-he-display); font-size: .95rem; letter-spacing: 0; text-transform: none; color: var(--accent); margin-inline-end: 4px; }
+.sf-opt { display: flex; align-items: baseline; gap: 8px; width: 100%; padding: 7px 10px; border: 0; border-radius: 9px; background: transparent; color: var(--ink); font: inherit; text-align: start; cursor: pointer; }
+.sf-opt .he { font-family: var(--f-he-display); font-size: 1.02rem; direction: rtl; }
+.sf-opt .en { margin-inline-start: auto; font-size: .78rem; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sf-opt .sf-oat { color: var(--accent); font-weight: 600; }
+.sf-opt:hover, .sf-opt.act { background: color-mix(in srgb, var(--gold) 16%, transparent); }
+.sf-opt.sf-new { color: var(--accent); font-weight: 600; }
+.sf-opt.sf-new .he { font-weight: 400; color: var(--ink-3); font-size: .85rem; }
+.tag.sf { background: color-mix(in srgb, #3f7fbf 13%, var(--card)); padding-inline-start: 10px; }
+.tag.sf .he { font-family: var(--f-he-display); font-size: 1rem; }
+.tag .sf-at { font-size: .78rem; color: var(--accent); padding: 1px 7px; border-radius: 999px; border: 1px dashed color-mix(in srgb, var(--accent) 40%, transparent); margin-inline-start: 2px; }
+.tag .sf-at.set { border-style: solid; background: var(--card); font-weight: 600; }
+.dv-meta .tagbox .tag .sf-atin { width: 7em; min-width: 0; flex: none; padding: 1px 6px !important; border: 1px solid var(--accent) !important; border-radius: 999px; background: var(--card) !important; font-size: .82rem; }
+.dc-tag.dc-sf { background: color-mix(in srgb, #3f7fbf 16%, transparent); }
