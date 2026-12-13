@@ -2423,18 +2423,21 @@
       const { he, en } = findSplit(qn), RX = findRes(he, en);
       if ((!he || he.replace(/\s/g, "").length < 2) && (!en || en.length < 3)) { res.innerHTML = `<p class="pk-hint">Keep typing…</p>`; return; }
       res.innerHTML = `<p class="pk-hint">מחפש…</p>`;
-      const [HE, EN] = await Promise.all([he ? fetchJSON("data/search/he.json").catch(() => null) : null, en ? srchEn() : null]);
+      const [HE, ENS] = await Promise.all([he ? fetchJSON("data/search/he.json").catch(() => null) : null, en ? srchEnBoth() : null]);
       if (my !== fseq) return;
-      const books = Object.keys(INDEX.books).filter((b) => !/maccabees/.test(b) || b === P.s), order = [P.s, ...books.filter((b) => b !== P.s)], hits = []; let n = 0;
+      const books = Object.keys(INDEX.books).filter((b) => !/maccabees/.test(b) || b === P.s), order = [P.s, ...books.filter((b) => b !== P.s)], hits = [], near = []; let n = 0;
       for (const s of order) {
-        const H = HE && HE[s], E = EN && EN[s]; if ((he && !H) || (en && !E)) continue;
-        const chs = H || E;
+        const H = HE && HE[s]; if (he && !H) continue;
+        const chs = H || INDEX.books[s].verses.map((k) => Array(k).fill(""));
         for (let ci = 0; ci < chs.length; ci++) for (let vi = 0; vi < chs[ci].length; vi++) {
-          const th = H ? H[ci][vi] || "" : "", te = E ? ((E[ci] || [])[vi] || "") : "";
-          if ((he && !(th.includes(he) && RX.he.test(th))) || (en && !RX.en.test(normEn(te)))) continue;
-          n++; if (hits.length < 60) hits.push({ s, c: ci + 1, v: vi + 1, th: th.replace(/ [פס]$/, ""), te });
+          const th = H ? H[ci][vi] || "" : "";
+          if (he && !(th.includes(he) && RX.he.test(th))) continue;
+          let sc = 3, te = "";
+          if (en) { [sc, te] = enBest(ENS(s, ci, vi), RX.en); if (!sc) continue; }
+          n++; near.push([sc, { s, c: ci + 1, v: vi + 1, th: th.replace(/ [פס]$/, ""), te }]);
         }
       }
+      hits.push(...near.sort((a, b) => b[0] - a[0]).slice(0, 60).map((x) => x[1]));
       res.innerHTML = hits.length ? `<p class="pk-hint">${n > hits.length ? `${n} pesukim — the first ${hits.length}` : `${n} ${n === 1 ? "pasuk" : "pesukim"}`}${n > 1 ? ` (${esc(B(P.s).he)} first)` : ""}</p>` + hits.map((h) => {
         const x = { k: "p", s: h.s, c: h.c, v: h.v }, on = sheetHas(sh, x);
         return `<div class="pk-hit" data-s="${h.s}" data-c="${h.c}" data-v="${h.v}"><button type="button" class="pk-go" title="Set the dropdowns to this pasuk"><span class="pk-ref" dir="rtl">${esc(B(h.s).he)} ${num(h.c)}:${num(h.v)}</span><span class="pk-sn" dir="${he ? "rtl" : "ltr"}">${he ? findSnip(h.th, he, 40, RX.he) : enSnip(h.te, RX.en, 50)}</span></button><button type="button" class="pk-plus" aria-label="Add this pasuk"${on ? " disabled" : ""}>${on ? "✓" : "＋"}</button></div>`;
@@ -4305,7 +4308,8 @@ ${d.text.slice(0, 16000)}`;
     t.he.forEach((ch, ci) => ch.forEach((h, vi) => {
       const c = ci + 1, v = vi + 1;
       if (rg && (c < rg[1] || (c === rg[1] && v < rg[2]) || c > rg[3] || (c === rg[3] && v > rg[4]))) return;
-      out.push({ c, v, he: heNorm(htmlToText(h)), en: normEn(htmlToText((t.en[ci] || [])[vi] || "")) });
+      const o = t.en === t.enM ? t.enJ : t.enM;          // (the other translation too, when it's loaded)
+      out.push({ c, v, he: heNorm(htmlToText(h)), en: normEn(htmlToText((t.en[ci] || [])[vi] || "")), en2: o ? normEn(htmlToText((o[ci] || [])[vi] || "")) : "" });
     }));
     return (st.findIdx = out);
   }
@@ -4318,17 +4322,86 @@ ${d.text.slice(0, 16000)}`;
   const normEn = (t) => (t || "").toLowerCase().replace(/[’‘`´]/g, "'").replace(/[^\p{L}\p{N}' ]+/gu, " ").replace(/(?<!\p{L})'|'(?!\p{L})/gu, " ").replace(/\s+/g, " ").trim();
   let EN_NAMES = null;
   const enNamesReady = () => (EN_NAMES ? Promise.resolve(EN_NAMES) : fetchJSON("data/search/names.json").then((d) => (EN_NAMES = d || {})).catch(() => (EN_NAMES = {})));
-  function enRx(q) {
-    const w = q.split(" ").filter(Boolean), parts = [];
+  /* English matching (the owner, 13 Dec 2026: "searching for English words in pesukim doesn't work very well" — it
+     wanted the exact words of the translation, next to each other): enMatch(q) finds the words as typed next to each
+     other (score 2), else every word somewhere in the pasuk or comment, in any order, little words (the, of, and…)
+     left out (score 1). Each word in its forms — love finds loves, loved, loving; stop finds stopped; city cities;
+     men man; honour honor — and the names as the site writes them (Moses → Moshe, the LORD → Hashem, Adonoy); the last
+     word, still being typed, matches any word it starts. .test(s) on normEn text → 0 / 1 / 2. */
+  const EN_STOPW = new Set("the a an of and to in on at by for with from that this these those is was are were be been as it its his her him he she they them their my your our i me we you us unto upon shall will would not all so then there which who whom what when thy thee thou ye hath doth art thine o".split(" "));
+  // words that change their spelling (man men, went go, spoke speak), and a few that the translations say otherwise
+  const EN_IRR = {};
+  ["man men", "woman women", "child children", "brother brethren brothers", "foot feet", "tooth teeth", "ox oxen", "person people", "mouse mice",
+    "say said says saith", "go went goes gone", "come came comes", "give gave given gives", "take took taken takes", "make made makes",
+    "see saw seen sees", "bring brought brings", "send sent sends", "speak spoke spoken spake speaks", "weep wept weeps", "slay slew slain kill killed",
+    "smite smote smitten strike struck", "beget begat begot fathered", "know knew known knows", "eat ate eaten eats", "flee fled flees", "sit sat sits",
+    "stand stood stands", "rise rose arose risen", "fall fell fallen", "find found finds", "hear heard hears", "build built", "dwell dwelt dwelled lived",
+    "neighbor neighbour fellow friend", "honor honour", "behold see", "spirit wind", "soul life", "covenant pact", "tabernacle mishkan", "sabbath shabbos shabbat",
+  ].forEach((g) => { const w = g.split(" "); w.forEach((x) => (EN_IRR[x] = [...new Set([...(EN_IRR[x] || []), ...w.filter((y) => y !== x)])])); });
+  // names people type for the people of Israel, as the site writes them
+  const EN_MORE = { "children of israel": ["bnei yisrael", "israelites"], "sons of israel": ["bnei yisrael"], "people of israel": ["bnei yisrael", "people of yisrael"], "israelites": ["bnei yisrael"], "house of israel": ["house of yisrael", "beit yisrael"] };
+  const EN_SUF = "(?:e|s|es|ed|d|ing|ings|er|ers|eth|est|ly|ness|ies|ied|y|'s|s')?";
+  function stemEn(w) {
+    if (w.length <= 3 || /'/.test(w)) return w;
+    let t = w;
+    if (/ies$/.test(t) && t.length > 4) t = t.slice(0, -3);
+    else if (/ied$/.test(t) && t.length > 4) t = t.slice(0, -3);
+    else if (/ing$/.test(t) && t.length > 5) t = t.slice(0, -3);
+    else if (/eth$/.test(t) && t.length > 5) t = t.slice(0, -3);
+    else if (/ed$/.test(t) && t.length > 4) t = t.slice(0, -2);
+    else if (/(ss|us|is)$/.test(t)) return t;
+    else if (/es$/.test(t) && t.length > 4) t = t.slice(0, -2);
+    else if (/s$/.test(t)) t = t.slice(0, -1);
+    else if (/ly$/.test(t) && t.length > 5) t = t.slice(0, -2);
+    if (/([bdfgklmnprtvz])\1$/.test(t) && !/(ll|ss)$/.test(w.slice(0, t.length))) t = t.slice(0, -1);   // stopp → stop
+    if (/[^aeiou]e$/.test(t) && t.length > 3) t = t.slice(0, -1);                                       // love → lov
+    return t;
+  }
+  function enWordPat(w, last) {
+    if (w.includes(" ")) return w.split(" ").map((x, i, a) => enWordPat(x, last && i === a.length - 1)).join(" ");
+    const st = stemEn(w), d = st.slice(-1);
+    let p = reEsc(st).replace(/ou?r$/, "ou?r").replace(/our(?=[a-z])/, "ou?r");
+    return last ? `${p}[\\p{L}\\p{N}']*` : `${p}(?:${reEsc(d)})?${EN_SUF}(?![\\p{L}\\p{N}])`;
+  }
+  function enMatch(q) {
+    const w = q.split(" ").filter(Boolean), toks = [];           // [{words, alts}] — a name of several words is one
     for (let i = 0; i < w.length; ) {
       let took = 0;
-      if (EN_NAMES) for (let n = Math.min(4, w.length - i); n >= 1; n--) { const k = w.slice(i, i + n).join(" "), alt = EN_NAMES[k]; if (alt) { parts.push(`(?:${[k, ...alt].map(reEsc).join("|")})`); took = n; break; } }
-      if (!took) { parts.push(reEsc(w[i])); took = 1; }
+      if (EN_NAMES) for (let n = Math.min(4, w.length - i); n >= 1; n--) {
+        const k = w.slice(i, i + n).join(" "), alt = EN_NAMES[k];
+        if (alt && (n > 1 || alt.length)) { toks.push({ k, alts: [k, ...alt, ...(EN_MORE[k] || [])], name: true }); took = n; break; }
+      }
+      if (!took) for (let n = Math.min(4, w.length - i); n >= 2; n--) {
+        const k = w.slice(i, i + n).join(" "), alt = EN_MORE[k];
+        if (alt) { toks.push({ k, alts: [k, ...alt, ...((EN_NAMES && EN_NAMES[k]) || [])], name: true }); took = n; break; }
+      }
+      if (!took) { toks.push({ k: w[i], alts: [w[i], ...(EN_IRR[w[i]] || [])] }); took = 1; }
       i += took;
     }
-    return new RegExp(`(?<![\\p{L}\\p{N}])(${parts.join(" ")})`, "iu");
+    const pat = (t, last) => `(?:${[...new Set(t.alts)].map((a) => (t.name ? reEsc(a) + (last ? "[\\p{L}\\p{N}']*" : "(?:'s|s')?(?![\\p{L}\\p{N}])") : enWordPat(a, last))).join("|")})`;
+    const B = "(?<![\\p{L}\\p{N}])";
+    const phrase = new RegExp(`${B}(${toks.map((t, i) => pat(t, i === toks.length - 1)).join(" ")})`, "iu");
+    const content0 = toks.filter((t) => t.name || !EN_STOPW.has(t.k)), content = content0.length ? content0 : toks, lastT = toks[toks.length - 1];
+    const words = content.map((t) => new RegExp(`${B}(${pat(t, t === lastT)})`, "iu"));
+    // the words in their order with at most three others between ("honour thy father" → "Honor your father")
+    const nearRx = (k) => (content.length > 1 ? new RegExp(`${B}(${content.map((t) => pat(t, t === lastT)).join(`(?: [\\p{L}\\p{N}']+){0,${k}} `)})`, "iu") : null);
+    const near = nearRx(3), near1 = nearRx(1);
+    return {
+      phrase, words,
+      // 3: as typed · 2: in order, close together · 1–2: all of them somewhere (closer = higher) · 0: not there
+      test(s) {
+        if (phrase.test(s)) return 3;
+        if (toks.length < 2) return 0;
+        if (near && near.test(s)) return near1.test(s) ? 2.5 : 2;
+        let lo = Infinity, hi = -1;
+        for (const r of words) { const m = r.exec(s); if (!m) return 0; lo = Math.min(lo, m.index); hi = Math.max(hi, m.index + m[0].length); }
+        return 1 + 1 / (2 + (hi - lo) / 40);
+      },
+      exec(s) { return phrase.exec(s) || (near && near.exec(s)) || (words.length && words[0].exec(s)); },
+    };
   }
-  const findRes = (he, en) => ({ he: he ? new RegExp(`(?:^| )ו?ש?[הבכלמ]?(${reEsc(he)})`) : null, en: en ? enRx(en) : null });
+  const enRx = (q) => enMatch(q).phrase;
+  const findRes = (he, en) => ({ he: he ? new RegExp(`(?:^| )ו?ש?[הבכלמ]?(${reEsc(he)})`) : null, en: en ? enMatch(en) : null });
   const findSplit = (q) => {
     const words = q.trim().split(/\s+/).filter(Boolean);
     return { he: heNorm(words.filter((w) => /[א-ת]/.test(w)).join(" ")), en: normEn(words.filter((w) => !/[א-ת]/.test(w)).join(" ")) };
@@ -4344,19 +4417,34 @@ ${d.text.slice(0, 16000)}`;
     return { s, map };
   }
   function enSnip(t, rx, n = 60) {
-    const { s, map } = enNormMap(t || ""), m = rx && rx.exec(s);
-    if (!m) return esc((t || "").slice(0, n * 2)) + ((t || "").length > n * 2 ? "…" : "");
-    const a0 = m.index + m[0].length - m[1].length, a = map[a0], b = map[Math.min(map.length - 1, a0 + m[1].length - 1)] + 1;
-    let x = Math.max(0, a - n), y = Math.min(t.length, b + n);
-    if (x > 0) { const sp = t.indexOf(" ", x); if (sp > 0 && sp < a) x = sp + 1; }
-    if (y < t.length) { const sp = t.lastIndexOf(" ", y); if (sp > b) y = sp; }
-    return (x > 0 ? "… " : "") + esc(t.slice(x, a)) + "<mark>" + esc(t.slice(a, b)) + "</mark>" + esc(t.slice(b, y)) + (y < t.length ? " …" : "");
+    t = t || ""; const { s: ns, map } = enNormMap(t);
+    if (!rx) return esc(t.slice(0, n * 2)) + (t.length > n * 2 ? "…" : "");
+    // the stretches to mark: the phrase, else each word wherever it is
+    const spans = [], add = (re) => { const g = new RegExp(re.source, re.flags.includes("g") ? re.flags : re.flags + "g"); let m; while ((m = g.exec(ns))) { const a0 = m.index + m[0].length - m[1].length; spans.push([a0, a0 + m[1].length]); if (!m[0].length) g.lastIndex++; } };
+    if (rx.phrase) { if (rx.phrase.test(ns)) add(rx.phrase); else rx.words.forEach(add); } else add(rx);
+    if (!spans.length) return esc(t.slice(0, n * 2)) + (t.length > n * 2 ? "…" : "");
+    spans.sort((x, y) => x[0] - y[0]);
+    const toT = ([a0, b0]) => [map[a0], map[Math.min(map.length - 1, b0 - 1)] + 1];
+    const first = toT(spans[0]); let x = Math.max(0, first[0] - n), y = Math.min(t.length, first[1] + n * 1.6);
+    if (x > 0) { const sp = t.indexOf(" ", x); if (sp > 0 && sp < first[0]) x = sp + 1; }
+    if (y < t.length) { const sp = t.lastIndexOf(" ", y); if (sp > first[1]) y = sp; }
+    let out = "", at = x;
+    for (const sp of spans) {
+      const [a, b] = toT(sp); if (a < at || b > y) continue;
+      out += esc(t.slice(at, a)) + "<mark>" + esc(t.slice(a, b)) + "</mark>"; at = b;
+    }
+    return (x > 0 ? "… " : "") + out + esc(t.slice(at, y)) + (y < t.length ? " …" : "");
   }
   function findRun(q) {
     const st = readerState; if (!st || !st.text) return [];
     const { he, en } = findSplit(q); if (!he && !en) return [];
     const RX = findRes(he, en);
-    return findIndex(st).filter((x) => (!he || (x.he.includes(he) && RX.he.test(x.he))) && (!en || RX.en.test(x.en)));
+    const all = findIndex(st).filter((x) => !he || (x.he.includes(he) && RX.he.test(x.he)));
+    if (!en) return all;
+    const sc = (x) => Math.max(RX.en.test(x.en), x.en2 ? RX.en.test(x.en2) : 0);
+    const scored = all.map((x) => [sc(x), x]), top = Math.max(0, ...scored.map((x) => x[0]));
+    // (as typed if anywhere; else in order and close; else all of them anywhere) — in the order of the text
+    return scored.filter(([v]) => v > 0 && (top >= 2 ? v >= Math.floor(top) : true)).map((x) => x[1]);
   }
   // the plain texts searched — kept while there's room (about 24 million letters), the oldest let go
   const SRCH = { mem: new Map(), size: 0 };
@@ -4364,6 +4452,22 @@ ${d.text.slice(0, 16000)}`;
   async function srchEn() {
     const [E, M] = await Promise.all([srchGet("data/search/en.json"), settings.pasukEn !== "jps" ? srchGet("data/search/en-metsudah.json") : null]);
     return E && M ? Object.assign({}, E, M) : E;
+  }
+  /* both translations of the pesukim are searched (a pasuk is found in whichever has the words); the one chosen in
+     Settings is tried first and shown when both have them */
+  async function srchEnBoth() {
+    const [J, M] = await Promise.all([srchGet("data/search/en.json"), srchGet("data/search/en-metsudah.json")]);
+    const metsFirst = settings.pasukEn !== "jps";
+    return (s, ci, vi) => {
+      const j = J && J[s] ? ((J[s][ci] || [])[vi] || "") : "", m = M && M[s] ? ((M[s][ci] || [])[vi] || "") : "";
+      return metsFirst ? [m, j].filter(Boolean) : [j, m].filter(Boolean);
+    };
+  }
+  // the best of a pasuk's translations for the words: [score, text]
+  function enBest(texts, RXen) {
+    let best = [0, texts[0] || ""];
+    for (const t of texts) { const sc = RXen.test(normEn(t)); if (sc > best[0]) best = [sc, t]; if (sc >= 3) break; }
+    return best;
   }
   async function srchGet(url, plainEn) {
     if (SRCH.mem.has(url)) { const x = SRCH.mem.get(url); SRCH.mem.delete(url); SRCH.mem.set(url, x); return x.d; }
@@ -4405,17 +4509,21 @@ ${d.text.slice(0, 16000)}`;
     if (FIND.pes) {
       const g = { key: "p", en: "Pesukim", he: "פסוקים", items: [], n: 0 }; res.groups.push(g);
       res.busy = "Searching the pesukim…"; paint(true);
-      const [HE, EN] = await Promise.all([he ? fetchJSON("data/search/he.json").catch(() => null) : null, en ? srchEn() : null]);
+      const [HE, ENS, EN0] = await Promise.all([he ? fetchJSON("data/search/he.json").catch(() => null) : null, en ? srchEnBoth() : null, he && !en ? srchEn() : null]);
       if (stale()) return;
+      const near = [];                                  // (the words next to each other come first, then all of them anywhere)
       for (const s of order) {
-        const H = HE && HE[s], E = EN && EN[s]; if ((he && !H) || (en && !E)) continue;
-        const chs = H || E;
+        const H = HE && HE[s]; if (he && !H) continue;
+        const chs = H || INDEX.books[s].verses.map((n) => Array(n).fill(""));
         for (let ci = 0; ci < chs.length; ci++) for (let vi = 0; vi < chs[ci].length; vi++) {
-          const th = H ? H[ci][vi] || "" : "", te = E ? ((E[ci] || [])[vi] || "") : "";
-          if ((he && !(th.includes(he) && RX.he.test(th))) || (en && !RX.en.test(normEn(te)))) continue;
-          g.n++; if (g.items.length < FIND_CAP) g.items.push({ k: "p", s, c: ci + 1, v: vi + 1, he: th.replace(/ [פס]$/, ""), en: te });
+          const th = H ? H[ci][vi] || "" : "";
+          if (he && !(th.includes(he) && RX.he.test(th))) continue;
+          let sc = 3, te = EN0 && EN0[s] ? ((EN0[s][ci] || [])[vi] || "") : "";
+          if (en) { [sc, te] = enBest(ENS(s, ci, vi), RX.en); if (!sc) continue; }
+          g.n++; near.push([sc, { k: "p", s, c: ci + 1, v: vi + 1, he: th.replace(/ [פס]$/, ""), en: te }]);
         }
       }
+      g.items = near.sort((a, b) => b[0] - a[0]).slice(0, FIND_CAP).map((x) => x[1]);
       paint(true);
     }
     // the meforshim, Rashi first
@@ -4436,18 +4544,22 @@ ${d.text.slice(0, 16000)}`;
         if (stale()) return;
         if ((he && !H) || (en && !E)) continue;
         const g = G.get(cid), chs = H || E;
+        g.near = g.near || [];
         for (let ci = 0; ci < chs.length; ci++) for (let vi = 0; vi < (chs[ci] || []).length; vi++) {
           const list = (chs[ci] || [])[vi] || [];
           for (let i = 0; i < list.length; i++) {
             const th = H ? ((H[ci] || [])[vi] || [])[i] || "" : "", te = E ? (((E[ci] || [])[vi] || [])[i] || "") : "";
-            if ((he && !(th.includes(he) && RX.he.test(th))) || (en && !RX.en.test(normEn(te)))) continue;
-            g.n++; if (g.items.length < FIND_CAP) g.items.push({ k: "c", cid, s, c: ci + 1, v: vi + 1, i, he: th, en: te });
+            if (he && !(th.includes(he) && RX.he.test(th))) continue;
+            const sc = en ? RX.en.test(normEn(te)) : 3; if (!sc) continue;
+            g.n++; const it = { k: "c", cid, s, c: ci + 1, v: vi + 1, i, he: th, en: te };
+            if (sc >= 3) { if (g.items.length < FIND_CAP) g.items.push(it); } else if (g.near.length < FIND_CAP * 4) g.near.push([sc, it]);
           }
         }
         if (k % 4 === 3) await new Promise((r) => setTimeout(r, 0));    // (the page stays responsive)
         if (stale()) return;
       }
     }
+    for (const g of res.groups) if (g.near && g.near.length) { g.items = g.items.concat(g.near.sort((a, b) => b[0] - a[0]).map((x) => x[1])).slice(0, FIND_CAP); g.near = null; }
     res.busy = ""; res.done = true; paint(true);
   }
   function findPaint() {
@@ -8145,12 +8257,47 @@ ${d.text.slice(0, 16000)}`;
     }
     return res.slice(0, 10);
   }
-  let searchSel = 0, searchRes = [];
+  let searchSel = 0, searchRes = [], searchSeq = 0, searchTq = 0;
   function renderSearch() {
-    searchRes = searchQuery($("#searchInput").value);
+    const q = $("#searchInput").value;
+    searchRes = searchQuery(q);
     searchSel = 0;
     $("#searchResults").innerHTML = searchRes.map((r, i) => `<a href="${r.hash}" class="${i === 0 ? "active" : ""}" ${r.book ? `data-book="${r.book}"` : ""}><span><span class="t">${r.t}</span><br>${esc(r.en)}</span><span class="he">${esc(r.he)}</span></a>`).join("");
     $$("#searchResults [data-book]").forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); closeAllDialogs(); openPicker(a.dataset.book); }));
+    clearTimeout(searchTq); const my = ++searchSeq;
+    if (q.trim().replace(/[^\p{L}]/gu, "").length >= 3) searchTq = setTimeout(() => searchWords(q, my), 280);
+  }
+  /* words of the pesukim, in English or Hebrew, found from the search box too (the owner, 13 Dec 2026: "searching for
+     English words in pesukim doesn't work very well") — up to 8 under the references, the words next to each other
+     first (the Find box, in a sefer, has all of them) */
+  async function searchWords(q, my) {
+    const qn = q.replace(/(^|\s)(?:[הד]['׳"]|השם)(?=\s|$)/g, "$1יהוה").replace(/אלו?ק(?=[יה])/g, "אלה");
+    if (/[A-Za-z]/.test(qn) && !EN_NAMES) await enNamesReady();
+    const { he, en } = findSplit(qn); if (my !== searchSeq) return;
+    if ((!he || he.replace(/\s/g, "").length < 2) && (!en || en.length < 3)) return;
+    const [HE, ENS] = await Promise.all([fetchJSON("data/search/he.json").catch(() => null), en ? srchEnBoth() : null]);
+    if (my !== searchSeq || !HE) return;
+    const RX = findRes(he, en), cur = readerState && readerState.slug;
+    const books = Object.keys(INDEX.books).filter((b) => !/maccabees/.test(b) || b === cur), order = cur ? [cur, ...books.filter((b) => b !== cur)] : books;
+    const two = [], one = []; let n = 0;
+    for (const s of order) {
+      const H = HE[s]; if (!H) continue;
+      for (let ci = 0; ci < H.length; ci++) for (let vi = 0; vi < H[ci].length; vi++) {
+        const th = H[ci][vi] || "";
+        if (he && !(th.includes(he) && RX.he.test(th))) continue;
+        let sc = 3, te = "";
+        if (en) { [sc, te] = enBest(ENS(s, ci, vi), RX.en); if (!sc) continue; }
+        n++; two.push([sc, { s, c: ci + 1, v: vi + 1, th, te }]);
+      }
+    }
+    if (my !== searchSeq) return;
+    const hits = two.sort((a, b) => b[0] - a[0]).slice(0, 8).map((x) => x[1]), box = $("#searchResults"); if (!box) return;
+    box.querySelectorAll(".sr-w, .sr-wh").forEach((x) => x.remove());
+    if (!hits.length) return;
+    const html = `<div class="sr-wh">${n} ${n === 1 ? "pasuk has" : "pesukim have"} these words${cur ? ` · ${esc(INDEX.books[cur].en)} first` : ""}</div>` +
+      hits.map((h) => `<a class="sr-w" href="${chapterHash(h.s, h.c, h.v)}"><span><span class="t">${esc(refEn(h.s, h.c, h.v))}</span><br><span class="sr-sn">${en ? enSnip(h.te, RX.en, 46) : ""}</span></span><span class="he"><span class="sr-ref">${esc(refHe(h.s, h.c, h.v))}</span>${he ? `<br><span class="sr-sn">${findSnip(h.th, he, 30, RX.he)}</span>` : ""}</span></a>`).join("");
+    box.insertAdjacentHTML("beforeend", html);
+    if (!searchRes.length) { searchSel = 0; const f = box.querySelector("a"); if (f) f.classList.add("active"); }
   }
 
   /* ───────── Settings dialog ───────── */
