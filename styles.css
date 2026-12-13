@@ -2122,3 +2122,85 @@ a.dc-tag:hover { color: var(--accent); }
 .acct-dict .he { font-family: var(--f-he-display); color: var(--ink-3); margin-inline-start: 6px; }
 .acct-dict small { display: block; color: var(--ink-3); font-size: .8rem; margin-top: 2px; }
 .acct-dict .acct-go { margin-inline-start: auto; color: var(--ink-3); font-size: 1.4rem; }
+
+/* ═════════ Beside: the Tanach in a pane next to the page (the owner, 13 Dec 2026) ═════════ */
+:root { --split-w: 45vw; --split-h: 50vh; }
+/* the button: on the top bar only off the reader */
+.split-btn[aria-pressed="true"] { color: var(--paper); background: var(--accent); }
+body.scroll-reader .split-btn, body.pages-mode .split-btn, body.pane .split-btn { display: none; }
+.split { position: fixed; z-index: 25; top: var(--topbar-h); right: 0; bottom: 0; width: var(--split-w); display: flex; background: var(--paper); border-left: 1px solid var(--rule); box-shadow: -8px 0 22px rgba(40, 25, 10, .08); }
+.split[hidden], body.scroll-reader .split:not(.full), body.pages-mode .split:not(.full) { display: none; }
+.split-frame { flex: 1; min-width: 0; border: 0; width: 100%; height: 100%; background: var(--paper); display: block; }
+.split-drag { flex: none; width: 14px; margin-left: -7px; margin-right: -7px; position: relative; z-index: 2; cursor: col-resize; touch-action: none; display: grid; place-items: center; outline: none; }
+.split-drag span { width: 5px; height: 52px; border-radius: 5px; background: var(--rule); box-shadow: 0 0 0 3px var(--paper); transition: background .15s; }
+.split-drag:hover span, .split-drag:focus-visible span, .split.dragging .split-drag span { background: var(--gold); }
+.split.dragging .split-frame { pointer-events: none; }
+.split.dragging { user-select: none; -webkit-user-select: none; }
+/* the page makes room for it */
+body.split-on:not(.scroll-reader):not(.pages-mode):not(.split-full) #app, body.split-on:not(.scroll-reader):not(.pages-mode):not(.split-full) .site-footer { margin-right: var(--split-w); }
+body.split-on:not(.scroll-reader):not(.pages-mode) .dv-panel:not([hidden]) { right: var(--split-w); }
+/* full screen: over everything, the page as it was underneath */
+.split.full { top: 0; left: 0; width: auto; z-index: 300; border: 0; box-shadow: none; }
+.split.full .split-drag { display: none; }
+body.split-full { overflow: hidden; }
+/* phones: below the page */
+@media (max-width: 699px) {
+  .split:not(.full) { top: auto; left: 0; width: auto; height: var(--split-h); flex-direction: column; border-left: 0; border-top: 1px solid var(--rule); box-shadow: 0 -8px 22px rgba(40, 25, 10, .08); }
+  .split:not(.full) .split-drag { width: auto; height: 16px; margin: -8px 0 -8px; cursor: row-resize; }
+  .split:not(.full) .split-drag span { width: 52px; height: 5px; }
+  body.split-on:not(.scroll-reader):not(.pages-mode):not(.split-full) #app, body.split-on:not(.scroll-reader):not(.pages-mode):not(.split-full) .site-footer { margin-right: 0; }
+  body.split-on:not(.scroll-reader):not(.pages-mode):not(.split-full) #app { padding-bottom: var(--split-h); }
+  body.split-on:not(.scroll-reader):not(.pages-mode) .dv-panel:not([hidden]) { right: 0; bottom: var(--split-h); }
+}
+
+/* ── inside the pane: its own bar in place of the top bar's contents ── */
+body.pane, body.pane.has-lists, body.pane.has-parsha, body.pane.pages-mode.has-parsha:not(.has-lists) { --topbar-h: 48px !important; }
+body.pane .topbar { padding: 0 8px; gap: 6px; align-items: center; padding-top: 0 !important; }
+body.pane .topbar > :not(.pane-bar) { display: none !important; }
+body.pane .site-footer, body.pane .copybar { display: none !important; }
+.pane-bar { display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0; }
+.pane-sels { display: flex; align-items: center; gap: 5px; min-width: 0; flex: 0 1 auto; overflow: hidden; }
+.pane-sel { position: relative; display: inline-flex; align-items: center; height: 34px; padding: 0 12px; border: 1px solid var(--rule); border-radius: 999px; background: var(--card); color: var(--accent); cursor: pointer; flex: none; max-width: 42vw; }
+.pane-sel .he { font-family: var(--f-he-display); font-size: 1rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pane-sel select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 16px; }
+.pane-sel:hover { border-color: var(--gold); }
+.pane-sel.pane-s { flex: 0 1 auto; min-width: 0; }
+.pane-sp { flex: 1 1 0; min-width: 0; }
+.pane-btn { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 34px; height: 34px; padding: 0 8px; border: 1px solid var(--rule); border-radius: 999px; background: var(--card); color: var(--ink-2); cursor: pointer; }
+.pane-btn:hover { border-color: var(--gold); color: var(--accent); }
+.pane-btn[hidden] { display: none; }
+.pane-back { color: var(--accent); font-family: var(--f-he-display); font-size: .95rem; font-weight: 600; padding: 0 10px 0 6px; display: none; }
+body.pane.pages-mode .pane-back { display: inline-flex; }
+body.pane .pg-back, body.pane .back-pill { display: none !important; }
+/* Pages beside: downwards, a pasuk a page, the next pasuk at the foot */
+body.pane:not(.pane-full) .pg-viewport { overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 8px 12px 10px; }
+body.pane:not(.pane-full) .pg-stage { height: auto; display: block; }
+body.pane:not(.pane-full) .pg-clip { overflow: visible; }
+body.pane:not(.pane-full) .pg-flow { height: auto !important; column-width: auto !important; column-count: 1; transform: none !important; transition: none; }
+body.pane:not(.pane-full) .pg-nav { height: calc(48px + env(safe-area-inset-bottom)); }
+body.pane:not(.pane-full) .pg-btn { padding: 6px 12px; font-size: .95rem; }
+body.pane:not(.pane-full) .pg-w { display: none; }
+
+/* ── the popup from a link to a pasuk or a meforash ── */
+.sp-card { gap: 10px; }
+.sp-head { display: flex; align-items: center; gap: 8px; padding-right: 38px; }
+.sp-head .sh-badge { flex: none; padding: 2px 10px; border-radius: 999px; background: var(--accent); color: #fff; font-family: var(--f-he-display); font-size: .9rem; }
+.sp-loc { font-family: var(--f-he-display); font-size: 1.05rem; color: var(--ink); }
+.sp-refen { color: var(--ink-3); font-size: .85rem; margin-top: -6px; }
+.sp-body { display: grid; gap: 10px; max-height: 46vh; overflow-y: auto; overscroll-behavior: contain; padding: 2px 2px 4px; border-top: 1px solid var(--rule-2); border-bottom: 1px solid var(--rule-2); }
+.sp-row { padding-top: 8px; }
+.sp-row + .sp-row { border-top: 1px dashed var(--rule-2); }
+.sp-n { float: right; margin-left: 8px; color: var(--gold); font-family: var(--f-he-display); font-weight: 700; }
+.sp-he { font-family: var(--f-he); font-size: calc(var(--he-size) * .98); line-height: 1.8; text-align: justify; }
+.sp-comm .sp-he { font-family: var(--f-rashi); font-size: calc(var(--rashi-size) * 1.05); }
+.rashi-plain .sp-comm .sp-he { font-family: var(--f-he); }
+.sp-he b { font-family: var(--f-he); color: var(--accent); }
+.sp-en { font-family: var(--f-en); font-size: .98rem; line-height: 1.55; color: var(--ink-2); margin-top: 4px; }
+.sp-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.sp-go { display: inline-flex; align-items: center; gap: 7px; height: 38px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--accent); background: var(--card); color: var(--accent); font: inherit; font-size: .92rem; font-weight: 600; cursor: pointer; }
+.sp-go.sp-first { background: var(--accent); color: #fff; }
+.sp-pref { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--ink-3); font-size: .8rem; }
+.sp-seg button { font-size: .8rem; padding: 4px 10px; }
+.dtp-tags { margin-top: 8px; }
+.dtp-date { color: var(--ink-3); font-size: .8rem; margin-top: 6px; }
+.set-note { color: var(--ink-3); font-size: .85rem; margin: 0 0 6px; }

@@ -11,6 +11,12 @@
   /* the page puts you back in your place itself (on the same pasuk); the browser restoring an old scroll position on
      a reload or a return — at a moment of its own choosing, into a page that is laid out differently — would move it */
   try { if ("scrollRestoration" in history) history.scrollRestoration = "manual"; } catch {}
+  /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
+     Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
+     favourites, translations and sheets (written as always, and the main page told) */
+  const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
+  let PANE_FULL = false;
+  const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
 
   /* ───────── Commentaries registry (add more here later) ───────── */
   const COMMENTARIES = [
@@ -74,7 +80,7 @@
     settings: { whole: true },
     last: { whole: true, lazy: true },        // (where you are reading: sent with the next sync, not on every move)
   };
-  let acct = (() => { try { return JSON.parse(localStorage.getItem("tanach:acct") || "null"); } catch { return null; } })();
+  let acct = PANE ? null : (() => { try { return JSON.parse(localStorage.getItem("tanach:acct") || "null"); } catch { return null; } })();
   let syncMeta = (() => { try { return JSON.parse(localStorage.getItem("tanach:syncmeta") || "{}"); } catch { return {}; } })();
   let cloudApplying = false, cloudTimer = 0, cloudBusy = false, cloudState = "";
   const saveAcct = () => { try { if (acct) localStorage.setItem("tanach:acct", JSON.stringify(acct)); else localStorage.removeItem("tanach:acct"); } catch {} };
@@ -83,8 +89,10 @@
   const store = {
     get(k, d) { try { const v = localStorage.getItem("tanach:" + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
     set(k, v) {
+      if (PANE && (k === "settings" || k === "last")) return;   // (the pane's view and place are its own)
       let prev = null; try { prev = localStorage.getItem("tanach:" + k); } catch {}
       try { localStorage.setItem("tanach:" + k, JSON.stringify(v)); } catch {}
+      if (PANE) { try { window.parent.postMessage({ tanachPane: "wrote", k, prev }, location.origin); } catch {} return; }   // (the main page sends it on)
       cloudNote(k, prev, v);                                   // your account: note the change and send it on
     },
   };
@@ -92,7 +100,7 @@
   const DEFAULTS = {
     mode: "side", nikkud: true, taamim: true, theme: "paper",
     rashiScript: true, rashiEn: true, rashiOpen: false, rashiLines: false, notes: true, copyFmt: "both",
-    pasukEn: "metsudah", maftir: true, weekday: false, haftarah: true, haftCustom: "a", petuchot: true, sedarim: true, view: "scroll", myPhrases: true, mfStrip: true, redQuotes: true, listPasuk: true, listParsha: true, listSeder: true,
+    pasukEn: "metsudah", linkOpen: "split", maftir: true, weekday: false, haftarah: true, haftCustom: "a", petuchot: true, sedarim: true, view: "scroll", myPhrases: true, mfStrip: true, redQuotes: true, listPasuk: true, listParsha: true, listSeder: true,
     pg_rashi: true, pg_ibnezra: true, pg_ramban: true, pg_rashbam: true, pg_bachya: true, pg_sforno: true, pg_kliyakar: true, pg_orhachaim: true, pg_beishalevi: true, pg_malbim: true, pg_guraryeh: true, pg_midrash: true, pg_chizkuni: true, pg_baalhaturim: true, pg_radak: true, pg_ralbag: true, pg_abarbanel: true,
     pg_order: ["rashi", "ibnezra", "ramban", "rashbam", "chizkuni", "baalhaturim", "bachya", "sforno", "kliyakar", "orhachaim", "radak", "ralbag", "abarbanel", "beishalevi", "malbim", "guraryeh", "midrash"],
   };
@@ -1837,7 +1845,9 @@
   function wireDvarSources(root, d) {
     root.addEventListener("click", (e) => {
       const o = e.target.closest(".dt-src, .dt-open");
-      if (o) { e.preventDefault(); const x = d.src[+o.dataset.n]; if (x && x.k === "d") { noteBack(); location.hash = `#dvar-${x.id}`; return; } if (x) openSource(x.k === "i" ? { k: "i", s: x.s, cid: x.cid, key: x.key, parsha: x.parsha, c: x.c, p: 0 } : x.k === "c" ? { s: x.s, c: x.c, v: x.v, cid: x.cid, i: x.i } : { s: x.s, c: x.c, v: x.v || null }); return; }
+      // (the owner, 13 Dec 2026: "clicking on links to pesukim or meforshim should open the pop up for that meforash or
+      // pasuk … when clicking divrei Torah links the dvar Torah preview pop up should come up")
+      if (o) { e.preventDefault(); const x = d.src[+o.dataset.n]; if (x && x.k === "d") { dvarPopup([x.id], true); return; } if (x) srcPopup(x); return; }
       const fb = e.target.closest("[data-favsrc]");
       if (fb) {
         const x = d.src[+fb.dataset.favsrc];
@@ -4514,9 +4524,18 @@ ${d.text.slice(0, 16000)}`;
   }
   document.addEventListener("click", (e) => { const b = e.target.closest(".ds-make"); if (!b) return; const d = divrei.find((x) => x.id === b.dataset.id); if (d) makeSummary(d); });
   /* the popup from a pasuk's chip: each dvar Torah on it — title, Rabbis, what it's on, its summary — and a way in */
-  function dvarPopup(ids) {
+  function dvarPopup(ids, full) {
     closeDvarPopup();
     const ds = ids.map((id) => divrei.find((x) => x.id === id)).filter(Boolean); if (!ds.length) return;
+    // (from a link in another dvar Torah: every tag it has — what it's on (its parshiot, festival: the line above),
+    // its themes, what it explains, an introduction — its date and how many sources it brings)
+    const tags = (d) => {
+      const on = d.on || {}, out = [];
+      for (const id of dvThemes(d)) out.push(`<a class="dc-tag dc-th" href="#sheet-auto-theme-${id}" dir="auto">${esc(themeOf(id).name)}</a>`);
+      for (const id of dvMef(d)) { const m = mefOf(id); if (m) out.push(`<a class="dc-tag" href="#sheet-auto-mef-${id}">Explains ${esc(m[1])} · <span class="he">${esc(m[2])}</span></a>`); }
+      if (on.intro) out.push(`<span class="dc-tag">Introduction · <span class="he">פתיחה</span></span>`);
+      return out.length ? `<div class="dc-tags dtp-tags">${out.join("")}</div>` : "";
+    };
     const pop = document.createElement("div"); pop.className = "dt-pop"; pop.setAttribute("role", "dialog"); pop.setAttribute("aria-label", "Dvar Torah");
     pop.innerHTML = `<div class="dtp-card">
         <button type="button" class="dtp-x" aria-label="Close">${iconX}</button>
@@ -4525,6 +4544,7 @@ ${d.text.slice(0, 16000)}`;
             <div class="dtp-t" dir="auto">${esc(dvTitle(d))}</div>
             ${dvRabbisOf(d).length && dvTitle(d) !== dvRabbisOf(d).join(" · ") ? `<div class="dtp-r" dir="auto">${dvRabbisOf(d).map(esc).join(" · ")}</div>` : ""}
             ${oe ? `<div class="dtp-on"><span class="en">${esc(oe)}</span> <span class="he">${esc(oh)}</span></div>` : ""}
+            ${full ? tags(d) + `<div class="dtp-date">${esc(dvarDate(d.t))}${d.u && d.u !== d.t ? ` · edited ${esc(dvarDate(d.u))}` : ""}${(d.src || []).length ? ` · ${new Set((d.src || []).map(srcKey)).size} sources` : ""}</div>` : ""}
             <div class="dvar-sum" data-id="${d.id}"></div>
             ${d.summary ? "" : `<p class="dtp-open" dir="${textDir((d.text || "").slice(0, 260))}">${esc((d.text || "").slice(0, 260))}${(d.text || "").length > 260 ? "…" : ""}</p>`}
             <a class="dtp-go" href="#dvar-${d.id}">Read the dvar Torah →</a>
@@ -4532,7 +4552,38 @@ ${d.text.slice(0, 16000)}`;
       </div>`;
     document.body.append(pop);
     ds.forEach((d) => refreshSummary(d));
-    pop.addEventListener("click", (e) => { if (e.target === pop || e.target.closest(".dtp-x") || e.target.closest(".dtp-go")) closeDvarPopup(); });
+    pop.addEventListener("click", (e) => { if (e.target === pop || e.target.closest(".dtp-x") || e.target.closest(".dtp-go") || e.target.closest(".dc-tag[href]")) closeDvarPopup(); });
+  }
+  /* a pasuk, a meforash or an introduction linked in a dvar Torah or a sheet: its words (Hebrew and English) in a popup,
+     and from there beside what you're reading (the split pane) or full screen — which comes first is a setting */
+  async function srcPopup(x) {
+    closeDvarPopup();
+    const more = x.k === "p" && x.more && x.more.length ? x.more[x.more.length - 1] : null;
+    const it = x.k === "c" ? { k: "c", cid: x.cid, s: x.s, c: x.c, v: x.v, i: x.i } : x.k === "i" ? { k: "i", cid: x.cid, s: x.s, key: x.key, p: x.p || 0 }
+      : Object.assign({ k: "p", s: x.s, c: x.c, v: x.v || 1 }, more && more[0] === x.s ? { c2: more[1], v2: more[2] } : {});
+    const pop = document.createElement("div"); pop.className = "dt-pop src-pop"; pop.setAttribute("role", "dialog"); pop.setAttribute("aria-label", srcLabel(x)[0]);
+    pop.innerHTML = `<div class="dtp-card sp-card"><button type="button" class="dtp-x" aria-label="Close">${iconX}</button><p class="dv-note">טוען…</p></div>`;
+    document.body.append(pop);
+    const draw = () => {
+      const d = sheetItemData(it, true), first = settings.linkOpen === "full" ? "full" : "split";
+      const btn = (k) => k === "split" ? `<button type="button" class="sp-go sp-beside${first === "split" ? " sp-first" : ""}" data-open="split">${iconSplit}<span>Open beside</span></button>` : `<button type="button" class="sp-go sp-full${first === "full" ? " sp-first" : ""}" data-open="full">${iconFull}<span>Full screen</span></button>`;
+      $(".sp-card", pop).innerHTML = `<button type="button" class="dtp-x" aria-label="Close">${iconX}</button>
+        ${d ? `<div class="sp-head" dir="rtl"><span class="sh-badge">${esc(d.badge || "")}</span><span class="sp-loc">${esc(d.loc || d.ref || "")}</span></div>
+          <div class="sp-refen">${esc(d.refEn || "")}</div>
+          <div class="sp-body${it.k !== "p" ? " sp-comm" : ""}">${d.rows.map((r) => `<div class="sp-row">${r.n ? `<span class="sp-n">${esc(r.n)}</span>` : ""}<div class="sp-he" dir="rtl" lang="he">${r.he}</div>${r.en ? `<div class="sp-en" dir="auto">${r.en}</div>` : ""}</div>`).join("")}</div>`
+        : `<p class="dv-note">${esc(srcLabel(x)[0])} — couldn't be loaded.</p>`}
+        <div class="sp-acts">${first === "split" ? btn("split") + btn("full") : btn("full") + btn("split")}</div>
+        <div class="sp-pref"><span>Links open</span><div class="seg sp-seg"><button type="button" data-lo="split" class="${first === "split" ? "on" : ""}">Beside first</button><button type="button" data-lo="full" class="${first === "full" ? "on" : ""}">Full screen</button></div></div>`;
+    };
+    try { await sheetLoad([it]); } catch {}
+    if (!pop.isConnected) return;
+    draw();
+    pop.addEventListener("click", (e) => {
+      if (e.target === pop || e.target.closest(".dtp-x")) { closeDvarPopup(); return; }
+      const lo = e.target.closest("[data-lo]"); if (lo) { settings.linkOpen = lo.dataset.lo; saveSettings(); draw(); return; }
+      const go = e.target.closest("[data-open]"); if (!go) return;
+      closeDvarPopup(); splitOpen(x, { full: go.dataset.open === "full" });
+    });
   }
   function closeDvarPopup() { $$(".dt-pop").forEach((x) => x.remove()); }
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && $(".dt-pop")) { closeDvarPopup(); e.stopImmediatePropagation(); } });
@@ -5275,6 +5326,9 @@ ${d.text.slice(0, 16000)}`;
   const iconCopy = `<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><rect x="8.5" y="8.5" width="11" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M15.5 5.5v-1a1.5 1.5 0 0 0-1.5-1.5H6A1.5 1.5 0 0 0 4.5 4.5V14A1.5 1.5 0 0 0 6 15.5h1" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>`;
   const iconUser = `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="8.6" r="3.7" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M4.6 20c.9-3.7 3.9-5.8 7.4-5.8s6.5 2.1 7.4 5.8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>`;
   const iconPen = `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4.5 19.5l1-4.2L15.8 5a2 2 0 0 1 2.9 0l.3.3a2 2 0 0 1 0 2.9L8.7 18.5z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M13.8 7l3.2 3.2" stroke="currentColor" stroke-width="1.6"/></svg>`;
+  const iconSplit = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M13 4.5v15" stroke="currentColor" stroke-width="1.7"/><path d="M15.5 8.5h3M15.5 11.5h3M15.5 14.5h2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>`;
+  const iconFull = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4.5 9.5v-5h5M19.5 9.5v-5h-5M4.5 14.5v5h5M19.5 14.5v5h-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  const iconShrink = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9.5 4.5v5h-5M14.5 4.5v5h5M9.5 19.5v-5h-5M14.5 19.5v-5h5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   const svgLines = (d) => `<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>`;
   const iconAlL = svgLines("M3 5h14M3 9h9M3 13h14M3 17h9"), iconAlC = svgLines("M3 5h14M5.5 9h9M3 13h14M5.5 17h9"), iconAlR = svgLines("M3 5h14M8 9h9M3 13h14M8 17h9");
   const iconUl = `<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><g fill="currentColor"><circle cx="4" cy="5.5" r="1.4"/><circle cx="4" cy="10" r="1.4"/><circle cx="4" cy="14.5" r="1.4"/></g><path d="M8 5.5h9M8 10h9M8 14.5h9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>`;
@@ -5598,10 +5652,18 @@ ${d.text.slice(0, 16000)}`;
     el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash");
   }
 
+  /* beside (the pane, not full screen): a pasuk and its meforshim read downwards, like a scroll of meforshim — one
+     page a pasuk, the next pasuk at the foot (the owner, 13 Dec 2026) */
+  const pgVert = () => PANE && !PANE_FULL;
   function pagerLayout() {
     if (!PG) return;
     const flow = $("#pgFlow"), clip = flow && flow.parentElement; if (!flow) return;
     const W = clip.clientWidth;
+    if (pgVert()) {
+      flow.style.columnWidth = flow.style.columnGap = flow.style.height = "";
+      PG.W = W; PG.cols = 1; PG.clipH = clip.clientHeight; PG.pages = 1; PG.page = 0;
+      pagerMove(false); return;
+    }
     const cols = W >= 1080 ? 3 : W >= 620 ? 2 : 1;
     const colW = (W - (cols - 1) * PG_GAP) / cols;
     // the columns stop a little above the page's foot, so the nikkud and ta'amim under the last line are never cut
@@ -5648,7 +5710,7 @@ ${d.text.slice(0, 16000)}`;
   function pagerMove(animate = true) {
     const flow = $("#pgFlow"); if (!flow) return;
     flow.style.transition = animate ? "" : "none";
-    flow.style.transform = `translateX(${PG.page * (PG.W + PG_GAP)}px)`;
+    flow.style.transform = pgVert() ? "" : `translateX(${PG.page * (PG.W + PG_GAP)}px)`;
     if (!animate) { void flow.offsetWidth; flow.style.transition = ""; }
     const it = PG.items[PG.idx], b = book(PG.slug);
     $("#pgWhere").textContent = it.type === "intro" ? (it.parts.length === 1 ? introName(commMeta(it.parts[0].cid)) : "הקדמות") + (it.parsha ? ` · פרשת ${(INDEX.parshiot.find((x) => x.id === it.parsha) || {}).he || ""}` : "")
@@ -5730,6 +5792,7 @@ ${d.text.slice(0, 16000)}`;
     PG.page = 0; pagerLayout(false);
     PG.page = page === "last" ? PG.pages - 1 : Math.min(page || 0, PG.pages - 1);
     pagerMove(false);
+    if (pgVert()) { const vp0 = $(".pg-viewport"); if (vp0) vp0.scrollTop = 0; }
     fillJump();
     if (ghost) pgSlide(stage, ghost, dir);
     // where we are: address, picker, aliyah button, Continue reading
@@ -6518,7 +6581,7 @@ ${d.text.slice(0, 16000)}`;
         if (!PG || raf) return;
         raf = requestAnimationFrame(() => {
           raf = 0;
-          const clip = $(".pg-clip"); if (!PG || !clip || !$("#pgFlow")) return;
+          const clip = $(".pg-clip"); if (!PG || !clip || !$("#pgFlow") || pgVert()) return;
           if (Math.abs(clip.clientHeight - (PG.clipH || 0)) < 1 && Math.abs(clip.clientWidth - (PG.W || 0)) < 1) return;
           pagerReanchor(pagerSpot());
         });
@@ -6591,6 +6654,7 @@ ${d.text.slice(0, 16000)}`;
     // desktop: wheel / trackpad turn pages too
     let wheelAt = 0;
     vp.addEventListener("wheel", (e) => {
+      if (pgVert()) return;                                     // (beside: the page scrolls)
       e.preventDefault();
       const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? -e.deltaX : e.deltaY;
       if (Math.abs(d) < 12 || Date.now() - wheelAt < 380) return;
@@ -7336,6 +7400,7 @@ ${d.text.slice(0, 16000)}`;
   let HERE_POS = null;                          // where the reader is now (Scroll's reading line, Pages' pasuk)
   function updateTopLists(pos) {
     HERE_POS = pos || null;
+    if (PANE) paneSync(pos);
     const box = $("#topLists"); if (!box || box.hidden) return;
     const set = (sel, lbl, val, text) => { if (sel.value !== val) sel.value = val; if (lbl.textContent !== text) lbl.textContent = text; };
     if (!$("#parshaSelWrap").hidden) {
@@ -7474,16 +7539,16 @@ ${d.text.slice(0, 16000)}`;
      you're put back on the same pasuk at the same height */
   function savePlace(row) {
     try {
-      if (!row) { sessionStorage.removeItem("tanach:place"); return; }
+      if (!row) { sessionStorage.removeItem(SS + "place"); return; }
       // (not while the address already names another page — the moment between leaving the reader and the next page)
       if (!/^(chapter|parsha)$/.test(parseRoute(location.hash).view)) return;
       const top = Math.round(row.getBoundingClientRect().top);
-      sessionStorage.setItem("tanach:place", JSON.stringify({ hash: location.hash, view: settings.view, s: row.dataset.s, c: +row.dataset.c, v: +row.dataset.v, top, sel: readerState && readerState.sel, t: Date.now() }));
+      sessionStorage.setItem(SS + "place", JSON.stringify({ hash: location.hash, view: settings.view, s: row.dataset.s, c: +row.dataset.c, v: +row.dataset.v, top, sel: readerState && readerState.sel, t: Date.now() }));
     } catch {}
   }
   function takePlace() {
     try {
-      const p = JSON.parse(sessionStorage.getItem("tanach:place") || "null");
+      const p = JSON.parse(sessionStorage.getItem(SS + "place") || "null");
       if (!p || p.view !== settings.view || p.view !== "scroll" || p.hash !== location.hash) return null;
       return p;
     } catch { return null; }
@@ -7493,10 +7558,10 @@ ${d.text.slice(0, 16000)}`;
   let pendingPgSpot = null;
   function savePgPlace() {
     if (!PG || !$(".pager")) return;
-    try { sessionStorage.setItem("tanach:pgplace", JSON.stringify({ hash: location.hash, slug: PG.slug, spot: pagerSpot(), t: Date.now() })); } catch {}
+    try { sessionStorage.setItem(SS + "pgplace", JSON.stringify({ hash: location.hash, slug: PG.slug, spot: pagerSpot(), t: Date.now() })); } catch {}
   }
   function takePgPlace(slug) {
-    try { const p = JSON.parse(sessionStorage.getItem("tanach:pgplace") || "null"); return p && p.slug === slug && p.hash === location.hash ? p.spot : null; } catch { return null; }
+    try { const p = JSON.parse(sessionStorage.getItem(SS + "pgplace") || "null"); return p && p.slug === slug && p.hash === location.hash ? p.spot : null; } catch { return null; }
   }
   const savePlaceNow = () => { if (PG) { savePgPlace(); return; } if (readerState && settings.view === "scroll") { const r = topRow(); if (r) savePlace(r); } };
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") savePlaceNow(); });
@@ -8636,7 +8701,7 @@ ${d.text.slice(0, 16000)}`;
   }
   const tsOf = (k, x) => (SYNCED[k].ts ? SYNCED[k].ts(x) : (x && x.t) || 0);
   function cloudNote(k, prevRaw, v) {
-    if (!SYNCED[k] || cloudApplying) return;
+    if (!SYNCED[k] || cloudApplying || PANE) return;
     const m = (syncMeta[k] = syncMeta[k] || { t: 0, tomb: {} }); m.t = Date.now();
     if (!SYNCED[k].whole) {   // what was removed is remembered, so another device's copy doesn't bring it back
       let prev = null; try { prev = JSON.parse(prevRaw); } catch {}
@@ -8712,7 +8777,7 @@ ${d.text.slice(0, 16000)}`;
     } finally { cloudBusy = false; paintAcct(); }
   }
   /* what came in from the account: into the app's own lists, and onto the screen */
-  function cloudTookIn(keys) {
+  function cloudTookIn(keys, quiet) {
     if (keys.includes("favourites")) favourites = store.get("favourites", []);
     if (keys.includes("bookmarks")) bookmarks = store.get("bookmarks", []);
     if (keys.includes("divrei")) { divrei = store.get("divrei", []); DT_INDEX = null; }
@@ -8735,6 +8800,7 @@ ${d.text.slice(0, 16000)}`;
         return;
       }
     }
+    if (quiet) return;                                          // (taken in, nothing drawn again: from the pane beside)
     if (PG) pagerRefresh(pagerSpot());
     else if (readerState) {
       $$(".verse[data-s]").forEach((r) => syncMarks(r.dataset.s, +r.dataset.c, +r.dataset.v));
@@ -8944,6 +9010,7 @@ ${d.text.slice(0, 16000)}`;
   if (acct) setTimeout(() => cloudSync(), 1200);
   // the Verb Atlas and the Zmanim site, on the same web address, share this sign-in: follow a sign-in or sign-out made there
   function acctFromStorage() {
+    if (PANE) return;
     let a = null; try { a = JSON.parse(localStorage.getItem("tanach:acct") || "null"); } catch {}
     if (((a && a.uid) || null) === ((acct && acct.uid) || null)) { if (a) acct = a; return; }   // the same person: take the newest tokens
     acct = a; cloudState = ""; paintAcct();
@@ -9024,6 +9091,7 @@ ${d.text.slice(0, 16000)}`;
         ${tog("haftarah", "Haftarah")}
         ${settings.haftarah ? seg("haftCustom", [["a", "Ashkenazi"], ["s", "Sephardi"]]) : ""}`)}
       ${sec("Copying", "העתקה", seg("copyFmt", [["both", "Hebrew + English"], ["he", "Hebrew only"]]))}
+      ${sec("Links in divrei Torah and sheets", "קישורים", `<p class="set-note">A pasuk or meforash linked in a dvar Torah or a sheet opens in a popup; from there it opens —</p>${seg("linkOpen", [["split", "Beside, first"], ["full", "Full screen"]])}`)}
       ${sec("Offline", "ללא חיבור", `<a class="set-link" href="#offline">Download sefarim for offline reading →</a>`)}`;
     // remember only what the reader opens or closes (drawing the panel also fires "toggle")
     $$("#settingsBody details.mode-box > summary").forEach((sm) => sm.addEventListener("click", () => { const d = sm.parentElement; modeBoxOpen[d.dataset.mode] = !d.open; }));
@@ -9647,18 +9715,214 @@ ${d.text.slice(0, 16000)}`;
       }
     }
   }
+  /* ═════════ Beside (the owner, 13 Dec 2026: "add to the top bar — whenever not in scroll mode or pages — a split
+     screen scroll mode with three dropdowns Sefer, Perek, pasuk. You should be able to scroll through this whilst writing
+     divrei Torah or sheets and copy things from there … It should function exactly like regular scroll mode where
+     clicking on a pasuk opens pages. In split screen pages should scroll downwards like a scroll of meforshim (one page
+     per pasuk) with the skip to next pasuk fixed at the bottom. The size should be adjustable. A fullscreen button which
+     takes you to that pasuk in regular pages mode and a shrink one that takes you back to the split screen before").
+     The site itself in a pane beside the page — an iframe of this page with ?pane=1 (PANE): Scroll and Pages as they
+     always are, its own place; dragged wider or narrower (settings.splitW; on a phone, below, splitH); full screen
+     covers the page (which stays as it is underneath — a dvar Torah being written loses nothing). Shown only off the
+     reader: on the divrei Torah, the sheets, home … ═════════ */
+  const SPLIT = { el: null, frame: null, on: false, full: false, src: "", pending: null };
+  const splitAt = () => { try { return localStorage.getItem("tanach:splitat") || ""; } catch { return ""; } };
+  function splitHost() {
+    if (SPLIT.el) return SPLIT.el;
+    const el = document.createElement("aside"); el.className = "split"; el.id = "split"; el.hidden = true;
+    el.innerHTML = `<div class="split-drag" role="separator" aria-label="Drag to make it wider or narrower" title="Drag to make it wider or narrower"><span></span></div><iframe class="split-frame" title="The Tanach, beside" src="about:blank"></iframe>`;
+    document.body.append(el);
+    SPLIT.el = el; SPLIT.frame = $("iframe", el);
+    // its size: dragged (the frame takes no part in the drag, so the pointer is never lost over it)
+    const drag = $(".split-drag", el);
+    let on = false;
+    const narrow = () => innerWidth < 700;
+    drag.addEventListener("pointerdown", (e) => { on = true; drag.setPointerCapture(e.pointerId); el.classList.add("dragging"); e.preventDefault(); });
+    drag.addEventListener("pointermove", (e) => {
+      if (!on) return;
+      if (narrow()) { const f = Math.min(0.8, Math.max(0.25, (innerHeight - e.clientY) / innerHeight)); settings.splitH = Math.round(f * 1000) / 1000; }
+      else { const f = Math.min(0.75, Math.max(0.25, (innerWidth - e.clientX) / innerWidth)); settings.splitW = Math.round(f * 1000) / 1000; }
+      splitSize();
+    });
+    const up = () => { if (!on) return; on = false; el.classList.remove("dragging"); saveSettings(); };
+    drag.addEventListener("pointerup", up); drag.addEventListener("pointercancel", up);
+    drag.addEventListener("keydown", (e) => {
+      const d = e.key === "ArrowLeft" || e.key === "ArrowUp" ? 0.04 : e.key === "ArrowRight" || e.key === "ArrowDown" ? -0.04 : 0; if (!d) return;
+      e.preventDefault(); if (narrow()) settings.splitH = Math.min(0.8, Math.max(0.25, (settings.splitH || 0.5) + d)); else settings.splitW = Math.min(0.75, Math.max(0.25, (settings.splitW || 0.45) + d));
+      splitSize(); saveSettings();
+    });
+    drag.tabIndex = 0;
+    return el;
+  }
+  function splitSize() {
+    const r = document.documentElement.style;
+    r.setProperty("--split-w", `${Math.round((settings.splitW || 0.45) * 1000) / 10}vw`);
+    r.setProperty("--split-h", `${Math.round((settings.splitH || 0.5) * 1000) / 10}vh`);
+  }
+  // where it opens: what you asked for, else what this dvar Torah or sheet is on, else where it was last
+  function splitStart() {
+    const cv = current || {};
+    const d = (cv.view === "dvar" || cv.view === "dvar-edit") && divrei.find((y) => y.id === cv.id);
+    if (d && d.on) {
+      const on = d.on, sl = onSefer(on);
+      if (sl && on.c) return chapterHash(sl, on.c, on.v || null);
+      const pt = dvPtags(on)[0], p = pt && ptagP(pt); if (p) return `#parsha-${p.id}`;
+      if (sl) return chapterHash(sl, 1);
+    }
+    const sh = cv.view === "sheet" && sheets.find((y) => y.id === cv.id);
+    const x = sh && (sh.items || []).find((y) => (y.k === "p" || y.k === "c") && INDEX.books[y.s]);
+    if (x) return chapterHash(x.s, x.c, x.v);
+    return splitAt() || chapterHash(ORDER[0], 1);
+  }
+  const srcHash = (x) => typeof x === "string" ? x : chapterHash(x.s, x.c || 1, x.k === "i" ? null : x.v || null);
+  const paneApi = () => { try { const w = SPLIT.frame && SPLIT.frame.contentWindow; return w && w.__tanachPane ? w.__tanachPane : null; } catch { return null; } };
+  function splitOpen(x, opts = {}) {
+    if (PANE) { paneGo(x, !!opts.full); return; }
+    const el = splitHost(); splitSize();
+    SPLIT.full = !!opts.full;
+    el.classList.toggle("full", SPLIT.full); document.body.classList.toggle("split-full", SPLIT.full);
+    const api = paneApi();
+    if (!SPLIT.src) { SPLIT.pending = x || null; SPLIT.src = `./?pane=1${x ? srcHash(x) : splitStart()}`; SPLIT.frame.src = SPLIT.src; }
+    else if (api) { api.setFull(SPLIT.full, x); if (x) api.go(x); }
+    else SPLIT.pending = x || SPLIT.pending;                     // (still loading: it asks for this when ready)
+    SPLIT.on = true; el.hidden = false; document.body.classList.add("split-on");
+    const b = $("#splitBtn"); if (b) b.setAttribute("aria-pressed", "true");
+  }
+  function splitClose() {
+    if (!SPLIT.el) return;
+    if (SPLIT.full) { const api = paneApi(); if (api) api.setFull(false); }
+    SPLIT.on = SPLIT.full = false; SPLIT.el.hidden = true; SPLIT.el.classList.remove("full");
+    document.body.classList.remove("split-on", "split-full");
+    const b = $("#splitBtn"); if (b) b.setAttribute("aria-pressed", "false");
+  }
+  function splitFull(on) {                                        // (from the pane's own buttons: it has changed itself)
+    if (!SPLIT.el) return;
+    SPLIT.full = !!on; SPLIT.el.classList.toggle("full", SPLIT.full); document.body.classList.toggle("split-full", SPLIT.full);
+  }
+  window.__tanachSplit = {
+    ready: () => { const t = SPLIT.pending; SPLIT.pending = null; return { target: t, full: SPLIT.full }; },
+    close: splitClose, full: splitFull,
+    at: (h) => { try { localStorage.setItem("tanach:splitat", h); } catch {} },
+  };
+  // what the pane writes (a favourite, a translation of yours, a sheet …): taken in here and sent on with your account
+  window.addEventListener("message", (e) => {
+    if (PANE || e.origin !== location.origin || !e.data || e.data.tanachPane !== "wrote") return;
+    const k = e.data.k; if (!SYNCED[k]) return;
+    cloudNote(k, e.data.prev, store.get(k, null)); cloudTookIn([k], true);
+  });
+  function wireSplitBtn() {
+    const b = $("#splitBtn"); if (!b) return;
+    b.addEventListener("click", () => { if (SPLIT.on) splitClose(); else splitOpen(null); });
+    window.addEventListener("keydown", (e) => { if (e.key === "Escape" && SPLIT.full && !$(".dt-pop") && $$(".overlay").every((o) => o.hidden)) splitClose(); });
+  }
+
+  /* ── the pane's side: its bar (sefer, perek, pasuk; back to the sefer from Pages; full screen / back beside; close),
+     what the main page asks of it, and the main page's changes taken in quietly ── */
+  function paneTarget(x) {
+    if (typeof x === "string") return x;
+    if (x.k === "i") {
+      settings.view = "pages";
+      pendingPgIntro = { s: x.s, key: x.parsha ? x.key : "sefer", parsha: x.parsha || null, anchor: `i:${x.cid}:${x.key}:${x.p || 0}` };
+      return chapterHash(x.s, x.c || 1);
+    }
+    if (x.k === "c" || x.cid) { pendingComment = { cid: x.cid, s: x.s, c: x.c, v: x.v, i: x.i }; settings.view = PANE_FULL || x.cid !== "rashi" ? "pages" : "scroll"; return chapterHash(x.s, x.c, x.v); }
+    settings.view = PANE_FULL ? "pages" : "scroll";
+    return chapterHash(x.s, x.c || 1, x.v || null);
+  }
+  function paneGo(x, full) {
+    if (!x) return;
+    if (full != null && !!full !== PANE_FULL) { PANE_FULL = !!full; document.body.classList.toggle("pane-full", PANE_FULL); paneBtns(); }
+    const h = paneTarget(x);
+    if (PG && settings.view === "scroll") leavePages();
+    if (location.hash === h) route(); else location.hash = h;
+  }
+  let paneBefore = null;
+  function paneFull(on, quiet) {
+    on = !!on; if (on === PANE_FULL) return;
+    PANE_FULL = on; document.body.classList.toggle("pane-full", on); paneBtns();
+    if (!quiet) try { window.parent.__tanachSplit.full(on); } catch {}
+    if (on) {
+      paneBefore = { view: settings.view };
+      const pos = (HERE_POS && (HERE_POS.at && HERE_POS.haft ? HERE_POS : HERE_POS)) || (readerState && readerState.lastPos);
+      if (readerState && !PG && pos) { notePgFrom({ s: pos.s, c: pos.c, v: pos.v, pid: null }); switchPos = { s: pos.s, c: pos.c, v: pos.v }; settings.view = "pages"; afterSettingChange("view"); }
+      else if (PG) pagerRefresh(pagerSpot(), false);
+    } else {
+      const was = paneBefore; paneBefore = null;
+      if (PG && was && was.view === "scroll") closePages();
+      else if (PG) pagerRefresh(pagerSpot(), false);
+    }
+  }
+  function paneBtns() {
+    const f = $("#paneFull"), k = $("#paneShrink"); if (!f) return;
+    f.hidden = PANE_FULL; k.hidden = !PANE_FULL;
+  }
+  function paneSync(pos) {
+    const sS = $("#paneS"); if (!sS) return;
+    const at = pos && (pos.at && pos.haft ? pos.at : pos);
+    if (!at || !INDEX.books[at.s]) return;
+    const b = book(at.s), cS = $("#paneC"), vS = $("#paneV");
+    if (sS.value !== at.s) sS.value = at.s;
+    if (cS.dataset.s !== at.s) { cS.dataset.s = at.s; cS.innerHTML = b.verses.map((_, i) => `<option value="${i + 1}">${plainGem(i + 1)}</option>`).join(""); }
+    if (cS.value !== String(at.c)) cS.value = String(at.c);
+    const vk = `${at.s}:${at.c}`;
+    if (vS.dataset.k !== vk) { vS.dataset.k = vk; vS.innerHTML = Array.from({ length: b.verses[at.c - 1] || 0 }, (_, i) => `<option value="${i + 1}">${plainGem(i + 1)}</option>`).join(""); }
+    if (vS.value !== String(at.v || 1)) vS.value = String(at.v || 1);
+    $("#paneSV").textContent = b.he; $("#paneCV").textContent = `פרק ${plainGem(at.c)}`; $("#paneVV").textContent = `פסוק ${plainGem(at.v || 1)}`;
+    try { window.parent.__tanachSplit.at(chapterHash(at.s, at.c, at.v || null)); } catch {}
+  }
+  function paneBoot() {
+    document.body.classList.add("pane");
+    const opts = INDEX.sections.map((sec) => `<optgroup label="${esc(sec.he || sec.en)}">${sec.groups.flatMap((g) => g.books).map((sl) => `<option value="${sl}">${esc(book(sl).he)}</option>`).join("")}</optgroup>`).join("");
+    $(".topbar").insertAdjacentHTML("beforeend", `<div class="pane-bar">
+        <button type="button" class="pane-btn pane-back" id="paneBack" title="Back to the sefer"><svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true"><path d="M12.5 4.5L7 10l5.5 5.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="he">חזרה</span></button>
+        <div class="pane-sels" dir="rtl">
+          <label class="pane-sel pane-s"><span class="he" id="paneSV">ספר</span><select id="paneS" aria-label="Sefer">${opts}</select></label>
+          <label class="pane-sel"><span class="he" id="paneCV">פרק</span><select id="paneC" aria-label="Perek"></select></label>
+          <label class="pane-sel"><span class="he" id="paneVV">פסוק</span><select id="paneV" aria-label="Pasuk"></select></label>
+        </div>
+        <span class="pane-sp"></span>
+        <button type="button" class="pane-btn" id="paneFull" title="Full screen — this pasuk in Pages" aria-label="Full screen">${iconFull}</button>
+        <button type="button" class="pane-btn" id="paneShrink" title="Back beside the page" aria-label="Back beside the page" hidden>${iconShrink}</button>
+        <button type="button" class="pane-btn pane-x" id="paneClose" title="Close" aria-label="Close">${iconX}</button>
+      </div>`);
+    const go = (h) => { if (location.hash === h) route(); else location.hash = h; };
+    $("#paneS").addEventListener("change", (e) => { e.target.blur(); go(chapterHash(e.target.value, 1)); });
+    $("#paneC").addEventListener("change", (e) => { e.target.blur(); const sl = $("#paneS").value, c = +e.target.value; if (readerState && readerState.slug === sl) goToPlace(sl, c, 1); else go(chapterHash(sl, c, 1)); });
+    $("#paneV").addEventListener("change", (e) => { e.target.blur(); const sl = $("#paneS").value, c = +$("#paneC").value, v = +e.target.value; if (readerState && (readerState.slug === sl || PG)) goToPlace(sl, c, v); else go(chapterHash(sl, c, v)); });
+    $("#paneBack").addEventListener("click", () => closePages());
+    $("#paneFull").addEventListener("click", () => paneFull(true));
+    $("#paneShrink").addEventListener("click", () => paneFull(false));
+    $("#paneClose").addEventListener("click", () => { try { window.parent.__tanachSplit.close(); } catch {} });
+    window.__tanachPane = { go: (x) => paneGo(x), setFull: (on) => paneFull(on, true) };
+    // a dvar Torah, a sheet, your favourites … opened from the pane open on the main page (the pane is the Tanach)
+    document.addEventListener("click", (e) => {
+      const a = e.target.closest('a[href^="#"]'); if (!a) return;
+      const h = a.getAttribute("href"), v = parseRoute(h).view;
+      if (/^(chapter|parsha|home)$/.test(v) || h === "#") return;
+      e.preventDefault(); e.stopPropagation(); closeDvarPopup();
+      try { window.parent.location.hash = h; if (PANE_FULL) window.parent.__tanachSplit.close(); } catch {}
+    }, true);
+    // the main page's changes (a favourite, a sheet …): taken in, nothing drawn again
+    window.addEventListener("storage", (e) => { if (!e.key || !e.key.startsWith("tanach:")) return; const k = e.key.slice(7); if (SYNCED[k] && k !== "settings" && k !== "last") cloudTookIn([k], true); });
+    let st = null; try { st = window.parent.__tanachSplit.ready(); } catch {}
+    if (st && st.full) { PANE_FULL = true; document.body.classList.add("pane-full"); paneBtns(); }
+    if (st && st.target) { const h = paneTarget(st.target); if (location.hash !== h) history.replaceState(null, "", location.pathname + location.search + h); }
+    else if (PANE_FULL) settings.view = "pages";
+    if (!location.hash || location.hash === "#") history.replaceState(null, "", location.pathname + location.search + chapterHash(ORDER[0], 1));
+  }
   // for checking the phrase matching from tests (no effect on the page)
   window.__tanachDebug = { findSources, commParts, commUnits, splitPhrases, alignPhrases, alignComment, sentencesOf, extractDH, heComm, boldSeq, unB, loadLex, lexMatrix, setLexW: (w) => { LEX_W = w; } };
   async function boot() {
     applySettings();
-    wireChrome();
+    wireChrome(); wireSplitBtn(); splitSize();
     $("#app").innerHTML = `<div class="loading">טוען…</div>`;
     try { INDEX = await fetchJSON("data/index.json"); }
     catch (e) { $("#app").innerHTML = `<div class="error-box"><p>Couldn't load the Tanach index.</p></div>`; return; }
     ORDER = INDEX.sections.flatMap((s) => s.groups.flatMap((g) => g.books));
     buildMarks();
     buildSedarim();
-    OFF.init = initOffline();
+    OFF.init = PANE ? Promise.resolve() : initOffline();
+    if (PANE) paneBoot();
     const back = takePlace();
     if (back) { pendingAnchor = { s: back.s, c: back.c, v: back.v, top: back.top, back: true }; suppressOpen = true; restoreSel = back.sel || null; }
     route();
