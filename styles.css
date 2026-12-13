@@ -2131,10 +2131,12 @@ body.scroll-reader .split-btn, body.pages-mode .split-btn, body.pane .split-btn 
 .split { position: fixed; z-index: 25; top: var(--topbar-h); right: 0; bottom: 0; width: var(--split-w); display: flex; background: var(--paper); border-left: 1px solid var(--rule); box-shadow: -8px 0 22px rgba(40, 25, 10, .08); }
 .split[hidden], body.scroll-reader .split:not(.full), body.pages-mode .split:not(.full) { display: none; }
 .split-frame { flex: 1; min-width: 0; border: 0; width: 100%; height: 100%; background: var(--paper); display: block; }
-.split-drag { flex: none; width: 14px; margin-left: -7px; margin-right: -7px; position: relative; z-index: 2; cursor: col-resize; touch-action: none; display: grid; place-items: center; outline: none; }
+.split-drag { flex: none; width: 24px; margin-left: -12px; margin-right: -12px; position: relative; z-index: 2; cursor: col-resize; touch-action: none; display: grid; place-items: center; outline: none; }
 .split-drag span { width: 5px; height: 52px; border-radius: 5px; background: var(--rule); box-shadow: 0 0 0 3px var(--paper); transition: background .15s; }
 .split-drag:hover span, .split-drag:focus-visible span, .split.dragging .split-drag span { background: var(--gold); }
-.split.dragging .split-frame { pointer-events: none; }
+.split.dragging .split-frame { pointer-events: none; position: absolute; right: 0; bottom: 0; }
+.split.dragging { overflow: hidden; }
+.split.dragging .split-drag span { transform: scaleY(1.15); }
 .split.dragging { user-select: none; -webkit-user-select: none; }
 /* the page makes room for it */
 body.split-on:not(.scroll-reader):not(.pages-mode):not(.split-full) #app, body.split-on:not(.scroll-reader):not(.pages-mode):not(.split-full) .site-footer { margin-right: var(--split-w); }
@@ -2146,7 +2148,7 @@ body.split-full { overflow: hidden; }
 /* phones: below the page */
 @media (max-width: 699px) {
   .split:not(.full) { top: auto; left: 0; width: auto; height: var(--split-h); flex-direction: column; border-left: 0; border-top: 1px solid var(--rule); box-shadow: 0 -8px 22px rgba(40, 25, 10, .08); }
-  .split:not(.full) .split-drag { width: auto; height: 16px; margin: -8px 0 -8px; cursor: row-resize; }
+  .split:not(.full) .split-drag { width: auto; height: 24px; margin: -12px 0 -12px; cursor: row-resize; }
   .split:not(.full) .split-drag span { width: 52px; height: 5px; }
   body.split-on:not(.scroll-reader):not(.pages-mode):not(.split-full) #app, body.split-on:not(.scroll-reader):not(.pages-mode):not(.split-full) .site-footer { margin-right: 0; }
   body.split-on:not(.scroll-reader):not(.pages-mode):not(.split-full) #app { padding-bottom: var(--split-h); }
@@ -2226,3 +2228,11 @@ body.pane:not(.pane-full) .pg-w { display: none; }
 .tag .sf-at.set { border-style: solid; background: var(--card); font-weight: 600; }
 .dv-meta .tagbox .tag .sf-atin { width: 7em; min-width: 0; flex: none; padding: 1px 6px !important; border: 1px solid var(--accent) !important; border-radius: 999px; background: var(--card) !important; font-size: .82rem; }
 .dc-tag.dc-sf { background: color-mix(in srgb, #3f7fbf 16%, transparent); }
+
+/* the editor's own cursor (the iPad showed none): a line in the site's colour, blinking; the browser's is clear */
+.dvar-edit { position: relative; }
+.dvar-edit #dvText { caret-color: transparent; }
+.dv-caret { position: absolute; left: 0; top: 0; width: 2px; border-radius: 1px; background: var(--accent); pointer-events: none; z-index: 3; will-change: transform; }
+.dv-caret[hidden] { display: none; }
+.dv-caret.blink { animation: dvblink 1.05s step-end infinite; }
+@keyframes dvblink { 0%, 55% { opacity: 1; } 56%, 100% { opacity: 0; } }

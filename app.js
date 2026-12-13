@@ -3998,8 +3998,63 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     ed.addEventListener("beforeinput", (e) => {
       if (e.inputType === "historyUndo") { e.preventDefault(); undo(); } else if (e.inputType === "historyRedo") { e.preventDefault(); redo(); }
     });
+    /* the cursor (the owner, 13 Dec 2026, twice: "there's no cursor when typing (vertical line)"): the iPad shows none
+       in this editor, so the editor draws its own — a line where the text cursor is, blinking, solid while you type — and
+       the browser's is made clear (CSS), so there is only ever one, the same everywhere */
+    const caretEl = document.createElement("div"); caretEl.className = "dv-caret"; caretEl.hidden = true; caretEl.setAttribute("aria-hidden", "true");
+    $(".dvar-edit", app).append(caretEl);
+    let caretRaf = 0;
+    const caretBox = (r) => {
+      const rs = r.getClientRects(); if (rs.length) { const x = rs[rs.length - 1]; if (x.height) return { x: x.left, y: x.top, h: x.height }; }
+      const n = r.startContainer, o = r.startOffset;
+      // (in text: the edge of the letter after it, or of the one before — the side that letter's way of writing puts it)
+      if (n.nodeType === 3 && n.data.length) {
+        const fwd = o < n.data.length, rr = document.createRange();
+        let k = fwd ? o : o - 1;
+        while (k > 0 && k < n.data.length - 1 && /[\u2066-\u2069\u200e\u200f]/.test(n.data[k])) k += fwd ? 1 : -1;
+        rr.setStart(n, k); rr.setEnd(n, k + 1);
+        const q = rr.getClientRects(), x = q.length ? q[fwd ? 0 : q.length - 1] : null;
+        if (x && x.height) {
+          const ch = n.data[k], rtl = /[\u0590-\u05FF\uFB1D-\uFB4F]/.test(ch) || (!/[A-Za-z0-9]/.test(ch) && getComputedStyle(n.parentElement).direction === "rtl");
+          return { x: fwd !== rtl ? x.left : x.right, y: x.top, h: x.height };
+        }
+      }
+      // (beside an element — a quote, a link: its edge)
+      const el = n.nodeType === 1 ? n.childNodes[o] || n.childNodes[o - 1] : null;
+      if (el && el.nodeType === 1 && el.nodeName !== "BR") {
+        const b = el.getBoundingClientRect();
+        if (b.height) { const before = el === n.childNodes[o], rtl = getComputedStyle(el).direction === "rtl"; return { x: before !== rtl ? b.left : b.right, y: b.top, h: b.height }; }
+      }
+      // (an empty line: where its text would start)
+      const blk = (n.nodeType === 1 ? n : n.parentElement).closest("p, li, h1, h2, h3, h4, blockquote, div, td, th") || ed;
+      const cs = getComputedStyle(blk), bb = blk.getBoundingClientRect(), fs = parseFloat(cs.fontSize) || 16, lh = parseFloat(cs.lineHeight) || fs * 1.5, rtl = cs.direction === "rtl";
+      return { x: rtl ? bb.right - (parseFloat(cs.paddingRight) || 0) : bb.left + (parseFloat(cs.paddingLeft) || 0), y: bb.top + (parseFloat(cs.paddingTop) || 0) + Math.max(0, (lh - fs * 1.25) / 2), h: fs * 1.25 };
+    };
+    const placeCaret = () => {
+      caretRaf = 0;
+      if (!caretEl.isConnected) return;
+      const sl = getSelection();
+      if (document.activeElement !== ed || !sl.rangeCount || !sl.isCollapsed || !ed.contains(sl.anchorNode)) { caretEl.hidden = true; return; }
+      let c = null; try { c = caretBox(sl.getRangeAt(0)); } catch {}
+      if (!c) { caretEl.hidden = true; return; }
+      const box = caretEl.parentElement.getBoundingClientRect();
+      caretEl.style.transform = `translate(${Math.round((c.x - box.left - 1) * 2) / 2}px, ${Math.round(c.y - box.top)}px)`;
+      caretEl.style.height = `${Math.max(12, Math.round(c.h))}px`;
+      caretEl.hidden = false;
+    };
+    const caretSoon = (typing) => {
+      if (typing) { caretEl.classList.remove("blink"); void caretEl.offsetWidth; }
+      caretEl.classList.add("blink");
+      if (!caretRaf) caretRaf = requestAnimationFrame(placeCaret);
+    };
+    ed.addEventListener("input", () => caretSoon(true));
+    ed.addEventListener("keydown", () => caretSoon(true));
+    ed.addEventListener("focus", () => caretSoon(true));
+    ed.addEventListener("blur", () => { caretEl.hidden = true; });
+    window.addEventListener("resize", function caretFit() { if (!caretEl.isConnected) { window.removeEventListener("resize", caretFit); return; } caretSoon(); });
     document.addEventListener("selectionchange", function keepRange() {
       if (!document.body.contains(ed)) { document.removeEventListener("selectionchange", keepRange); return; }
+      caretSoon(true);
       const sl = getSelection(); if (!sl.rangeCount || !ed.contains(sl.anchorNode)) return;
       if (sl.isCollapsed && Date.now() - toolAt < 700 && lastRange && !lastRange.collapsed) return;   // (a tap on the toolbar took the selection away: the words stay chosen)
       lastRange = sl.getRangeAt(0).cloneRange();
@@ -9878,18 +9933,29 @@ ${d.text.slice(0, 16000)}`;
     el.innerHTML = `<div class="split-drag" role="separator" aria-label="Drag to make it wider or narrower" title="Drag to make it wider or narrower"><span></span></div><iframe class="split-frame" title="The Tanach, beside" src="about:blank"></iframe>`;
     document.body.append(el);
     SPLIT.el = el; SPLIT.frame = $("iframe", el);
-    // its size: dragged (the frame takes no part in the drag, so the pointer is never lost over it)
+    /* its size, dragged (the owner: "make changing size of sidebar smoother"): while you drag only the pane's edge moves —
+       a frame each, the Tanach inside held at its size and the page beside left as it is — and both are laid out once,
+       when you let go (the frame takes no part in the drag, so the pointer is never lost over it) */
     const drag = $(".split-drag", el);
-    let on = false;
+    let on = false, raf = 0;
     const narrow = () => innerWidth < 700;
-    drag.addEventListener("pointerdown", (e) => { on = true; drag.setPointerCapture(e.pointerId); el.classList.add("dragging"); e.preventDefault(); });
+    drag.addEventListener("pointerdown", (e) => {
+      on = true; drag.setPointerCapture(e.pointerId); e.preventDefault();
+      const fb = SPLIT.frame.getBoundingClientRect();
+      SPLIT.frame.style.width = fb.width + "px"; SPLIT.frame.style.height = fb.height + "px";
+      el.classList.add("dragging");
+    });
     drag.addEventListener("pointermove", (e) => {
       if (!on) return;
       if (narrow()) { const f = Math.min(0.8, Math.max(0.25, (innerHeight - e.clientY) / innerHeight)); settings.splitH = Math.round(f * 1000) / 1000; }
       else { const f = Math.min(0.75, Math.max(0.25, (innerWidth - e.clientX) / innerWidth)); settings.splitW = Math.round(f * 1000) / 1000; }
-      splitSize();
+      if (!raf) raf = requestAnimationFrame(() => { raf = 0; if (narrow()) el.style.height = `${settings.splitH * 100}vh`; else el.style.width = `${settings.splitW * 100}vw`; });
     });
-    const up = () => { if (!on) return; on = false; el.classList.remove("dragging"); saveSettings(); };
+    const up = () => {
+      if (!on) return; on = false; cancelAnimationFrame(raf); raf = 0;
+      el.classList.remove("dragging"); el.style.width = el.style.height = SPLIT.frame.style.width = SPLIT.frame.style.height = "";
+      splitSize(); saveSettings();
+    };
     drag.addEventListener("pointerup", up); drag.addEventListener("pointercancel", up);
     drag.addEventListener("keydown", (e) => {
       const d = e.key === "ArrowLeft" || e.key === "ArrowUp" ? 0.04 : e.key === "ArrowRight" || e.key === "ArrowDown" ? -0.04 : 0; if (!d) return;
@@ -10017,6 +10083,8 @@ ${d.text.slice(0, 16000)}`;
   }
   function paneBoot() {
     document.body.classList.add("pane");
+    // (its scrolling is its own: reaching its top or end doesn't scroll the page beside — the owner, 13 Dec 2026)
+    document.documentElement.style.overscrollBehavior = "contain"; document.body.style.overscrollBehavior = "contain";
     const opts = INDEX.sections.map((sec) => `<optgroup label="${esc(sec.he || sec.en)}">${sec.groups.flatMap((g) => g.books).map((sl) => `<option value="${sl}">${esc(book(sl).he)}</option>`).join("")}</optgroup>`).join("");
     $(".topbar").insertAdjacentHTML("beforeend", `<div class="pane-bar">
         <button type="button" class="pane-btn pane-back" id="paneBack" title="Back to the sefer"><svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true"><path d="M12.5 4.5L7 10l5.5 5.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="he">חזרה</span></button>
