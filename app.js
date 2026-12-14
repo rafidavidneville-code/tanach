@@ -4836,8 +4836,26 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
        as it has a title, a Rabbi, a parsha or a sefer; before that, a draft kept on this device that comes back when you
        start a new one). "Undo all changes" puts back what it was when you opened it. Done finishes it: its sources looked
        for once more, its summary, its page. */
-    // the tools stay stuck right under the Back · Editing · Done bar (they had slid under it — undo and redo with them)
+    /* one stuck bar: the editing tools (B I U, the tabs, Link, undo and redo) are part of the Back · Editing · Done bar at
+       the top (the owner, 14 Dec 2026: "move to stuck top bar the editing stuck bar eg B I U, and undo and redo arrows")
+       — always there, to the end of the page */
     const topBar = $(".dvar-edit .dvar-top", app);
+    if (topBar) topBar.appendChild(tools);
+    /* …and still there with the iPad's keyboard up: Safari then moves what you see down the page under the bars it
+       keeps fixed to the page; they are moved down with it while you write */
+    const vvp = window.visualViewport;
+    if (vvp) {
+      const vv = vvp; let vvRaf = 0;
+      const vvFix = () => {
+        vvRaf = 0;
+        if (!ed.isConnected) { vv.removeEventListener("scroll", vvOn); vv.removeEventListener("resize", vvOn); document.documentElement.style.removeProperty("--vv-top"); return; }
+        const a = document.activeElement, y = a && app.contains(a) && (a === ed || a.matches("input, textarea, select, [contenteditable]")) ? Math.max(0, Math.round(vv.offsetTop)) : 0;
+        document.documentElement.style.setProperty("--vv-top", y + "px");
+      };
+      const vvOn = () => { if (!vvRaf) vvRaf = requestAnimationFrame(vvFix); };
+      vv.addEventListener("scroll", vvOn); vv.addEventListener("resize", vvOn);
+      app.addEventListener("focusin", vvOn); app.addEventListener("focusout", () => setTimeout(vvOn, 60));
+    }
     if (topBar && window.ResizeObserver) new ResizeObserver(() => { if (topBar.isConnected) $(".dvar-edit", app).style.setProperty("--dvtop-h", topBar.offsetHeight + "px"); }).observe(topBar);
     const titleEl = $("#dvTitle"), perekEl = $("#dvPerek"), pasukEl = $("#dvPasuk"), introEl = $("#dvIntro"), savedEl = $(".dv-saved", app), headEl = $(".dv-h", app), undoAllB = $(".dv-undoall", app);
     let saved = d, autoT = 0, lastSig = "", savedAt = 0, ready = false;

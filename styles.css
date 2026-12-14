@@ -2332,3 +2332,9 @@ button.acct-back:hover { color: var(--accent); }
 .dv-openlink { position: absolute; left: 0; top: 0; z-index: 7; display: inline-flex; align-items: center; gap: 5px; padding: 4px 11px; border-radius: 999px; border: 1px solid var(--accent); background: var(--card); color: var(--accent); font: inherit; font-size: .82rem; white-space: nowrap; box-shadow: 0 2px 10px rgba(60, 40, 20, .16); cursor: pointer; }
 .dv-openlink[hidden] { display: none; }
 .dv-openlink .he { font-family: var(--f-he-display); }
+/* one stuck bar at the top: Back · Editing · Done, and under it the editing tools (the owner, 14 Dec 2026) */
+.dvar-edit .dvar-top { flex-wrap: wrap; row-gap: 0; border-bottom: 1px solid var(--rule-2); box-shadow: 0 8px 14px -12px rgba(60, 40, 20, .35); margin-bottom: 10px; }
+.dvar-edit .dvar-top > .dv-tools.dv-tools { flex: 1 1 100%; order: 10; position: static; top: auto; margin: 6px 0 0; padding: 6px 0 2px; border: 0; border-top: 1px solid var(--rule-2); border-radius: 0; background: transparent; box-shadow: none; z-index: auto; }
+.dvar-edit .dv-doc { padding-top: 4px; }
+/* with the iPad's keyboard up, the bars kept where you can see them */
+html:has(.dvar-edit) .topbar, .dvar-edit .dvar-top { translate: 0 var(--vv-top, 0px); }
