@@ -2338,3 +2338,12 @@ button.acct-back:hover { color: var(--accent); }
 .dvar-edit .dv-doc { padding-top: 4px; }
 /* with the iPad's keyboard up, the bars kept where you can see them */
 html:has(.dvar-edit) .topbar, .dvar-edit .dvar-top { translate: 0 var(--vv-top, 0px); }
+/* the toolbar's Quote button is a .dv-q too: not cut short like a quotation in the sources list */
+.dv-tools .dv-q { max-width: none; overflow: visible; text-overflow: clip; flex: none; }
+.dv-tools .dv-pane > *, .dv-tools .dv-pane .dv-grp > * { flex-shrink: 0; }
+/* shorter words on a phone, so the Quotes tab fits */
+.dv-tools .dv-sm { display: none; }
+@media (max-width: 600px) { .dv-tools .dv-lg { display: none; } .dv-tools .dv-sm { display: inline; } .dv-tools .dv-grp-q .dv-q { padding: 0 6px; } .dv-tools .dv-qauto { padding: 0 9px; gap: 4px; } }
+@media (max-width: 600px) {
+  .dv-tools .dv-pane[data-pane="q"] { flex-wrap: wrap; overflow: visible; row-gap: 6px; -webkit-mask-image: none; mask-image: none; padding-inline-end: 0 !important; }
+}
