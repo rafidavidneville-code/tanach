@@ -2400,3 +2400,4 @@ html:has(.dt-pop), html:has(.dt-pop) body { overflow: hidden; overscroll-behavio
 .sp-head { flex-wrap: nowrap; min-width: 0; white-space: nowrap; }
 .sp-head .sp-loc { min-width: 0; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; }
 .sp-head .sp-refen { margin: 0 auto 0 0; padding-left: 4px; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: .8rem; color: var(--ink-3); }
+@media (max-width: 480px) { .sp-head .sp-refen { display: none; } }
