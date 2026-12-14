@@ -5051,24 +5051,58 @@ ${d.text.slice(0, 16000)}`;
       const d = sheetItemData(it, true), first = settings.linkOpen === "full" ? "full" : "split";
       const btn = (k) => k === "split" ? `<button type="button" class="sp-go sp-beside${first === "split" ? " sp-first" : ""}" data-open="split">${iconSplit}<span>Open beside</span></button>` : `<button type="button" class="sp-go sp-full${first === "full" ? " sp-first" : ""}" data-open="full">${iconFull}<span>Full screen</span></button>`;
       $(".sp-card", pop).innerHTML = `<button type="button" class="dtp-x" aria-label="Close">${iconX}</button>
-        ${d ? `<div class="sp-head" dir="rtl"><span class="sh-badge">${esc(d.badge || "")}</span><span class="sp-loc">${esc(d.loc || d.ref || "")}</span></div>
-          <div class="sp-refen">${esc(d.refEn || "")}</div>
+        ${d ? `<div class="sp-head" dir="rtl"><span class="sh-badge">${esc(d.badge || "")}</span><span class="sp-loc">${esc(d.loc || d.ref || "")}</span>${d.refEn ? `<span class="sp-refen" dir="ltr">${esc(d.refEn)}</span>` : ""}</div>
           <div class="sp-body${it.k !== "p" ? " sp-comm" : ""}">${d.rows.map((r) => `<div class="sp-row">${r.n ? `<span class="sp-n">${esc(r.n)}</span>` : ""}<div class="sp-he" dir="rtl" lang="he">${r.he}</div>${r.en ? `<div class="sp-en" dir="auto">${r.en}</div>` : ""}</div>`).join("")}</div>`
         : `<p class="dv-note">${esc(srcLabel(x)[0])} — couldn't be loaded.</p>`}
-        <div class="sp-acts">${first === "split" ? btn("split") + btn("full") : btn("full") + btn("split")}</div>
-        <div class="sp-pref"><span>Links open</span><div class="seg sp-seg"><button type="button" data-lo="split" class="${first === "split" ? "on" : ""}">Beside first</button><button type="button" data-lo="full" class="${first === "full" ? "on" : ""}">Full screen</button></div></div>`;
+        <div class="sp-acts">${d ? `<button type="button" class="sp-go sp-copy">${iconCopy}<span>Copy</span></button>` : ""}${first === "split" ? btn("split") + btn("full") : btn("full") + btn("split")}</div>
+`;   // (which comes first is set in Settings — "Links in divrei Torah and sheets")
     };
     try { await sheetLoad([it]); } catch {}
     if (!pop.isConnected) return;
     draw();
+    /* Copy: the whole of it, as the site copies — its reference, the Hebrew and (as Copying is set) the English (the owner,
+       14 Dec 2026: "when tapping on a link opens a pasuk / meforash pop up it should allow you to copy the whole thing").
+       What it needs is loaded now, so the copy itself happens inside the tap (iPhone). */
+    const cm = it.k === "c" ? commMeta(it.cid) : null;
+    const loads = Promise.allSettled([loadText(it.s), cm ? loadComm(it.cid, it.s) : null, cm && cm.enDir ? loadCommEn(it.cid, it.s) : null, cm && cm.midrash ? fetchJSON(msecUrl(it.s)) : null]);
+    const units = () => {
+      if (it.k === "c") return [{ kind: "comm", cid: it.cid, s: it.s, c: it.c, v: it.v, i: it.i, heSel: null, enSel: null }];
+      if (it.k !== "p") return null;
+      const b = INDEX.books[it.s], out = [], c2 = it.c2 || it.c, v2 = it.v2 || it.v;
+      for (let c = it.c, v = it.v; (c < c2 || (c === c2 && v <= v2)) && out.length < 300;) {
+        out.push({ kind: "verse", s: it.s, c, v, heSel: null, enSel: null });
+        if (++v > ((b.verses || [])[c - 1] || 0)) { c++; v = 1; }
+      }
+      return out;
+    };
+    const copyAll = () => {
+      const u = units();
+      if (u) { try { copyBlocks(buildBlocks(u)); return; } catch {} }
+      // (an introduction's paragraph: as shown)
+      const card = $(".sp-card", pop), head = $(".sp-head", card), body = $(".sp-body", card); if (!body) return;
+      const plain = [head ? head.innerText.trim() : "", ...$$(".sp-row", body).map((r) => r.innerText.trim())].filter(Boolean).join("\n\n");
+      writeClipboard({ html: (head ? `<p dir="rtl"><b>${esc(head.innerText.trim())}</b></p>` : "") + body.innerHTML, plain }).then((ok) => toast(ok ? "Copied" : "Couldn't reach the clipboard"));
+    };
     pop.addEventListener("click", (e) => {
       if (e.target === pop || e.target.closest(".dtp-x")) { closeDvarPopup(); return; }
+      if (e.target.closest(".sp-copy")) { copyAll(); return; }
       const lo = e.target.closest("[data-lo]"); if (lo) { settings.linkOpen = lo.dataset.lo; saveSettings(); draw(); return; }
       const go = e.target.closest("[data-open]"); if (!go) return;
       closeDvarPopup(); splitOpen(x, { full: go.dataset.open === "full" });
     });
   }
   function closeDvarPopup() { $$(".dt-pop").forEach((x) => x.remove()); }
+  // (nothing behind a popup moves: a drag outside the popup's own scrolling text goes nowhere — iPad Safari passes it on)
+  document.addEventListener("touchmove", (e) => {
+    if (!document.querySelector(".dt-pop")) return;
+    const sc = e.target.closest && e.target.closest(".sp-body, .dtp-card, .cmp-he, .cmp-en, .cmp-cols");
+    if (!sc || sc.scrollHeight <= sc.clientHeight) e.preventDefault();
+  }, { passive: false });
+  document.addEventListener("wheel", (e) => {
+    if (!document.querySelector(".dt-pop")) return;
+    const sc = e.target.closest && e.target.closest(".sp-body, .dtp-card, .cmp-he, .cmp-en, .cmp-cols");
+    if (!sc || sc.scrollHeight <= sc.clientHeight) e.preventDefault();
+  }, { passive: false });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && $(".dt-pop")) { closeDvarPopup(); e.stopImmediatePropagation(); } });
   document.addEventListener("click", (e) => { const b = e.target.closest(".dt-chip [data-dt], .pg-dt"); if (!b) return; e.preventDefault(); e.stopPropagation(); dvarPopup((b.dataset.dts || b.dataset.dt).split(",")); }, true);
 
@@ -10505,7 +10539,7 @@ ${d.text.slice(0, 16000)}`;
     if (!location.hash || location.hash === "#") history.replaceState(null, "", location.pathname + location.search + chapterHash(ORDER[0], 1));
   }
   // for checking the phrase matching from tests (no effect on the page)
-  window.__tanachDebug = { findSources, commParts, commUnits, splitPhrases, alignPhrases, alignComment, sentencesOf, extractDH, heComm, boldSeq, unB, loadLex, lexMatrix, setLexW: (w) => { LEX_W = w; } };
+  window.__tanachDebug = { findSources, srcPopup, commParts, commUnits, splitPhrases, alignPhrases, alignComment, sentencesOf, extractDH, heComm, boldSeq, unB, loadLex, lexMatrix, setLexW: (w) => { LEX_W = w; } };
   async function boot() {
     applySettings();
     wireChrome(); wireSplitBtn(); splitSize();

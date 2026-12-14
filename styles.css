@@ -2386,3 +2386,17 @@ body.pane.pane-full .pane-fullbtns { display: inline-flex; }
   .dvar-edit .dvar-top .dv-all .dv-pane[data-pane="he"] .dv-grp { flex-wrap: wrap; border-radius: 14px; }
 }
 @media (max-width: 600px) { .dvar-edit .dvar-top .dv-all .dv-pane[data-pane="he"] .dv-grp { display: flex; flex-wrap: wrap; max-width: 100%; } }
+/* popups: the page behind stays still, and the popup fits on the screen (the owner, 14 Dec 2026) — the text inside
+   scrolls, its buttons always in view */
+html:has(.dt-pop), html:has(.dt-pop) body { overflow: hidden; overscroll-behavior: none; }
+.dt-pop { overscroll-behavior: contain; touch-action: none; }
+.dt-pop .dtp-card { touch-action: pan-y; overscroll-behavior: contain; max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); }
+.dt-pop .sp-card { display: flex; flex-direction: column; overflow: hidden; }
+.dt-pop .sp-card > * { flex: none; }
+.dt-pop .sp-card > .sp-body { flex: 1 1 auto; min-height: 60px; max-height: none; }
+.sp-acts { flex-wrap: wrap; }
+.sp-go.sp-copy { border-color: var(--rule); color: var(--ink-2); }
+/* the popup's reference on one line: badge · the Hebrew place · the English, cut short with … if it must be */
+.sp-head { flex-wrap: nowrap; min-width: 0; white-space: nowrap; }
+.sp-head .sp-loc { min-width: 0; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; }
+.sp-head .sp-refen { margin: 0 auto 0 0; padding-left: 4px; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: .8rem; color: var(--ink-3); }
