@@ -2336,7 +2336,7 @@ html:has(.dvar-edit) .topbar, .dvar-edit .dvar-top { translate: 0 var(--vv-top, 
 .topbar-actions { flex: 1 1 0; min-width: max-content; justify-content: flex-end; }
 .topbar .nav-center { margin: 0; flex: 0 1 auto; }
 body.pane.pane-full .pane-bar { display: none !important; }
-.pane-fullbtns { display: none; align-items: center; gap: 2px; margin-left: 4px; }
+.pane-fullbtns { display: none; align-items: center; gap: 2px; margin-right: 6px; }
 body.pane.pane-full .pane-fullbtns { display: inline-flex; }
 
 /* ── the editing row: one bar under the site's (the owner, 14 Dec 2026: "four top bars are stuck when editing, make this

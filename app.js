@@ -10425,13 +10425,9 @@ ${d.text.slice(0, 16000)}`;
     if (!quiet) try { window.parent.__tanachSplit.full(on); } catch {}
     /* full screen is the site's regular Scroll at the same place, with minimise and close (the owner, 14 Dec 2026);
        minimised, the pane is as it was (Pages laid out again down the pane if it's in Pages) */
-    if (on) {
-      paneBefore = { view: settings.view };
-      if (PG) closePages();
-    } else {
-      paneBefore = null;
-      if (PG) pagerRefresh(pagerSpot(), false);
-    }
+    // (the mode kept — Scroll stays Scroll, Pages stays Pages, laid out for its new size; the owner, 14 Dec 2026)
+    paneBefore = on ? { view: settings.view } : null;
+    if (PG) pagerRefresh(pagerSpot(), false);
   }
   function paneBtns() {
     const f = $("#paneFull"), k = $("#paneShrink"); if (!f) return;
@@ -10474,10 +10470,10 @@ ${d.text.slice(0, 16000)}`;
     $("#paneC").addEventListener("click", () => openPicker($("#paneS").value));
     $("#paneV").addEventListener("change", (e) => { e.target.blur(); const sl = $("#paneS").value, c = +$("#paneC").dataset.c || 1, v = +e.target.value; if (readerState && (readerState.slug === sl || PG)) goToPlace(sl, c, v); else go(chapterHash(sl, c, v)); });
     $("#paneBack").addEventListener("click", () => closePages());
-    // full screen: minimise and close at the end of the site's own buttons (so the middle stays in the middle)
-    const acts = $(".topbar-actions");
+    // full screen: minimise and close at the bar's left, where the site's name is (so the middle stays in the middle)
+    const acts = $(".tb-left");
     if (acts) {
-      acts.insertAdjacentHTML("beforeend", `<span class="pane-fullbtns"><button type="button" class="icon-btn" id="paneShrink2" title="Back to the split screen" aria-label="Back to the split screen">${$("#paneShrink").innerHTML}</button><button type="button" class="icon-btn" id="paneClose2" title="Close" aria-label="Close">${$("#paneClose").innerHTML}</button></span>`);
+      acts.insertAdjacentHTML("afterbegin", `<span class="pane-fullbtns"><button type="button" class="icon-btn" id="paneShrink2" title="Back to the split screen" aria-label="Back to the split screen">${$("#paneShrink").innerHTML}</button><button type="button" class="icon-btn" id="paneClose2" title="Close" aria-label="Close">${$("#paneClose").innerHTML}</button></span>`);
       $("#paneShrink2").addEventListener("click", () => $("#paneShrink").click());
       $("#paneClose2").addEventListener("click", () => $("#paneClose").click());
     }
