@@ -90,7 +90,8 @@
   const store = {
     get(k, d) { try { const v = localStorage.getItem("tanach:" + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
     set(k, v) {
-      if (PANE && (k === "settings" || k === "last")) return;   // (the pane's view and place are its own)
+      if (PANE && k === "settings") return;                     // (the pane's view is its own; its place is Continue reading too —
+                                                                 //  the owner, 14 Dec 2026: "the last place you read should go to continue reading")
       let prev = null; try { prev = localStorage.getItem("tanach:" + k); } catch {}
       try { localStorage.setItem("tanach:" + k, JSON.stringify(v)); } catch {}
       if (PANE) { try { window.parent.postMessage({ tanachPane: "wrote", k, prev }, location.origin); } catch {} return; }   // (the main page sends it on)
@@ -563,8 +564,13 @@
     b.title = t.label + (BACKS.length > 1 ? ` (and ${BACKS.length - 1} more step${BACKS.length > 2 ? "s" : ""} back)` : "");
     b.hidden = false;
   }
+  /* from any page but Home and the reader, a place in Tanach — a perek from "Choose a sefer", a favourite — opens in the
+     split screen first (the owner, 14 Dec 2026: "whenever opening choose a Sefer or clicking on a favourite pasuk, from
+     anywhere except the homescreen, it should open in split screen first") */
+  const splitFirst = () => !PANE && !!current && !["chapter", "parsha", "home"].includes(current.view);
   /* opening a source from these pages: Scroll (a meforash other than Rashi only shows in Pages) */
   function openSource(x) {
+    if (splitFirst()) { splitOpen(x.kind === "intro" ? Object.assign({}, x, { k: "i" }) : x); return; }
     noteBack();
     if (x.kind === "intro" || x.k === "i") {
       settings.view = "pages"; saveSettings();
@@ -3856,7 +3862,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     }
     return root;
   }
-  let DV_TAB = "fmt";                                            // (the editor's tools last shown)
+  let DV_TAB = null;                                             // (the editor's tools box open, if any)
   function renderDvarEdit(id) {
     leavePages(); setPicker(null); divreiReady();
     const d = id ? divrei.find((x) => x.id === id) : null, app = $("#app");
@@ -3897,32 +3903,34 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
           <div class="dv-doc">
           <div class="dv-tools" role="toolbar" aria-label="Editing">
             <div class="dv-row dv-tabrow">
-              <div class="dv-tabs" role="tablist" aria-label="Kinds of tools">
-                <button type="button" role="tab" class="dv-tab" data-tab="fmt" aria-selected="false">Format <span class="he">עיצוב</span></button>
-                <button type="button" role="tab" class="dv-tab" data-tab="q" aria-selected="false">Quotes <span class="he">ציטוט</span></button>
-                <button type="button" role="tab" class="dv-tab" data-tab="he" aria-selected="false">Hebrew <span class="he">עברית</span></button>
-                <button type="button" role="tab" class="dv-tab" data-tab="file" aria-selected="false">File <span class="he">קובץ</span></button>
+              <span class="dv-biu"><span class="dv-grp" role="group" aria-label="Bold, italic, underline"><button type="button" data-cmd="bold" aria-label="Bold" title="Bold (⌘B)"><b>B</b></button><button type="button" data-cmd="italic" aria-label="Italic" title="Italic (⌘I)"><i>I</i></button><button type="button" data-cmd="underline" aria-label="Underline" title="Underline (⌘U)"><u>U</u></button></span></span>
+              <div class="dv-tabs" role="group" aria-label="More tools">
+                <button type="button" class="dv-tab" data-tab="fmt" aria-expanded="false" aria-haspopup="true" title="Subheading, alignment, lists"><span class="dv-ti">Aa</span><span class="dv-tl"> More</span><span class="dv-cv">▾</span></button>
+                <button type="button" class="dv-tab" data-tab="q" aria-expanded="false" aria-haspopup="true" title="Quotes — red and bold"><span class="dv-ti">❝</span><span class="dv-tl"> Quotes</span><span class="dv-cv">▾</span></button>
+                <button type="button" class="dv-tab" data-tab="he" aria-expanded="false" aria-haspopup="true" title="Hebrew: transliterations, replace, your dictionary"><span class="dv-ti">א</span><span class="dv-tl"> Hebrew</span><span class="dv-cv">▾</span></button>
+                <button type="button" class="dv-tab" data-tab="file" aria-expanded="false" aria-haspopup="true" title="Upload a file"><span class="dv-ti">⬆</span><span class="dv-tl"> File</span><span class="dv-cv">▾</span></button>
               </div>
               <span class="dv-tsp"></span>
               <span class="dv-side"><button type="button" class="dv-act dv-linksel" disabled title="Select words in the text, then link them to a pasuk, a meforash or another dvar Torah">🔗<span class="dv-lbl"> Link</span></button>
               <span class="dv-grp dv-hist"><button type="button" class="dv-undo" data-hist="undo" aria-label="Undo" title="Undo (⌘Z)" disabled>↶</button><button type="button" class="dv-redo" data-hist="redo" aria-label="Redo" title="Redo (⇧⌘Z)" disabled>↷</button></span></span>
             </div>
-            <div class="dv-row dv-pane" data-pane="fmt" role="tabpanel">
-              <span class="dv-grp"><button type="button" data-cmd="bold" aria-label="Bold" title="Bold (⌘B)"><b>B</b></button><button type="button" data-cmd="italic" aria-label="Italic" title="Italic (⌘I)"><i>I</i></button><button type="button" data-cmd="underline" aria-label="Underline" title="Underline (⌘U)"><u>U</u></button></span>
+            <div class="dv-panes">
+            <div class="dv-row dv-pane" data-pane="fmt" role="group" data-label="Format · עיצוב" hidden>
               <span class="dv-grp"><button type="button" class="dv-subh" data-blk="h3" title="A subheading — bold and a little larger than the text (tap again for ordinary text)"><b class="dv-hi">H</b> Subheading</button></span>
               <span class="dv-grp" role="group" aria-label="Alignment"><button type="button" data-al="l" aria-label="Align left" title="Align left">${iconAlL}</button><button type="button" data-al="c" aria-label="Centre" title="Centre">${iconAlC}</button><button type="button" data-al="r" aria-label="Align right" title="Align right">${iconAlR}</button></span>
               <span class="dv-grp" role="group" aria-label="Lists"><button type="button" data-cmd="insertUnorderedList" aria-label="Bulleted list" title="Bulleted list">${iconUl}</button><button type="button" data-cmd="insertOrderedList" aria-label="Numbered list" title="Numbered list">${iconOl}</button><button type="button" data-ind="-1" aria-label="Make the list item less deep" title="Less deep">⇤</button><button type="button" data-ind="1" aria-label="Make the list item deeper" title="Deeper (a list inside the list)">⇥</button></span>
             </div>
-            <div class="dv-row dv-pane" data-pane="q" role="tabpanel" hidden>
+            <div class="dv-row dv-pane" data-pane="q" role="group" data-label="Quotes · ציטוט" hidden>
               <span class="dv-grp dv-grp-q" role="group" aria-label="Quotes"><button type="button" class="dv-q" data-q="sel" title="Make the selected words a quote — red and bold — or no longer one" aria-label="Quote: the selected words red and bold"><span class="dv-qi">❝</span> <span class="dv-lg">Quote the selected words</span><span class="dv-sm">Quote selection</span></button><button type="button" class="dv-q" data-q="he" title="Make every Hebrew word a quote (not the transliterations)" aria-label="Make all the Hebrew quotes"><span class="dv-lg">All the Hebrew</span><span class="dv-sm">All Hebrew</span></button></span>
               <label class="dv-qauto dv-chip" title="Quote the Hebrew by itself whenever you paste, add a file or save (not transliterations; Hebrew you take out of a quote stays out)"><input type="checkbox" class="dv-qauto-in"${quoteAuto() ? " checked" : ""}> <span class="dv-lg">By itself, as I paste</span><span class="dv-sm">Auto</span></label>
             </div>
-            <div class="dv-row dv-pane" data-pane="he" role="tabpanel" hidden>
+            <div class="dv-row dv-pane" data-pane="he" role="group" data-label="Hebrew · עברית" hidden>
               <span class="dv-grp dv-grp-act" role="group" aria-label="Hebrew"><button type="button" class="dv-act dv-tlit" title="Write transliterated words (Shabbos, Bereishis, Moshe…) in Hebrew">א Transliterations → Hebrew</button><button type="button" class="dv-act dv-repl" title="Replace a word (typed or selected) everywhere in it — with Hebrew, and keep it in your dictionary if you like">⇄ Replace</button><button type="button" class="dv-act dv-dict" title="Your dictionary: the words you write in English letters and their Hebrew">📖 Dictionary</button></span>
             </div>
-            <div class="dv-row dv-pane" data-pane="file" role="tabpanel" hidden>
+            <div class="dv-row dv-pane" data-pane="file" role="group" data-label="File · קובץ" hidden>
               <label class="dv-act dv-file" title="Word (.docx), RTF or text">⬆ Upload a file<input type="file" accept=".docx,.rtf,.txt,.md,.html,.htm,text/plain,text/rtf,text/html,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden></label>
               <span class="dv-pnote">Word, RTF, text or a web page — added at the end (or as the text, if it's empty), with its bold, lists and tables</span>
+            </div>
             </div>
           </div>
           <div class="dv-panel" hidden></div>
@@ -4278,12 +4286,31 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     const keepSel = (e) => { if (e.target.closest("[data-cmd], [data-hist], [data-al], [data-blk], [data-ind], [data-q], .dv-linksel, .dv-repl, .dv-tab")) e.preventDefault(); };
     // (the owner, 13 Dec 2026: "separate edit options on the top bar into categories so not all are always visible") —
     // Format · Quotes · Hebrew · File, one at a time, the last one used coming back; Link and undo always there
+    /* two bars stuck at the top, not four (the owner, 14 Dec 2026: "four top bars are stuck when editing, make this two
+       without losing any of the options"): the site's, and one editing row — Back · B I U · More ▾ Quotes ▾ Hebrew ▾ File ▾
+       · Link · undo · redo · Done; each ▾ opens its tools in a small box under it, which closes when you write on, tap
+       elsewhere or press Esc */
+    const phoneBar = () => matchMedia("(max-width: 600px)").matches;
     const showTab = (k) => {
-      DV_TAB = k;
-      $$(".dv-tab", tools).forEach((b) => { const on = b.dataset.tab === k; b.classList.toggle("on", on); b.setAttribute("aria-selected", String(on)); });
-      $$(".dv-pane", tools).forEach((p) => { p.hidden = p.dataset.pane !== k; });
+      DV_TAB = k || null;
+      $$(".dv-tab", tools).forEach((b) => { const on = b.dataset.tab === k; b.classList.toggle("on", on); b.setAttribute("aria-expanded", String(on)); });
+      // (on a phone the one ▾ opens all four kinds of tools in one box, so Link, undo, redo and Done keep their place)
+      const all = !!k && phoneBar(); tools.classList.toggle("dv-all", all);
+      $$(".dv-pane", tools).forEach((p) => { p.hidden = !all && p.dataset.pane !== k; });
+      if (all) return;
+      const pane = k && $(`.dv-pane[data-pane="${k}"]`, tools), tab = k && $(`.dv-tab[data-tab="${k}"]`, tools), bar = tools.closest(".dvar-top");
+      if (pane && tab && bar) {
+        const br = bar.getBoundingClientRect(), tr = tab.getBoundingClientRect();
+        pane.style.left = "0px";
+        const w = pane.offsetWidth;
+        pane.style.left = Math.round(Math.max(0, Math.min(br.width - w, tr.left - br.left))) + "px";
+      }
     };
-    showTab(DV_TAB);
+    showTab(null);
+    const closeTab = () => { if (DV_TAB) showTab(null); };
+    document.addEventListener("pointerdown", (e) => { if (DV_TAB && tools.isConnected && !e.target.closest(".dv-tools, .dv-panel")) closeTab(); }, true);
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && DV_TAB && tools.isConnected) closeTab(); });
+    ed.addEventListener("keydown", closeTab);
     tools.addEventListener("mousedown", keepSel); tools.addEventListener("pointerdown", keepSel);
     ["touchstart", "pointerdown", "mousedown"].forEach((ev) => tools.addEventListener(ev, () => { toolAt = Date.now(); }, { capture: true, passive: true }));
     tools.addEventListener("click", (e) => {
@@ -4299,7 +4326,8 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
         }
         changed(); commit(); return;
       }
-      const tb = e.target.closest(".dv-tab"); if (tb) { showTab(tb.dataset.tab); return; }
+      const tb = e.target.closest(".dv-tab"); if (tb) { showTab(DV_TAB === tb.dataset.tab ? null : tb.dataset.tab); return; }
+      if (e.target.closest('.dv-pane[data-pane="he"] button, .dv-pane[data-pane="file"] label')) setTimeout(closeTab, 0);   // (its own sheet opens)
       const al = e.target.closest("[data-al]"), bk = e.target.closest("[data-blk]");
       if (al || bk) { commit(); backToSel(); if (al ? alignTo(al.dataset.al) : toggleSub()) { fixIsoDirs(ed); changed(); commit(); toolState(); } return; }
       const c = e.target.closest("[data-cmd]"), n = e.target.closest("[data-ind]");
@@ -4840,7 +4868,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
        the top (the owner, 14 Dec 2026: "move to stuck top bar the editing stuck bar eg B I U, and undo and redo arrows")
        — always there, to the end of the page */
     const topBar = $(".dvar-edit .dvar-top", app);
-    if (topBar) topBar.appendChild(tools);
+    if (topBar) topBar.insertBefore(tools, $(".dv-h", topBar));
     /* …and still there with the iPad's keyboard up: Safari then moves what you see down the page under the bars it
        keeps fixed to the page; they are moved down with it while you write */
     const vvp = window.visualViewport;
@@ -8084,7 +8112,7 @@ ${d.text.slice(0, 16000)}`;
 
   /* remember the pasuk at the top of the screen for "Continue reading" */
   function saveLast(pos) {
-    if (!readerState || !pos) return;
+    if (!readerState || !pos || (PANE && innerHeight < 80)) return;
     const r = readerState.r;
     const rec = { s: pos.s, c: pos.c, v: pos.v };
     if (r.view === "parsha" && pos.s === r.p.range[0]) Object.assign(rec, { pid: r.p.id, pen: r.p.en, phe: r.p.he, hash: `#parsha-${r.p.id}-${pos.c}-${pos.v}` });
@@ -8990,6 +9018,10 @@ ${d.text.slice(0, 16000)}`;
     if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
   }
   function openPicker(slug) { openDialog("#pickerOverlay"); if (slug) showChapters(slug); else showBooks(); }
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest && e.target.closest("#pickerBody a[href^='#']"); if (!a || !splitFirst()) return;
+    e.preventDefault(); closeAllDialogs(); splitOpen(a.getAttribute("href"));
+  }, true);
   function showBooks() {
     $("#pickerTitle").textContent = "Choose a sefer";
     $("#pickerBack").hidden = true;
@@ -9939,7 +9971,9 @@ ${d.text.slice(0, 16000)}`;
       m.innerHTML = `${finding ? `<button type="button" role="menuitem" data-mm="find"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 5h9M5 9.5h6M5 14h4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="15.5" cy="14.5" r="4" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M18.5 17.5l2.5 2.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg><span class="en">Find in this sefer</span><span class="he">חיפוש בספר</span></button>` : ""}
         <a href="#favourites" role="menuitem">${iconStar}<span class="en">Favourites</span><span class="he">מועדפים</span></a>
         <a href="#account" role="menuitem" class="${acct ? "in" : ""}">${iconUser}<span class="en">${acct ? esc(acct.email) : "Account"}</span><span class="he">חשבון</span></a>
-        <button type="button" role="menuitem" data-mm="settings">${iconSliders}<span class="en">Settings</span><span class="he">הגדרות</span></button>`;
+        <button type="button" role="menuitem" data-mm="settings">${iconSliders}<span class="en">Settings</span><span class="he">הגדרות</span></button>${
+        innerWidth <= 560 && !PANE && !document.body.classList.contains("scroll-reader") && !document.body.classList.contains("pages-mode") && $("#splitBtn")
+          ? `<button type="button" role="menuitem" data-mm="split">${$("#splitBtn").innerHTML.replace(/<span[^>]*>.*?<\/span>/g, "")}<span class="en">Tanach beside</span><span class="he">מסך מפוצל</span></button>` : ""}`;
       const r = btn.getBoundingClientRect();
       m.style.top = Math.round(r.bottom + 4) + "px"; m.style.right = Math.max(6, Math.round(innerWidth - r.right)) + "px";
       m.hidden = false; btn.setAttribute("aria-expanded", "true");
@@ -9949,6 +9983,7 @@ ${d.text.slice(0, 16000)}`;
       closeMore();
       if (it.dataset.mm === "find") $("#findOpen").click();
       else if (it.dataset.mm === "settings") openSettings();
+      else if (it.dataset.mm === "split") $("#splitBtn").click();
     });
     // a tap outside only closes the menu (it doesn't also open the pasuk under it)
     let swallowUntil = 0;
@@ -10364,14 +10399,16 @@ ${d.text.slice(0, 16000)}`;
   /* ── the pane's side: its bar (sefer, perek, pasuk; back to the sefer from Pages; full screen / back beside; close),
      what the main page asks of it, and the main page's changes taken in quietly ── */
   function paneTarget(x) {
-    if (typeof x === "string") return x;
+    if (typeof x === "string") { settings.view = "scroll"; return x; }   // (a place in Tanach: Scroll)
     if (x.k === "i") {
       settings.view = "pages";
       pendingPgIntro = { s: x.s, key: x.parsha ? x.key : "sefer", parsha: x.parsha || null, anchor: `i:${x.cid}:${x.key}:${x.p || 0}` };
       return chapterHash(x.s, x.c || 1);
     }
-    if (x.k === "c" || x.cid) { pendingComment = { cid: x.cid, s: x.s, c: x.c, v: x.v, i: x.i }; settings.view = PANE_FULL || x.cid !== "rashi" ? "pages" : "scroll"; return chapterHash(x.s, x.c, x.v); }
-    settings.view = PANE_FULL ? "pages" : "scroll";
+    /* (the owner, 14 Dec 2026: "Scroll should be the default mode for opening in split screen — unless you're clicking on
+       a meforash link, then that dibbur hamatchil in Pages") */
+    if (x.k === "c" || x.cid) { pendingComment = { cid: x.cid, s: x.s, c: x.c, v: x.v, i: x.i }; settings.view = "pages"; return chapterHash(x.s, x.c, x.v); }
+    settings.view = "scroll";
     return chapterHash(x.s, x.c || 1, x.v || null);
   }
   function paneGo(x, full) {
@@ -10386,15 +10423,14 @@ ${d.text.slice(0, 16000)}`;
     on = !!on; if (on === PANE_FULL) return;
     PANE_FULL = on; document.body.classList.toggle("pane-full", on); paneBtns();
     if (!quiet) try { window.parent.__tanachSplit.full(on); } catch {}
+    /* full screen is the site's regular Scroll at the same place, with minimise and close (the owner, 14 Dec 2026);
+       minimised, the pane is as it was (Pages laid out again down the pane if it's in Pages) */
     if (on) {
       paneBefore = { view: settings.view };
-      const pos = (HERE_POS && (HERE_POS.at && HERE_POS.haft ? HERE_POS : HERE_POS)) || (readerState && readerState.lastPos);
-      if (readerState && !PG && pos) { notePgFrom({ s: pos.s, c: pos.c, v: pos.v, pid: null }); switchPos = { s: pos.s, c: pos.c, v: pos.v }; settings.view = "pages"; afterSettingChange("view"); }
-      else if (PG) pagerRefresh(pagerSpot(), false);
+      if (PG) closePages();
     } else {
-      const was = paneBefore; paneBefore = null;
-      if (PG && was && was.view === "scroll") closePages();
-      else if (PG) pagerRefresh(pagerSpot(), false);
+      paneBefore = null;
+      if (PG) pagerRefresh(pagerSpot(), false);
     }
   }
   function paneBtns() {
@@ -10438,6 +10474,13 @@ ${d.text.slice(0, 16000)}`;
     $("#paneC").addEventListener("click", () => openPicker($("#paneS").value));
     $("#paneV").addEventListener("change", (e) => { e.target.blur(); const sl = $("#paneS").value, c = +$("#paneC").dataset.c || 1, v = +e.target.value; if (readerState && (readerState.slug === sl || PG)) goToPlace(sl, c, v); else go(chapterHash(sl, c, v)); });
     $("#paneBack").addEventListener("click", () => closePages());
+    // full screen: minimise and close at the end of the site's own buttons (so the middle stays in the middle)
+    const acts = $(".topbar-actions");
+    if (acts) {
+      acts.insertAdjacentHTML("beforeend", `<span class="pane-fullbtns"><button type="button" class="icon-btn" id="paneShrink2" title="Back to the split screen" aria-label="Back to the split screen">${$("#paneShrink").innerHTML}</button><button type="button" class="icon-btn" id="paneClose2" title="Close" aria-label="Close">${$("#paneClose").innerHTML}</button></span>`);
+      $("#paneShrink2").addEventListener("click", () => $("#paneShrink").click());
+      $("#paneClose2").addEventListener("click", () => $("#paneClose").click());
+    }
     // copy mode, here in the pane: the site's own (its bar at the pane's foot)
     const cmb = $("#copyModeBtn"), pcb = $("#paneCopy");
     if (cmb && pcb) {
@@ -10458,11 +10501,11 @@ ${d.text.slice(0, 16000)}`;
       try { window.parent.location.hash = h; if (PANE_FULL) window.parent.__tanachSplit.close(); } catch {}
     }, true);
     // the main page's changes (a favourite, a sheet …): taken in, nothing drawn again
-    window.addEventListener("storage", (e) => { if (!e.key || !e.key.startsWith("tanach:")) return; const k = e.key.slice(7); if (SYNCED[k] && k !== "settings" && k !== "last") cloudTookIn([k], true); });
+    window.addEventListener("storage", (e) => { if (!e.key || !e.key.startsWith("tanach:")) return; const k = e.key.slice(7); if (SYNCED[k] && k !== "settings") cloudTookIn([k], true); });
     let st = null; try { st = window.parent.__tanachSplit.ready(); } catch {}
     if (st && st.full) { PANE_FULL = true; document.body.classList.add("pane-full"); paneBtns(); }
     if (st && st.target) { const h = paneTarget(st.target); if (location.hash !== h) history.replaceState(null, "", location.pathname + location.search + h); }
-    else if (PANE_FULL) settings.view = "pages";
+    else settings.view = "scroll";
     if (!location.hash || location.hash === "#") history.replaceState(null, "", location.pathname + location.search + chapterHash(ORDER[0], 1));
   }
   // for checking the phrase matching from tests (no effect on the page)

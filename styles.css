@@ -1588,10 +1588,13 @@ body.copy-mode .mf-strip .mf { cursor: inherit; }
 
 /* phones: find, favourites, account and settings live in a ⋯ menu, so the top bar always fits */
 .topbar-actions .more-btn { display: none; }
-@media (max-width: 560px) {
+/* (up to 1000px wide, so the lists in the middle can stay in the middle — the owner, 14 Dec 2026; on a phone the split
+   screen's button goes into it too) */
+@media (max-width: 1000px) {
   .topbar-actions .more-btn { display: inline-grid; }
   .topbar-actions #findOpen, .topbar-actions #favLink, .topbar-actions #acctLink, .topbar-actions #settingsBtn { display: none !important; }
 }
+@media (max-width: 560px) { .topbar-actions #splitBtn { display: none !important; } }
 .more-menu { position: fixed; z-index: 60; min-width: 220px; max-width: calc(100vw - 12px); padding: 6px; border-radius: 14px; background: var(--card); border: 1px solid var(--rule);
   box-shadow: 0 12px 32px rgba(40, 28, 10, .18); display: grid; gap: 2px; }
 .more-menu[hidden] { display: none; }
@@ -2161,7 +2164,7 @@ body.pane:not(.pane-full) .topbar { padding: 0 8px; gap: 6px; align-items: cente
 body.pane:not(.pane-full) .topbar > :not(.pane-bar) { display: none !important; }
 /* full screen: the whole top bar as on the site — lists, find, favourites, copy mode, search, settings (the owner, 14 Dec
    2026: "add all top bar options to full screen in split screen") — and the pane's own shrink and close at its end */
-body.pane.pane-full .topbar > .brand, body.pane.pane-full #splitBtn, body.pane.pane-full .pane-back, body.pane.pane-full #paneCopy { display: none !important; }
+body.pane.pane-full .topbar .brand, body.pane.pane-full #splitBtn, body.pane.pane-full .pane-back, body.pane.pane-full #paneCopy { display: none !important; }
 /* full screen: the top bar's own lists — the perek picker, aliyah, pasuk, parsha and sedarim — as in Scroll (the owner,
    13 Dec 2026: "when in full screen all dropdowns should be like in scroll"); the pane's three lists go */
 body.pane.pane-full .topbar { padding-left: 8px; padding-right: 8px; gap: 6px; }
@@ -2305,20 +2308,6 @@ html:has(.dvar-edit), html:has(.dvar-edit) body { overscroll-behavior-y: none; }
 .dv-caret.blink2 { animation: dvblink2 1.05s step-end infinite; }
 @keyframes dvblink2 { 0%, 55% { opacity: 1; } 56%, 100% { opacity: 0; } }
 .dv-side { display: inline-flex; align-items: center; gap: 6px; flex: none; }
-/* on a phone: the four tabs across the top, the tab's tools under them with Link and ↶ ↷ beside them */
-@media (max-width: 600px) {
-  .dvar-edit .dv-tools { grid-template-columns: minmax(0, 1fr) auto; column-gap: 6px; }
-  .dv-tools .dv-row.dv-tabrow { display: contents; }
-  .dv-tabrow .dv-tsp { display: none; }
-  .dv-tabrow .dv-tabs { grid-column: 1 / -1; grid-row: 1; display: flex; }
-  .dvar-edit .dv-tools .dv-tab { flex: 1 1 0; padding: 0 4px; font-size: .84rem; }
-  .dv-tabrow .dv-side { grid-column: 2; grid-row: 2; gap: 4px; }
-  .dv-tools .dv-pane { grid-column: 1; grid-row: 2; margin-inline-end: 0 !important; }
-  .dv-tools .dv-pane { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 16px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 16px), transparent); padding-inline-end: 16px !important; }
-  .dv-tabrow .dv-lbl { display: none; }
-  .dvar-edit .dv-tabrow .dv-linksel { padding: 0 10px; }
-  .dv-tabrow .dv-hist button { width: 30px; padding: 0; }
-}
 /* the document's foot kept apart from what's under it (the owner, 13 Dec 2026: "prevent merging of bottom of document
    with things beneath it") */
 .dvar-edit .dv-doc { margin-bottom: 10px; }
@@ -2332,10 +2321,6 @@ button.acct-back:hover { color: var(--accent); }
 .dv-openlink { position: absolute; left: 0; top: 0; z-index: 7; display: inline-flex; align-items: center; gap: 5px; padding: 4px 11px; border-radius: 999px; border: 1px solid var(--accent); background: var(--card); color: var(--accent); font: inherit; font-size: .82rem; white-space: nowrap; box-shadow: 0 2px 10px rgba(60, 40, 20, .16); cursor: pointer; }
 .dv-openlink[hidden] { display: none; }
 .dv-openlink .he { font-family: var(--f-he-display); }
-/* one stuck bar at the top: Back · Editing · Done, and under it the editing tools (the owner, 14 Dec 2026) */
-.dvar-edit .dvar-top { flex-wrap: wrap; row-gap: 0; border-bottom: 1px solid var(--rule-2); box-shadow: 0 8px 14px -12px rgba(60, 40, 20, .35); margin-bottom: 10px; }
-.dvar-edit .dvar-top > .dv-tools.dv-tools { flex: 1 1 100%; order: 10; position: static; top: auto; margin: 6px 0 0; padding: 6px 0 2px; border: 0; border-top: 1px solid var(--rule-2); border-radius: 0; background: transparent; box-shadow: none; z-index: auto; }
-.dvar-edit .dv-doc { padding-top: 4px; }
 /* with the iPad's keyboard up, the bars kept where you can see them */
 html:has(.dvar-edit) .topbar, .dvar-edit .dvar-top { translate: 0 var(--vv-top, 0px); }
 /* the toolbar's Quote button is a .dv-q too: not cut short like a quotation in the sources list */
@@ -2344,6 +2329,60 @@ html:has(.dvar-edit) .topbar, .dvar-edit .dvar-top { translate: 0 var(--vv-top, 
 /* shorter words on a phone, so the Quotes tab fits */
 .dv-tools .dv-sm { display: none; }
 @media (max-width: 600px) { .dv-tools .dv-lg { display: none; } .dv-tools .dv-sm { display: inline; } .dv-tools .dv-grp-q .dv-q { padding: 0 6px; } .dv-tools .dv-qauto { padding: 0 9px; gap: 4px; } }
+
+/* the middle of the top bar — the sefer picker, aliyah, pasuk, parsha, sedarim — always in the middle (the owner, 14 Dec
+   2026: "make sure the middle dropdowns are always centred"): the two sides take equal room (each at least its own) */
+.tb-left { display: flex; align-items: center; flex: 1 1 0; min-width: max-content; }
+.topbar-actions { flex: 1 1 0; min-width: max-content; justify-content: flex-end; }
+.topbar .nav-center { margin: 0; flex: 0 1 auto; }
+body.pane.pane-full .pane-bar { display: none !important; }
+.pane-fullbtns { display: none; align-items: center; gap: 2px; margin-left: 4px; }
+body.pane.pane-full .pane-fullbtns { display: inline-flex; }
+
+/* ── the editing row: one bar under the site's (the owner, 14 Dec 2026: "four top bars are stuck when editing, make this
+   two") — Back · B I U · More ▾ Quotes ▾ Hebrew ▾ File ▾ · Link · ↶ ↷ · status · Done; each ▾ a small box under it ── */
+.dvar-edit .dvar-top { flex-wrap: nowrap; gap: 8px; border-bottom: 1px solid var(--rule-2); box-shadow: 0 8px 14px -12px rgba(60, 40, 20, .35); margin-bottom: 10px; padding: 6px 0; }
+.dvar-edit .dvar-top > .dvar-back { flex: none; white-space: nowrap; }
+.dvar-edit .dvar-top > .dv-h { flex: none; font-size: .8rem; color: var(--ink-3); white-space: nowrap; max-width: 9.5em; overflow: hidden; text-overflow: ellipsis; }
+.dvar-edit .dvar-top > .dv-save-top { flex: none; }
+.dvar-edit .dvar-top > .dv-tools.dv-tools { display: block; flex: 1 1 auto; min-width: 0; position: static; top: auto; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; z-index: auto; }
+.dvar-edit .dvar-top .dv-tabrow { display: flex !important; flex-wrap: nowrap; align-items: center; gap: 6px !important; overflow-x: auto; scrollbar-width: none; margin: 0 !important; padding: 1px 0 !important; }
+.dvar-edit .dvar-top .dv-tabrow::-webkit-scrollbar { display: none; }
+.dvar-edit .dvar-top .dv-tabrow > * { flex: none; }
+.dvar-edit .dvar-top .dv-tsp { flex: 1 1 0 !important; min-width: 0; }
+.dvar-edit .dvar-top .dv-tabs { display: inline-flex; gap: 4px; padding: 0; border: 0; background: none; }
+.dvar-edit .dvar-top .dv-tools .dv-tab { height: 32px; padding: 0 10px; border: 1px solid var(--rule); border-radius: 999px; background: var(--card); color: var(--ink-2); font-size: .85rem; display: inline-flex; align-items: center; gap: 0; white-space: nowrap; }
+.dvar-edit .dvar-top .dv-tools .dv-tab.on { background: color-mix(in srgb, var(--accent) 10%, var(--card)); border-color: var(--accent); color: var(--accent); box-shadow: none; }
+.dvar-edit .dvar-top .dv-ti { font-weight: 600; }
+.dvar-edit .dvar-top .dv-cv { font-size: .7rem; margin-inline-start: 4px; opacity: .7; }
+/* each ▾'s tools: a box under it */
+.dvar-edit .dvar-top .dv-pane { position: absolute; top: calc(100% + 4px); left: 0; z-index: 9; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: max-content; max-width: min(640px, 100%); padding: 8px; margin: 0 !important; border: 1px solid var(--rule); border-radius: 14px; background: var(--card); box-shadow: 0 10px 28px rgba(60, 40, 20, .18); -webkit-mask-image: none; mask-image: none; overflow: visible; }
+.dvar-edit .dvar-top .dv-pane .dv-pnote { flex: 1 1 100%; }
+/* narrower: the tool names give way to their signs, the status to the foot of the page */
+.dvar-edit .dvar-top .dv-tl { display: none; } .dvar-edit .dvar-top .dv-tools .dv-tab { padding: 0 9px; }
+@media (max-width: 900px) { .dvar-edit .dvar-top > .dv-h { display: none; } .dvar-edit .dvar-top .dv-lbl { display: none; } }
 @media (max-width: 600px) {
-  .dv-tools .dv-pane[data-pane="q"] { flex-wrap: wrap; overflow: visible; row-gap: 6px; -webkit-mask-image: none; mask-image: none; padding-inline-end: 0 !important; }
+  .dvar-edit .dvar-top { gap: 6px; }
+  .dvar-edit .dvar-top > .dvar-back { font-size: 0; }
+  .dvar-edit .dvar-top > .dvar-back::first-letter { font-size: 1.1rem; }
+  .dvar-edit .dvar-top > .dv-save-top { padding: 7px 14px; }
+  .dvar-edit .dvar-top .dv-cv { display: none; }
+  .dvar-edit .dvar-top .dv-tools .dv-tab { padding: 0 8px; }
+  .dvar-edit .dvar-top .dv-hist button { width: 28px; padding: 0; }
+  .dvar-edit .dvar-top .dv-linksel { padding: 0 9px; }
+  .dvar-edit .dvar-top .dv-pane { max-width: calc(100vw - 24px); }
 }
+.dvar-edit { grid-template-columns: minmax(0, 1fr); }
+.dvar-edit > *, .dvar-edit .dv-doc { min-width: 0; }
+.dvar-edit .dvar-top .dv-tl { margin-inline-start: 4px; }
+.dvar-edit .dvar-top .dv-panes { display: contents; }
+@media (max-width: 600px) {
+  .dvar-edit .dvar-top .dv-tab:not([data-tab="fmt"]) { display: none; }
+  .dvar-edit .dvar-top .dv-tab[data-tab="fmt"] .dv-cv { display: inline; }
+  .dvar-edit .dvar-top .dv-tools:not(.dv-all) .dv-panes { display: none; }
+  .dvar-edit .dvar-top .dv-tools.dv-all .dv-panes { display: flex; flex-direction: column; gap: 10px; position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 9; padding: 10px 12px; border: 1px solid var(--rule); border-radius: 14px; background: var(--card); box-shadow: 0 10px 28px rgba(60, 40, 20, .18); max-height: 70vh; overflow-y: auto; }
+  .dvar-edit .dvar-top .dv-all .dv-pane { position: static; left: auto !important; width: auto; max-width: none; padding: 0; border: 0; border-radius: 0; box-shadow: none; background: none; }
+  .dvar-edit .dvar-top .dv-all .dv-pane::before { content: attr(data-label); flex: 1 1 100%; font-size: .72rem; letter-spacing: .06em; color: var(--ink-3); }
+  .dvar-edit .dvar-top .dv-all .dv-pane[data-pane="he"] .dv-grp { flex-wrap: wrap; border-radius: 14px; }
+}
+@media (max-width: 600px) { .dvar-edit .dvar-top .dv-all .dv-pane[data-pane="he"] .dv-grp { display: flex; flex-wrap: wrap; max-width: 100%; } }
