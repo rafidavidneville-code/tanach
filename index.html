@@ -41,6 +41,7 @@
     </button>
     <span class="top-parsha he" id="topParsha" hidden></span>
     <span class="top-lists" id="topLists" hidden>
+      <label class="tl-sel tl-sefer" id="seferSelWrap" title="Go to another sefer" hidden><span class="tl-v he" id="seferSelV">ספר</span><select id="seferSel" aria-label="Go to another sefer"></select></label>
       <label class="tl-sel tl-pasuk" id="pasukSelWrap" title="Go to a pasuk in this perek" hidden><span class="tl-v he"><span class="tl-w">פסוק </span><span id="pasukSelV"></span></span><select id="pasukSel" aria-label="Go to a pasuk in this perek"></select></label>
       <label class="tl-sel" id="parshaSelWrap" title="Go to a parsha" hidden><span class="tl-v he" id="parshaSelV">פרשה</span><select id="parshaSel" aria-label="Go to a parsha"></select></label>
       <label class="tl-sel" id="sederSelWrap" title="Go to a seder" hidden><span class="tl-v he" id="sederSelV">סדר</span><select id="sederSel" aria-label="Go to a seder"></select></label>
@@ -95,6 +96,8 @@
     <span class="cb-preview" id="copyPreview"></span>
     <button class="cb-link" id="copyFill" type="button" hidden title="Select every pasuk between the first and the last selected">Fill in</button>
     <button class="cb-link" id="copyClear" type="button" hidden title="Let go of the selected pesukim">Clear</button>
+    <button class="cb-link" id="copyAdd" type="button" hidden>＋ Add</button>
+    <button class="cb-link" id="copySep" type="button" hidden title="Each pasuk with its own reference">Separately</button>
     <button class="cb-link cb-sheet" id="copySheet" type="button" disabled title="Put them on a sheet">＋ Sheet</button>
     <button class="cb-copy" id="copySelBtn" type="button" disabled>Copy</button>
     <button class="icon-btn" id="copyExit" type="button" aria-label="Exit copy mode" title="Exit copy mode">

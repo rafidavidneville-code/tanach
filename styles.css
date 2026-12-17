@@ -2514,3 +2514,24 @@ body:has(.dvar-edit .dv-panel:not([hidden])) :is(.dv-jump, .dv-aside) { display:
 .dv-thm-k.tp { border-color: var(--accent); color: var(--accent); }
 .she-sgh { font-size: .78rem; color: var(--accent); font-weight: 600; margin: 10px 0 4px; }
 .she-sgh .he { font-family: var(--f-he); font-weight: 500; color: var(--ink-3); margin-inline-start: 4px; }
+/* the phrase bar in Pages: Copy has a column of its own — always there, never over the English */
+.pg-phrase { grid-template-columns: 52px minmax(0, 1fr) 34px 52px; }
+@media (max-width: 560px) { .pg-phrase { grid-template-columns: 40px minmax(0, 1fr) 30px 40px; } }
+
+.pg-phrase .pgp-copy { position: static; align-self: center; justify-self: center; width: 30px; height: 30px; }
+.pg-phrase .pgp-copy:disabled { opacity: .35; }
+/* the sefer list in Scroll's bar: on a phone the sefer is already on the picker */
+@media (max-width: 600px) { #seferSelWrap { display: none !important; } }
+.sh-ourp.on { border-color: var(--accent) !important; color: var(--accent) !important; }
+.sh-pop-n { font-size: .78rem; color: var(--ink-3); margin: 0 12px 6px; }
+.sp-parthint { text-align: center; font-size: .78rem; color: var(--ink-3); margin: 4px 0 0; }
+/* the topics-and-methods manager from the Divrei Torah page */
+.tm-card { max-width: 520px; width: calc(100vw - 24px); max-height: calc(100dvh - 40px); overflow-y: auto; padding: 18px 16px; }
+.tm-new { display: flex; gap: 6px; margin: 10px 0; flex-wrap: wrap; }
+.tm-new .tm-in { flex: 1 1 160px; min-width: 0; height: 34px; border: 1px solid var(--rule); border-radius: 9px; padding: 0 10px; font: inherit; background: var(--paper); }
+.tm-new button { height: 34px; border: 1px solid var(--rule); border-radius: 9px; background: var(--card); color: var(--accent); font: inherit; padding: 0 10px; cursor: pointer; }
+.tm-g { margin: 12px 0 0; display: flex; flex-direction: column; gap: 6px; }
+.tm-g > b { font-size: .8rem; color: var(--ink-3); font-weight: 600; }
+.sf-au { border: 0; background: none; color: var(--ink-3); font: inherit; font-size: .76rem; cursor: pointer; padding: 0 4px; }
+.sf-au.set { color: var(--ink-2); }
+.sf-auin { width: 9em; font: inherit; font-size: .8rem; border: 1px solid var(--rule); border-radius: 6px; padding: 1px 6px; }
