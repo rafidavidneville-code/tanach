@@ -3663,6 +3663,14 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     const inSkip = (a, b) => skip.some(([x, y]) => a < y && x < b);
     const toks = [], abbr = []; let m;
     for (const [re, he] of TL_ABBR) { re.lastIndex = 0; while ((m = re.exec(text))) if (!inSkip(m.index, m.index + m[0].length)) abbr.push({ a: m.index, b: m.index + m[0].length, lat: m[0], he, phrase: false }); }
+    for (const [re, he] of BAVLI_RE) {
+      re.lastIndex = 0;
+      while ((m = re.exec(text))) {
+        const a = m.index, d = DAF_RE.exec(text.slice(a + m[0].length)); if (!d || inSkip(a, a + m[0].length) || abbr.some((x) => a < x.b && x.a < a + m[0].length)) continue;
+        const n = +(d[1] || d[3]), side = (d[2] || d[4] || "").toLowerCase(), b = a + m[0].length + d[0].length;
+        abbr.push({ a, b, lat: text.slice(a, b), he: `${he} ${plainGem(n)}${/^(a|al)/.test(side) ? "." : ":"}`, phrase: true });
+      }
+    }
     const re = /[A-Za-z][A-Za-z'’ʼ]*/g;
     while ((m = re.exec(text))) {
       let w = m[0], b = m.index + w.length; while (/['’ʼ]$/.test(w)) { w = w.slice(0, -1); b--; }
@@ -3818,7 +3826,9 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       const keepT = run.map((t, k) => (t.cx ? cxOK(k) : (!!t.man && !t.man.only) || ver[k] || (!t.only && !t.man && (t.n.length >= 4 || t.mid) && /[aeiou]/.test(t.n))));
       for (let k = 0; k < run.length;) {
         if (!keepT[k]) { k++; continue; }
-        let e = k; while (e + 1 < run.length && keepT[e + 1] && (ver[e] && ver[e + 1] && pairOK(ch[e], ch[e + 1]))) e++;
+        // (words side by side with nothing but a space between are one phrase, read right to left — "Parshat Vayechi" is
+        //  פרשת ויחי; with a comma or the like between, each stays a word of its own — the owner, 14 and 16 Dec 2026)
+        let e = k; while (e + 1 < run.length && keepT[e + 1]) e++;
         if (run.slice(k, e + 1).every(weak)) { k = e + 1; continue; }     // "at all" isn't את על
         const t0 = run[k], t1 = run[e], last = t1.man && t1.man.n > 1 ? toks[toks.indexOf(t1) + t1.man.n - 1] : t1;
         out.push({ a: t0.a, b: last.b, lat: text.slice(t0.a, last.b), he: ch.slice(k, e + 1).join(" "), phrase: e > k, mine: run.slice(k, e + 1).some((t) => t.man && t.man.mine) });
@@ -3826,13 +3836,30 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       }
       i = j + 1;
     }
+    // Rav, Rebbe and the like by themselves stay English — only with the name after them are they written in Hebrew
+    for (let k = out.length - 1; k >= 0; k--) if (!out[k].phrase && !out[k].mine && TL_TITLE.test(out[k].lat.trim())) out.splice(k, 1);
+    // a masechet with its daf: Sanhedrin 92a → סנהדרין צב. (92b → צב:)
+    for (const o of out) {
+      const last = o.he.split(" ").pop(); if (!BAVLI_HE.has(last) && !BAVLI_HE.has(o.he)) continue;
+      const m2 = DAF_RE.exec(text.slice(o.b)); if (!m2) continue;
+      const n = +(m2[1] || m2[3]), side = (m2[2] || m2[4] || "").toLowerCase(); if (!(n >= 2 && n <= 200)) continue;
+      o.b += m2[0].length; o.lat = text.slice(o.a, o.b); o.he += " " + plainGem(n) + (/^(a|al)/.test(side) ? "." : ":"); o.phrase = true;
+    }
     return out.concat(abbr).sort((x, y) => x.a - y.a);
   }
+  const TL_TITLE = /^(?:ha)?(?:rav|rebbe|rebbi|rabbi|reb|rabbeinu|rabbenu|rabbainu|harav|horav|hagaon|rabban)$/i;
+  const BAVLI = MASECHTOT.split("|").map((x) => x.split(":")).filter((x) => x[2].includes("b"));
+  const BAVLI_HE = new Set(BAVLI.map((x) => x[1]));
+  const DAF_RE = /^\s+(?:daf\s+)?(\d{1,3})\s*([ab])\b|^\s+(?:daf\s+)?(\d{1,3})\s*(?:amud\s+)?(aleph|alef|bet|beis|bais)\b/i;
+  // a masechet's name as people spell it (Berakhot, Berachos; Bava Kamma, Baba Kama) — for "Berachos 5a" though the lists lack it
+  const BAVLI_RE = BAVLI.map(([k, he]) => [new RegExp(`\\b${k.split("-").map((w) => w.replace(/kh/g, "(?:kh|ch)").replace(/^bava$/, "ba[vb]a").replace(/mm/g, "mm?").replace(/t$/, "(?:t|s|th)")).join("[\\s-]+")}(?=\\s+(?:daf\\s+)?\\d{1,3}\\s*(?:[ab]\\b|amud|aleph|alef|bet|beis|bais))`, "gi"), he]);
   /* where a dvar Torah gives a pasuk in English — so its words stay as they are, never written in Hebrew: the site's
      own translation (five words or more running as in a pasuk of a sefer it speaks of — four inside quotation marks),
      and any English in quotation marks right beside a pasuk's reference or its Hebrew */
   async function pasukEnSpans(text, src, qs, sefarim) {
     const spans = [], W = []; let m;
+    // (a pasuk or meforash copied from the site, with its English: all of it stays as it is)
+    try { for (const z of (await copiedMidrash(text)).concat(await copiedComm(text))) spans.push([z.a, z.zb]); } catch {}
     const wre = /[A-Za-z][A-Za-z'’]*/g;
     while ((m = wre.exec(text))) W.push({ a: m.index, b: m.index + m[0].length, w: m[0].toLowerCase().replace(/['’]/g, "") });
     const ss = [...new Set(sefarim)].filter((x) => x && INDEX.books[x]);
@@ -3963,6 +3990,24 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     return root;
   }
   let DV_TAB = null;                                             // (the editor's tools box open, if any)
+  /* a box that takes only Hebrew writes Hebrew with any keyboard (the owner, 16 Dec 2026: "when typing in a box that only
+     accepts Hebrew, change the keyboard automatically to Hebrew"): a page can't switch the device's keyboard, so the keys
+     give the Hebrew letters they have on an Israeli keyboard (t → א, c → ב, d → ג …); the letters to tap are there too */
+  const HE_KEYMAP = { q: "/", w: "׳", e: "ק", r: "ר", t: "א", y: "ט", u: "ו", i: "ן", o: "ם", p: "פ", a: "ש", s: "ד", d: "ג", f: "כ", g: "ע", h: "י", j: "ח", k: "ל", l: "ך", z: "ז", x: "ס", c: "ב", v: "ה", b: "נ", n: "מ", m: "צ", ",": "ת", ".": "ץ", ";": "ף" };
+  const HE_ONLY = "input.dvm-he, input.dvt-he, input[data-heonly], textarea[data-heonly]";
+  document.addEventListener("beforeinput", (e) => {
+    const t = e.target; if (!t || !t.matches || !t.matches(HE_ONLY) || e.inputType !== "insertText" || !e.data || e.data.length !== 1) return;
+    const ch = e.data.toLowerCase(), he = HE_KEYMAP[ch]; if (!he) return;
+    const p = t.selectionStart ?? t.value.length, q = t.selectionEnd ?? p;
+    if (/[,.;]/.test(ch) && !/[\u05d0-\u05ea]$/.test(t.value.slice(0, p))) return;   // (a comma or a stop after a word stays one; in a word it's ת, ץ, ף)
+    e.preventDefault();
+    t.setRangeText(he, p, q, "end");
+    t.dispatchEvent(new Event("input", { bubbles: true }));
+  }, true);
+  document.addEventListener("input", (e) => {                     // (what came some other way — pasted, put in by the keyboard's corrections)
+    const t = e.target; if (!t || !t.matches || !t.matches(HE_ONLY) || !/[A-Za-z]/.test(t.value)) return;
+    const p = t.selectionStart; t.value = t.value.replace(/[A-Za-z]/g, (c) => HE_KEYMAP[c.toLowerCase()] || c); if (p != null) t.setSelectionRange(p, p);
+  }, true);
   /* a title and a subheading in title case (the owner, 16 Dec 2026: "capitalise the first letter of every word in title
      and subheading — except conjunctions or determiners or any other word that wouldn't normally be capitalised"): only
      English words' first letters are touched (never Hebrew, never a word's other letters); a small word mid-title is
@@ -5036,8 +5081,9 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     });
     /* write Hebrew in place of stretches of the text — runs [{a, b, he}] in its plain text — each a right-to-left island
        (U+2067 … U+2069); the sources found, mentions and red quotations move with the text */
-    const writeHebrew = (runs) => {
+    const writeHebrew = (runs, noLog) => {
       live = richText(ed);
+      if (!noLog) for (const r of runs) { const lat = live.text.slice(r.a, r.b); if (/[A-Za-z]/.test(lat) && r.he !== lat) { tlog = tlog.filter((x) => !(x.he === r.he && x.lat === lat)); tlog.push({ lat, he: r.he, plain: !!r.plain }); } }
       const edits = [];
       for (const r of runs.slice().reverse()) {
         const rep = r.plain ? r.he : "\u2067" + r.he + "\u2069"; let first = true;
@@ -5064,6 +5110,28 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
        words — and what to write instead; Hebrew is written as Hebrew (a right-to-left island). Each place it stands as a
        word, not inside the English of a pasuk it quotes; the places are marked in the text as you type. For words in
        English letters, what the lists would write is offered, and "Add to my dictionary" keeps it (see dictRuns) */
+    let tlog = (d && d.tl || []).slice();                // what was written in Hebrew, and its English letters before
+    /* back to the English letters (the owner, 16 Dec 2026: "allow for removing of specific or all transliteration
+       changes"): each word or phrase written in Hebrew here that was English letters, one by one or all at once */
+    const openUntl = () => {
+      live = richText(ed);
+      const t = live.text, rows = [];
+      const re = /\u2067([^\u2066-\u2069]+)\u2069/g; let m;
+      while ((m = re.exec(t))) { const lg = [...tlog].reverse().find((x) => x.he === m[1] && !x.plain); if (lg) rows.push({ a: m.index, b: m.index + m[0].length, he: m[1], lat: lg.lat }); }
+      for (const lg of tlog.filter((x) => x.plain)) { let i = 0; while ((i = t.indexOf(lg.he, i)) >= 0) { const b = i + lg.he.length; if (!rows.some((r) => i < r.b && r.a < b)) rows.push({ a: i, b, he: lg.he, lat: lg.lat }); i = b; } }
+      rows.sort((x, y) => x.a - y.a);
+      showSheet(`<div class="dv-pick dvu"><div class="dv-pq">Back to English letters <span class="he">חזרה לאותיות לועזיות</span></div>
+          ${rows.length ? `<div class="dvu-list">${rows.map((r, i) => `<div class="dvu-row"><span class="he" dir="rtl">${esc(r.he)}</span> <span class="dvu-ar">←</span> <span dir="ltr">${esc(r.lat)}</span><button type="button" class="dvu-one" data-i="${i}">Back to English</button></div>`).join("")}</div>`
+            : `<p class="dv-note">Nothing written in Hebrew here from English letters${tlog.length ? "" : " yet"}.</p>`}
+          <div class="dv-btns">${rows.length > 1 ? `<button type="button" class="dvu-all">All ${rows.length} back to English</button>` : ""}<button type="button" class="dvp-x">Close</button></div></div>`);
+      const back = (list) => { commit(); writeHebrew(list.map((r) => ({ a: r.a, b: r.b, he: r.lat, plain: true })), true); for (const r of list) tlog = tlog.filter((x) => !(x.he === r.he && x.lat === r.lat) || rows.some((o) => !list.includes(o) && o.he === r.he)); changed(); commit(); };
+      panel.onclick = (e) => {
+        if (e.target.closest(".dvp-x")) { closePanel(); return; }
+        if (e.target.closest(".dvu-all")) { back(rows); closePanel(); toast(`${rows.length} back in English letters`); return; }
+        const o = e.target.closest(".dvu-one"); if (!o) return;
+        back([rows[+o.dataset.i]]); toast("Back in English letters"); openUntl();
+      };
+    };
     const HE_KEYS = ["קראטוןםפ", "שדגכעיחלךף", "זסבהנמצתץ"];
     const kbHTML = () => `<div class="dvm-kb" hidden dir="rtl">${HE_KEYS.map((r) => `<div>${[...r].map((c) => `<button type="button" data-k="${c}">${c}</button>`).join("")}</div>`).join("")}<div><button type="button" data-k="׳">׳</button><button type="button" data-k="״">״</button><button type="button" data-k="־">־</button><button type="button" data-k=" " class="dvm-sp">רווח</button><button type="button" data-k="⌫" aria-label="Delete">⌫</button></div></div>`;
     const kbTap = (e, inp) => {                                       // (Hebrew letters to tap, if the keyboard has none)
@@ -5114,7 +5182,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
           ${kbHTML()}
           <div class="dvm-sug"></div>
           <label class="dvm-opt dvr-keepl"><input type="checkbox" class="dvr-keep" checked> <span>Add to my dictionary — write it in Hebrew by itself from now on</span></label>
-          <div class="dv-btns"><button type="button" class="dvr-ok" disabled>Replace</button><button type="button" class="dvp-x">Cancel</button><button type="button" class="dvr-dict">📖 Dictionary</button></div>
+          <div class="dv-btns"><button type="button" class="dvr-ok" disabled>Replace</button><button type="button" class="dvr-one" hidden>Only this one</button><button type="button" class="dvp-x">Cancel</button><button type="button" class="dvr-dict">📖 Dictionary</button></div>
         </div>`);
       const fIn = $(".dvr-find", panel), tIn = $(".dvr-to", panel), nEl = $(".dvr-n", panel), ok = $(".dvr-ok", panel), sugEl = $(".dvm-sug", panel), keepL = $(".dvr-keepl", panel);
       (pre ? tIn : fIn).focus();                     // (while the tap is still the user's: the iPad's keyboard comes up)
@@ -5138,6 +5206,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
         nEl.innerHTML = !f ? `<span class="dv-note">Type a word, or select it in the text first.</span>` : hits.length ? `Found <b>${hits.length}</b> time${hits.length === 1 ? "" : "s"}${out.length ? ` <span class="dv-note">· ${out.length} more in the English of a pasuk it quotes, left as ${out.length === 1 ? "it is" : "they are"}</span>` : ""}` : `<span class="dv-note">Not found${out.length ? " (only in the English of a pasuk it quotes)" : ""}.</span>`;
         ok.disabled = !hits.length || !to;
         ok.textContent = hits.length > 1 ? `Replace all ${hits.length}` : "Replace";
+        const one = $(".dvr-one", panel); if (one) { one.hidden = hits.length < 2; one.disabled = ok.disabled; }
         keepL.hidden = !(lat && HE_CHAR.test(to) || lat && !to);
         $("span", keepL).textContent = `Add to my dictionary — write “${f.slice(0, 40) || "it"}” in Hebrew by itself from now on${cap ? " (with a capital)" : ""}`;
         mark();
@@ -5164,6 +5233,15 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
         if (e.target.closest(".dvp-x")) { closePanel(); return; }
         if (e.target.closest(".dvr-dict")) { openDict(); return; }
         const sg = e.target.closest(".dvm-s"); if (sg) { tIn.value = sg.textContent; autoTo = false; draw(); return; }
+        if (e.target.closest(".dvr-one")) {
+          // (the one selected, or the first from where the cursor is — the owner, 16 Dec 2026: "add options to replace only this one")
+          clearTimeout(tq); draw();
+          const to = tIn.value.trim().replace(/\s+/g, " "); if (!hits.length || !to) return;
+          const c = caretAt(), at = selAB ? selAB[0] : c ? c[0] : 0;
+          const h = hits.find(([x, y]) => selAB && x < selAB[1] && selAB[0] < y) || hits.find(([x]) => x >= at) || hits[0];
+          commit(); writeHebrew([{ a: h[0], b: h[1], he: to, plain: !HE_CHAR.test(to) }]);
+          closePanel(); selAB = null; $(".dv-linksel").disabled = true; toast("Replaced this one"); changed(); commit(); return;
+        }
         if (!e.target.closest(".dvr-ok") || ok.disabled) return;
         clearTimeout(tq); draw();
         const f = findTxt(), to = tIn.value.trim().replace(/\s+/g, " "); if (!hits.length || !to) return;
@@ -5177,6 +5255,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       };
     };
     $(".dv-repl", app).addEventListener("click", openReplace);
+    $(".dv-untl", app).addEventListener("click", openUntl);
     // your dictionary, in the sheet (the same as on its page — Account → My dictionary)
     const openDict = () => {
       showSheet(`<div class="dv-pick dvd"><div class="dvd-top"><div class="dv-pq">My dictionary <span class="he">המילון שלי</span></div><button type="button" class="dvp-x">Close</button></div><div class="dvd-box"></div></div>`);
@@ -5348,7 +5427,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       const onv = { s: sef.value || "", ps: ptags.slice(), bk: bkTags(), c: numOf(perekEl.value), v: numOf(pasukEl.value), th: ths.slice(), chag: chags.slice(), mef: mefs.slice(), sf: sfs.map((x) => (x.at ? { id: x.id, at: x.at } : { id: x.id })), intro: introEl.checked };
       Object.keys(onv).forEach((k) => { if (!onv[k] || (Array.isArray(onv[k]) && !onv[k].length)) delete onv[k]; });
       const qs2 = remapSrc(live.text, text, qspans).map((x) => ({ a: x.a, b: x.b }));
-      return { title: titleEl.value.trim(), rabbis: rabbis.slice(), on: onv, html, text, src: s2, qs: qs2, rej: [...rejected], fv: 7, hq: 1 };
+      return { title: titleEl.value.trim(), rabbis: rabbis.slice(), on: onv, html, text, src: s2, qs: qs2, rej: [...rejected], fv: 7, hq: 1, tl: tlog.slice(-400) };
     };
     const sigOf = (r) => JSON.stringify([r.title, r.rabbis, r.on, r.html]);
     const hhmm = (t) => new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
@@ -7453,7 +7532,7 @@ ${d.text.slice(0, 16000)}`;
     }
     function drawBar() {
       bar.hidden = !linking;
-      $(".cmp-linkbtn span", pop).textContent = linking ? "✓ Done linking" : "⇄ Link phrases";
+      $(".cmp-linkbtn span", pop).textContent = linking ? "✕ Stop linking" : "⇄ Link phrases";   // (each link is kept as it is made — nothing waits for this)
       if (!linking) return;
       bar.innerHTML = `<div class="cl-hint">Highlight Hebrew words, and the English that translates them — they go into the boxes. Change the English as you like (the Hebrew: its punctuation only), then tap <b>Link</b>. Tap a coloured phrase to unlink it.</div>
         <div class="cl-sel">
@@ -7579,6 +7658,23 @@ ${d.text.slice(0, 16000)}`;
       if (!myPairs[key].length) delete myPairs[key];
       saveMyPairs(); pop._changed = true; redraw();
     };
+    /* a linked phrase tapped while linking: what it links, in words (no code), and Edit link · Unlink · Close (the owner,
+       16 Dec 2026: "the unlinking phrase pop up looks very ugly with visible code — create option to edit link, even if
+       just marked as stage") */
+    function showPair(pr) {
+      $(".cmp-sub", pop)?.remove();
+      $$("mark.pair.on", pop).forEach((x) => x.classList.remove("on"));
+      $$(`mark.pair[data-pid="${pr.id}"]`, pop).forEach((x) => x.classList.add("on"));
+      const enT = htmlToText(pairMine(pr) || pr.et || "").trim(), sub = document.createElement("div");
+      sub.className = "cmp-sub"; sub.setAttribute("role", "dialog"); sub.setAttribute("aria-label", "This link");
+      sub.innerHTML = `<div class="cs-card">
+          <div class="cs-he he" dir="rtl">${esc(htmlToText(pr.ht))}</div>
+          <div class="cs-row"><span class="cs-l">${pr.stage ? "A stage" : "Linked to"}</span><span class="cs-t${enT ? "" : " cs-none"}" dir="ltr">${enT ? esc(enT) : "No English — read as a stage of its own"}</span></div>
+          <div class="cs-acts"><button type="button" class="cs-editlink" data-pid="${pr.id}">✎ Edit link</button><button type="button" class="cs-unlink" data-pid="${pr.id}">Unlink</button><button type="button" class="cs-close">Close</button></div>
+        </div>`;
+      $(".cmp-card", pop).append(sub);
+    }
+    let editPid = null;
     function showEdited(pr) {
       $(".cmp-sub", pop)?.remove();
       $$("mark.pair.on", pop).forEach((x) => x.classList.remove("on"));
@@ -7628,6 +7724,7 @@ ${d.text.slice(0, 16000)}`;
       if (cl) { pend[cl.dataset.side] = null; vals[cl.dataset.side] = ""; syncBar(); return; }
       if (e.target.closest(".cl-link")) {
         const h = pend.h, ep = pend.e, et = vals.e.trim(), hv = vals.h.trim(); if (!h) return;
+        if (editPid) { myPairs[key] = pairs().filter((x) => x.id !== editPid); editPid = null; }
         let ht = h.t;
         if (hv && hv !== h.t.trim()) {
           if (heSig(hv) !== heSig(h.t) || !applyHePunct(h, hv)) { toast("Only the punctuation of the Hebrew can be changed"); return; }
@@ -7641,6 +7738,16 @@ ${d.text.slice(0, 16000)}`;
       }
       // your edited phrase: its window — the original, and Revert
       if (e.target.closest(".cs-close") || e.target.classList.contains("cmp-sub")) { $(".cmp-sub", pop)?.remove(); return; }
+      const ul = e.target.closest(".cs-unlink");
+      if (ul) { myPairs[key] = pairs().filter((x) => x.id !== ul.dataset.pid); if (!myPairs[key].length) delete myPairs[key]; saveMyPairs(); pop._changed = true; $(".cmp-sub", pop)?.remove(); redraw(); toast("Unlinked"); return; }
+      const el2 = e.target.closest(".cs-editlink");
+      if (el2) {
+        const pr = pairs().find((x) => x.id === el2.dataset.pid); $(".cmp-sub", pop)?.remove(); if (!pr) return;
+        editPid = pr.id; linking = true; editing = false;
+        pend = { h: { n: pr.hn, k: pr.hk, t: pr.ht }, e: pr.en ? { n: pr.en, k: pr.ek, t: pr.et } : null };
+        vals = { h: htmlToText(pr.ht), e: htmlToText(pairMine(pr) || pr.et || "") };
+        drawEn(); drawBar(); toast("Change the words or the English, then Link"); return;
+      }
       const rv = e.target.closest(".cs-revert");
       if (rv) { revertPair(rv.dataset.pid); $(".cmp-sub", pop)?.remove(); toast("Back to the original"); return; }
       if (e.target.closest(".cmp-revall")) {
@@ -7656,9 +7763,7 @@ ${d.text.slice(0, 16000)}`;
       if (mk) {
         const pr = pairs().find((x) => x.id === mk.dataset.pid); if (!pr) return;
         if (pairEdited(pr)) { showEdited(pr); return; }
-        if (linking) {
-          if (confirm(`Unlink “${pr.ht}” ⇄ “${pr.et}”?`)) { myPairs[key] = pairs().filter((x) => x.id !== pr.id); if (!myPairs[key].length) delete myPairs[key]; saveMyPairs(); pop._changed = true; redraw(); }
-        } else {
+        if (linking) { showPair(pr); } else {
           // tap a linked phrase: its partner lights up (and the English for a typed one shows in the bar)
           $$("mark.pair.on", pop).forEach((x) => x.classList.remove("on"));
           $$(`mark.pair[data-pid="${pr.id}"]`, pop).forEach((x) => x.classList.add("on"));

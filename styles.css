@@ -2502,3 +2502,8 @@ body:has(.dvar-edit .dv-panel:not([hidden])) :is(.dv-jump, .dv-aside) { display:
 .dvp-sug { border: 1px solid var(--gold); background: color-mix(in srgb, var(--gold) 10%, var(--card)); color: var(--ink); border-radius: 999px; padding: 4px 12px; font: inherit; font-size: .9rem; cursor: pointer; font-family: var(--f-he); }
 .dvp-sug span { color: var(--ink-3); font-size: .85rem; }
 .sp-confirm { justify-content: center; }
+.dvu-list { display: flex; flex-direction: column; gap: 6px; max-height: 46vh; overflow-y: auto; margin: 8px 0; }
+.dvu-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 8px; border: 1px solid var(--rule-2); border-radius: 10px; background: var(--paper); }
+.dvu-row .he { font-family: var(--f-he); font-size: 1.05rem; }
+.dvu-row .dvu-ar { color: var(--ink-3); }
+.dvu-row .dvu-one { margin-inline-start: auto; }
