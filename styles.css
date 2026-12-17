@@ -2543,3 +2543,93 @@ body:has(.dvar-edit .dv-panel:not([hidden])) :is(.dv-jump, .dv-aside) { display:
 .dv-thman { min-width: 0; max-width: 100%; box-sizing: border-box; overflow: hidden; }
 .dv-thm-r { min-width: 0; }
 .dv-thm-r input { width: 0; }
+
+/* ── split screen, however narrow (the owner, 17 Dec 2026: "make sure nothing is ever cut off on both sides") ──
+   the pane: when its bar can't hold the lists and the buttons on one line, the lists get a line of their own above the
+   buttons (and smaller still: each list its own size, wrapping) — never cut */
+@media (max-width: 430px) {
+  body.pane:not(.pane-full), body.pane.has-lists:not(.pane-full), body.pane.has-parsha:not(.pane-full), body.pane.pages-mode.has-parsha:not(.has-lists):not(.pane-full) { --topbar-h: 86px !important; }
+  body.pane:not(.pane-full) .topbar { align-items: center; }
+  body.pane:not(.pane-full) .pane-bar { flex-wrap: wrap; justify-content: center; align-content: center; row-gap: 5px; column-gap: 5px; }
+  body.pane:not(.pane-full) .pane-sels { flex: 1 1 100%; justify-content: center; overflow: visible; order: -1; }
+  body.pane:not(.pane-full) .pane-sp { display: none; }
+  body.pane:not(.pane-full) .pane-sel { height: 32px; padding: 0 10px; max-width: none; }
+  body.pane:not(.pane-full) .pane-btn { height: 32px; min-width: 32px; }
+}
+@media (max-width: 250px) {
+  body.pane:not(.pane-full), body.pane.has-lists:not(.pane-full), body.pane.has-parsha:not(.pane-full), body.pane.pages-mode.has-parsha:not(.has-lists):not(.pane-full) { --topbar-h: 120px !important; }
+  body.pane:not(.pane-full) .pane-sels { flex-wrap: wrap; row-gap: 4px; }
+  body.pane:not(.pane-full) .pane-sel { padding: 0 8px; height: 30px; }
+  body.pane:not(.pane-full) .pane-sel .he { font-size: .92rem; overflow: visible; text-overflow: clip; }
+  body.pane:not(.pane-full) .pane-btn { height: 30px; min-width: 30px; padding: 0 6px; }
+}
+/* the page beside the pane: its bars and lists go by the room it has (a container), not the screen's — they wrap onto
+   another line rather than run off, or scroll out of sight */
+body.split-on:not(.split-full):not(.pages-mode):not(.scroll-reader) #app { container-type: inline-size; container-name: app; }
+.dvar-edit .dvar-top { flex-wrap: wrap; row-gap: 6px; }
+.dvar-edit .dvar-top .dv-tabrow { flex-wrap: wrap !important; overflow: visible !important; row-gap: 6px !important; }
+.dvar-view .dvar-top, .sheet .dvar-top, .sheet-edit .dvar-top { flex-wrap: wrap; row-gap: 6px; }
+.dvar-view .dvar-tools, .sheet .dvar-tools { flex-wrap: wrap; justify-content: flex-end; row-gap: 6px; }
+@container app (max-width: 620px) {
+  .dvar-edit .dvar-top > .dv-h { display: none; }
+  .dvar-edit .dvar-top > .dv-tools.dv-tools { order: 3; flex: 1 1 100%; }
+  .dvar-edit .dvar-top > .dvar-back { margin-inline-end: auto; }
+  .dvar-edit .dvar-top .dv-tabrow { justify-content: flex-start; }
+  .dvar-edit .dvar-top .dv-tsp { display: none; }
+  .dvar-edit .dvar-top .dv-pane { max-width: calc(100cqw - 4px); }
+  .dvar-view .dvt-l { display: none; }
+  .dvar-view .dvar-tools button { padding: 0 9px; }
+  .sp-filters .sp-chips { flex-wrap: wrap !important; overflow: visible !important; margin-inline: 0 !important; padding-inline: 0 !important; -webkit-mask-image: none !important; mask-image: none !important; }
+  .sp-compact .sp-row { flex-wrap: wrap; }
+  .fpill { max-width: 100%; }
+  .fpill .fp-v { white-space: normal; }
+  .dt-actions { flex-wrap: wrap; row-gap: 6px; }
+  .tagbox { flex-wrap: wrap; }
+  .tagbox select, .tagbox input { max-width: 100%; min-width: 0; }
+  .dv-onrow input, .dv-onrow select { min-width: 0; }
+  .dv-findbar:not([hidden]) { width: 100%; }
+}
+@container app (max-width: 360px) {
+  .dvar-edit .dvar-top > .dvar-back { font-size: 0; }
+  .dvar-edit .dvar-top > .dvar-back::first-letter { font-size: 1.1rem; }
+  .dvar-edit .dvar-top .dv-biu > button { min-width: 30px; padding: 0 4px; }
+  .dvar-edit .dvar-top .dv-hist > button { min-width: 34px; }
+}
+@container app (max-width: 620px) {
+  .sp-tabs { flex-wrap: wrap; }
+  .sp-tabs a { padding: 8px 10px; flex: 1 1 auto; justify-content: center; flex-wrap: wrap; text-align: center; }
+  .fcards, .dcards, .shcards, .pcards { grid-template-columns: minmax(0, 1fr); }
+  .dcard, .fcard, .shcard { min-width: 0; }
+  .tag { flex-wrap: wrap; max-width: 100%; white-space: normal; }
+  .tag > span { overflow-wrap: anywhere; }
+  .dv-meta .tagbox input, .dv-meta .tagbox select, .dv-meta .tagbox .sf-in { max-width: 100%; min-width: 0; flex: 1 1 100%; }
+  .sf-box { min-width: 0; max-width: 100%; flex: 1 1 100%; }
+  .dt-srow { flex-wrap: wrap; }
+  .dt-srow > * { min-width: 0; overflow-wrap: anywhere; }
+}
+@container app (max-width: 620px) {
+  .dv-meta { grid-template-columns: minmax(0, 1fr) !important; min-width: 0; }
+  .dv-meta > *, .dv-meta .tagbox { min-width: 0; max-width: 100%; box-sizing: border-box; }
+  .dv-meta .tagbox select { width: 100%; }
+}
+textarea.dv-title { display: block; width: 100%; box-sizing: border-box; resize: none; overflow: hidden; line-height: 1.3; }
+@container app (max-width: 620px) {
+  .tag { border-radius: 12px; }
+  #dvTitle.dv-title { font-size: 1.3rem; }
+}
+/* Pages in a very narrow pane: ‹ › by their arrows, the place between them — all in view */
+@media (max-width: 320px) {
+  .pg-nav-mid { gap: 4px; max-width: 100%; }
+  .pg-nav .pg-btn { font-size: 0; padding: 8px 12px; min-width: 40px; justify-content: center; }
+  .pg-nav .pg-btn svg { width: 13px; height: 13px; }
+  .pg-where { min-width: 0; padding: 3px 4px; }
+  .pg-nav-end { display: none; }
+}
+
+/* a phone (or a narrow window): Back and Done on the bar's first line, the tools under them, wrapping */
+@media (max-width: 620px) {
+  .dvar-edit .dvar-top > .dv-h { display: none; }
+  .dvar-edit .dvar-top > .dv-tools.dv-tools { order: 3; flex: 1 1 100%; }
+  .dvar-edit .dvar-top > .dvar-back { margin-inline-end: auto; }
+  .dvar-edit .dvar-top .dv-tsp { display: none; }
+}

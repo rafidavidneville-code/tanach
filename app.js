@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "7c5e3d7a7645";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "c9ab3a73620d";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -4418,7 +4418,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     app.innerHTML = `<div class="saved-page">
         <div class="dvar-edit">
           <div class="dvar-top"><a href="${d ? `#dvar-${d.id}` : "#divrei-torah"}" class="dvar-back">← ${d ? "Back" : "Divrei Torah"}</a><span class="dv-h" aria-live="polite">${d ? "Editing" : "New dvar Torah"}</span><button type="button" class="dv-save dv-save-top" disabled title="Saved as you write — Done finishes it">Done</button></div>
-          <input id="dvTitle" class="dv-title" type="text" placeholder="Title  כותרת" value="${esc(d ? d.title : draft ? draft.title || "" : "")}" dir="auto" aria-label="Title">
+          <textarea id="dvTitle" class="dv-title" rows="1" placeholder="Title  כותרת" dir="auto" aria-label="Title" enterkeyhint="next">${esc(d ? d.title : draft ? draft.title || "" : "")}</textarea>
           <div class="dv-meta">
             <div class="tagbox" id="dvRabbis"><span class="tb-l">Rabbis <span class="he">רבנים</span></span><span class="tb-tags"></span>
               <input type="text" list="dvRabbiList" placeholder="＋ Rabbi" dir="auto" autocomplete="off" aria-label="Add a Rabbi — who said or wrote it" enterkeyhint="done"></div>
@@ -4611,6 +4611,11 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     $("#dvSf").addEventListener("keydown", (e) => { if (!e.target.matches(".sf-atin")) return; if (e.key === "Enter") { e.preventDefault(); sfAtDone(e.target); } else if (e.key === "Escape") { sfAtEd = -1; drawTags(); } });
     $("#dvSf").addEventListener("focusout", (e) => { if (e.target.matches(".sf-atin")) setTimeout(() => { if (sfAtEd >= 0 && e.target.isConnected) sfAtDone(e.target); }, 0); });
     $("#dvTitle").addEventListener("input", upd);
+    // (the title wraps onto more lines rather than run out of its box — one line of text all the same: Enter goes on)
+    { const t = $("#dvTitle"), fit = () => { t.style.height = "auto"; t.style.height = t.scrollHeight + "px"; };
+      t.addEventListener("input", () => { if (/[\r\n]/.test(t.value)) t.value = t.value.replace(/[\r\n]+/g, " "); fit(); });
+      t.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); ed.focus(); } });
+      requestAnimationFrame(fit); if (window.ResizeObserver) new ResizeObserver(() => { if (t.isConnected) fit(); }).observe(t.parentElement); }
     drawTags();
     // the text as the finder sees it (the editor's own DOM), its sources and mentions in the same offsets
     let live = richText(ed), src = [], mentions = [], qspans = (d && d.qs || []).map((x) => Object.assign({ q: (d.text || "").slice(x.a, x.b) }, x)), rejected = new Set(d && d.rej || []), busy = 0, dirty = false, timer = 0;
