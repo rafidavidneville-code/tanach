@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "f1354b93f03a";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "5b9729f344f9";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -10069,7 +10069,11 @@ ${d.text.slice(0, 16000)}`;
     dan: "daniel", neh: "nehemiah", bereshit: "genesis", bereishit: "genesis", shemot: "exodus", vayikra: "leviticus", bamidbar: "numbers", devarim: "deuteronomy",
     yehoshua: "joshua", shoftim: "judges", yeshayahu: "isaiah", yirmiyahu: "jeremiah", yechezkel: "ezekiel", iyov: "job", rut: "ruth",
   };
-  const HE_ALIASES = { "שמואל א": "i-samuel", "שמואל ב": "ii-samuel", "מלכים א": "i-kings", "מלכים ב": "ii-kings", "דברי הימים א": "i-chronicles", "דברי הימים ב": "ii-chronicles", "תהלים": "psalms", "קהלת": "ecclesiastes", "שיר השירים": "song-of-songs" };
+  const HE_ALIASES = { "שמואל א": "i-samuel", "שמואל ב": "ii-samuel", "מלכים א": "i-kings", "מלכים ב": "ii-kings", "דברי הימים א": "i-chronicles", "דברי הימים ב": "ii-chronicles", "תהלים": "psalms", "קהלת": "ecclesiastes", "שיר השירים": "song-of-songs",
+    // (as people write them — the long and short spellings, and the usual abbreviations with a geresh)
+    "ישעיה": "isaiah", "ירמיה": "jeremiah", "עבדיה": "obadiah", "צפניה": "zephaniah", "זכריה": "zechariah", "שה\"ש": "song-of-songs", "שה״ש": "song-of-songs", "דה\"י א": "i-chronicles", "דה״י א": "i-chronicles", "דה\"י ב": "ii-chronicles", "דה״י ב": "ii-chronicles",
+    "שמואל-א": "i-samuel", "שמואל-ב": "ii-samuel", "מלכים-א": "i-kings", "מלכים-ב": "ii-kings", "ש\"א": "i-samuel", "ש״א": "i-samuel", "ש\"ב": "ii-samuel", "ש״ב": "ii-samuel", "מ\"א": "i-kings", "מ״א": "i-kings", "מ\"ב": "ii-kings", "מ״ב": "ii-kings",
+    ...Object.fromEntries([["בר", "genesis"], ["בראש", "genesis"], ["שמ", "exodus"], ["ויק", "leviticus"], ["במ", "numbers"], ["במד", "numbers"], ["דב", "deuteronomy"], ["דבר", "deuteronomy"], ["יהו", "joshua"], ["שופ", "judges"], ["ישע", "isaiah"], ["ירמ", "jeremiah"], ["יחז", "ezekiel"], ["תה", "psalms"], ["תהל", "psalms"], ["משל", "proverbs"], ["איו", "job"], ["קה", "ecclesiastes"], ["דנ", "daniel"], ["נחמ", "nehemiah"], ["אס", "esther"]].flatMap(([a, sl]) => [[a + "'", sl], [a + "׳", sl]])) };
 
   const BOOK_KEYS = {};
   function bookKeys(s) {
