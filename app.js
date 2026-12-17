@@ -14,6 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
+  const SITE_V = "";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -331,7 +332,10 @@
      height as it changes */
   function syncScrollPad() {
     const tb = $(".topbar"), cb = $("#copybar"); if (!tb) return;
-    const h = Math.round(tb.getBoundingClientRect().bottom + (cb && !cb.hidden ? cb.offsetHeight : 0));
+    // (a bar stuck under the top bar — the dvar Torah's editing row — counts too, so the caret is never brought up
+    //  under it and the page never jumps to put it there)
+    const sb = $(".dvar-edit .dvar-top, .dvar-view .dvar-top");
+    const h = Math.round(tb.getBoundingClientRect().bottom + (cb && !cb.hidden ? cb.offsetHeight : 0) + (sb ? sb.offsetHeight + 8 : 0));
     const v = h + "px"; if (document.documentElement.style.scrollPaddingTop !== v) document.documentElement.style.scrollPaddingTop = v;
   }
   if (window.ResizeObserver) { const o = new ResizeObserver(syncScrollPad); const watchBars = () => { const tb = $(".topbar"), cb = $("#copybar"); if (tb) o.observe(tb); if (cb) o.observe(cb); syncScrollPad(); };
@@ -373,7 +377,10 @@
     if (!INDEX) return;                     // index still loading: boot() routes when it's ready
     const tok = ++routeTok;
     setTimeout(showBack, 0);                // (views that return early below have set `current` by then)
+    setTimeout(syncScrollPad, 60);          // (a page's own stuck bar counted, or no longer)
     if (veilUp && !layoutSwitch) veilTo(false, 120);   // a change of view cut short by this one
+    // (the pane is never Home — Home has no top bar, and the pane's bar would vanish with it)
+    if (PANE && parseRoute(location.hash).view === "home") { let h = ""; try { h = localStorage.getItem("tanach:splitat") || ""; } catch {} history.replaceState(null, "", location.pathname + location.search + (h && h !== "#" ? h : chapterHash(ORDER[0], 1))); }
     const r = parseRoute(location.hash);
     { const a = $("#app"); if (a) a.oninput = a.onclick = a.onpointerdown = a.onmousedown = null; }   // (a sheet's editor's handlers)
     if (r.view !== "sheet") SHEET_EDIT = null;
@@ -2056,7 +2063,18 @@
        {k: "dt", id} a dvar Torah (as it is now) · {k: "p", s, c, v, c2, v2} pesukim · {k: "c", cid, s, c, v, i} a comment ·
        {k: "i", cid, s, key, p} a paragraph of an introduction · {k: "h", id, text} a heading · {k: "n", id, html} a note ── */
   let sheets = store.get("sheets", []);
-  const saveSheets = () => store.set("sheets", sheets);
+  /* (the owner, 17 Dec 2026: "sheets aren't saving or deleting": a sync from the account, or the split screen's copy,
+     could put a fresh list in `sheets` while a sheet was open — its edits then went to a copy no longer in the list. A
+     sheet being saved is put back in the list by its id, and the list is read again from storage first) */
+  const SHEETS_SEEN = new Set(sheets.map((x) => x.id));            // (ids this page has known: one gone from its list was deleted here)
+  const saveSheets = (sh) => {
+    const fresh = store.get("sheets", []), ours = new Map(sheets.map((x) => [x.id, x])), ts = (x) => x.u || x.t || 0;
+    const out = sheets.map((x) => { const f = fresh.find((y) => y.id === x.id); return f && ts(f) > ts(x) && !(sh && x.id === sh.id) ? f : x; });
+    for (const f of fresh) if (!ours.has(f.id) && !SHEETS_SEEN.has(f.id)) out.push(f);     // (added elsewhere meanwhile)
+    if (sh) { const k = out.findIndex((x) => x.id === sh.id); if (k >= 0) out[k] = sh; else out.push(sh); }
+    sheets = out; for (const x of sheets) SHEETS_SEEN.add(x.id);
+    store.set("sheets", sheets);
+  };
   const bookOrder = () => Object.keys(INDEX.books);
   const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   const itemKey = (x) => x.k === "dt" ? `dt:${x.id}` : x.k === "p" ? `p:${x.s}:${x.c}:${x.v}:${x.c2 || x.c}:${x.v2 || x.v}` : x.k === "c" ? `c:${x.cid}:${x.s}:${x.c}:${x.v}:${x.i}` : x.k === "i" ? `i:${x.cid}:${x.s}:${x.key}:${x.p}` : `${x.k}:${x.id || ""}`;
@@ -2252,7 +2270,7 @@
     else { pop.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.right - w)) + "px"; const below = r.bottom + 6; pop.style.top = (below + 320 < innerHeight ? below : Math.max(8, r.top - 326)) + "px"; }
     const add = (sh) => {
       const r = items.map((x) => sheetAdd(sh, x)), added = r.filter((x) => x !== "there").length;
-      if (added) { sh.u = Date.now(); saveSheets(); }
+      if (added) { sh.u = Date.now(); saveSheets(sh); }
       close();
       toast(!added ? `Already on “${sh.title}”` : r.includes("joined") && !r.includes("added") ? `Joined to the pesukim on “${sh.title}”` : r.includes("there") ? `Added to “${sh.title}” — what was already there wasn't added again` : `Added to “${sh.title}”`);
     };
@@ -2387,7 +2405,7 @@
     });
     if (edited) $(".sh-reset", app).addEventListener("click", (e) => { if (!confirmInline(e.currentTarget, "Undo all your edits? Tap again")) return; sheets = sheets.filter((x) => x.id !== sh.id); saveSheets(); toast("Back to the automatic sheet"); renderSheetPage({ auto: sh.auto, key: sh.key }); });
     else if (!pure) $(".sh-del", app).addEventListener("click", (e) => { if (!confirmInline(e.currentTarget, "Delete the sheet? Tap again")) return; sheets = sheets.filter((x) => x.id !== sh.id); saveSheets(); toast("Sheet deleted"); location.hash = "#sheets"; });
-    if (more.length) $(".sh-addmore", app).addEventListener("click", () => { for (const x of more) sheetAdd(sh, x); sh.u = Date.now(); saveSheets(); renderSheetPage(r); });
+    if (more.length) $(".sh-addmore", app).addEventListener("click", () => { for (const x of more) sheetAdd(sh, x); sh.u = Date.now(); saveSheets(sh); renderSheetPage(r); });
     $(".sh-export", app).addEventListener("click", (e) => exportMenu(e.currentTarget, sh));
   }
   /* suggestions while editing a sheet (the owner, 11 Dec 2026: "other divrei Torah that quote a possuk or mefaresh
@@ -2445,7 +2463,7 @@
     const app = $("#app");
     // (on an edited automatic sheet, a dvar Torah you take off isn't offered back as "belongs here")
     const unskip = (id) => { if (sh.skip) sh.skip = sh.skip.filter((x) => x !== id); };
-    let saveT = 0; const save = () => { clearTimeout(saveT); saveT = setTimeout(() => { sh.u = Date.now(); saveSheets(); const st = $(".sh-saved", app); if (st) { st.textContent = "Saved"; setTimeout(() => { if (st.textContent === "Saved") st.textContent = ""; }, 1500); } }, 400); };
+    let saveT = 0; const save = () => { clearTimeout(saveT); saveT = setTimeout(() => { sh.u = Date.now(); saveSheets(sh); const st = $(".sh-saved", app); if (st) { st.textContent = "Saved"; setTimeout(() => { if (st.textContent === "Saved") st.textContent = ""; }, 1500); } }, 400); };
     const itemHTML = (x, i) => {
       const n = sh.items.length;
       const ctl = `<span class="she-ctl"><button type="button" data-act="up" aria-label="Move up"${i ? "" : " disabled"}>↑</button><button type="button" data-act="down" aria-label="Move down"${i < n - 1 ? "" : " disabled"}>↓</button><button type="button" data-act="del" aria-label="Remove">✕</button></span>`;
@@ -2501,7 +2519,7 @@
         else { const ab = selOffsets(ed); if (!ab) { toast("Select the words to make a quote"); return; } if (toggleQuote(ed, ab[0], ab[1]) != null) reselect(ed, ab[0], ab[1]); }
         noteSave(ed); return;
       }
-      if (e.target.closest(".sh-done")) { app.oninput = app.onclick = app.onpointerdown = app.onmousedown = null; SHEET_EDIT = null; clearTimeout(saveT); sh.u = Date.now(); saveSheets(); renderSheetPage(sh.auto ? { auto: sh.auto, key: sh.key } : { id: sh.id }); return; }
+      if (e.target.closest(".sh-done")) { app.oninput = app.onclick = app.onpointerdown = app.onmousedown = null; SHEET_EDIT = null; clearTimeout(saveT); sh.u = Date.now(); saveSheets(sh); renderSheetPage(sh.auto ? { auto: sh.auto, key: sh.key } : { id: sh.id }); return; }
       const sg = e.target.closest("[data-sg]");
       if (sg) { unskip(sg.dataset.sg); if (sheetAdd(sh, { k: "dt", id: sg.dataset.sg }) !== "there") save(); drawList(); drawSug(); toast("Added to the sheet"); return; }
       const a = e.target.closest("[data-act]");
@@ -4360,8 +4378,11 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
        of the screen") */
     const vv = window.visualViewport;
     let sheetRAF = 0, sheetTok = 0;
+    /* (16 Dec 2026, the owner: "prevent bottom bar when linking or replacing becoming disconnected": the sheet now
+       hangs from the editing bar at the top, part of it — nothing to keep in step while the page scrolls) */
     const fitSheet = () => {
       if (panel.hidden || !document.body.contains(panel)) { panel.style.bottom = panel.style.maxHeight = ""; return false; }
+      if (panel.parentElement && panel.parentElement.classList.contains("dvar-top")) return true;
       const ae = document.activeElement;
       const typing = !!ae && panel.contains(ae) && (ae.isContentEditable || ae.tagName === "TEXTAREA" || (ae.tagName === "INPUT" && !/^(checkbox|radio|button|submit|file|range)$/.test(ae.type)));
       const kb = typing && vv ? Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)) : 0;
@@ -4868,23 +4889,11 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
        the top (the owner, 14 Dec 2026: "move to stuck top bar the editing stuck bar eg B I U, and undo and redo arrows")
        — always there, to the end of the page */
     const topBar = $(".dvar-edit .dvar-top", app);
-    if (topBar) topBar.insertBefore(tools, $(".dv-h", topBar));
-    /* …and still there with the iPad's keyboard up: Safari then moves what you see down the page under the bars it
-       keeps fixed to the page; they are moved down with it while you write */
-    const vvp = window.visualViewport;
-    if (vvp) {
-      const vv = vvp; let vvRaf = 0;
-      const vvFix = () => {
-        vvRaf = 0;
-        if (!ed.isConnected) { vv.removeEventListener("scroll", vvOn); vv.removeEventListener("resize", vvOn); document.documentElement.style.removeProperty("--vv-top"); return; }
-        const a = document.activeElement, y = a && app.contains(a) && (a === ed || a.matches("input, textarea, select, [contenteditable]")) ? Math.max(0, Math.round(vv.offsetTop)) : 0;
-        document.documentElement.style.setProperty("--vv-top", y + "px");
-      };
-      const vvOn = () => { if (!vvRaf) vvRaf = requestAnimationFrame(vvFix); };
-      vv.addEventListener("scroll", vvOn); vv.addEventListener("resize", vvOn);
-      app.addEventListener("focusin", vvOn); app.addEventListener("focusout", () => setTimeout(vvOn, 60));
-    }
-    if (topBar && window.ResizeObserver) new ResizeObserver(() => { if (topBar.isConnected) $(".dvar-edit", app).style.setProperty("--dvtop-h", topBar.offsetHeight + "px"); }).observe(topBar);
+    if (topBar) { topBar.insertBefore(tools, $(".dv-h", topBar)); topBar.appendChild(panel); }
+    // (no moving of the bars with the iPad's keyboard: Safari keeps them itself, and moving them made them come loose
+    //  and the page jump with each key — the owner, 14 and 16 Dec 2026)
+    document.documentElement.style.removeProperty("--vv-top");
+    if (topBar && window.ResizeObserver) new ResizeObserver(() => { if (topBar.isConnected) { $(".dvar-edit", app).style.setProperty("--dvtop-h", topBar.offsetHeight + "px"); syncScrollPad(); } }).observe(topBar);
     const titleEl = $("#dvTitle"), perekEl = $("#dvPerek"), pasukEl = $("#dvPasuk"), introEl = $("#dvIntro"), savedEl = $(".dv-saved", app), headEl = $(".dv-h", app), undoAllB = $(".dv-undoall", app);
     let saved = d, autoT = 0, lastSig = "", savedAt = 0, ready = false;
     const orig = d ? JSON.parse(JSON.stringify(d)) : null, openText = d ? d.text : null;
@@ -9362,7 +9371,7 @@ ${d.text.slice(0, 16000)}`;
     if (keys.includes("favourites")) favourites = store.get("favourites", []);
     if (keys.includes("bookmarks")) bookmarks = store.get("bookmarks", []);
     if (keys.includes("divrei")) { divrei = store.get("divrei", []); DT_INDEX = null; }
-    if (keys.includes("sheets")) { sheets = store.get("sheets", []); sheetsTidied = false; }
+    if (keys.includes("sheets")) { sheets = store.get("sheets", []); for (const x of sheets) SHEETS_SEEN.add(x.id); sheetsTidied = false; }
     if (keys.includes("themes")) themes = store.get("themes", []);
     if (keys.includes("sefarim")) mySf = store.get("sefarim", []);
     if (keys.includes("mytx")) myTx = store.get("mytx", {});
@@ -10101,17 +10110,26 @@ ${d.text.slice(0, 16000)}`;
     if (!("serviceWorker" in navigator) || !("caches" in window)) { OFF.why = "unsupported"; return; }
     try { await navigator.serviceWorker.register("sw.js"); OFF.ok = true; }
     catch { OFF.why = "blocked"; return; }
-    // the site opens from its saved copy; when a newer one has just been fetched, offer it
-    navigator.serviceWorker.addEventListener("message", (e) => {
-      if (e.data && e.data.type === "updated") toast("A new version of the site is ready", { label: "Reload", run: () => { savePlaceNow(); location.reload(); } });
-    });
+    /* a newer version: offered only when there really is one — the site's own version (SITE_V, written by
+       tools/build_manifest.py) against version.json on the server (the service worker's "this file changed" could
+       be wrong: the server's copies of a file differ in their headers) */
+    let told = false;
+    const checkV = () => {
+      if (told || !SITE_V || PANE) return;
+      fetch(`version.json?t=${Date.now()}`, { cache: "no-store" }).then((r) => r.ok ? r.json() : null).then((j) => {
+        if (!j || !j.v || j.v === SITE_V || told) return;
+        told = true;
+        toast("A new version of the site is ready", { label: "Reload", run: () => { savePlaceNow(); location.reload(); } });
+      }).catch(() => {});
+    };
+    setTimeout(checkV, 8000);
     // coming back to the site (an iPad keeps the page open for days): is there a newer version?
     let hiddenAt = 0;
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) { hiddenAt = Date.now(); return; }
       if (Date.now() - hiddenAt < 60000) return;
       navigator.serviceWorker.getRegistration().then((r) => r && r.update()).catch(() => {});
-      fetch("app.js?check=1", { cache: "no-cache" }).catch(() => {});
+      checkV();
     });
     setTimeout(() => syncDownloads().catch(() => {}), 5000);
   }
@@ -10340,7 +10358,7 @@ ${d.text.slice(0, 16000)}`;
        when you let go (the frame takes no part in the drag, so the pointer is never lost over it) */
     const drag = $(".split-drag", el);
     let on = false, raf = 0;
-    const narrow = () => innerWidth < 700;
+    const narrow = () => splitTB();
     drag.addEventListener("pointerdown", (e) => {
       on = true; drag.setPointerCapture(e.pointerId); e.preventDefault();
       const fb = SPLIT.frame.getBoundingClientRect();
@@ -10355,8 +10373,11 @@ ${d.text.slice(0, 16000)}`;
     });
     const up = () => {
       if (!on) return; on = false; cancelAnimationFrame(raf); raf = 0;
+      const back = holdMain();
       el.classList.remove("dragging"); el.style.width = el.style.height = SPLIT.frame.style.width = SPLIT.frame.style.height = "";
-      splitSize(); saveSettings();
+      splitSize(); saveSettings(); back();
+      // (the Tanach inside laid out for its new size — it had been held at its old one: no blank side)
+      try { SPLIT.frame.contentWindow.dispatchEvent(new Event("resize")); } catch {}
     };
     drag.addEventListener("pointerup", up); drag.addEventListener("pointercancel", up);
     drag.addEventListener("keydown", (e) => {
@@ -10367,7 +10388,35 @@ ${d.text.slice(0, 16000)}`;
     drag.tabIndex = 0;
     return el;
   }
+  /* top and bottom on a phone (whichever way it's held) and in any narrow window; side by side otherwise */
+  function splitTB() {
+    const phone = matchMedia("(pointer: coarse)").matches && Math.min(screen.width, screen.height) < 600;
+    return phone || innerWidth < 700;
+  }
+  /* the page beside keeps its place when the split opens, closes, changes size or goes full screen (the owner, 16 Dec
+     2026: "ensure that page never jumps … when changing sizes and going full screen to split screen and turning it on
+     and off"): the block at the top of what's seen is noted, and put back at the same height once the page is laid out
+     again */
+  function holdMain() {
+    const app = $("#app"); if (!app || PANE) return () => {};
+    const top = (parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0) + 6;
+    const ar = app.getBoundingClientRect();
+    let el = null;
+    for (const fx of [0.3, 0.5, 0.15]) {
+      let e = document.elementFromPoint(Math.round(ar.left + Math.max(10, ar.width * fx)), Math.round(top + 4));
+      while (e && e !== app && e.parentElement !== app && !(e.matches && e.matches("p, li, h1, h2, h3, h4, tr, blockquote, .dc, .fcard, .shcard, .she-it, .sh-src, .dt-srow, .tagbox, .dvar-top, .dv-meta, .dvar-body > *"))) e = e.parentElement;
+      if (e && e !== app && app.contains(e)) { el = e; break; }
+    }
+    if (!el) return () => {};
+    const y0 = el.getBoundingClientRect().top;
+    return () => requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (!el.isConnected) return;
+      const d = el.getBoundingClientRect().top - y0;
+      if (Math.abs(d) > 1) window.scrollBy(0, d);
+    }));
+  }
   function splitSize() {
+    document.body.classList.toggle("split-tb", splitTB());
     const r = document.documentElement.style;
     r.setProperty("--split-w", `${Math.round((settings.splitW || 0.45) * 1000) / 10}vw`);
     r.setProperty("--split-h", `${Math.round((settings.splitH || 0.5) * 1000) / 10}vh`);
@@ -10392,8 +10441,12 @@ ${d.text.slice(0, 16000)}`;
   const paneApi = () => { try { const w = SPLIT.frame && SPLIT.frame.contentWindow; return w && w.__tanachPane ? w.__tanachPane : null; } catch { return null; } };
   function splitOpen(x, opts = {}) {
     if (PANE) { paneGo(x, !!opts.full); return; }
+    if (current && current.view === "home") return;                // (never on Home)
+    const back = SPLIT.on ? () => {} : holdMain();
     const el = splitHost(); splitSize();
-    SPLIT.full = !!opts.full;
+    // (full screen if it was last time, unless asked otherwise)
+    let wasFull = false; try { wasFull = sessionStorage.getItem("tanach:splitfull") === "1"; } catch {}
+    SPLIT.full = opts.full != null ? !!opts.full : !SPLIT.on && wasFull ? true : !!opts.full;
     el.classList.toggle("full", SPLIT.full); document.body.classList.toggle("split-full", SPLIT.full);
     const api = paneApi();
     if (!SPLIT.src) { SPLIT.pending = x || null; SPLIT.src = `./?pane=1${x ? srcHash(x) : splitStart()}`; SPLIT.frame.src = SPLIT.src; }
@@ -10401,17 +10454,25 @@ ${d.text.slice(0, 16000)}`;
     else SPLIT.pending = x || SPLIT.pending;                     // (still loading: it asks for this when ready)
     SPLIT.on = true; el.hidden = false; document.body.classList.add("split-on");
     const b = $("#splitBtn"); if (b) b.setAttribute("aria-pressed", "true");
+    try { sessionStorage.setItem("tanach:splitfull", SPLIT.full ? "1" : "0"); } catch {}
+    back();
   }
   function splitClose() {
     if (!SPLIT.el) return;
+    const back = holdMain();
     if (SPLIT.full) { const api = paneApi(); if (api) api.setFull(false); }
     SPLIT.on = SPLIT.full = false; SPLIT.el.hidden = true; SPLIT.el.classList.remove("full");
     document.body.classList.remove("split-on", "split-full");
     const b = $("#splitBtn"); if (b) b.setAttribute("aria-pressed", "false");
+    try { sessionStorage.setItem("tanach:splitfull", "0"); } catch {}
+    back();
   }
   function splitFull(on) {                                        // (from the pane's own buttons: it has changed itself)
     if (!SPLIT.el) return;
+    const back = holdMain();
     SPLIT.full = !!on; SPLIT.el.classList.toggle("full", SPLIT.full); document.body.classList.toggle("split-full", SPLIT.full);
+    try { sessionStorage.setItem("tanach:splitfull", SPLIT.full ? "1" : "0"); } catch {}   // (opened again as it was)
+    back();
   }
   window.__tanachSplit = {
     ready: () => { const t = SPLIT.pending; SPLIT.pending = null; return { target: t, full: SPLIT.full }; },
@@ -10424,6 +10485,7 @@ ${d.text.slice(0, 16000)}`;
     const k = e.data.k; if (!SYNCED[k]) return;
     cloudNote(k, e.data.prev, store.get(k, null)); cloudTookIn([k], true);
   });
+  window.addEventListener("resize", () => { if (!PANE && SPLIT.on) { const back = holdMain(); splitSize(); back(); } });
   function wireSplitBtn() {
     const b = $("#splitBtn"); if (!b) return;
     b.addEventListener("click", () => { if (SPLIT.on) splitClose(); else splitOpen(null); });

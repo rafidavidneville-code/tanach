@@ -106,6 +106,7 @@ async function changed(a, b) {
 }
 let told = 0;
 function tellUpdated() {
+  return;                      // (the page itself compares its version with version.json now — no false alarms)
   if (Date.now() - told < 60000) return;
   told = Date.now();
   setTimeout(() => self.clients.matchAll({ type: "window" }).then((cs) => cs.forEach((c) => c.postMessage({ type: "updated" }))), 1500);

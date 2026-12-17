@@ -2148,15 +2148,13 @@ body.split-on:not(.scroll-reader):not(.pages-mode) .dv-panel:not([hidden]) { rig
 .split.full { top: 0; left: 0; width: auto; z-index: 300; border: 0; box-shadow: none; }
 .split.full .split-drag { display: none; }
 body.split-full { overflow: hidden; }
-/* phones: below the page */
-@media (max-width: 699px) {
-  .split:not(.full) { top: auto; left: 0; width: auto; height: var(--split-h); flex-direction: column; border-left: 0; border-top: 1px solid var(--rule); box-shadow: 0 -8px 22px rgba(40, 25, 10, .08); }
-  .split:not(.full) .split-drag { width: auto; height: 24px; margin: -12px 0 -12px; cursor: row-resize; }
-  .split:not(.full) .split-drag span { width: 52px; height: 5px; }
-  body.split-on:not(.scroll-reader):not(.pages-mode):not(.split-full) #app, body.split-on:not(.scroll-reader):not(.pages-mode):not(.split-full) .site-footer { margin-right: 0; }
-  body.split-on:not(.scroll-reader):not(.pages-mode):not(.split-full) #app { padding-bottom: var(--split-h); }
-  body.split-on:not(.scroll-reader):not(.pages-mode) .dv-panel:not([hidden]) { right: 0; bottom: var(--split-h); }
-}
+/* phones (and any narrow window): the Tanach below the page — top and bottom (the owner, 16 Dec 2026) */
+body.split-tb .split:not(.full) { top: auto; left: 0; width: auto; height: var(--split-h); flex-direction: column; border-left: 0; border-top: 1px solid var(--rule); box-shadow: 0 -8px 22px rgba(40, 25, 10, .08); }
+body.split-tb .split:not(.full) .split-drag { width: auto; height: 24px; margin: -12px 0 -12px; cursor: row-resize; }
+body.split-tb .split:not(.full) .split-drag span { width: 52px; height: 5px; }
+body.split-tb.split-on:not(.scroll-reader):not(.pages-mode):not(.split-full) #app, body.split-tb.split-on:not(.scroll-reader):not(.pages-mode):not(.split-full) .site-footer { margin-right: 0; }
+body.split-tb.split-on:not(.scroll-reader):not(.pages-mode):not(.split-full) #app { padding-bottom: var(--split-h); }
+body.split-tb.split-on:not(.scroll-reader):not(.pages-mode) .dv-panel:not([hidden]) { right: 0; bottom: var(--split-h); }
 
 /* ── inside the pane: its own bar in place of the top bar's contents ── */
 body.pane:not(.pane-full), body.pane.has-lists:not(.pane-full), body.pane.has-parsha:not(.pane-full), body.pane.pages-mode.has-parsha:not(.has-lists):not(.pane-full) { --topbar-h: 48px !important; }
@@ -2322,7 +2320,7 @@ button.acct-back:hover { color: var(--accent); }
 .dv-openlink[hidden] { display: none; }
 .dv-openlink .he { font-family: var(--f-he-display); }
 /* with the iPad's keyboard up, the bars kept where you can see them */
-html:has(.dvar-edit) .topbar, .dvar-edit .dvar-top { translate: 0 var(--vv-top, 0px); }
+
 /* the toolbar's Quote button is a .dv-q too: not cut short like a quotation in the sources list */
 .dv-tools .dv-q { max-width: none; overflow: visible; text-overflow: clip; flex: none; }
 .dv-tools .dv-pane > *, .dv-tools .dv-pane .dv-grp > * { flex-shrink: 0; }
@@ -2401,3 +2399,9 @@ html:has(.dt-pop), html:has(.dt-pop) body { overflow: hidden; overscroll-behavio
 .sp-head .sp-loc { min-width: 0; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; }
 .sp-head .sp-refen { margin: 0 auto 0 0; padding-left: 4px; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: .8rem; color: var(--ink-3); }
 @media (max-width: 480px) { .sp-head .sp-refen { display: none; } }
+/* the linking / transliterations / replace / dictionary sheet hangs from the editing bar (it can't come loose) */
+.dvar-edit .dvar-top > .dv-panel:not([hidden]) { position: absolute; top: calc(100% + 4px); bottom: auto; left: 0; right: 0; z-index: 9; max-height: min(62vh, calc(100vh - var(--topbar-h) - var(--dvtop-h, 50px) - 24px)); max-height: min(62dvh, calc(100dvh - var(--topbar-h) - var(--dvtop-h, 50px) - 24px)); border: 1px solid var(--rule); border-radius: 14px; box-shadow: 0 14px 34px rgba(60, 40, 20, .2); padding: 12px 14px; }
+
+/* split screen: never on Home (the owner, 16 Dec 2026); the page's own scroll keeps clear of the pane below */
+body.home-view .split:not(.full), body.home-view #splitBtn { display: none !important; }
+html:has(body.split-tb.split-on:not(.split-full)) { scroll-padding-bottom: calc(var(--split-h) + 8px); }
