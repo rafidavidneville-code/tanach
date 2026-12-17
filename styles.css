@@ -2405,3 +2405,100 @@ html:has(.dt-pop), html:has(.dt-pop) body { overflow: hidden; overscroll-behavio
 /* split screen: never on Home (the owner, 16 Dec 2026); the page's own scroll keeps clear of the pane below */
 body.home-view .split:not(.full), body.home-view #splitBtn { display: none !important; }
 html:has(body.split-tb.split-on:not(.split-full)) { scroll-padding-bottom: calc(var(--split-h) + 8px); }
+
+/* ── the editor's tools, 17 Dec 2026: plain line signs in the site's colours, Subheading and Quote beside B I U,
+   bigger undo and redo (the owner: "use less emojis … cleaner symbols … bigger undo and redo") ── */
+.dvar-edit .dvar-top .dv-biu, .dvar-edit .dvar-top .dv-hist { display: inline-flex; border: 1px solid var(--rule); border-radius: 10px; overflow: hidden; background: var(--card); }
+.dvar-edit .dvar-top .dv-biu > button, .dvar-edit .dvar-top .dv-hist > button { border: 0; border-radius: 0; height: 34px; min-width: 34px; padding: 0 8px; background: transparent; color: var(--ink-2); }
+.dvar-edit .dvar-top .dv-biu > button + button, .dvar-edit .dvar-top .dv-hist > button + button { border-inline-start: 1px solid var(--rule-2); }
+.dvar-edit .dvar-top .dv-biu > button.on { background: color-mix(in srgb, var(--accent) 12%, var(--card)); color: var(--accent); }
+.dvar-edit .dvar-top .dv-biu b, .dvar-edit .dvar-top .dv-biu i, .dvar-edit .dvar-top .dv-biu u { font-family: Georgia, "EB Garamond", serif; font-size: 1.05rem; }
+.dvar-edit .dvar-top .dv-biu .dv-q { color: var(--accent); }
+.dvar-edit .dvar-top .dv-biu .dv-q.on { background: var(--accent); color: #fff; }
+.dvar-edit .dvar-top .dv-hist > button { min-width: 42px; height: 34px; color: var(--ink); }
+.dvar-edit .dvar-top .dv-hist > button:disabled { color: var(--ink-3); opacity: .45; }
+.dvar-edit .dvar-top .dv-hist svg { width: 22px; height: 22px; }
+.dvar-edit .dvar-top .dv-side { display: inline-flex; align-items: center; gap: 6px; }
+.dvar-edit .dvar-top .dv-side > .dv-linksel, .dvar-edit .dvar-top .dv-side > .dv-findb { height: 34px; min-width: 36px; padding: 0 8px; border: 1px solid var(--rule); border-radius: 10px; background: var(--card); color: var(--ink-2); }
+.dvar-edit .dvar-top .dv-side > .dv-linksel:disabled { opacity: .45; }
+.dvar-edit .dvar-top .dv-tools .dv-tab { height: 34px; border-radius: 10px; gap: 3px; }
+.dvar-edit .dvar-top .dv-tab .dv-cv { display: inline-flex; opacity: .6; margin: 0; }
+.dvar-edit .dvar-top .dv-aleph { font-family: var(--f-he-display); font-size: 1.15rem; font-weight: 700; line-height: 1; }
+.dvar-edit .dvar-top .dv-pane button, .dvar-edit .dvar-top .dv-pane .dv-file { height: 34px; border: 1px solid var(--rule); border-radius: 9px; background: var(--paper); color: var(--ink-2); padding: 0 10px; gap: 6px; }
+.dvar-edit .dvar-top .dv-pane .dv-grp { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+.dvar-edit .dvar-top .dv-pane button.on { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--card)); }
+.dvar-edit .dvar-top .dv-bl { font-size: .85rem; }
+.dv-tools:not(.in-table) .dv-intbl { display: none !important; }
+@media (max-width: 600px) { .dvar-edit .dvar-top .dv-biu > button { min-width: 31px; padding: 0 5px; } .dvar-edit .dvar-top .dv-hist > button { min-width: 36px; } .dvar-edit .dvar-top .dv-side > .dv-findb { display: none; } }
+/* what will show red and bold by itself — a pasuk's or a meforash's words — marked faintly while you write */
+::highlight(dvautoq) { color: #9b2c22; text-decoration: underline dotted rgba(155, 44, 34, .55); text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
+/* no white card round the text (the owner: "remove white box when editing, its tacky") — the end line stays */
+.dvar-edit .dv-doc { background: none; border: 0; border-radius: 0; box-shadow: none; padding: 0; }
+.dvar-edit .dv-doc .dv-docend { margin: 0; padding: 0; }
+@media (max-width: 600px) { .dvar-edit .dv-doc { padding: 0; } }
+/* English is in the English face wherever it is — a Hebrew paragraph's English words too (the Hebrew face only for Hebrew) */
+.dvar-body :is(p, li, blockquote, h3):dir(rtl), .dv-rich :is(p, li, div, h3):dir(rtl), .dvar-body .dv-ln:dir(rtl) { font-family: "EB Garamond", "Noto Serif Hebrew", "SBL Hebrew", serif; }
+#dvText :is(p, li, div, h3, td, th) { font-size: 1.12rem; }
+#dvText h3 { font-size: 1.32rem; }
+/* tables in the editor */
+#dvText table { border-collapse: collapse; margin: 0 0 1.1em; max-width: 100%; }
+#dvText :is(td, th) { border: 1px solid var(--rule); padding: 6px 10px; vertical-align: top; min-width: 3em; }
+/* ── a dvar Torah's page: its bar stays at the top (Find · Export · Sheet · Delete); tap the text to edit ── */
+.dvar-view .dvar-top { position: sticky; top: var(--topbar-h); z-index: 6; background: var(--paper); padding: 6px 0; margin: -6px 0 0; border-bottom: 1px solid var(--rule-2); }
+.dvar-view .dvar-tools { gap: 6px; }
+.dvar-view .dvar-tools button { display: inline-flex; align-items: center; gap: 5px; height: 34px; padding: 0 12px; }
+.dvar-view .dvar-tools .dvar-del { padding: 0 9px; }
+.dvar-view .dvar-tools .dvar-del.armed { padding: 0 12px; }
+@media (max-width: 560px) { .dvar-view .dvt-l { display: none; } .dvar-view .dvar-tools button { padding: 0 9px; } }
+.dvar-view .dvar-body, .dvar-view .dvar-h1 { cursor: text; }
+.dvar-tapnote { color: var(--ink-3); font-size: .78rem; text-align: center; margin: -4px 0 18px; }
+.dvar-tapnote .he { font-family: var(--f-he); }
+/* finding in a dvar Torah: a row under its bar */
+.dv-findbar:not([hidden]) { position: absolute; top: calc(100% + 4px); right: 0; z-index: 10; display: flex; align-items: center; gap: 6px; width: min(420px, 100%); padding: 6px 8px; border: 1px solid var(--rule); border-radius: 12px; background: var(--card); box-shadow: 0 10px 26px rgba(60, 40, 20, .18); }
+.dv-findbar .dvf-ic { color: var(--ink-3); display: inline-flex; }
+.dv-findbar .dvf-in { flex: 1 1 auto; min-width: 0; height: 32px; border: 0; background: transparent; font: inherit; font-size: 1rem; color: var(--ink); outline: none; }
+.dv-findbar .dvf-n { flex: none; font-size: .8rem; color: var(--ink-3); min-width: 3.5em; text-align: center; }
+.dv-findbar button { flex: none; width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--rule); border-radius: 8px; background: var(--paper); color: var(--ink-2); font-size: 1.2rem; cursor: pointer; padding: 0; }
+.dvar-view .dvar-top { position: sticky; }
+::highlight(dvsearch) { background-color: rgba(230, 190, 80, .45); }
+::highlight(dvsearchcur) { background-color: rgba(214, 120, 30, .6); color: #000; }
+/* the subheadings at the side, and ↓ to the end */
+.dv-aside { position: fixed; z-index: 7; top: calc(var(--topbar-h) + 64px); left: max(10px, calc(50% - 380px - 236px)); width: 214px; max-height: calc(100vh - var(--topbar-h) - 100px); overflow-y: auto; font-size: .85rem; }
+.dv-aside[hidden] { display: none; }
+.dv-aside .dv-as-t { display: flex; align-items: center; gap: 6px; border: 0; background: none; color: var(--ink-3); font: inherit; font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; padding: 4px 6px; cursor: default; }
+.dv-aside .dv-as-t .he { text-transform: none; letter-spacing: 0; font-family: var(--f-he); }
+.dv-aside .dv-as-ic { display: none; }
+.dv-aside .dv-as-list { list-style: none; margin: 0; padding: 0 0 0 2px; border-inline-start: 2px solid var(--rule-2); }
+.dv-aside .dv-as-list button { display: block; width: 100%; text-align: start; border: 0; background: none; font: inherit; color: var(--ink-2); padding: 5px 10px; cursor: pointer; line-height: 1.3; border-inline-start: 2px solid transparent; margin-inline-start: -2px; }
+.dv-aside .dv-as-list button:hover { color: var(--accent); }
+.dv-aside .dv-as-list button.on { color: var(--accent); border-inline-start-color: var(--accent); font-weight: 600; }
+body.split-on:not(.split-full):not(.split-tb) .dv-aside { left: 10px; }
+@media (max-width: 1239px) {
+  .dv-aside { top: auto; bottom: 18px; left: 14px; width: auto; max-height: none; overflow: visible; }
+  .dv-aside .dv-as-t { width: 44px; height: 44px; justify-content: center; border-radius: 50%; border: 1px solid var(--rule); background: var(--card); color: var(--ink-2); box-shadow: 0 4px 14px rgba(60, 40, 20, .18); cursor: pointer; padding: 0; }
+  .dv-aside .dv-as-ic { display: inline; font-size: 1.1rem; }
+  .dv-aside .dv-as-l { display: none; }
+  .dv-aside .dv-as-list { display: none; position: absolute; bottom: 52px; left: 0; width: min(280px, calc(100vw - 28px)); max-height: 60vh; overflow-y: auto; background: var(--card); border: 1px solid var(--rule); border-radius: 14px; padding: 6px; box-shadow: 0 12px 30px rgba(60, 40, 20, .2); }
+  .dv-aside.open .dv-as-list { display: block; }
+  .dv-aside .dv-as-list button { border-radius: 8px; margin: 0; border: 0; }
+  .dv-aside .dv-as-list button.on { background: color-mix(in srgb, var(--accent) 8%, var(--card)); }
+}
+.dv-jump { position: fixed; z-index: 7; right: 16px; bottom: 18px; width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--rule); background: var(--card); color: var(--ink-2); display: inline-flex; align-items: center; justify-content: center; box-shadow: 0 4px 14px rgba(60, 40, 20, .2); cursor: pointer; }
+.dv-jump[hidden] { display: none; }
+body.split-on:not(.split-full):not(.split-tb):not(.scroll-reader):not(.pages-mode) .dv-jump { right: calc(var(--split-w) + 16px); }
+body.split-tb.split-on:not(.split-full) :is(.dv-jump, .dv-aside) { bottom: calc(var(--split-h) + 14px); }
+body:has(.dvar-edit .dv-panel:not([hidden])) :is(.dv-jump, .dv-aside) { display: none; }
+/* the open link's chip in the editor: Open · Change · Unlink */
+.dv-openlink:not([hidden]) { display: inline-flex; gap: 0; padding: 0; overflow: hidden; }
+.dv-openlink > button { border: 0; background: transparent; color: inherit; font: inherit; font-size: .82rem; padding: 5px 10px; cursor: pointer; white-space: nowrap; }
+.dv-openlink > button + button { border-inline-start: 1px solid color-mix(in srgb, currentColor 25%, transparent); }
+.dv-openlink .ol-open span { max-width: 14em; overflow: hidden; text-overflow: ellipsis; display: inline-block; vertical-align: bottom; }
+.dvar-edit .dvar-top .dv-side > .dv-unlink { height: 34px; min-width: 36px; padding: 0 8px; border: 1px solid var(--accent); border-radius: 10px; background: var(--card); color: var(--accent); }
+.dvar-edit .dvar-top .dv-side > .dv-unlink[hidden] { display: none; }
+/* suggestions when linking by hand */
+.dvp-sugg:empty { display: none; }
+.dvp-sugg { margin: 6px 0; }
+.dvp-sugs { display: flex; flex-wrap: wrap; gap: 6px; direction: rtl; }
+.dvp-sug { border: 1px solid var(--gold); background: color-mix(in srgb, var(--gold) 10%, var(--card)); color: var(--ink); border-radius: 999px; padding: 4px 12px; font: inherit; font-size: .9rem; cursor: pointer; font-family: var(--f-he); }
+.dvp-sug span { color: var(--ink-3); font-size: .85rem; }
+.sp-confirm { justify-content: center; }
