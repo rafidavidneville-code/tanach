@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "c9ab3a73620d";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "2505d3ff39fa";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -1494,6 +1494,9 @@
     const bk = dvBks(d.on); if (bk.length) return bk.map((b) => book(b).en).join(" · ");
     const sf = dvSf(d).map((x) => sfLabel(x)[0]).filter(Boolean); if (sf.length) return sf.join(" · ");
     const s = onSefer(d.on); if (s) return book(s).en;
+    // (nothing else: its first words)
+    const w = String(d.text || "").replace(/[\u2066-\u2069]/g, "").trim().split(/\s+/).filter(Boolean);
+    if (w.length) return w.slice(0, 7).join(" ") + (w.length > 7 ? "…" : "");
     return "Dvar Torah";
   }
   function onLabel(on) {
@@ -4405,8 +4408,11 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
   let DV_GOTO = null;                                    // {id, pl: {k, o}, y, edit}: where to open the page or the editor
   let ROUTED_NOW = null;                                 // (a hash already shown — its hashchange is not shown again)
   function goNow(hash) {                                 // a page shown at once (inside the tap — the iPad's keyboard comes up only then)
-    ROUTED_NOW = hash; quietShow = true;
-    try { location.hash = hash; route(); } finally { quietShow = false; }
+    quietShow = true;
+    try {
+      if (location.hash !== hash) { ROUTED_NOW = hash; location.hash = hash; setTimeout(() => { if (ROUTED_NOW === hash) ROUTED_NOW = null; }, 1500); }
+      route();
+    } finally { quietShow = false; }
   }
   function renderDvarEdit(id) {
     leavePages(); setPicker(null); divreiReady();
@@ -4476,7 +4482,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
           <div class="dv-panel" hidden></div>
           <div id="dvText" class="dv-rich" contenteditable="true" dir="auto" role="textbox" aria-multiline="true" aria-label="The dvar Torah" data-ph="Paste the dvar Torah here — Hebrew, English or both. Bold, italics, lists and tables from Word, Google Docs, GoodNotes or a web page are kept. The pesukim and meforshim it quotes are found and linked by themselves.">${d ? d.html || plainToRich(d.text) : draft ? draft.html : ""}</div>
           <div class="dv-docend"><span class="dv-endmark" aria-hidden="true">סוף · End</span>
-            <div class="dv-endbar"><span class="dv-saved" aria-live="polite"></span><span class="dv-status" aria-live="polite"></span><span class="dv-need" hidden>Add a title, a Rabbi, a parsha or a sefer to save it.</span><span class="dv-tsp"></span><button type="button" class="dv-undoall" hidden title="Put it back as it was when you opened it">Undo all changes</button><button type="button" class="dv-save" disabled>Done</button></div></div>
+            <div class="dv-endbar"><span class="dv-saved" aria-live="polite"></span><span class="dv-status" aria-live="polite"></span><span class="dv-need" hidden>Saved — a title, a Rabbi or a parsha will make it easier to find.</span><span class="dv-tsp"></span><button type="button" class="dv-undoall" hidden title="Put it back as it was when you opened it">Undo all changes</button><button type="button" class="dv-save" disabled>Done</button></div></div>
           </div>
           <div class="dv-found"></div>
         </div>
@@ -4488,8 +4494,9 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     let bks = (on.bk || []).filter(nonTorah);
     const bkTags = () => { const l = bks.slice(); if (nonTorah(sef.value) && !l.includes(sef.value)) l.unshift(sef.value); return l; };
     let rabbis = d ? dvRabbisOf(d).slice() : [], ptags = dvPtags(on).slice(), chags = (on.chag || []).slice(), mefs = (on.mef || []).slice(), ths = (on.th || []).filter((id) => themeOf(id)), sfs = dvSf({ on }).map((x) => Object.assign({}, x));
-    const canSave = () => !!ed.textContent.trim() && !!($("#dvTitle").value.trim() || rabbis.length || ptags.length || sfs.length || sef.value || bks.length);
-    const upd = () => { const no = !canSave(); saves.forEach((b) => (b.disabled = no)); $(".dv-need").hidden = !(ed.textContent.trim() && no); };
+    const canSave = () => !!ed.textContent.trim();       // (always saved once there's text — the owner, 17 Dec 2026: "saving doesn't work sometimes")
+    const tagsNone = () => !($("#dvTitle").value.trim() || rabbis.length || ptags.length || sfs.length || sef.value || bks.length);
+    const upd = () => { saves.forEach((b) => { b.disabled = false; }); $(".dv-need").hidden = !(ed.textContent.trim() && tagsNone()); };
     const drawTags = () => {
       $("#dvRabbis .tb-tags").innerHTML = rabbis.map((r, i) => `<span class="tag" dir="auto">${esc(r)}<button type="button" data-rr="${i}" aria-label="Remove ${esc(r)}">×</button></span>`).join("");
       $("#dvParshiot .tb-tags").innerHTML = ptags.map((t, i) => { const [le, lh] = ptagLabel(t), p = ptagP(t);
@@ -5677,11 +5684,21 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     };
     const sigOf = (r) => JSON.stringify([r.title, r.rabbis, r.on, r.html]);
     const hhmm = (t) => new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-    const showSaved = (txt, cls) => { if (savedEl) { savedEl.textContent = txt; savedEl.className = "dv-saved" + (cls ? " " + cls : ""); } if (headEl && ready) headEl.textContent = txt; };
+    // (the bar's own word for it is short — "Saved 23:40", "Not saved yet" — so it always fits and never moves the bar;
+    //  the whole of it is at the end of the text)
+    const showSaved = (txt, cls) => {
+      if (savedEl) { savedEl.textContent = txt; savedEl.className = "dv-saved" + (cls ? " " + cls : ""); }
+      if (headEl && ready) { headEl.textContent = cls === "ok" ? txt.replace(/^Saved · /, "Saved ") : cls === "busy" ? "Editing…" : cls === "draft" ? "Not saved yet" : txt.slice(0, 14); headEl.title = txt; headEl.className = "dv-h" + (cls ? " " + cls : ""); }
+    };
     const write = (r) => {
       r.u = Date.now();
-      if (saved) Object.assign(saved, r);
-      else {
+      if (saved) {
+        Object.assign(saved, r);
+        // (a sync brings in new copies of every dvar Torah: this one goes back in, as you have it now — else what you
+        //  wrote after a sync was written to a copy no longer kept, and lost: "saving doesn't work sometimes")
+        const k = divrei.findIndex((x) => x.id === saved.id);
+        if (k < 0) divrei.push(saved); else if (divrei[k] !== saved) divrei[k] = saved;
+      } else {
         saved = Object.assign({ id: r.u.toString(36) + Math.random().toString(36).slice(2, 6), t: r.u }, r); divrei.push(saved);
         if (ed.isConnected) history.replaceState(null, "", location.pathname + location.search + `#dvar-edit-${saved.id}`);
       }
@@ -5715,8 +5732,8 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     if (undoAllB) undoAllB.addEventListener("click", () => {
       if (!confirmInline(undoAllB, "Undo all?")) return;
       clearTimeout(autoT); ready = false;
-      if (orig) { Object.keys(saved).forEach((k) => delete saved[k]); Object.assign(saved, orig); saveDivrei(); location.hash = `#dvar-${orig.id}`; }
-      else if (saved) { divrei = divrei.filter((x) => x !== saved); saveDivrei(); location.hash = "#divrei-torah"; }
+      if (orig) { Object.keys(saved).forEach((k) => delete saved[k]); Object.assign(saved, orig); { const k = divrei.findIndex((x) => x.id === saved.id); if (k < 0) divrei.push(saved); else divrei[k] = saved; } saveDivrei(); location.hash = `#dvar-${orig.id}`; }
+      else if (saved) { divrei = divrei.filter((x) => x.id !== saved.id); saveDivrei(); location.hash = "#divrei-torah"; }
       toast(orig ? "Put back as it was" : "Discarded");
     });
     // (where you are: the cursor's line if it is on the screen, else the text at the top — for the page after Done)
@@ -5725,21 +5742,31 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       if (sl.rangeCount && ed.contains(sl.anchorNode)) { const r = sl.getRangeAt(0).cloneRange(); r.collapse(true); const b = rectOfRange(r), bar = topBar ? topBar.getBoundingClientRect().bottom : 0; if (b && b.top >= bar && b.bottom <= innerHeight) at = { pl: dvPlaceOf(ed, r.startContainer, r.startOffset), y: b.top }; }
       return at || dvTopPlace(ed);
     };
+    let doneBusy = false;
     saves.forEach((b) => b.addEventListener("click", async () => {
-      const here = hereNow();
-      { let tc = false; ed.querySelectorAll("h1, h2, h3, h4").forEach((h) => { if (titleCase(h)) tc = true; }); if (tc) changed(); const t2 = titleCaseStr(titleEl.value); if (t2 !== titleEl.value) titleEl.value = t2; }
+      if (doneBusy) return; doneBusy = true;
+      try {
+      let here = null; try { here = hereNow(); } catch {}
+      try { let tc = false; ed.querySelectorAll("h1, h2, h3, h4").forEach((h) => { if (titleCase(h)) tc = true; }); if (tc) changed(); const t2 = titleCaseStr(titleEl.value); if (t2 !== titleEl.value) titleEl.value = t2; } catch {}
       clearTimeout(timer); clearTimeout(autoT);
-      if (dirty) await detect();
-      autoQ();
+      // (finding the sources is given a few seconds — a slow connection never holds Done up)
+      if (dirty) { try { await Promise.race([detect(), new Promise((res) => setTimeout(res, 4000))]); } catch {} }
+      try { autoQ(); } catch {}
       if (rin.value.trim()) addRabbi(rin);
-      if (!canSave()) { upd(); toast("Add a title, a Rabbi, a parsha or a sefer first"); return; }
+      if (!ed.textContent.trim() && !titleEl.value.trim() && !d && !saved) { ready = false; try { localStorage.removeItem(DRAFT); } catch {} location.hash = "#divrei-torah"; return; }   // (nothing written: nothing to keep)
+      if (!ed.textContent.trim()) { toast("Write something first — or Delete it from its page"); ed.focus(); return; }
       const r = recNow(); write(r); ready = false;
       if (window.CSS && CSS.highlights) ["dvsrc", "dvman", "dvmention", "dvpick", "dvfind", "dvautoq", "dvsearch", "dvsearchcur"].forEach((k) => CSS.highlights.delete(k));
       if (openText !== r.text) { delete saved.summary; saveDivrei(); }
       // (the page, with the line you were at where it was on the screen)
       DV_GOTO = here && here.pl ? { id: saved.id, pl: here.pl, y: here.y, edit: false } : null;
       toast("Dvar Torah saved"); goNow(`#dvar-${saved.id}`);
-      if (!saved.summary) makeSummary(saved);         // an AI summary, where this site can ask Claude (inside Claude)
+      try { if (!saved.summary) makeSummary(saved); } catch {}        // an AI summary, where this site can ask Claude (inside Claude)
+      } catch (err) {
+        // (whatever went wrong, what you wrote is kept and you're taken to it)
+        try { if (ed.textContent.trim() && canSave()) { write(recNow()); ready = false; toast("Dvar Torah saved"); goNow(`#dvar-${saved.id}`); return; } } catch {}
+        toast("Couldn't finish — what you wrote is kept on this device"); console.error(err);
+      } finally { doneBusy = false; }
     }));
     if (draft && !d) { toast("Your unsaved draft is back"); showSaved("Draft from before — kept on this device", "draft"); }
     /* Find (⌘F), the subheadings at the side and ↓ to the end (the owner, 16 Dec 2026) */
@@ -11614,7 +11641,7 @@ ${d.text.slice(0, 16000)}`;
     if (!location.hash || location.hash === "#") history.replaceState(null, "", location.pathname + location.search + chapterHash(ORDER[0], 1));
   }
   // for checking the phrase matching from tests (no effect on the page)
-  window.__tanachDebug = { findSources, srcPopup, commParts, commUnits, splitPhrases, alignPhrases, alignComment, sentencesOf, extractDH, heComm, boldSeq, unB, loadLex, lexMatrix, setLexW: (w) => { LEX_W = w; } };
+  window.__tanachDebug = { cloudTookIn, findSources, srcPopup, commParts, commUnits, splitPhrases, alignPhrases, alignComment, sentencesOf, extractDH, heComm, boldSeq, unB, loadLex, lexMatrix, setLexW: (w) => { LEX_W = w; } };
   async function boot() {
     applySettings();
     wireChrome(); wireSplitBtn(); splitSize();

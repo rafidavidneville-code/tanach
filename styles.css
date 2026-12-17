@@ -2633,3 +2633,38 @@ textarea.dv-title { display: block; width: 100%; box-sizing: border-box; resize:
   .dvar-edit .dvar-top > .dvar-back { margin-inline-end: auto; }
   .dvar-edit .dvar-top .dv-tsp { display: none; }
 }
+/* the editing bar (17 Dec 2026, the owner: "Done changes bars for no reason … editing text doesn't fit sometimes"):
+   ← Back and Done keep their places on the bar's first line; the tools take the room between them and wrap inside it;
+   the bar's word for how it's saved is short and has a set width, so a change in it never moves anything */
+@media (min-width: 621px) {
+  .dvar-edit .dvar-top { flex-wrap: nowrap; align-items: center; }
+  .dvar-edit .dvar-top > .dv-tools { flex: 1 1 0; min-width: 0; }
+  .dvar-edit .dvar-top > .dvar-back, .dvar-edit .dvar-top > .dv-save-top { flex: none; }
+}
+@media (min-width: 901px) {
+  .dvar-edit .dvar-top > .dv-h { flex: none; width: 7.6em; max-width: none; overflow: visible; text-overflow: clip; white-space: nowrap; text-align: center; font-size: .78rem; }
+}
+.dvar-edit .dvar-top > .dv-h.ok { color: #2f7d55; }
+.dvar-edit .dvar-top > .dv-h.draft { color: #9a6a1a; }
+@container app (max-width: 620px) {
+  .dvar-edit .dvar-top { flex-wrap: wrap !important; }
+  .dvar-edit .dvar-top > .dv-tools.dv-tools { flex: 1 1 100% !important; }
+}
+/* what you write always fits the page: long words and links break, a table keeps to the width */
+#dvText { overflow-wrap: anywhere; min-width: 0; max-width: 100%; }
+#dvText table { width: 100%; table-layout: fixed; }
+#dvText :is(td, th) { overflow-wrap: anywhere; min-width: 0; }
+#dvText img, #dvText iframe, #dvText video { max-width: 100%; height: auto; }
+#dvText pre { white-space: pre-wrap; }
+.dv-need { color: var(--ink-3); }
+/* how it's saved, on the bar: a small sign (✓ saved, … writing, ! not saved yet) — the words are in its tooltip and at
+   the end of the text — so the tools have the room and never need a second line */
+@media (min-width: 901px) {
+  .dvar-edit .dvar-top > .dv-h { width: 26px; font-size: 0 !important; display: inline-flex; align-items: center; justify-content: center; }
+  .dvar-edit .dvar-top > .dv-h::before { content: "✎"; font-size: .95rem; color: var(--ink-3); }
+  .dvar-edit .dvar-top > .dv-h.ok::before { content: "✓"; color: #2f7d55; font-weight: 700; }
+  .dvar-edit .dvar-top > .dv-h.busy::before { content: "…"; color: var(--ink-3); }
+  .dvar-edit .dvar-top > .dv-h.draft::before { content: "!"; color: #9a6a1a; font-weight: 700; }
+}
+.dvar-edit .dvar-top .dv-tsp { flex: 1 1 0; min-width: 0; }
+@media (min-width: 621px) { .dvar-edit .dvar-top { align-items: flex-start; } .dvar-edit .dvar-top > .dvar-back, .dvar-edit .dvar-top > .dv-h { align-self: center; } }
