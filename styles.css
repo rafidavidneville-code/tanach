@@ -2535,3 +2535,11 @@ body:has(.dvar-edit .dv-panel:not([hidden])) :is(.dv-jump, .dv-aside) { display:
 .sf-au { border: 0; background: none; color: var(--ink-3); font: inherit; font-size: .76rem; cursor: pointer; padding: 0 4px; }
 .sf-au.set { color: var(--ink-2); }
 .sf-auin { width: 9em; font: inherit; font-size: .8rem; border: 1px solid var(--rule); border-radius: 6px; padding: 1px 6px; }
+/* the topics-and-methods rows: the name gives way, the buttons keep their size — and "Delete?" fits when asked */
+.dv-thm-r > :not(input) { flex: none; }
+.dv-thm-del { min-width: 28px; width: auto; padding: 0 6px; white-space: nowrap; }
+.dv-thm-del.armed { color: #fff; background: #a8423f; font-size: .78rem; font-weight: 600; padding: 0 10px; }
+.dv-thm-del.armed:hover { color: #fff; background: #8f3533; }
+.dv-thman { min-width: 0; max-width: 100%; box-sizing: border-box; overflow: hidden; }
+.dv-thm-r { min-width: 0; }
+.dv-thm-r input { width: 0; }
