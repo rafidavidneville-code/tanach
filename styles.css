@@ -2507,3 +2507,10 @@ body:has(.dvar-edit .dv-panel:not([hidden])) :is(.dv-jump, .dv-aside) { display:
 .dvu-row .he { font-family: var(--f-he); font-size: 1.05rem; }
 .dvu-row .dvu-ar { color: var(--ink-3); }
 .dvu-row .dvu-one { margin-inline-start: auto; }
+/* topics (what it's about) and methods (how it goes about it): a topic's tag a little stronger */
+.dc-tag.dc-tp { border-color: color-mix(in srgb, var(--accent) 45%, var(--rule)); color: var(--accent); font-weight: 600; }
+.tag.th.tp { border-color: color-mix(in srgb, var(--accent) 45%, var(--rule)); color: var(--accent); }
+.dv-thm-k { font: inherit; font-size: .74rem; border: 1px solid var(--rule); border-radius: 999px; background: var(--paper); color: var(--ink-3); padding: 2px 8px; cursor: pointer; white-space: nowrap; }
+.dv-thm-k.tp { border-color: var(--accent); color: var(--accent); }
+.she-sgh { font-size: .78rem; color: var(--accent); font-weight: 600; margin: 10px 0 4px; }
+.she-sgh .he { font-family: var(--f-he); font-weight: 500; color: var(--ink-3); margin-inline-start: 4px; }
