@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "2505d3ff39fa";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "f829b994e21d";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -2463,7 +2463,7 @@
       const d = it.d, [oe, oh] = onLabel(d.on);
       return `<section class="sh-it sh-dt" data-id="${d.id}"><div class="sh-dt-k">Dvar Torah <span class="he">דבר תורה</span></div><h2 class="sh-dt-t" dir="auto"><a href="#dvar-${d.id}">${esc(dvTitle(d))}</a></h2>
           ${dvRabbisOf(d).length || oe ? `<div class="sh-meta">${dvRabbisOf(d).length ? `<span dir="auto">${dvRabbisOf(d).map(esc).join(" · ")}</span>` : ""}${oe ? `<span class="en">${esc(oe)}</span><span class="he">${esc(oh)}</span>` : ""}</div>` : ""}
-          <div class="dvar-body">${ourParsha(linkRich(d.html || plainToRich(d.text), d.src || [], d.qs || []), OURP_NOW)}</div></section>`;
+          <div class="dvar-body">${isoMergeHTML(ourParsha(linkRich(d.html || plainToRich(d.text), d.src || [], d.qs || []), OURP_NOW))}</div></section>`;
     }
     return `<section class="sh-it sh-src sh-${it.kind}"><header class="sh-src-h" dir="rtl"><span class="sh-badge">${esc(it.badge || "")}</span><span class="sh-loc">${esc(it.loc || it.ref)}</span><span class="sh-refen" dir="ltr">${esc(it.refEn)}</span></header>
         ${it.rows.map((r) => `<div class="sh-row">${r.n ? `<span class="sh-num" aria-hidden="true">${esc(r.n)}</span>` : ""}<div class="sh-txt"><p class="sh-he" dir="rtl">${r.he}</p>${r.en ? `<p class="sh-en" dir="ltr">${r.en}</p>` : ""}</div></div>`).join("")}</section>`;
@@ -3090,6 +3090,7 @@
         const d = it.d, [oe] = onLabel(d.on), meta = [dvRabbisOf(d).join(" · "), oe].filter(Boolean).join(" — ");
         // the dvar Torah as written, its quotations of pesukim marked (as on the page), its links as plain words
         const body = richHolder(ourParsha(linkRich(d.html || plainToRich(d.text), d.src || [], d.qs || []), ourpFor(sh)));
+        try { mergeIsoDom(body); } catch {}
         body.querySelectorAll("a, button, .dt-fav, sup.dt-n").forEach((a) => { if (a.matches("button, .dt-fav, sup.dt-n")) a.remove(); else { const sp = document.createElement("span"); sp.className = "src"; sp.append(...a.childNodes); a.replaceWith(sp); } });
         body.querySelectorAll(".dt-qt, .qt").forEach((q) => { q.className = "q"; });
         body.querySelectorAll(".nq").forEach((q) => q.replaceWith(...q.childNodes));
@@ -3729,6 +3730,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     // (the export of a sheet — and a copy — for it alone; the owner, 16 Dec 2026)
     $(".dvar-exp", app).addEventListener("click", (e) => exportMenu(e.currentTarget, dvSheetOf(d)));
     const body = $(".dvar-body", app);
+    try { mergeIsoDom(body); } catch {}
     const fb = dvFindBar($(".dv-findbar", app), () => body);
     $(".dvar-find", app).addEventListener("click", () => fb.toggle());
     const keyF = (e) => { if (!body.isConnected) { document.removeEventListener("keydown", keyF); return; } if ((e.metaKey || e.ctrlKey) && e.code === "KeyF" && !e.altKey) { e.preventDefault(); fb.open(); } };
@@ -4405,6 +4407,28 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     };
     return api;
   }
+  // where two right-to-left islands stand with only spaces between them: [the first's end, the second's start] to take out
+  function isoJoins(text) {
+    const out = [], re = /\u2069([ \u00a0]+)\u2067/g; let m;
+    while ((m = re.exec(text))) {
+      const before = text.slice(0, m.index), open = before.search(/[\u2066-\u2068][^\u2066-\u2069]*$/);
+      if (open < 0 || text[open] !== "\u2067") continue;
+      out.push(m.index, m.index + m[0].length - 1);
+      re.lastIndex = m.index + m[0].length - 1;
+    }
+    return out;
+  }
+  // the same on a page's text as shown (the dvar Torah's page, its sheet): one phrase, right to left
+  function mergeIsoDom(root) {
+    for (const blk of root.querySelectorAll("p, li, h1, h2, h3, h4, td, th, blockquote, div")) {
+      if (blk.querySelector("p, li, h1, h2, h3, h4, td, th, blockquote, div")) continue;
+      const nodes = []; const w = document.createTreeWalker(blk, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) nodes.push(n);
+      let text = ""; const starts = nodes.map((x) => { const st = text.length; text += x.data; return st; });
+      const dels = isoJoins(text); if (!dels.length) continue;
+      for (const p of dels.slice().reverse()) { let k = starts.length - 1; while (k > 0 && starts[k] > p) k--; const x = nodes[k], i = p - starts[k]; if (i >= 0 && i < x.data.length) x.data = x.data.slice(0, i) + x.data.slice(i + 1); }
+    }
+  }
+  const isoMergeHTML = (h) => { try { const b = richHolder(h); mergeIsoDom(b); return b.innerHTML; } catch { return h; } };
   let DV_GOTO = null;                                    // {id, pl: {k, o}, y, edit}: where to open the page or the editor
   let ROUTED_NOW = null;                                 // (a hash already shown — its hashchange is not shown again)
   function goNow(hash) {                                 // a page shown at once (inside the tap — the iPad's keyboard comes up only then)
@@ -5355,7 +5379,23 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       const t2 = richText(ed).text;
       const shiftAll = (lst) => lst.map((x) => { const a = move(x.a), b = Math.max(move(x.b), a); return Object.assign({}, x, { a, b, q: t2.slice(a, b) }); });
       src = shiftAll(src); mentions = shiftAll(mentions); qspans = shiftAll(qspans);
+      const joined = mergeIsoEd();
       fixIsoDirs(ed);
+      return joined;                                      // (where two islands were joined: for the cursor after)
+    };
+    /* Hebrew words written in one at a time — "⁧פרשת⁩ ⁧ויחי⁩" — become one right-to-left phrase, as if written together:
+       פרשת on the right (the owner, 18 Dec 2026: "phrases in Hebrew read right to left even if both are replaced
+       independently"); with a comma or anything but spaces between, each stays its own */
+    const mergeIsoEd = () => {
+      const L = richText(ed), dels = isoJoins(L.text); if (!dels.length) return [];
+      for (const p of dels.slice().reverse()) {
+        const hit = L.nodes.find(([n, st]) => p >= st && p < st + n.data.length); if (!hit) continue;
+        const [n, st] = hit, i = p - st; n.data = n.data.slice(0, i) + n.data.slice(i + 1);
+      }
+      const t3 = richText(ed).text, mv = (x) => x - dels.filter((q) => q < x).length;
+      const sh = (lst) => lst.map((x) => { const a = mv(x.a), b = Math.max(mv(x.b), a); return Object.assign({}, x, { a, b, q: t3.slice(a, b) }); });
+      src = sh(src); mentions = sh(mentions); qspans = sh(qspans);
+      return dels;
     };
     /* replacing words everywhere in it (the owner, 13 Dec 2026: "add button to type in English word (or highlight) and
        replace all instances of it with another (Hebrew) word. Add option to add this to a personal dictionary where in
@@ -5596,8 +5636,8 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       if (!runs.length) return false;
       commit();
       const shift = runs.filter((r) => caret != null && r.b <= caret).reduce((n, r) => n + r.he.length + 2 - (r.b - r.a), 0);
-      writeHebrew(runs);
-      if (caret != null) reselect(ed, caret + shift, caret + shift);
+      const joined = writeHebrew(runs) || [];
+      if (caret != null) { let c2 = caret + shift; c2 -= joined.filter((q) => q < c2).length; reselect(ed, c2, c2); }
       changed(); commit();
       return true;
     };
@@ -5635,7 +5675,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       if (autoQ()) { changed(); commit(); }
       let c = caretAt();
       if (pasteAt != null && c && c[0] > pasteAt) { try { if (isolatePasted(pasteAt, c[0])) { const L = richText(ed), r = rangeAt(ed, L.nodes, c[0] + 2, c[0] + 2); if (r) { const sl = getSelection(); sl.removeAllRanges(); sl.addRange(r); } changed(); c = caretAt(); } } catch {} }
-      if (dictOn() && pasteAt != null && c) applyDict(dictRuns(pasteAt, c[0]), c[0]);
+      // (what is pasted is kept as it was written — no transliterations put in by themselves; the owner, 18 Dec 2026)
       pasteAt = null;
     }, 0));
     $(".dv-file input", app).addEventListener("change", async (e) => {
@@ -5653,7 +5693,6 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       if (n0) ed.insertAdjacentHTML("beforeend", html); else ed.innerHTML = html;
       if (!$("#dvTitle").value.trim()) { const h = richHolder(html).querySelector("h3"); $("#dvTitle").value = h ? h.textContent.trim() : file.name.replace(/\.[^.]+$/, ""); }
       autoQ(); changed(); commit();
-      if (dictOn()) { live = richText(ed); applyDict(dictRuns(n0, live.text.length), null); }
       toast("File added");
     });
     /* saved as you write (the owner, 13 Dec 2026: "make an auto save for documents mid edit"): 2 s after you stop typing
@@ -5769,6 +5808,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       } finally { doneBusy = false; }
     }));
     if (draft && !d) { toast("Your unsaved draft is back"); showSaved("Draft from before — kept on this device", "draft"); }
+    try { if (mergeIsoEd().length) fixIsoDirs(ed); } catch {}
     /* Find (⌘F), the subheadings at the side and ↓ to the end (the owner, 16 Dec 2026) */
     const findHost = document.createElement("div"); findHost.hidden = true; if (topBar) topBar.appendChild(findHost);
     const dvFind = dvFindBar(findHost, () => ed);
@@ -7108,7 +7148,12 @@ ${d.text.slice(0, 16000)}`;
   function pgShowBlock(el, quiet) {
     if (!PG || !el) return;
     const hd = el.previousElementSibling, from = hd && hd.matches(".pg-cname, .pg-subname") ? hd : el;
-    const pg = pageOfStart(from); if (pg !== PG.page) { PG.page = pg; pagerMove(); }
+    if (pgVert()) {
+      // (beside, in the split screen, the pages are one long column that scrolls: scrolled to it — the owner, 17 Dec 2026:
+      //  "the dropdown between next and previous pasuk arrows doesn't do anything in split screen")
+      const vp = $(".pg-viewport");
+      if (vp) vp.scrollTo({ top: vp.scrollTop + from.getBoundingClientRect().top - vp.getBoundingClientRect().top - 8, behavior: quiet ? "auto" : "smooth" });
+    } else { const pg = pageOfStart(from); if (pg !== PG.page) { PG.page = pg; pagerMove(); } }
     if (quiet) return;
     el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash");
   }
@@ -8097,7 +8142,7 @@ ${d.text.slice(0, 16000)}`;
     $("#pgJump").addEventListener("change", (e) => {
       const cid = e.target.value; e.target.value = "";
       if (!PG) return;
-      if (!cid) { if (PG.page) { PG.page = 0; pagerMove(); } return; }
+      if (!cid) { if (pgVert()) { const vp = $(".pg-viewport"); if (vp) vp.scrollTo({ top: 0, behavior: "smooth" }); } else if (PG.page) { PG.page = 0; pagerMove(); } return; }
       const el = $(`#pgFlow .pg-c[data-cid="${CSS.escape(cid)}"]`); if (el) pgShowBlock(el);
     });
     $("#pgStage").addEventListener("click", (e) => {
