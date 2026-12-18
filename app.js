@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "f829b994e21d";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "10160f9b2329";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -6761,8 +6761,10 @@ ${d.text.slice(0, 16000)}`;
       pgShowBlock(el);
       // (the pages settle as the letters and the other meforshim come in: still at its start, unless you've moved on —
       //  the owner, 16 Dec 2026: "clicking on a meforash bubble should jump you to that meforash")
-      let at = PG.page;
-      for (const ms of [300, 800, 1600, 3000]) setTimeout(() => { if (!PG || !el.isConnected || PG.page !== at) return; pgShowBlock(el, true); at = PG.page; }, ms);
+      let at = PG.page, moved = false;
+      const vp = pgVert() ? $(".pg-viewport") : null, stop = () => { moved = true; };
+      if (vp) ["wheel", "touchstart", "pointerdown", "keydown"].forEach((ev) => vp.addEventListener(ev, stop, { once: true, passive: true }));
+      for (const ms of [300, 800, 1600, 3000]) setTimeout(() => { if (!PG || !el.isConnected || PG.page !== at || moved) return; pgShowBlock(el, true); at = PG.page; }, ms);
       return;
     }
     const row = $(`#v-${pc.s}-${pc.c}-${pc.v}`); if (!row) return;
@@ -11545,11 +11547,12 @@ ${d.text.slice(0, 16000)}`;
   function splitClose() {
     if (!SPLIT.el) return;
     const back = holdMain();
+    // (closed from full screen: it opens in full screen next time — the owner, 18 Dec 2026)
+    try { sessionStorage.setItem("tanach:splitfull", SPLIT.full ? "1" : "0"); } catch {}
     if (SPLIT.full) { const api = paneApi(); if (api) api.setFull(false); }
     SPLIT.on = SPLIT.full = false; SPLIT.el.hidden = true; SPLIT.el.classList.remove("full");
     document.body.classList.remove("split-on", "split-full");
     const b = $("#splitBtn"); if (b) b.setAttribute("aria-pressed", "false");
-    try { sessionStorage.setItem("tanach:splitfull", "0"); } catch {}
     back();
   }
   function splitFull(on) {                                        // (from the pane's own buttons: it has changed itself)
