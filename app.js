@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "10160f9b2329";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "ac47fd2fa5a0";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -4220,6 +4220,69 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     return root;
   }
   let DV_TAB = null;                                             // (the editor's tools box open, if any)
+  /* ── the keyboard (the owner, 18 Dec 2026: "all regular shortcuts that work on all editing apps should use cmd; all
+     ones specific to this website should use only the alt key; no shortcuts should use only one key; they should all be
+     intuitive; include one for opening split screen and each edit option"). One list: the edit bar's ⌨ box, the ⌥/
+     list anywhere, the buttons' tooltips and the keys themselves all come from it. Keys are read by their place on the
+     keyboard (e.code) — so they work the same with the Hebrew keyboard, and ⌥ letters (å, ß …) don't get in the way;
+     ⌥E, ⌥I, ⌥N, ⌥U and ⌥` are left alone: on an Apple keyboard they start an accent. ⌘ is Ctrl, ⌥ Alt, away from Apple. */
+  const IS_APPLE = /Mac|iPhone|iPad|iPod/.test(navigator.platform || "") || /Mac OS X|iPad|iPhone/.test(navigator.userAgent);
+  const keyOf = (e) => (e.metaKey || e.ctrlKey ? "M" : "") + (e.altKey ? "A" : "") + (e.shiftKey ? "S" : "") + ":" + e.code;
+  function keyLabel(k) {
+    const [m, code] = k.split(":");
+    const key = { BracketRight: "]", BracketLeft: "[", ArrowDown: "↓", ArrowRight: "→", Slash: "/", Enter: "↩" }[code] || code.replace(/^Key|^Digit/, "");
+    if (IS_APPLE) return (m.includes("A") ? "⌥" : "") + (m.includes("S") ? "⇧" : "") + (m.includes("M") ? "⌘" : "") + key;
+    return [m.includes("M") && "Ctrl", m.includes("A") && "Alt", m.includes("S") && "Shift", key].filter(Boolean).join("+");
+  }
+  // [id, keys, what it does, in Hebrew, group, the button it is (in the editor)]
+  const SC = [
+    ["bold", "M:KeyB", "Bold", "מודגש", "text", '[data-cmd="bold"]'], ["italic", "M:KeyI", "Italic", "נטוי", "text", '[data-cmd="italic"]'], ["underline", "M:KeyU", "Underline", "קו תחתון", "text", '[data-cmd="underline"]'],
+    ["subh", "MA:Digit2", "Subheading — again for ordinary text", "כותרת משנה", "text", ".dv-subh"],
+    ["quote", "A:KeyQ", "Quote — again to take it off", "ציטוט", "text", '[data-q="sel"]'],
+    ["al-l", "MS:KeyL", "Align left", "יישור לשמאל", "para", '[data-al="l"]'], ["al-c", "MS:KeyE", "Centre", "מרכוז", "para", '[data-al="c"]'], ["al-r", "MS:KeyR", "Align right", "יישור לימין", "para", '[data-al="r"]'],
+    ["ul", "MS:Digit8", "Bulleted list", "רשימה", "para", '[data-cmd="insertUnorderedList"]'], ["ol", "MS:Digit7", "Numbered list", "רשימה ממוספרת", "para", '[data-cmd="insertOrderedList"]'],
+    ["ind", "M:BracketRight", "More indent", "הזחה", "para", '[data-ind="1"]'], ["outd", "M:BracketLeft", "Less indent", "פחות הזחה", "para", '[data-ind="-1"]'],
+    ["para", "A:KeyP", "The paragraph box", "תיבת הפסקה", "para", '.dv-tab[data-tab="fmt"]'],
+    ["table", "A:KeyT", "Insert a table", "טבלה", "table", '[data-tbl="new"]'], ["row", "A:KeyR", "A row below", "שורה", "table", '[data-tbl="row"]'], ["col", "A:KeyC", "A column after", "עמודה", "table", '[data-tbl="col"]'],
+    ["link", "M:KeyK", "Link the selected words", "קישור", "links", ".dv-linksel"], ["unlink", "A:KeyK", "Take the link off", "הסרת קישור", "links", ".dv-unlink"],
+    ["hebrew", "A:KeyH", "The Hebrew box", "תיבת העברית", "hebrew", '.dv-tab[data-tab="he"]'], ["tlit", "A:KeyA", "Transliterations — into Hebrew letters", "תעתיק לעברית", "hebrew", ".dv-tlit"],
+    ["untl", "A:KeyL", "Back to English letters", "חזרה לאותיות לועזיות", "hebrew", ".dv-untl"], ["dict", "A:KeyD", "Your dictionary", "המילון שלך", "hebrew", ".dv-dict"],
+    ["repl", "MA:KeyF", "Find and replace", "החלפה", "hebrew", ".dv-repl"],
+    ["find", "M:KeyF", "Find", "חיפוש בטקסט", "edit", ".dv-findb"], ["undo", "M:KeyZ", "Undo", "ביטול", "edit", ".dv-undo"], ["redo", "MS:KeyZ", "Redo", "שחזור", "edit", ".dv-redo"],
+    ["file", "A:KeyO", "Upload a file", "העלאת קובץ", "edit", ".dv-file"], ["save", "M:KeyS", "Done — save it and see it", "סיום ושמירה", "edit", ".dv-save-top"],
+    ["split", "A:KeyS", "Split screen — open or close", "מסך מפוצל", "site", "#splitBtn"], ["search", "A:KeyF", "Search the Tanach", "חיפוש בתנ״ך", "site", "#searchBtn"],
+    ["keys", "A:Slash", "These shortcuts", "קיצורי המקלדת", "site", '.dv-tab[data-tab="keys"]'],
+  ];
+  const SC_G = [["text", "Text", "טקסט"], ["para", "Paragraph", "פסקה"], ["table", "Table", "טבלה"], ["links", "Links", "קישורים"], ["hebrew", "Hebrew", "עברית"], ["edit", "Editing", "עריכה"], ["site", "Anywhere on the site", "בכל האתר"]];
+  const scKey = (id) => (SC.find((x) => x[0] === id) || [])[1];
+  // the list, as rows to tap (in the editor each one does what it says)
+  function scListHTML(ids) {
+    return `<p class="dvk-note">${IS_APPLE ? "⌘" : "Ctrl"} — what every editor has · ${IS_APPLE ? "⌥" : "Alt"} — this site's own</p>` + SC_G.map(([g, en, he]) => {
+      const rows = SC.filter((x) => x[4] === g && (!ids || ids.includes(x[0]))); if (!rows.length) return "";
+      return `<div class="dvk-g"><div class="dvk-h">${en} <span class="he">${he}</span></div>${rows.map(([id, k, ten, the]) => `<button type="button" class="dvk" data-sc="${id}" title="${esc(the)}"><span>${esc(ten)}</span><kbd>${esc(keyLabel(k))}</kbd></button>`).join("")}</div>`;
+    }).join("");
+  }
+  // a button's tooltip: what it does, and its keys
+  function scTitles(root) { for (const [id, k, en, , , sel] of SC) if (sel) $$(sel, root).forEach((b) => { b.title = `${en} (${keyLabel(k)})`; if (!b.getAttribute("aria-keyshortcuts")) b.setAttribute("aria-keyshortcuts", keyLabel(k).replace(/⌘/g, "Meta+").replace(/⌥/g, "Alt+").replace(/⇧/g, "Shift+")); }); }
+  // split screen, from the keyboard (here, or from inside the pane)
+  function scSplit() {
+    if (PANE) { try { window.parent.__tanachSplit.close(); } catch {} return; }
+    if (current && current.view === "home" && !SPLIT.on) { toast("Split screen opens from any page but Home"); return; }
+    if (SPLIT.on) splitClose(); else splitOpen(null);
+  }
+  // the list anywhere but the editor (⌥/)
+  function scPopup() {
+    closeDvarPopup();
+    const pop = document.createElement("div"); pop.className = "dt-pop sc-pop"; pop.setAttribute("role", "dialog"); pop.setAttribute("aria-label", "Keyboard shortcuts");
+    pop.innerHTML = `<div class="dtp-card sc-card"><button type="button" class="dtp-x" aria-label="Close">${iconX}</button><div class="dvk-title">Keyboard shortcuts <span class="he">קיצורי מקלדת</span></div>${scListHTML()}<p class="dvk-note">The text, paragraph, table, link and Hebrew ones work while you edit a dvar Torah. Reading in Pages: ← → turn the page, ↑ ↓ go to the next pasuk; Esc closes what is open.</p></div>`;
+    document.body.append(pop);
+    pop.addEventListener("click", (e) => {
+      if (e.target === pop || e.target.closest(".dtp-x")) { closeDvarPopup(); return; }
+      const b = e.target.closest("[data-sc]"); if (!b) return;
+      const id = b.dataset.sc; closeDvarPopup();
+      if (id === "split") scSplit(); else if (id === "search") $("#searchBtn").click();
+    });
+  }
   /* a box that takes only Hebrew writes Hebrew with any keyboard (the owner, 16 Dec 2026: "when typing in a box that only
      accepts Hebrew, change the keyboard automatically to Hebrew"): a page can't switch the device's keyboard, so the keys
      give the Hebrew letters they have on an Israeli keyboard (t → א, c → ב, d → ג …); the letters to tap are there too */
@@ -4486,6 +4549,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
               <div class="dv-tabs" role="group" aria-label="More tools">
                 <button type="button" class="dv-tab" data-tab="fmt" aria-expanded="false" aria-haspopup="true" aria-label="Paragraph: alignment, lists, table, a file" title="Paragraph: alignment, lists, a table, a file">${iconPara}<span class="dv-cv">${iconCaret}</span></button>
                 <button type="button" class="dv-tab" data-tab="he" aria-expanded="false" aria-haspopup="true" aria-label="Hebrew: transliterations, replace, your dictionary" title="Hebrew: transliterations, replace, your dictionary"><span class="dv-ti dv-aleph">א</span><span class="dv-cv">${iconCaret}</span></button>
+                <button type="button" class="dv-tab dv-tab-keys" data-tab="keys" aria-expanded="false" aria-haspopup="true" aria-label="Keyboard shortcuts" title="Keyboard shortcuts">${iconKeys}<span class="dv-cv">${iconCaret}</span></button>
               </div>
               <span class="dv-tsp"></span>
               <span class="dv-side"><button type="button" class="dv-findb" aria-label="Find in it" title="Find in it (⌘F)">${iconSearch}</button><button type="button" class="dv-act dv-linksel" disabled aria-label="Link the selected words" title="Link the selected words to a pasuk, a meforash or a dvar Torah (⌘K)">${iconLinkP}</button><button type="button" class="dv-act dv-unlink" hidden aria-label="Unlink" title="Take the links off the selected words (⇧⌘K)">${iconUnlink}</button>
@@ -4498,6 +4562,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
               <span class="dv-grp dv-tbl" role="group" aria-label="Table"><button type="button" data-tbl="new" aria-label="Insert a table" title="Insert a table (⌘⌥T)">${iconTable}<span class="dv-bl">Table</span></button><button type="button" data-tbl="row" class="dv-intbl" title="A row below (⌘⌥↓)">＋ Row</button><button type="button" data-tbl="col" class="dv-intbl" title="A column after (⌘⌥→)">＋ Column</button><button type="button" data-tbl="delrow" class="dv-intbl" title="Take this row out">− Row</button><button type="button" data-tbl="delcol" class="dv-intbl" title="Take this column out">− Column</button><button type="button" data-tbl="del" class="dv-intbl" title="Take the table out">Remove table</button></span>
               <label class="dv-act dv-file" title="Word (.docx), RTF, text or a web page — added at the end, with its bold, lists and tables (⌘⇧O)">${iconUpload}<span class="dv-bl">Upload a file</span><input type="file" accept=".docx,.rtf,.txt,.md,.html,.htm,text/plain,text/rtf,text/html,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden></label>
             </div>
+            <div class="dv-row dv-pane dv-keys" data-pane="keys" role="group" data-label="Shortcuts · קיצורים" hidden>${scListHTML()}</div>
             <div class="dv-row dv-pane" data-pane="he" role="group" data-label="Hebrew · עברית" hidden>
               <span class="dv-grp dv-grp-act" role="group" aria-label="Hebrew"><button type="button" class="dv-act dv-tlit" title="Write transliterated words (Shabbos, Bereishis, Moshe…) in Hebrew (⌘⇧T)"><span class="dv-aleph">א</span> Transliterations</button><button type="button" class="dv-act dv-repl" title="Replace a word (typed or selected) — here only, or everywhere (⌘⇧F)">${iconReplace} Replace</button><button type="button" class="dv-act dv-dict" title="Your dictionary: the words you write in English letters and their Hebrew (⌘⇧D)">${iconBook} Dictionary</button><button type="button" class="dv-act dv-untl" title="Back to the English letters: one or all of the words written in Hebrew here">${iconRevert} English letters again</button></span>
             </div>
@@ -4735,18 +4800,24 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     /* a shortcut for every tool (the owner, 16 Dec 2026: "add shortcuts for all editing options"; each one is in its
        button's tooltip). ⌘ is Ctrl away from Apple keyboards; the keys are read by place (e.code), since ⌥ changes letters */
     const press = (sel) => { const b = $(sel, app); if (b && !b.disabled) b.click(); return true; };
-    const KEYS = {
-      "M:KeyZ": () => undo(), "MS:KeyZ": () => redo(), "M:KeyY": () => redo(),
-      "MA:Digit2": () => press(".dv-subh"), "MA:KeyQ": () => press('[data-q="sel"]'),
-      "M:KeyK": () => press(".dv-linksel"), "MS:KeyK": () => unlinkSel(),
-      "MS:KeyL": () => press('[data-al="l"]'), "MS:KeyE": () => press('[data-al="c"]'), "MS:KeyR": () => press('[data-al="r"]'),
-      "MS:Digit8": () => press('[data-cmd="insertUnorderedList"]'), "MS:Digit7": () => press('[data-cmd="insertOrderedList"]'),
-      "M:BracketRight": () => press('[data-ind="1"]'), "M:BracketLeft": () => press('[data-ind="-1"]'),
-      "MA:KeyT": () => press('[data-tbl="new"]'), "MA:ArrowDown": () => press('[data-tbl="row"]'), "MA:ArrowRight": () => press('[data-tbl="col"]'),
-      "MA:KeyA": () => press(".dv-tlit"), "MA:KeyF": () => press(".dv-repl"), "MA:KeyD": () => press(".dv-dict"),
-      "MA:KeyO": () => { const i = $(".dv-file input", app); if (i) i.click(); return true; },
-      "M:KeyF": () => dvFind.open(), "M:Enter": () => press(".dv-save-top"),
+    // what each shortcut does here (the keys themselves are in SC, top of the file)
+    const ACT = {
+      bold: () => press('[data-cmd="bold"]'), italic: () => press('[data-cmd="italic"]'), underline: () => press('[data-cmd="underline"]'),
+      subh: () => press(".dv-subh"), quote: () => press('[data-q="sel"]'),
+      "al-l": () => press('[data-al="l"]'), "al-c": () => press('[data-al="c"]'), "al-r": () => press('[data-al="r"]'),
+      ul: () => press('[data-cmd="insertUnorderedList"]'), ol: () => press('[data-cmd="insertOrderedList"]'),
+      ind: () => press('[data-ind="1"]'), outd: () => press('[data-ind="-1"]'),
+      para: () => showTab(DV_TAB === "fmt" ? null : "fmt"), hebrew: () => showTab(DV_TAB === "he" ? null : "he"), keys: () => showTab(DV_TAB === "keys" ? null : "keys"),
+      table: () => press('[data-tbl="new"]'), row: () => { if (!cellHere()) { toast("Put the cursor in a table first"); return; } press('[data-tbl="row"]'); }, col: () => { if (!cellHere()) { toast("Put the cursor in a table first"); return; } press('[data-tbl="col"]'); },
+      link: () => { if ($(".dv-linksel", app).disabled) { toast("Select the words to link first"); return; } press(".dv-linksel"); }, unlink: () => unlinkSel(),
+      tlit: () => press(".dv-tlit"), untl: () => press(".dv-untl"), dict: () => press(".dv-dict"), repl: () => press(".dv-repl"),
+      file: () => { const i = $(".dv-file input", app); if (i) i.click(); },
+      find: () => dvFind.open(), undo: () => undo(), redo: () => redo(), save: () => press(".dv-save-top"),
+      split: () => scSplit(), search: () => $("#searchBtn").click(),
     };
+    const KEYS = Object.fromEntries(SC.filter((x) => ACT[x[0]]).map(([id, k]) => [k, ACT[id]]));
+    KEYS["M:KeyY"] = ACT.redo;                          // (redo, the other usual way)
+    scTitles(app);
     ed.addEventListener("keydown", (e) => {
       // (Tab in a table: the next cell — a new row after the last; ⇧Tab the one before)
       if (e.key === "Tab" && !e.metaKey && !e.ctrlKey && !e.altKey) {
@@ -4766,9 +4837,13 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
           if (!r.toString().trim()) { e.preventDefault(); commit(); titleCase(b); const p2 = document.createElement("p"); p2.setAttribute("dir", "auto"); p2.innerHTML = "<br>"; b.after(p2); putIn(p2); changed(); commit(); caretSoon(true); return; }
         }
       }
-      if (!(e.metaKey || e.ctrlKey)) return;
-      const k = (e.metaKey || e.ctrlKey ? "M" : "") + (e.altKey ? "A" : "") + (e.shiftKey ? "S" : "") + ":" + e.code;
-      const f = KEYS[k]; if (!f) return;
+    });
+    const ANYWHERE = new Set(["save", "find", "keys", "para", "hebrew", "tlit", "untl", "dict", "repl", "file", "split", "search"]);
+    app.addEventListener("keydown", (e) => {
+      if (e.isComposing || !(e.metaKey || e.ctrlKey || e.altKey)) return;
+      const k = keyOf(e), f = KEYS[k]; if (!f) return;
+      const inText = ed.contains(e.target) || e.target === ed;
+      if (!inText) { const id = (SC.find((x) => x[1] === k) || [])[0]; if (!ANYWHERE.has(id)) return; }
       e.preventDefault(); e.stopPropagation(); f();
     });
     ed.addEventListener("beforeinput", (e) => {
@@ -4960,7 +5035,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     upd(); if (d) detect(); else showFound();
     wireRichEditor(ed, typed, () => commit());
     commit();
-    const keepSel = (e) => { if (e.target.closest("[data-cmd], [data-hist], [data-al], [data-blk], [data-ind], [data-q], [data-tbl], .dv-linksel, .dv-unlink, .dv-findb, .dv-repl, .dv-tab")) e.preventDefault(); };
+    const keepSel = (e) => { if (e.target.closest("[data-cmd], [data-hist], [data-al], [data-blk], [data-ind], [data-q], [data-tbl], [data-sc], .dv-linksel, .dv-unlink, .dv-findb, .dv-repl, .dv-tab")) e.preventDefault(); };
     // (the owner, 13 Dec 2026: "separate edit options on the top bar into categories so not all are always visible") —
     // Format · Quotes · Hebrew · File, one at a time, the last one used coming back; Link and undo always there
     /* two bars stuck at the top, not four (the owner, 14 Dec 2026: "four top bars are stuck when editing, make this two
@@ -5000,6 +5075,8 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
         const on = toggleQuote(ed, ab[0], ab[1]); if (on == null) return; reselect(ed, ab[0], ab[1]);
         changed(); commit(); toolState(); return;
       }
+      const sk = e.target.closest("[data-sc]");
+      if (sk && sk.closest(".dv-keys")) { const f = ACT[sk.dataset.sc]; showTab(null); if (f) f(); return; }
       const tq = e.target.closest("[data-tbl]");
       if (tq) { commit(); backToSel(); if (tableDo(tq.dataset.tbl)) { changed(); commit(); toolState(); } return; }
       const tb = e.target.closest(".dv-tab"); if (tb) { showTab(DV_TAB === tb.dataset.tab ? null : tb.dataset.tab); return; }
@@ -6822,6 +6899,7 @@ ${d.text.slice(0, 16000)}`;
   const iconOutd = svgI("M4 6h16M10 10h10M10 14h10M4 18h16M7 9.5 4 12l3 2.5", 18);
   const iconUnlink = svgI("M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7M4 4l16 16", 16);
   const iconDown = svgI("M12 5v14M6 13l6 6 6-6", 20);
+  const iconKeys = svgI("M3 7h18v10H3zM7 10.5h.5M10.5 10.5h.5M14 10.5h.5M17.5 10.5h.5M8 14h8", 19);
   const iconSearch = svgI("M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM20 20l-4.8-4.8", 17);
   const iconShare = svgI("M12 3v12M7.5 7.5 12 3l4.5 4.5M5 12v8h14v-8", 17);
   const iconPlus = svgI("M12 5v14M5 12h14", 17);
@@ -11177,9 +11255,13 @@ ${d.text.slice(0, 16000)}`;
     $("#searchForm").addEventListener("submit", (e) => { e.preventDefault(); const link = $$("#searchResults a")[searchSel]; if (link) link.click(); });
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") closeAllDialogs();
-      const typing = /input|textarea|select/i.test(document.activeElement.tagName);
-      if (!typing && e.key === "/") { e.preventDefault(); $("#searchBtn").click(); }
+      if (e.isComposing) return;
+      const k = keyOf(e);
+      if (k === scKey("split")) { e.preventDefault(); scSplit(); }
+      else if (k === scKey("search") && !PANE) { e.preventDefault(); $("#searchBtn").click(); }
+      else if (k === scKey("keys")) { e.preventDefault(); scPopup(); }
     });
+    setTimeout(() => scTitles($(".topbar")), 0);       // (the split screen and search buttons say their keys)
     $("[data-home]").addEventListener("click", (e) => { e.preventDefault(); if (location.hash) location.hash = ""; else route(); });
     window.addEventListener("hashchange", () => { if (ROUTED_NOW && ROUTED_NOW === location.hash) { ROUTED_NOW = null; return; } ROUTED_NOW = null; route(); });
   }
