@@ -2685,3 +2685,9 @@ textarea.dv-title { display: block; width: 100%; box-sizing: border-box; resize:
 @media (max-width: 600px) { .dvar-edit .dvar-top .dv-tab-keys { display: none !important; } }
 .dvk > span { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; line-height: 1.25; }
 .dvar-edit .dvar-top .dv-pane .dvk, .sc-card .dvk { white-space: normal; }
+/* a Rabbi's tag: tap the name to change it (here); ✎ changes it in every dvar Torah */
+.tag .rb-name { border: 0; background: none; padding: 0; font: inherit; color: inherit; cursor: text; }
+.tag .rb-name:hover { text-decoration: underline dotted; text-underline-offset: 3px; }
+.tag.tag-ed { padding: 0 4px; }
+.tag .rb-edin { font: inherit; border: 0; outline: none; background: transparent; width: 12em; max-width: 100%; padding: 2px 4px; }
+.tm-rabbis .dv-thm-r small { min-width: 1.5em; text-align: center; }
