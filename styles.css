@@ -2691,3 +2691,15 @@ textarea.dv-title { display: block; width: 100%; box-sizing: border-box; resize:
 .tag.tag-ed { padding: 0 4px; }
 .tag .rb-edin { font: inherit; border: 0; outline: none; background: transparent; width: 12em; max-width: 100%; padding: 2px 4px; }
 .tm-rabbis .dv-thm-r small { min-width: 1.5em; text-align: center; }
+/* a dvar Torah's start, as it is written — on its card and in its preview */
+.dv-prev { display: block; -webkit-line-clamp: unset; overflow: hidden; }
+.dv-prev p { margin: 0 0 .3em; }
+.dv-prev p:last-child { margin-bottom: 0; }
+.dv-prev .dp-h { font-weight: 700; color: var(--ink); font-size: .92em; margin: .15em 0 .2em; }
+.dv-prev .qt, .dv-prev .q { color: var(--accent); font-weight: 700; }
+.dv-prev p:dir(rtl), .dv-prev .dp-h:dir(rtl) { font-family: "EB Garamond", "Noto Serif Hebrew", "SBL Hebrew", serif; font-size: 1.05em; }
+.dv-prev .dv-ln { display: block; }
+.dc-text.dv-prev { max-height: 7.4em; -webkit-mask-image: linear-gradient(to bottom, #000 72%, transparent); mask-image: linear-gradient(to bottom, #000 72%, transparent); }
+.dtp-open.dv-prev { max-height: 16em; -webkit-mask-image: linear-gradient(to bottom, #000 85%, transparent); mask-image: linear-gradient(to bottom, #000 85%, transparent); }
+/* the Divrei Torah page's ✎ Tags, like the buttons beside it */
+.dt-tags { border: 1px solid var(--rule); background: var(--card); border-radius: 999px; padding: 6px 14px; font: inherit; font-size: .88rem; color: var(--ink-2); cursor: pointer; }

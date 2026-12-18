@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "aa236c333754";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "db3d9929f099";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -3562,7 +3562,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
         ${dvRabbisOf(d).length || oe ? `<div class="dc-on">${dvRabbisOf(d).map((r) => `<span class="dc-rabbi" dir="auto">${esc(r)}</span>`).join("")}${oe ? `<span class="en">${esc(oe)}</span><span class="he">${esc(oh)}</span>` : ""}</div>` : ""}
         ${tags ? `<div class="dc-tags">${tags}</div>` : ""}
         <div class="dc-date">${esc(dvarDate(d.u || d.t))} · ${n} source${n === 1 ? "" : "s"}</div>
-        <div class="dc-text" dir="${textDir(sum)}">${esc(sum)}</div>
+        ${d.summary && d.summary.text ? `<div class="dc-text" dir="${textDir(sum)}">${esc(sum)}</div>` : `<div class="dc-text dv-prev">${dvPreviewHTML(d, 240)}</div>`}
       </a><button type="button" class="dc-add" data-sheet-dt="${d.id}" aria-label="Add “${esc(dvTitle(d))}” to a sheet" title="Add to a sheet">＋</button></div>`;
   }
   const dvRabbis = () => [...new Set(divrei.flatMap((d) => dvRabbisOf(d).map((r) => r.trim())).filter(Boolean))].sort((a, b) => a.localeCompare(b));
@@ -4512,6 +4512,30 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       const dels = isoJoins(text); if (!dels.length) continue;
       for (const p of dels.slice().reverse()) { let k = starts.length - 1; while (k > 0 && starts[k] > p) k--; const x = nodes[k], i = p - starts[k]; if (i >= 0 && i < x.data.length) x.data = x.data.slice(0, i) + x.data.slice(i + 1); }
     }
+  }
+  /* the start of a dvar Torah as it is written — its subheadings, its paragraphs, its quotes red, each Hebrew line right
+     to left, the bracket on its right — for its card and its preview (the owner, 18 Dec 2026: "fix formatting of
+     previews"): to `max` letters, ending on a whole word */
+  function dvPreviewHTML(d, max = 300) {
+    let box;
+    try { box = richHolder(d.html || plainToRich(d.text || "")); mergeIsoDom(box); } catch { return `<p dir="auto">${esc((d.text || "").slice(0, max))}</p>`; }
+    box.querySelectorAll("script, style, img, iframe, video, a[href]").forEach((x) => (x.tagName === "A" ? x.replaceWith(...x.childNodes) : x.remove()));
+    const out = []; let n = 0;
+    const LEAF = "p, li, h1, h2, h3, h4, h5, h6, blockquote, td, th, pre, div";
+    const leaves = [...box.querySelectorAll(LEAF)].filter((el) => !el.querySelector(LEAF));
+    if (!leaves.length && box.textContent.trim()) leaves.push(box);
+    for (const el of leaves) {
+      const t = el.textContent.replace(/[\u2066-\u2069]/g, "").replace(/\s+/g, " ").trim(); if (!t) continue;
+      const head = /^H[1-6]$/.test(el.tagName), dir = el.getAttribute("dir") && el.getAttribute("dir") !== "auto" ? el.getAttribute("dir") : textDir(t);
+      let html = el.innerHTML;
+      if (n + t.length > max) {
+        const room = Math.max(40, max - n); let cut = t.slice(0, room); const sp = cut.lastIndexOf(" "); if (sp > room * 0.6) cut = cut.slice(0, sp);
+        html = esc(cut.replace(/[\s,.;:—–-]+$/, "")) + "…";
+      }
+      out.push(head ? `<div class="dp-h" dir="${dir}">${html}</div>` : `<p dir="${dir}">${html}</p>`);
+      n += t.length; if (n >= max) break;
+    }
+    return out.join("") || `<p dir="auto">${esc((d.text || "").slice(0, max))}</p>`;
   }
   const isoMergeHTML = (h) => { try { const b = richHolder(h); mergeIsoDom(b); return b.innerHTML; } catch { return h; } };
   let DV_GOTO = null;                                    // {id, pl: {k, o}, y, edit}: where to open the page or the editor
@@ -6044,7 +6068,7 @@ ${d.text.slice(0, 16000)}`;
             ${oe ? `<div class="dtp-on"><span class="en">${esc(oe)}</span> <span class="he">${esc(oh)}</span></div>` : ""}
             ${full ? tags(d) + `<div class="dtp-date">${esc(dvarDate(d.t))}${d.u && d.u !== d.t ? ` · edited ${esc(dvarDate(d.u))}` : ""}${(d.src || []).length ? ` · ${new Set((d.src || []).map(srcKey)).size} sources` : ""}</div>` : ""}
             <div class="dvar-sum" data-id="${d.id}"></div>
-            ${d.summary ? "" : `<p class="dtp-open" dir="${textDir((d.text || "").slice(0, 260))}">${esc((d.text || "").slice(0, 260))}${(d.text || "").length > 260 ? "…" : ""}</p>`}
+            ${d.summary ? "" : `<div class="dtp-open dv-prev">${dvPreviewHTML(d, 520)}</div>`}
             <a class="dtp-go" href="#dvar-${d.id}">Read the dvar Torah →</a>
           </div>`; }).join("")}
       </div>`;
