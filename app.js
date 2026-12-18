@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "ac47fd2fa5a0";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "33c6f2991fc4";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -4243,13 +4243,15 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     ["ul", "MS:Digit8", "Bulleted list", "רשימה", "para", '[data-cmd="insertUnorderedList"]'], ["ol", "MS:Digit7", "Numbered list", "רשימה ממוספרת", "para", '[data-cmd="insertOrderedList"]'],
     ["ind", "M:BracketRight", "More indent", "הזחה", "para", '[data-ind="1"]'], ["outd", "M:BracketLeft", "Less indent", "פחות הזחה", "para", '[data-ind="-1"]'],
     ["para", "A:KeyP", "The paragraph box", "תיבת הפסקה", "para", '.dv-tab[data-tab="fmt"]'],
-    ["table", "A:KeyT", "Insert a table", "טבלה", "table", '[data-tbl="new"]'], ["row", "A:KeyR", "A row below", "שורה", "table", '[data-tbl="row"]'], ["col", "A:KeyC", "A column after", "עמודה", "table", '[data-tbl="col"]'],
+    ["table", "A:KeyT", "Insert a table", "טבלה", "table", '[data-tbl="new"]'], ["row", "A:ArrowDown", "A row below (in a table)", "שורה", "table", '[data-tbl="row"]'], ["col", "A:ArrowRight", "A column after (in a table)", "עמודה", "table", '[data-tbl="col"]'],
     ["link", "M:KeyK", "Link the selected words", "קישור", "links", ".dv-linksel"], ["unlink", "A:KeyK", "Take the link off", "הסרת קישור", "links", ".dv-unlink"],
+    ["openlink", "A:Enter", "Open the link the cursor is in", "פתיחת הקישור", "links", null], ["chlink", "AS:KeyK", "Change the link the cursor is in", "שינוי הקישור", "links", null],
     ["hebrew", "A:KeyH", "The Hebrew box", "תיבת העברית", "hebrew", '.dv-tab[data-tab="he"]'], ["tlit", "A:KeyA", "Transliterations — into Hebrew letters", "תעתיק לעברית", "hebrew", ".dv-tlit"],
-    ["untl", "A:KeyL", "Back to English letters", "חזרה לאותיות לועזיות", "hebrew", ".dv-untl"], ["dict", "A:KeyD", "Your dictionary", "המילון שלך", "hebrew", ".dv-dict"],
-    ["repl", "MA:KeyF", "Find and replace", "החלפה", "hebrew", ".dv-repl"],
+    ["repl", "A:KeyR", "Replace", "החלפה", "hebrew", ".dv-repl"],
+    ["untl", "A:KeyZ", "Revert transliterations — back to English letters", "חזרה לאותיות לועזיות", "hebrew", ".dv-untl"], ["dict", "A:KeyD", "Your dictionary", "המילון שלך", "hebrew", ".dv-dict"],
     ["find", "M:KeyF", "Find", "חיפוש בטקסט", "edit", ".dv-findb"], ["undo", "M:KeyZ", "Undo", "ביטול", "edit", ".dv-undo"], ["redo", "MS:KeyZ", "Redo", "שחזור", "edit", ".dv-redo"],
     ["file", "A:KeyO", "Upload a file", "העלאת קובץ", "edit", ".dv-file"], ["save", "M:KeyS", "Done — save it and see it", "סיום ושמירה", "edit", ".dv-save-top"],
+    ["undoall", "AS:KeyZ", "Revert everything — back to how it was when you opened it", "ביטול כל השינויים", "edit", ".dv-undoall"],
     ["split", "A:KeyS", "Split screen — open or close", "מסך מפוצל", "site", "#splitBtn"], ["search", "A:KeyF", "Search the Tanach", "חיפוש בתנ״ך", "site", "#searchBtn"],
     ["keys", "A:Slash", "These shortcuts", "קיצורי המקלדת", "site", '.dv-tab[data-tab="keys"]'],
   ];
@@ -4810,13 +4812,16 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       para: () => showTab(DV_TAB === "fmt" ? null : "fmt"), hebrew: () => showTab(DV_TAB === "he" ? null : "he"), keys: () => showTab(DV_TAB === "keys" ? null : "keys"),
       table: () => press('[data-tbl="new"]'), row: () => { if (!cellHere()) { toast("Put the cursor in a table first"); return; } press('[data-tbl="row"]'); }, col: () => { if (!cellHere()) { toast("Put the cursor in a table first"); return; } press('[data-tbl="col"]'); },
       link: () => { if ($(".dv-linksel", app).disabled) { toast("Select the words to link first"); return; } press(".dv-linksel"); }, unlink: () => unlinkSel(),
+      openlink: () => { const x = linkHere(); if (x) openSrc(x); }, chlink: () => { const x = linkHere(); if (!x) return; if (document.activeElement === ed) ed.blur(); openPicker(x.a, x.b, x.k === "c" ? { k: "c", cid: x.cid, s: x.s, c: x.c, v: x.v } : x.k === "p" ? { s: x.s, c: x.c, v: x.v } : { k: x.k }); },
       tlit: () => press(".dv-tlit"), untl: () => press(".dv-untl"), dict: () => press(".dv-dict"), repl: () => press(".dv-repl"),
       file: () => { const i = $(".dv-file input", app); if (i) i.click(); },
       find: () => dvFind.open(), undo: () => undo(), redo: () => redo(), save: () => press(".dv-save-top"),
+      undoall: () => { const b = $(".dv-undoall", app); if (!b || b.hidden || b.disabled) { toast("Nothing changed since you opened it"); return; } b.click(); if (b.dataset.armed) toast("Revert everything? Press again"); },
       split: () => scSplit(), search: () => $("#searchBtn").click(),
     };
     const KEYS = Object.fromEntries(SC.filter((x) => ACT[x[0]]).map(([id, k]) => [k, ACT[id]]));
     KEYS["M:KeyY"] = ACT.redo;                          // (redo, the other usual way)
+    KEYS["MA:KeyF"] = ACT.repl;                         // (find and replace, the usual way on an Apple computer)
     scTitles(app);
     ed.addEventListener("keydown", (e) => {
       // (Tab in a table: the next cell — a new row after the last; ⇧Tab the one before)
@@ -4838,12 +4843,13 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
         }
       }
     });
-    const ANYWHERE = new Set(["save", "find", "keys", "para", "hebrew", "tlit", "untl", "dict", "repl", "file", "split", "search"]);
+    const ANYWHERE = new Set(["save", "find", "keys", "para", "hebrew", "tlit", "untl", "dict", "repl", "file", "split", "search", "undoall"]);
     app.addEventListener("keydown", (e) => {
       if (e.isComposing || !(e.metaKey || e.ctrlKey || e.altKey)) return;
       const k = keyOf(e), f = KEYS[k]; if (!f) return;
-      const inText = ed.contains(e.target) || e.target === ed;
-      if (!inText) { const id = (SC.find((x) => x[1] === k) || [])[0]; if (!ANYWHERE.has(id)) return; }
+      const inText = ed.contains(e.target) || e.target === ed, id = (SC.find((x) => x[1] === k) || [])[0];
+      if (!inText && !ANYWHERE.has(id) && k !== "MA:KeyF") return;
+      if ((id === "row" || id === "col") && !cellHere()) return;      // (out of a table ⌥↓ ⌥→ move the cursor as always)
       e.preventDefault(); e.stopPropagation(); f();
     });
     ed.addEventListener("beforeinput", (e) => {
@@ -5173,6 +5179,13 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       toast(list.length > 1 ? `${list.length} links taken off` : "Link taken off");
       const ub = $(".dv-unlink", tools); if (ub) ub.hidden = true;
     };
+    // (the link the cursor or the selection is in)
+    const linkHere = () => {
+      fresh(); const c = caretAt(), ab = selAB || (c ? [c[0], c[1]] : null);
+      const x = ab && src.find((y) => (ab[0] === ab[1] ? ab[0] >= y.a && ab[0] <= y.b : y.a < ab[1] && ab[0] < y.b));
+      if (!x) toast("Put the cursor in a link first");
+      return x || null;
+    };
     const unlinkSel = () => {
       fresh();
       const c = caretAt(), ab = selAB || (c ? [c[0], c[0]] : null);
@@ -5397,7 +5410,8 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       const sl = getSelection(); let c = null; try { c = caretBox(sl.getRangeAt(0)); } catch {}
       if (!c) return hideChip();
       chipFor = x;
-      openChip.innerHTML = `<button type="button" class="ol-open">↗ <span>${esc(x.k === "d" ? "The dvar Torah" : x.k === "c" ? cmEn(commMeta(x.cid), x.s) : refHe(x.s, x.c, x.v))}</span></button><button type="button" class="ol-edit" title="Link these words to something else">Change</button><button type="button" class="ol-un" title="Take the link off (⇧⌘K)">Unlink</button>`;
+      openChip.innerHTML = `<button type="button" class="ol-open">↗ <span>${esc(x.k === "d" ? "The dvar Torah" : x.k === "c" ? cmEn(commMeta(x.cid), x.s) : refHe(x.s, x.c, x.v))}</span></button><button type="button" class="ol-edit" title="Link these words to something else (${esc(keyLabel(scKey("chlink")))})">Change</button><button type="button" class="ol-un" title="Take the link off (${esc(keyLabel(scKey("unlink")))})">Unlink</button>`;
+      $(".ol-open", openChip).title = `Open it (${keyLabel(scKey("openlink"))})`;
       openChip.hidden = false;
       const box = openChip.parentElement.getBoundingClientRect(), w = openChip.offsetWidth;
       const left = Math.max(4, Math.min(box.width - w - 4, c.x - box.left - w / 2));
@@ -5718,15 +5732,8 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       changed(); commit();
       return true;
     };
-    const dictOn = () => tlAutoOn() && Object.values(myTl || {}).some((x) => x && x.he && !x.off);
-    ed.addEventListener("input", (e) => {
-      if (e.isComposing || !dictOn()) return;
-      const it = e.inputType || "", dd = e.data || "";
-      if (!(((it === "insertText" || it === "insertReplacementText") && /[\s.,;:!?)\]"”’]$/.test(dd)) || it === "insertParagraph" || it === "insertLineBreak")) return;
-      const c = caretAt(); if (!c || c[0] !== c[1]) return;
-      const all = dictRuns(Math.max(0, c[0] - 400), c[0]), t = live.text, runs = all.filter((r) => /^[\s.,;:!?)\]"”’]{1,3}$/.test(t.slice(r.b, c[0])));
-      if (runs.length) applyDict(runs.slice(-1), c[0]);
-    });
+    // (nothing turns into Hebrew by itself as you type or paste — your dictionary is used when you tap Transliterations,
+    //  for all of them at once: the owner, 18 Dec 2026)
     let pasteAt = null;
     $(".dvar-edit", app).addEventListener("paste", (e) => { if (ed.contains(e.target)) { const c = caretAt(); pasteAt = c ? Math.min(c[0], c[1]) : null; } }, true);
     // quoting the Hebrew by itself: after a paste (the paste handler has put it in by then), a file, and on saving
@@ -8077,6 +8084,12 @@ ${d.text.slice(0, 16000)}`;
     /* a linked phrase tapped while linking: what it links, in words (no code), and Edit link · Unlink · Close (the owner,
        16 Dec 2026: "the unlinking phrase pop up looks very ugly with visible code — create option to edit link, even if
        just marked as stage") */
+    document.addEventListener("keydown", function mtKey(e) {
+      if (!pop.isConnected) { document.removeEventListener("keydown", mtKey, true); return; }
+      if (keyOf(e) !== "M:KeyK") return;
+      e.preventDefault(); e.stopPropagation();
+      const go = $(".cl-link", pop); if (linking && go && !go.disabled) go.click(); else if (!linking) { const lb = $(".cmp-linkbtn", pop); if (lb) lb.click(); }
+    }, true);
     function showPair(pr) {
       $(".cmp-sub", pop)?.remove();
       $$("mark.pair.on", pop).forEach((x) => x.classList.remove("on"));
@@ -10640,7 +10653,7 @@ ${d.text.slice(0, 16000)}`;
     let T = TRANSLIT, q = "", lim = 60, tq = 0, editing = null;
     root.innerHTML = `<div class="dict${opt.sheet ? " dict-sheet" : ""}">
         <input type="search" class="dict-q" placeholder="Search — English letters or Hebrew  חיפוש" aria-label="Search the dictionary" autocomplete="off" autocapitalize="off" spellcheck="false">
-        <label class="dvm-opt dict-autol"><input type="checkbox" class="dict-auto"${tlAutoOn() ? " checked" : ""}> <span>Write my words in Hebrew by themselves as I type or paste a dvar Torah</span></label>
+        <p class="dv-note dict-how">Your words are used when you tap <b>Transliterations</b> (${esc(keyLabel(scKey("tlit")))}) in a dvar Torah: every one of them there is offered at once, to change together. Nothing turns into Hebrew by itself as you write.</p>
         <section class="dict-sec"><h2 class="dict-h">My words <span class="he">המילים שלי</span> <small class="dict-n"></small></h2>
           <div class="dict-add"><input type="text" class="dict-lat" dir="ltr" placeholder="In English letters — Shabbos" aria-label="The word in English letters" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="next"><span class="dict-ar" aria-hidden="true">→</span><input type="text" class="dict-he" dir="rtl" lang="he" placeholder="בעברית — שבת" aria-label="Its Hebrew" autocomplete="off" spellcheck="false" enterkeyhint="done"><button type="button" class="dict-addb">Add</button></div>
           <div class="dict-mine"></div></section>
