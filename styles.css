@@ -2719,3 +2719,10 @@ textarea.dv-title { display: block; width: 100%; box-sizing: border-box; resize:
 .cmp-pend .cp-x { padding: 1px 9px; font-size: 1rem; line-height: 1.2; }
 ::highlight(mtpend) { background-color: rgba(230, 170, 50, .45); color: inherit; }
 .cm-linking .cmp-he, .cm-linking .cmp-en { cursor: text; -webkit-user-select: text; user-select: text; }
+
+/* your changes, green while you're editing — the Hebrew (vowels, punctuation) and the English (19 Dec 2026) */
+::highlight(heedit), ::highlight(enedit) { color: #17693a; }
+[data-theme="dark"] ::highlight(heedit), [data-theme="dark"] ::highlight(enedit) { color: #5fbf7f; }
+.he-vs { display: inline-flex; flex-wrap: wrap; gap: 2px; }
+.he-tools .he-v { min-width: 26px; height: 32px; padding: 0 1px; font-family: var(--f-he); font-size: 1.15rem; line-height: 1; }
+.he-tools .he-v0 { font-family: inherit; font-size: .85rem; color: var(--ink-3); }

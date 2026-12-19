@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "fc9ee6c43f06";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "909ca52cd317";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -7567,12 +7567,49 @@ ${d.text.slice(0, 16000)}`;
      key: "c:cid:s:c:v:i" for a comment, "i:cid:s:key:p" for an introduction paragraph. Kept with your account. */
   let myTx = store.get("mytx", {}), myPairs = store.get("pairs", {});
   const saveMyTx = () => store.set("mytx", myTx), saveMyPairs = () => store.set("pairs", myPairs);
-  /* your layout of a comment's Hebrew (store "myhe", key → {he, t}): only its paragraph breaks, punctuation and bold
-     can differ from the source — the words, letters and vowels are checked to be the same (heSig) */
+  /* your layout of a comment's Hebrew (store "myhe", key → {he, t}): its paragraph breaks, punctuation and bold can
+     differ from the source, and vowels can be added — the letters, and the vowels the source has, stay (heCheck) */
   let myHe = store.get("myhe", {});
   const saveMyHe = () => store.set("myhe", myHe);
   const myHeOf = (key) => (myHe[key] && myHe[key].he) || null;
   const heSig = (t) => String(t || "").replace(/[^\u0591-\u05BD\u05BF\u05C1\u05C2\u05C4\u05C5\u05C7\u05D0-\u05EAa-zA-Z0-9]/g, "");
+  /* (the owner, 19 Dec 2026: "allow adding vowels, and removing existing punctuation, but not removing existing
+     vowels"): the text as letters, each with the marks on it (vowels, dagesh, shin dots, cantillation) and the
+     punctuation after it (g). Your Hebrew must have the same letters in the same order, and on each letter every
+     mark the source has there; you may add marks, and add or take off punctuation. */
+  const HE_MARK = /[\u0591-\u05BD\u05BF\u05C1\u05C2\u05C4\u05C5\u05C7]/, HE_BASE = /[\u05D0-\u05EAa-zA-Z0-9]/, HE_FMT = /[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/;
+  const HE_VOWEL = /[\u05B0-\u05BB\u05C7]/;
+  function heClusters(t) {
+    const out = []; let lead = "", loose = 0, prev = false;
+    for (const c0 of String(t || "")) for (const ch of c0.normalize("NFD")) {
+      if (HE_FMT.test(ch)) continue;
+      if (HE_BASE.test(ch)) { out.push({ b: ch, m: [], g: "" }); prev = true; }
+      else if (HE_MARK.test(ch)) { if (prev) out[out.length - 1].m.push(ch); else loose++; }
+      else { prev = false; if (!/\s/.test(ch)) { if (out.length) out[out.length - 1].g += ch; else lead += ch; } }
+    }
+    return { out, lead, loose };
+  }
+  // the marks on a letter that the source doesn't have there
+  const heExtra = (orig, now) => { const have = now.slice(); for (const m of orig) { const j = have.indexOf(m); if (j < 0) return null; have.splice(j, 1); } return have; };
+  /* "" when b keeps a's letters and their marks; otherwise why not */
+  function heCheck(a, b) {
+    const A = typeof a === "string" ? heClusters(a) : a, B = heClusters(b);
+    if (A.out.length !== B.out.length || A.out.some((x, k) => x.b !== B.out[k].b)) return "words";
+    for (let k = 0; k < A.out.length; k++) {
+      const ex = heExtra(A.out[k].m, B.out[k].m); if (!ex) return "vowels";
+      if (ex.some((m) => B.out[k].m.filter((x) => x === m).length > 1)) return "twice";
+      if (ex.some((m) => HE_VOWEL.test(m)) && B.out[k].m.filter((x) => HE_VOWEL.test(x)).length > 1 && B.out[k].b !== "\u05D5") return "two";
+    }
+    if (B.loose !== A.loose) return B.loose > A.loose ? "loose" : "vowels";
+    return "";
+  }
+  const HE_WHY = {
+    words: "That would change the words — the letters stay as they are.",
+    vowels: "The vowels that are in the text stay — only ones you added can come off.",
+    loose: "A vowel goes just after its letter — put the cursor after the letter.",
+    twice: "That letter has that already.",
+    two: "That letter has a vowel already.",
+  };
   /* the source HTML as the editor shows it: text, bold and paragraph breaks only */
   function heEditHTML(html) {
     const t = document.createElement("template"); t.innerHTML = html || "";
@@ -7995,13 +8032,14 @@ ${d.text.slice(0, 16000)}`;
       clearTimeout(heT);
       const ed = $(".he-ed", heCol); if (!ed) return;
       const out = heEditSerialize(ed);
-      if (heSig((() => { const d2 = document.createElement("div"); d2.innerHTML = out; return d2.textContent; })()) !== origSig) return;
+      if (heCheck(ORIG, textOfHTML(out))) return;
       const was = myHe[key] && myHe[key].he;
       if (out === heEditHTML(heHtml)) delete myHe[key]; else myHe[key] = { he: out, t: Date.now() };
       if ((myHe[key] && myHe[key].he) !== was) { saveMyHe(); pop._changed = true; }
     };
     function drawHe() {
       if (heEditing) { drawHeEditor(); return; }
+      if (HLP) CSS.highlights.delete("heedit");          // (your changes are green only while you're editing)
       heCol.innerHTML = pas ? heHtml : comm ? markQuotes(pgHebHTML(curHe(), false, !!myHeOf(key)), pqOf(d.cid, s, c, v, i)) : pgHebHTML(curHe(), false, !!myHeOf(key));
       pairs().forEach((pr, k) => { const tx = textNodes(heCol).text, r = withPunct(tx, findPhrase(tx, pr.hn, pr.hk, NH), pr.ht); if (r) wrapRange(heCol, r[0], r[1], () => { const m = document.createElement("mark"); m.className = `pair p${k % 6}${pairEdited(pr) ? " ed" : ""}`; m.dataset.pid = pr.id; return m; }); });
     }
@@ -8024,19 +8062,58 @@ ${d.text.slice(0, 16000)}`;
         const ta = $(".cmp-ta", enCol);
         const keep = (e) => { if (e.target.closest(".cmp-b, .cmp-i")) e.preventDefault(); };
         $(".cmp-ta-tools", enCol).addEventListener("pointerdown", keep); $(".cmp-ta-tools", enCol).addEventListener("mousedown", keep);
-        ta.addEventListener("input", () => { clearTimeout(enT); enT = setTimeout(saveEn, 500); });
+        ta.addEventListener("input", () => { clearTimeout(enT); enT = setTimeout(saveEn, 500); clearTimeout(ta._g); ta._g = setTimeout(paintEnEd, 150); });
         ta.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); saveEn(); editing = false; drawEn(); } });
         ta.focus({ preventScroll: true });
         const r = at ? dvRangeAt(ta, at) : null;
         if (r) { const sl = getSelection(); sl.removeAllRanges(); sl.addRange(r); }
+        paintEnEd();
         return;
       }
+      if (HLP) CSS.highlights.delete("enedit");
       const m = mine(), usePub = !m || showPub;
       enCol.innerHTML = usePub
         ? (en ? `${en}<div class="cmp-src">Translation: ${esc(src)}${m ? ` · <button type="button" class="cmp-swap">show mine</button>` : ""}${pas ? "" : ` · <span class="cmp-tap">tap the English to edit it</span>`}</div>` : `<p class="cmp-none no-tx">${esc(noneMsg)}${pas ? "" : " Tap here to write your own."}</p>`)
         : `${myTxHTML(m)}<div class="cmp-src">Your translation${en ? ` · <button type="button" class="cmp-swap">show the published one</button>` : ""} · <span class="cmp-tap">tap it to edit</span></div>`;
       paintEnPairs(enCol, pairs(), true);              // your linked phrases, and your words in place of the ones you retyped
     }
+    /* your changes to the English, green while you're editing (the owner, 19 Dec 2026: "edited text should show as green
+       (dark) whilst editing, but only whilst editing"): the words that aren't the published translation's, word by word */
+    const enWords = (root) => {
+      const out = []; let gap = true;
+      const w = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT); let n;
+      while ((n = w.nextNode())) {
+        if (n.nodeType === 1) { if (/^(BR|DIV|P|LI|H\d)$/.test(n.nodeName) || n.classList.contains("pp")) gap = true; continue; }
+        const re = /\S+/g; let m, at = 0;
+        while ((m = re.exec(n.data))) {
+          const glued = !gap && m.index === 0 && at === 0 && out.length;        // (a word split by bold or italics)
+          if (glued) { const l = out[out.length - 1]; l.w += m[0]; l.n2 = n; l.b = m.index + m[0].length; }
+          else out.push({ w: m[0], n, a: m.index, n2: n, b: m.index + m[0].length });
+          at = m.index + m[0].length; gap = false;
+        }
+        if (n.data.length && /\s$/.test(n.data)) gap = true;
+      }
+      return out;
+    };
+    let enPubW = null;
+    const paintEnEd = () => {
+      if (!HLP) return;
+      const ta = $(".cmp-ta", enCol); if (!ta || !en) { CSS.highlights.delete("enedit"); return; }
+      if (!enPubW) { const d2 = document.createElement("div"); d2.innerHTML = en; enPubW = enWords(d2).map((x) => x.w); }
+      const A = enPubW, B = enWords(ta);
+      let p0 = 0; while (p0 < A.length && p0 < B.length && A[p0] === B[p0].w) p0++;
+      let s0 = 0; while (s0 < A.length - p0 && s0 < B.length - p0 && A[A.length - 1 - s0] === B[B.length - 1 - s0].w) s0++;
+      const a = A.slice(p0, A.length - s0), b = B.slice(p0, B.length - s0), mark = new Array(b.length).fill(true);
+      if (a.length && b.length && a.length * b.length <= 2.5e6) {        // what's the same in the middle: the longest common run
+        const W = b.length + 1, L = new Uint16Array((a.length + 1) * W);
+        for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) L[i * W + j] = a[i] === b[j].w ? L[(i + 1) * W + j + 1] + 1 : Math.max(L[(i + 1) * W + j], L[i * W + j + 1]);
+        let i = 0, j = 0;
+        while (i < a.length && j < b.length) { if (a[i] === b[j].w) { mark[j] = false; i++; j++; } else if (L[(i + 1) * W + j] >= L[i * W + j + 1]) i++; else j++; }
+      }
+      const rs = [];
+      b.forEach((x, j) => { if (!mark[j]) return; const r = document.createRange(); try { r.setStart(x.n, x.a); r.setEnd(x.n2, x.b); rs.push(r); } catch {} });
+      if (rs.length) CSS.highlights.set("enedit", new Highlight(...rs)); else CSS.highlights.delete("enedit");
+    };
     /* linking (the owner, 19 Dec 2026: "linking phrases doesn't need to open a thing at the bottom — when you do one
        side, the highlight should stay visible, and when you do the other side the link is confirmed automatically") */
     const HLP = !!(window.CSS && CSS.highlights && typeof Highlight !== "undefined");
@@ -8129,40 +8206,145 @@ ${d.text.slice(0, 16000)}`;
       const r = $(".cmp-herev", pop); if (r) r.hidden = !myHeOf(key) || heEditing;
       const e = $(".cmp-heedit span", pop); if (e) e.textContent = heEditing ? "✕ Close Hebrew layout" : "✎ Hebrew layout";
     };
-    /* the Hebrew editor: paragraph breaks (Enter or ¶), punctuation and bold (B) — anything that would change a word is refused */
-    const PUNCT = /^[\s.,:;!?"'״׳()[\]{}\-–—…־׀׃·]*$/;
-    const origSig = heSig((() => { const d = document.createElement("div"); d.innerHTML = heEditHTML(heHtml); return d.textContent; })());
+    /* the Hebrew editor: paragraph breaks (Enter or ¶), punctuation, bold (B) and vowels (the ניקוד buttons, or typed) —
+       anything that would change a letter, or take off a vowel the source has, is refused */
+    const HE_OK_CH = /^[\s.,:;!?"'״׳()[\]{}\-–—…־׀׃·\u0591-\u05BD\u05BF\u05C1\u05C2\u05C4\u05C5\u05C7]*$/;
+    const textOfHTML = (h) => { const d2 = document.createElement("div"); d2.innerHTML = h; return d2.textContent; };
+    const ORIG = heClusters(textOfHTML(heEditHTML(heHtml)));
+    const HE_V = [["\u05B0", "שווא"], ["\u05B1", "חטף סגול"], ["\u05B2", "חטף פתח"], ["\u05B3", "חטף קמץ"], ["\u05B4", "חיריק"], ["\u05B5", "צירה"], ["\u05B6", "סגול"],
+      ["\u05B7", "פתח"], ["\u05B8", "קמץ"], ["\u05B9", "חולם"], ["\u05BB", "קובוץ"], ["\u05BC", "דגש"], ["\u05C1", "שין ימנית"], ["\u05C2", "שין שמאלית"]];
+    const HE_HINT = "Vowels, punctuation, paragraphs and bold — the letters stay as they are.";
+    /* (the owner, 19 Dec 2026: "edited text should show as green (dark) whilst editing, but only whilst editing"):
+       letters you put vowels on, punctuation you added, and the letter before punctuation you took off */
+    const paintHeEd = () => {
+      if (!HLP) return;
+      const ed = $(".he-ed", heCol); if (!ed) { CSS.highlights.delete("heedit"); return; }
+      const cur = [], lead = []; let prev = false;
+      const w = document.createTreeWalker(ed, NodeFilter.SHOW_TEXT); let n;
+      while ((n = w.nextNode())) {
+        const d = n.data;
+        for (let i = 0; i < d.length; i++) for (const ch of d[i].normalize("NFD")) {
+          if (HE_FMT.test(ch)) continue;
+          if (HE_BASE.test(ch)) { cur.push({ b: ch, m: [], g: [], s: [n, i], e: [n, i + 1] }); prev = true; }
+          else if (HE_MARK.test(ch)) { if (prev) { const c2 = cur[cur.length - 1]; c2.m.push(ch); c2.e = [n, i + 1]; } }
+          else { prev = false; if (!/\s/.test(ch)) (cur.length ? cur[cur.length - 1].g : lead).push({ ch, n, i }); }
+        }
+      }
+      if (cur.length !== ORIG.out.length) return;
+      const rs = [], rg = (a, b) => { const r = document.createRange(); try { r.setStart(a[0], a[1]); r.setEnd(b[0], b[1]); rs.push(r); } catch {} };
+      const gaps = (was, now, k) => {
+        if (now.map((x) => x.ch).join("") === was) return;
+        let j = 0;
+        for (const x of now) { if (j < was.length && x.ch === was[j]) j++; else rg([x.n, x.i], [x.n, x.i + 1]); }
+        if (j < was.length && cur[k]) rg(cur[k].s, cur[k].e);
+      };
+      gaps(ORIG.lead, lead, 0);
+      cur.forEach((c2, k) => { const ex = heExtra(ORIG.out[k].m, c2.m); if (ex && ex.length) rg(c2.s, c2.e); gaps(ORIG.out[k].g, c2.g, k); });
+      if (rs.length) CSS.highlights.set("heedit", new Highlight(...rs)); else CSS.highlights.delete("heedit");
+    };
     function drawHeEditor() {
-      heCol.innerHTML = `<div class="he-tools no-tx"><button type="button" class="he-b" title="Bold — select words first"><b>B</b></button><button type="button" class="he-para" title="A new paragraph where the cursor is">¶</button><span class="he-hint">Paragraphs, punctuation and bold only — the words stay as they are.</span></div>
+      heCol.innerHTML = `<div class="he-tools no-tx"><button type="button" class="he-b" title="Bold — select words first"><b>B</b></button><button type="button" class="he-para" title="A new paragraph where the cursor is">¶</button><span class="he-vs" role="group" aria-label="ניקוד" dir="rtl">${HE_V.map(([m, nm]) => `<button type="button" class="he-v" data-m="${m}" title="${nm} — on the letter before the cursor">${m === "\u05C1" || m === "\u05C2" ? "ש" : "ב"}${m}</button>`).join("")}<button type="button" class="he-v he-v0" data-m="" title="Take off the vowels you added — on the letter before the cursor">✕</button></span><span class="he-hint">${HE_HINT}</span></div>
         <div class="he-ed" contenteditable="true" dir="rtl" spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off">${heEditHTML(curHe())}</div>
-        <div class="he-acts no-tx"><span class="cmp-ta-st">Kept as you go</span><button type="button" class="he-done">Done</button></div>`;
+        <div class="he-acts no-tx"><span class="cmp-ta-st">Kept as you go · your changes are green</span><button type="button" class="he-done">Done</button></div>`;
       const ed = $(".he-ed", heCol); heGood = ed.innerHTML;
-      const hint = (t) => { const h = $(".he-hint", heCol); if (h) { h.textContent = t; h.classList.add("warn"); clearTimeout(h._t); h._t = setTimeout(() => { h.textContent = "Paragraphs, punctuation and bold only — the words stay as they are."; h.classList.remove("warn"); }, 2600); } };
-      const touchesWords = (e) => {
+      const hint = (t) => { const h = $(".he-hint", heCol); if (h) { h.textContent = t; h.classList.add("warn"); clearTimeout(h._t); h._t = setTimeout(() => { h.textContent = HE_HINT; h.classList.remove("warn"); }, 2600); } };
+      const kept = () => { heGood = ed.innerHTML; clearTimeout(heT); heT = setTimeout(saveHe, 600); paintHeEd(); };
+      // the whole text if this input goes ahead (null when that can't be told beforehand — it's checked once done)
+      const would = (e, data) => {
         const rs = e.getTargetRanges ? e.getTargetRanges() : [];
-        for (const sr of rs) { const r = document.createRange(); try { r.setStart(sr.startContainer, sr.startOffset); r.setEnd(sr.endContainer, sr.endOffset); } catch { return true; } if (heSig(r.toString())) return true; }
-        if (!rs.length) { const sel = getSelection(); if (sel.rangeCount && !sel.isCollapsed && heSig(sel.toString())) return true; }
-        return false;
+        let r;
+        if (rs.length === 1) { r = document.createRange(); try { r.setStart(rs[0].startContainer, rs[0].startOffset); r.setEnd(rs[0].endContainer, rs[0].endOffset); } catch { return null; } }
+        else if (rs.length) return null;
+        else { const sel = getSelection(); if (!sel.rangeCount) return null; r = sel.getRangeAt(0); if (r.collapsed && !data) return null; }
+        if (!ed.contains(r.startContainer) || !ed.contains(r.endContainer)) return null;
+        const pre = document.createRange(); pre.selectNodeContents(ed); pre.setEnd(r.startContainer, r.startOffset);
+        const post = document.createRange(); post.selectNodeContents(ed); post.setStart(r.endContainer, r.endOffset);
+        return pre.toString() + (data || "") + post.toString();
       };
       ed.addEventListener("beforeinput", (e) => {
         const t = e.inputType || "";
-        if (t === "historyUndo" || t === "historyRedo" || t === "formatBold") return;
+        if (t === "historyUndo" || t === "historyRedo" || t === "formatBold" || t === "insertCompositionText") return;
         if (t.startsWith("format")) { e.preventDefault(); return; }
-        if (t === "insertParagraph" || t === "insertLineBreak") { if (touchesWords(e)) { e.preventDefault(); hint("That would change the words."); } return; }
-        if (t.startsWith("insert")) {
-          const data = e.data != null ? e.data : e.dataTransfer ? e.dataTransfer.getData("text/plain") : "";
-          if (!PUNCT.test(data || "") || touchesWords(e)) { e.preventDefault(); hint("Only punctuation can be typed here — the words can't be changed."); }
-          return;
+        if (!t.startsWith("insert") && !t.startsWith("delete")) return;
+        let data = "";
+        if (t !== "insertParagraph" && t !== "insertLineBreak" && t.startsWith("insert")) {
+          data = e.data != null ? e.data : e.dataTransfer ? e.dataTransfer.getData("text/plain") : "";
+          if (!HE_OK_CH.test(data || "")) { e.preventDefault(); hint("Only vowels and punctuation can be typed here — the letters stay as they are."); return; }
         }
-        if (t.startsWith("delete") && touchesWords(e)) { e.preventDefault(); hint("Words can't be deleted — only punctuation and paragraph breaks."); }
+        const nx = would(e, data); if (nx == null) return;
+        const why = heCheck(ORIG, nx); if (!why) return;
+        e.preventDefault();
+        /* (Safari deletes a letter with its vowels in one go): Backspace on a letter with vowels you added takes those off */
+        const rs = e.getTargetRanges ? e.getTargetRanges() : [];
+        if (why === "words" && t.startsWith("delete") && rs.length === 1) {
+          const r = document.createRange(); try { r.setStart(rs[0].startContainer, rs[0].startOffset); r.setEnd(rs[0].endContainer, rs[0].endOffset); } catch { hint(HE_WHY[why]); return; }
+          const cl = heClusters(r.toString());
+          if (cl.out.length === 1 && !cl.out[0].g && !cl.lead && cl.out[0].m.length) {
+            const sl = getSelection(); sl.removeAllRanges(); const at = document.createRange(); at.setStart(r.endContainer, r.endOffset); at.collapse(true); sl.addRange(at);
+            putMark(""); return;
+          }
+        }
+        hint(HE_WHY[why]);
       });
-      // anything that got past (a keyboard's own correction, say) is undone
-      ed.addEventListener("input", () => { if (heSig(ed.textContent) !== origSig) { ed.innerHTML = heGood; hint("That would change the words — undone."); } else { heGood = ed.innerHTML; clearTimeout(heT); heT = setTimeout(saveHe, 600); } });
+      // anything that got past (a keyboard's own correction, say) is undone, the cursor kept where it was
+      ed.addEventListener("input", () => {
+        const why = heCheck(ORIG, ed.textContent);
+        if (!why) { kept(); return; }
+        const sl = getSelection(), at = sl.rangeCount ? dvPlaceOf(ed, sl.focusNode, sl.focusOffset) : null;
+        ed.innerHTML = heGood; hint(HE_WHY[why] + " (undone)");
+        const r = at ? dvRangeAt(ed, at) : null; if (r) { sl.removeAllRanges(); sl.addRange(r); }
+        paintHeEd();
+      });
       ed.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); saveHe(); heEditing = false; drawHe(); paintHeBtns(); } });
-      ed.addEventListener("paste", (e) => { const t = (e.clipboardData && e.clipboardData.getData("text/plain")) || ""; if (!PUNCT.test(t)) { e.preventDefault(); hint("Only punctuation can be pasted."); } });
-      const keep = (e) => { if (e.target.closest(".he-b, .he-para")) e.preventDefault(); };   // the buttons mustn't take the cursor away
+      ed.addEventListener("paste", (e) => { const t = (e.clipboardData && e.clipboardData.getData("text/plain")) || ""; if (!HE_OK_CH.test(t)) { e.preventDefault(); hint("Only vowels and punctuation can be pasted."); } });
+      /* a vowel on the letter before the cursor: another vowel there of yours is swapped for it; tap the same one again,
+         or ✕, and the one you added comes off. The vowels the source has stay. */
+      const putMark = (m) => {
+        const sel = getSelection();
+        if (!sel.rangeCount || !ed.contains(sel.focusNode)) { hint("Put the cursor just after a letter first."); return; }
+        if (!sel.isCollapsed) sel.collapseToEnd();
+        let node = sel.focusNode, off = sel.focusOffset;
+        if (node.nodeType !== 3) {               // (between elements: the end of the text before the cursor)
+          const pt = document.createRange(); pt.setStart(node, off);
+          const tw = document.createTreeWalker(ed, NodeFilter.SHOW_TEXT); let t2, last = null;
+          while ((t2 = tw.nextNode())) { if (pt.comparePoint(t2, t2.data.length) <= 0) last = t2; else break; }
+          if (!last) { hint("Put the cursor just after a letter first."); return; }
+          node = last; off = last.data.length;
+        }
+        const d = node.data; let a = off, b = off;
+        while (b < d.length && HE_MARK.test(d[b])) b++;
+        while (a > 0 && HE_MARK.test(d[a - 1])) a--;
+        if (a === 0 || !/[\u05D0-\u05EA]/.test(d[a - 1])) { hint("Put the cursor just after a letter (to its left)."); return; }
+        a--;
+        const pre = document.createRange(); pre.selectNodeContents(ed); pre.setEnd(node, a);
+        const k = heClusters(pre.toString()).out.length, was = ORIG.out[k] ? ORIG.out[k].m : [];
+        const base = d[a]; let marks = [...d.slice(a + 1, b)];
+        const ex = heExtra(was, marks) || [];
+        const drop = (x) => { const j = marks.lastIndexOf(x); if (j >= 0) marks.splice(j, 1); };
+        if (!m) { if (!ex.length) { hint(was.length ? "The vowels that are in the text stay — only ones you added can come off." : "No vowels of yours on that letter."); return; } ex.forEach(drop); }
+        else if (marks.includes(m)) { if (ex.includes(m)) drop(m); else { hint(HE_WHY.twice); return; } }
+        else if (HE_VOWEL.test(m)) {
+          if (was.some((x) => HE_VOWEL.test(x))) { hint(HE_WHY.two); return; }
+          ex.filter((x) => HE_VOWEL.test(x)).forEach(drop); marks.push(m);
+        } else if (m === "\u05C1" || m === "\u05C2") {
+          if (base !== "ש") { hint("That dot goes on a ש."); return; }
+          const other = m === "\u05C1" ? "\u05C2" : "\u05C1";
+          if (was.includes(other)) { hint(HE_WHY.twice); return; }
+          drop(other); marks.push(m);
+        } else marks.push(m);
+        const cl = (base + marks.join("")).normalize("NFC");
+        const nx = d.slice(0, a) + cl + d.slice(b);
+        const whole = (() => { const r1 = document.createRange(); r1.selectNodeContents(ed); r1.setEnd(node, a); const r2 = document.createRange(); r2.selectNodeContents(ed); r2.setStart(node, b); return r1.toString() + cl + r2.toString(); })();
+        const why = heCheck(ORIG, whole); if (why) { hint(HE_WHY[why]); return; }
+        node.data = nx;
+        const r = document.createRange(); r.setStart(node, a + cl.length); r.collapse(true); sel.removeAllRanges(); sel.addRange(r);
+        kept();
+      };
+      $$(".he-v", heCol).forEach((b) => b.addEventListener("click", (e) => { e.preventDefault(); putMark(b.dataset.m || ""); }));
+      const keep = (e) => { if (e.target.closest(".he-b, .he-para, .he-v")) e.preventDefault(); };   // the buttons mustn't take the cursor away
       $(".he-tools", heCol).addEventListener("pointerdown", keep); $(".he-tools", heCol).addEventListener("mousedown", keep);
       ed.focus();
+      paintHeEd();
     }
     redraw();
     // while linking, what you highlight in either column goes into that column's box
@@ -8187,7 +8369,7 @@ ${d.text.slice(0, 16000)}`;
     const obs = new MutationObserver(() => {
       if (!document.body.contains(pop)) {
         try { if (editing) saveEn(); if (heEditing) saveHe(); } catch {}            // (closed while writing: what you wrote is kept)
-        if (HLP) CSS.highlights.delete("mtpend");
+        if (HLP) ["mtpend", "heedit", "enedit"].forEach((h) => CSS.highlights.delete(h));
         document.removeEventListener("selectionchange", onSel); obs.disconnect(); if (PG && pop._changed) pagerRefresh(pagerSpot());
       }
     });
@@ -8209,7 +8391,7 @@ ${d.text.slice(0, 16000)}`;
         n.data = n.data.slice(0, ls) + (first ? merged : "") + n.data.slice(le); first = false;
       }
       const out = heEditHTML(div.innerHTML);
-      if (heSig((() => { const d2 = document.createElement("div"); d2.innerHTML = out; return d2.textContent; })()) !== origSig) return false;
+      if (heCheck(ORIG, textOfHTML(out))) return false;
       if (out === heEditHTML(heHtml)) delete myHe[key]; else myHe[key] = { he: out, t: Date.now() };
       saveMyHe(); return true;
     };
@@ -8289,12 +8471,12 @@ ${d.text.slice(0, 16000)}`;
       if (e.target.closest(".he-save")) {
         const ed = $(".he-ed", heCol); if (!ed) return;
         const out = heEditSerialize(ed);
-        if (heSig((() => { const d = document.createElement("div"); d.innerHTML = out; return d.textContent; })()) !== origSig) { toast("The words changed — not saved"); return; }
+        if (heCheck(ORIG, textOfHTML(out))) { toast("The words changed — not saved"); return; }
         if (out === heEditHTML(heHtml)) delete myHe[key]; else myHe[key] = { he: out, t: Date.now() };
         saveMyHe(); heEditing = false; pop._changed = true; redraw(); toast(myHe[key] ? "Your Hebrew layout is saved" : "Back to the original Hebrew"); return;
       }
       if (e.target.closest(".cmp-herev")) {
-        if (!confirm(`Go back to the original Hebrew of this ${comm ? "dibbur hamatchil" : "paragraph"} — its paragraphs, punctuation and bold as in the source?`)) return;
+        if (!confirm(`Go back to the original Hebrew of this ${comm ? "dibbur hamatchil" : "paragraph"} — its paragraphs, punctuation, vowels and bold as in the source?`)) return;
         delete myHe[key]; saveMyHe(); pop._changed = true; redraw(); toast("Back to the original Hebrew"); return;
       }
       if (e.target.closest(".cmp-copy")) { copyUnit(el); return; }
