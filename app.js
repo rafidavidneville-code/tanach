@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "909ca52cd317";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "dbbeeb86078a";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -3562,7 +3562,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
         ${dvRabbisOf(d).length || oe ? `<div class="dc-on">${dvRabbisOf(d).map((r) => `<span class="dc-rabbi" dir="auto">${esc(r)}</span>`).join("")}${oe ? `<span class="en">${esc(oe)}</span><span class="he">${esc(oh)}</span>` : ""}</div>` : ""}
         ${tags ? `<div class="dc-tags">${tags}</div>` : ""}
         <div class="dc-date">${esc(dvarDate(d.u || d.t))} · ${n} source${n === 1 ? "" : "s"}</div>
-        ${d.summary && d.summary.text ? `<div class="dc-text" dir="${textDir(sum)}">${esc(sum)}</div>` : `<div class="dc-text dv-prev">${dvPreviewHTML(d, 240)}</div>`}
+        ${d.summary && d.summary.text ? `<div class="dc-text" dir="${lineDir(sum)}">${esc(sum)}</div>` : `<div class="dc-text dv-prev">${dvPreviewHTML(d, 240)}</div>`}
       </a><button type="button" class="dc-add" data-sheet-dt="${d.id}" aria-label="Add “${esc(dvTitle(d))}” to a sheet" title="Add to a sheet">＋</button></div>`;
   }
   const dvRabbis = () => [...new Set(divrei.flatMap((d) => dvRabbisOf(d).map((r) => r.trim())).filter(Boolean))].sort((a, b) => a.localeCompare(b));
@@ -4210,6 +4210,9 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     return root;
   }
   const textDir = (t) => (/[\u2066-\u2069]/.test(t) && isoDir(t)) || "auto";
+  /* (the owner, 19 Dec 2026, of the previews and the outline: "only if the whole line is Hebrew should it go right to
+     left") — a line with any English in it runs left to right, even when it starts with a Hebrew word */
+  const lineDir = (t) => { t = String(t || ""); return /[A-Za-z]/.test(t) ? "ltr" : /[\u05D0-\u05EA]/.test(t) ? "rtl" : "auto"; };
   /* a paragraph whose lines (at line breaks) run different ways — a pasuk, its English, a line of one's own — can't be
      one direction: on the page each line becomes a block of its own direction; in the editor, a paragraph of its own */
   const BLOCKS = "p, li, blockquote, div, h1, h2, h3, h4, td, th";
@@ -4380,7 +4383,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       const hs = heads(), s2 = hs.map((h) => h.textContent).join("\u0001");
       aside.hidden = !hs.length; document.body.classList.toggle("has-dv-aside", !!hs.length);
       if (s2 === sig) return; sig = s2;
-      aside.innerHTML = `<button type="button" class="dv-as-t" aria-expanded="false"><span class="dv-as-ic">☰</span><span class="dv-as-l">Contents <span class="he">תוכן</span></span></button><ol class="dv-as-list">${hs.map((h, k) => `<li><button type="button" data-k="${k}" dir="auto">${esc(h.textContent.trim().slice(0, 80))}</button></li>`).join("")}</ol>`;
+      aside.innerHTML = `<button type="button" class="dv-as-t" aria-expanded="false"><span class="dv-as-ic">☰</span><span class="dv-as-l">Contents <span class="he">תוכן</span></span></button><ol class="dv-as-list">${hs.map((h, k) => `<li><button type="button" data-k="${k}" dir="${lineDir(h.textContent)}">${esc(h.textContent.trim().slice(0, 80))}</button></li>`).join("")}</ol>`;
     };
     const top = () => (parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--topbar-h")) || 56) + (($(".dvar-edit .dvar-top, .dvar-view .dvar-top") || {}).offsetHeight || 0) + 12;
     aside.addEventListener("click", (e) => {
@@ -4531,7 +4534,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
      previews"): to `max` letters, ending on a whole word */
   function dvPreviewHTML(d, max = 300) {
     let box;
-    try { box = richHolder(d.html || plainToRich(d.text || "")); mergeIsoDom(box); } catch { return `<p dir="auto">${esc((d.text || "").slice(0, max))}</p>`; }
+    try { box = richHolder(d.html || plainToRich(d.text || "")); mergeIsoDom(box); } catch { return `<p dir="${lineDir(d.text)}">${esc((d.text || "").slice(0, max))}</p>`; }
     box.querySelectorAll("script, style, img, iframe, video, a[href]").forEach((x) => (x.tagName === "A" ? x.replaceWith(...x.childNodes) : x.remove()));
     const out = []; let n = 0;
     const LEAF = "p, li, h1, h2, h3, h4, h5, h6, blockquote, td, th, pre, div";
@@ -4539,16 +4542,23 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     if (!leaves.length && box.textContent.trim()) leaves.push(box);
     for (const el of leaves) {
       const t = el.textContent.replace(/[\u2066-\u2069]/g, "").replace(/\s+/g, " ").trim(); if (!t) continue;
-      const head = /^H[1-6]$/.test(el.tagName), dir = el.getAttribute("dir") && el.getAttribute("dir") !== "auto" ? el.getAttribute("dir") : textDir(t);
+      const head = /^H[1-6]$/.test(el.tagName), dir = lineDir(t);
       let html = el.innerHTML;
       if (n + t.length > max) {
         const room = Math.max(40, max - n); let cut = t.slice(0, room); const sp = cut.lastIndexOf(" "); if (sp > room * 0.6) cut = cut.slice(0, sp);
         html = esc(cut.replace(/[\s,.;:—–-]+$/, "")) + "…";
+      } else if ([...el.childNodes].some((x) => x.nodeName === "BR")) {     // (lines at line breaks: each its own way)
+        const lines = [[]];
+        for (const x of [...el.childNodes]) { if (x.nodeName === "BR") lines.push([]); else lines[lines.length - 1].push(x); }
+        html = lines.filter((ns) => ns.some((x) => x.textContent.trim())).map((ns) => {
+          const sp = document.createElement("span"); sp.className = "dv-ln"; ns.forEach((x) => sp.appendChild(x.cloneNode(true)));
+          sp.setAttribute("dir", lineDir(sp.textContent)); return sp.outerHTML;
+        }).join("");
       }
       out.push(head ? `<div class="dp-h" dir="${dir}">${html}</div>` : `<p dir="${dir}">${html}</p>`);
       n += t.length; if (n >= max) break;
     }
-    return out.join("") || `<p dir="auto">${esc((d.text || "").slice(0, max))}</p>`;
+    return out.join("") || `<p dir="${lineDir(d.text)}">${esc((d.text || "").slice(0, max))}</p>`;
   }
   const isoMergeHTML = (h) => { try { const b = richHolder(h); mergeIsoDom(b); return b.innerHTML; } catch { return h; } };
   let DV_GOTO = null;                                    // {id, pl: {k, o}, y, edit}: where to open the page or the editor
@@ -7603,13 +7613,6 @@ ${d.text.slice(0, 16000)}`;
     if (B.loose !== A.loose) return B.loose > A.loose ? "loose" : "vowels";
     return "";
   }
-  const HE_WHY = {
-    words: "That would change the words — the letters stay as they are.",
-    vowels: "The vowels that are in the text stay — only ones you added can come off.",
-    loose: "A vowel goes just after its letter — put the cursor after the letter.",
-    twice: "That letter has that already.",
-    two: "That letter has a vowel already.",
-  };
   /* the source HTML as the editor shows it: text, bold and paragraph breaks only */
   function heEditHTML(html) {
     const t = document.createElement("template"); t.innerHTML = html || "";
@@ -8067,7 +8070,7 @@ ${d.text.slice(0, 16000)}`;
         ta.focus({ preventScroll: true });
         const r = at ? dvRangeAt(ta, at) : null;
         if (r) { const sl = getSelection(); sl.removeAllRanges(); sl.addRange(r); }
-        paintEnEd();
+        paintEnEd(); setTimeout(paintEnEd, 350);
         return;
       }
       if (HLP) CSS.highlights.delete("enedit");
@@ -8214,32 +8217,53 @@ ${d.text.slice(0, 16000)}`;
     const HE_V = [["\u05B0", "שווא"], ["\u05B1", "חטף סגול"], ["\u05B2", "חטף פתח"], ["\u05B3", "חטף קמץ"], ["\u05B4", "חיריק"], ["\u05B5", "צירה"], ["\u05B6", "סגול"],
       ["\u05B7", "פתח"], ["\u05B8", "קמץ"], ["\u05B9", "חולם"], ["\u05BB", "קובוץ"], ["\u05BC", "דגש"], ["\u05C1", "שין ימנית"], ["\u05C2", "שין שמאלית"]];
     const HE_HINT = "Vowels, punctuation, paragraphs and bold — the letters stay as they are.";
-    /* (the owner, 19 Dec 2026: "edited text should show as green (dark) whilst editing, but only whilst editing"):
-       letters you put vowels on, punctuation you added, and the letter before punctuation you took off */
+    /* each letter of the Hebrew as the page has it: its marks, the punctuation after it, bold or not, at the start of a
+       paragraph or not, which word it's in — and where it is (s, e) */
+    const heLetters = (root, live) => {
+      const cur = [], lead = []; let prev = false, brk = false, sp = true, word = 0;
+      const boldOf = new Map(), isBold = (el) => {
+        if (!boldOf.has(el)) boldOf.set(el, live ? parseInt(getComputedStyle(el).fontWeight, 10) >= 600 : !!el.closest("b, strong"));
+        return boldOf.get(el);
+      };
+      const w = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT); let n;
+      while ((n = w.nextNode())) {
+        if (n.nodeType === 1) { if (/^(BR|DIV|P|LI|BLOCKQUOTE)$/.test(n.nodeName)) { brk = cur.length > 0; prev = false; sp = true; } continue; }
+        const d = n.data, bold = n.parentElement ? isBold(n.parentElement) : false;
+        for (let i = 0; i < d.length; i++) for (const ch of d[i].normalize("NFD")) {
+          if (HE_FMT.test(ch)) continue;
+          if (HE_BASE.test(ch)) { if (sp) word++; sp = false; cur.push({ b: ch, m: [], g: [], s: [n, i], e: [n, i + 1], bold, brk, word }); brk = false; prev = true; }
+          else if (HE_MARK.test(ch)) { if (prev) { const c2 = cur[cur.length - 1]; c2.m.push(ch); c2.e = [n, i + 1]; } }
+          else { prev = false; if (/\s/.test(ch)) sp = true; else (cur.length ? cur[cur.length - 1].g : lead).push({ ch, n, i }); }
+        }
+      }
+      return { cur, lead };
+    };
+    let ORIG_L = null;
+    /* (the owner, 19 Dec 2026: "edited text should show as green (dark) whilst editing, but only whilst editing … when you
+       go back to editing you should be able to see the green again"): letters you put vowels on or made bold (or not),
+       punctuation you added, and the word where you took punctuation off or made or joined a paragraph */
     const paintHeEd = () => {
       if (!HLP) return;
       const ed = $(".he-ed", heCol); if (!ed) { CSS.highlights.delete("heedit"); return; }
-      const cur = [], lead = []; let prev = false;
-      const w = document.createTreeWalker(ed, NodeFilter.SHOW_TEXT); let n;
-      while ((n = w.nextNode())) {
-        const d = n.data;
-        for (let i = 0; i < d.length; i++) for (const ch of d[i].normalize("NFD")) {
-          if (HE_FMT.test(ch)) continue;
-          if (HE_BASE.test(ch)) { cur.push({ b: ch, m: [], g: [], s: [n, i], e: [n, i + 1] }); prev = true; }
-          else if (HE_MARK.test(ch)) { if (prev) { const c2 = cur[cur.length - 1]; c2.m.push(ch); c2.e = [n, i + 1]; } }
-          else { prev = false; if (!/\s/.test(ch)) (cur.length ? cur[cur.length - 1].g : lead).push({ ch, n, i }); }
-        }
-      }
-      if (cur.length !== ORIG.out.length) return;
-      const rs = [], rg = (a, b) => { const r = document.createRange(); try { r.setStart(a[0], a[1]); r.setEnd(b[0], b[1]); rs.push(r); } catch {} };
+      if (!ORIG_L) { const d0 = document.createElement("div"); d0.innerHTML = heEditHTML(heHtml); ORIG_L = heLetters(d0, false); }
+      const O = ORIG_L, { cur, lead } = heLetters(ed, true);
+      if (cur.length !== O.cur.length) { CSS.highlights.delete("heedit"); return; }
+      const rs = [], words = new Set(), rg = (a, b) => { const r = document.createRange(); try { r.setStart(a[0], a[1]); r.setEnd(b[0], b[1]); rs.push(r); } catch {} };
       const gaps = (was, now, k) => {
-        if (now.map((x) => x.ch).join("") === was) return;
+        const ws = was.map((x) => x.ch).join("");
+        if (now.map((x) => x.ch).join("") === ws) return;
         let j = 0;
-        for (const x of now) { if (j < was.length && x.ch === was[j]) j++; else rg([x.n, x.i], [x.n, x.i + 1]); }
-        if (j < was.length && cur[k]) rg(cur[k].s, cur[k].e);
+        for (const x of now) { if (j < ws.length && x.ch === ws[j]) j++; else rg([x.n, x.i], [x.n, x.i + 1]); }
+        if (j < ws.length && cur[k]) words.add(cur[k].word);
       };
-      gaps(ORIG.lead, lead, 0);
-      cur.forEach((c2, k) => { const ex = heExtra(ORIG.out[k].m, c2.m); if (ex && ex.length) rg(c2.s, c2.e); gaps(ORIG.out[k].g, c2.g, k); });
+      gaps(O.lead, lead, 0);
+      cur.forEach((c2, k) => {
+        const o = O.cur[k], ex = heExtra(o.m, c2.m);
+        if ((ex && ex.length) || c2.bold !== o.bold) rg(c2.s, c2.e);
+        if (c2.brk !== o.brk) words.add(c2.word);
+        gaps(o.g, c2.g, k);
+      });
+      if (words.size) cur.forEach((c2) => { if (words.has(c2.word)) rg(c2.s, c2.e); });
       if (rs.length) CSS.highlights.set("heedit", new Highlight(...rs)); else CSS.highlights.delete("heedit");
     };
     function drawHeEditor() {
@@ -8247,7 +8271,7 @@ ${d.text.slice(0, 16000)}`;
         <div class="he-ed" contenteditable="true" dir="rtl" spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off">${heEditHTML(curHe())}</div>
         <div class="he-acts no-tx"><span class="cmp-ta-st">Kept as you go · your changes are green</span><button type="button" class="he-done">Done</button></div>`;
       const ed = $(".he-ed", heCol); heGood = ed.innerHTML;
-      const hint = (t) => { const h = $(".he-hint", heCol); if (h) { h.textContent = t; h.classList.add("warn"); clearTimeout(h._t); h._t = setTimeout(() => { h.textContent = HE_HINT; h.classList.remove("warn"); }, 2600); } };
+      // (the owner, 19 Dec 2026: "remove the refusal note" — what can't be done just doesn't happen)
       const kept = () => { heGood = ed.innerHTML; clearTimeout(heT); heT = setTimeout(saveHe, 600); paintHeEd(); };
       // the whole text if this input goes ahead (null when that can't be told beforehand — it's checked once done)
       const would = (e, data) => {
@@ -8269,7 +8293,7 @@ ${d.text.slice(0, 16000)}`;
         let data = "";
         if (t !== "insertParagraph" && t !== "insertLineBreak" && t.startsWith("insert")) {
           data = e.data != null ? e.data : e.dataTransfer ? e.dataTransfer.getData("text/plain") : "";
-          if (!HE_OK_CH.test(data || "")) { e.preventDefault(); hint("Only vowels and punctuation can be typed here — the letters stay as they are."); return; }
+          if (!HE_OK_CH.test(data || "")) { e.preventDefault(); return; }
         }
         const nx = would(e, data); if (nx == null) return;
         const why = heCheck(ORIG, nx); if (!why) return;
@@ -8277,65 +8301,64 @@ ${d.text.slice(0, 16000)}`;
         /* (Safari deletes a letter with its vowels in one go): Backspace on a letter with vowels you added takes those off */
         const rs = e.getTargetRanges ? e.getTargetRanges() : [];
         if (why === "words" && t.startsWith("delete") && rs.length === 1) {
-          const r = document.createRange(); try { r.setStart(rs[0].startContainer, rs[0].startOffset); r.setEnd(rs[0].endContainer, rs[0].endOffset); } catch { hint(HE_WHY[why]); return; }
+          const r = document.createRange(); try { r.setStart(rs[0].startContainer, rs[0].startOffset); r.setEnd(rs[0].endContainer, rs[0].endOffset); } catch { return; }
           const cl = heClusters(r.toString());
           if (cl.out.length === 1 && !cl.out[0].g && !cl.lead && cl.out[0].m.length) {
             const sl = getSelection(); sl.removeAllRanges(); const at = document.createRange(); at.setStart(r.endContainer, r.endOffset); at.collapse(true); sl.addRange(at);
             putMark(""); return;
           }
         }
-        hint(HE_WHY[why]);
       });
       // anything that got past (a keyboard's own correction, say) is undone, the cursor kept where it was
       ed.addEventListener("input", () => {
         const why = heCheck(ORIG, ed.textContent);
         if (!why) { kept(); return; }
         const sl = getSelection(), at = sl.rangeCount ? dvPlaceOf(ed, sl.focusNode, sl.focusOffset) : null;
-        ed.innerHTML = heGood; hint(HE_WHY[why] + " (undone)");
+        ed.innerHTML = heGood;
         const r = at ? dvRangeAt(ed, at) : null; if (r) { sl.removeAllRanges(); sl.addRange(r); }
         paintHeEd();
       });
       ed.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); saveHe(); heEditing = false; drawHe(); paintHeBtns(); } });
-      ed.addEventListener("paste", (e) => { const t = (e.clipboardData && e.clipboardData.getData("text/plain")) || ""; if (!HE_OK_CH.test(t)) { e.preventDefault(); hint("Only vowels and punctuation can be pasted."); } });
+      ed.addEventListener("paste", (e) => { const t = (e.clipboardData && e.clipboardData.getData("text/plain")) || ""; if (!HE_OK_CH.test(t)) { e.preventDefault(); } });
       /* a vowel on the letter before the cursor: another vowel there of yours is swapped for it; tap the same one again,
          or ✕, and the one you added comes off. The vowels the source has stay. */
       const putMark = (m) => {
         const sel = getSelection();
-        if (!sel.rangeCount || !ed.contains(sel.focusNode)) { hint("Put the cursor just after a letter first."); return; }
+        if (!sel.rangeCount || !ed.contains(sel.focusNode)) { return; }
         if (!sel.isCollapsed) sel.collapseToEnd();
         let node = sel.focusNode, off = sel.focusOffset;
         if (node.nodeType !== 3) {               // (between elements: the end of the text before the cursor)
           const pt = document.createRange(); pt.setStart(node, off);
           const tw = document.createTreeWalker(ed, NodeFilter.SHOW_TEXT); let t2, last = null;
           while ((t2 = tw.nextNode())) { if (pt.comparePoint(t2, t2.data.length) <= 0) last = t2; else break; }
-          if (!last) { hint("Put the cursor just after a letter first."); return; }
+          if (!last) { return; }
           node = last; off = last.data.length;
         }
         const d = node.data; let a = off, b = off;
         while (b < d.length && HE_MARK.test(d[b])) b++;
         while (a > 0 && HE_MARK.test(d[a - 1])) a--;
-        if (a === 0 || !/[\u05D0-\u05EA]/.test(d[a - 1])) { hint("Put the cursor just after a letter (to its left)."); return; }
+        if (a === 0 || !/[\u05D0-\u05EA]/.test(d[a - 1])) { return; }
         a--;
         const pre = document.createRange(); pre.selectNodeContents(ed); pre.setEnd(node, a);
         const k = heClusters(pre.toString()).out.length, was = ORIG.out[k] ? ORIG.out[k].m : [];
         const base = d[a]; let marks = [...d.slice(a + 1, b)];
         const ex = heExtra(was, marks) || [];
         const drop = (x) => { const j = marks.lastIndexOf(x); if (j >= 0) marks.splice(j, 1); };
-        if (!m) { if (!ex.length) { hint(was.length ? "The vowels that are in the text stay — only ones you added can come off." : "No vowels of yours on that letter."); return; } ex.forEach(drop); }
-        else if (marks.includes(m)) { if (ex.includes(m)) drop(m); else { hint(HE_WHY.twice); return; } }
+        if (!m) { if (!ex.length) { return; } ex.forEach(drop); }
+        else if (marks.includes(m)) { if (ex.includes(m)) drop(m); else { return; } }
         else if (HE_VOWEL.test(m)) {
-          if (was.some((x) => HE_VOWEL.test(x))) { hint(HE_WHY.two); return; }
+          if (was.some((x) => HE_VOWEL.test(x))) { return; }
           ex.filter((x) => HE_VOWEL.test(x)).forEach(drop); marks.push(m);
         } else if (m === "\u05C1" || m === "\u05C2") {
-          if (base !== "ש") { hint("That dot goes on a ש."); return; }
+          if (base !== "ש") { return; }
           const other = m === "\u05C1" ? "\u05C2" : "\u05C1";
-          if (was.includes(other)) { hint(HE_WHY.twice); return; }
+          if (was.includes(other)) { return; }
           drop(other); marks.push(m);
         } else marks.push(m);
         const cl = (base + marks.join("")).normalize("NFC");
         const nx = d.slice(0, a) + cl + d.slice(b);
         const whole = (() => { const r1 = document.createRange(); r1.selectNodeContents(ed); r1.setEnd(node, a); const r2 = document.createRange(); r2.selectNodeContents(ed); r2.setStart(node, b); return r1.toString() + cl + r2.toString(); })();
-        const why = heCheck(ORIG, whole); if (why) { hint(HE_WHY[why]); return; }
+        const why = heCheck(ORIG, whole); if (why) { return; }
         node.data = nx;
         const r = document.createRange(); r.setStart(node, a + cl.length); r.collapse(true); sel.removeAllRanges(); sel.addRange(r);
         kept();
@@ -8344,7 +8367,7 @@ ${d.text.slice(0, 16000)}`;
       const keep = (e) => { if (e.target.closest(".he-b, .he-para, .he-v")) e.preventDefault(); };   // the buttons mustn't take the cursor away
       $(".he-tools", heCol).addEventListener("pointerdown", keep); $(".he-tools", heCol).addEventListener("mousedown", keep);
       ed.focus();
-      paintHeEd();
+      paintHeEd(); setTimeout(paintHeEd, 350);       // (again once the keyboard's up and the page has settled)
     }
     redraw();
     // while linking, what you highlight in either column goes into that column's box
