@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "db3d9929f099";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "fc9ee6c43f06";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -4247,7 +4247,20 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
      keyboard (e.code) — so they work the same with the Hebrew keyboard, and ⌥ letters (å, ß …) don't get in the way;
      ⌥E, ⌥I, ⌥N, ⌥U and ⌥` are left alone: on an Apple keyboard they start an accent. ⌘ is Ctrl, ⌥ Alt, away from Apple. */
   const IS_APPLE = /Mac|iPhone|iPad|iPod/.test(navigator.platform || "") || /Mac OS X|iPad|iPhone/.test(navigator.userAgent);
-  const keyOf = (e) => (e.metaKey || e.ctrlKey ? "M" : "") + (e.altKey ? "A" : "") + (e.shiftKey ? "S" : "") + ":" + e.code;
+  /* (an iPad's keyboard can send ⌥S as just the letter it makes, "ß" — with no ⌥ and no key's place: those letters are
+     read as the ⌥ keys they come from; nobody types ß or ∂ in a dvar Torah — the owner, 19 Dec 2026: "split screen
+     shortcut doesn't work when editing") */
+  const OPT_CH = { "å": "KeyA", "ç": "KeyC", "∂": "KeyD", "ƒ": "KeyF", "˙": "KeyH", "˚": "KeyK", "¬": "KeyL", "ø": "KeyO", "π": "KeyP", "œ": "KeyQ", "®": "KeyR", "ß": "KeyS", "†": "KeyT", "Ω": "KeyZ", "÷": "Slash", "™": "Digit2" };
+  const OPT_CH_S = { "¸": "KeyZ", "\uf8ff": "KeyK" };
+  let SC_LAST = 0;                                       // (when a shortcut last ran: the letter its keys make isn't typed too)
+  document.addEventListener("beforeinput", (e) => { if (Date.now() - SC_LAST < 400 && e.data && (OPT_CH[e.data] || OPT_CH_S[e.data])) e.preventDefault(); }, true);
+  const keyOf = (e) => {
+    let code = e.code, alt = e.altKey, shift = e.shiftKey;
+    const k = e.key || "";
+    if (!e.metaKey && !e.ctrlKey && (OPT_CH[k] || OPT_CH_S[k]) && (!alt || !code || code === "Unidentified" || !/^(Key|Digit|Slash)/.test(code))) { code = OPT_CH[k] || OPT_CH_S[k]; alt = true; if (OPT_CH_S[k]) shift = true; }
+    else if (alt && (!code || code === "Unidentified") && (OPT_CH[k] || OPT_CH_S[k])) code = OPT_CH[k] || OPT_CH_S[k];
+    return (e.metaKey || e.ctrlKey ? "M" : "") + (alt ? "A" : "") + (shift ? "S" : "") + ":" + code;
+  };
   function keyLabel(k) {
     const [m, code] = k.split(":");
     const key = { BracketRight: "]", BracketLeft: "[", ArrowDown: "↓", ArrowRight: "→", Slash: "/", Enter: "↩" }[code] || code.replace(/^Key|^Digit/, "");
@@ -4901,12 +4914,13 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     });
     const ANYWHERE = new Set(["save", "find", "keys", "para", "hebrew", "tlit", "untl", "dict", "repl", "file", "split", "search", "undoall"]);
     app.addEventListener("keydown", (e) => {
-      if (e.isComposing || !(e.metaKey || e.ctrlKey || e.altKey)) return;
-      const k = keyOf(e), f = KEYS[k]; if (!f) return;
+      if (e.isComposing) return;
+      const k = keyOf(e); if (!/^[MA]/.test(k)) return;
+      const f = KEYS[k]; if (!f) return;
       const inText = ed.contains(e.target) || e.target === ed, id = (SC.find((x) => x[1] === k) || [])[0];
       if (!inText && !ANYWHERE.has(id) && k !== "MA:KeyF") return;
       if ((id === "row" || id === "col") && !cellHere()) return;      // (out of a table ⌥↓ ⌥→ move the cursor as always)
-      e.preventDefault(); e.stopPropagation(); f();
+      e.preventDefault(); e.stopPropagation(); SC_LAST = Date.now(); f();
     });
     ed.addEventListener("beforeinput", (e) => {
       if (e.inputType === "historyUndo") { e.preventDefault(); undo(); } else if (e.inputType === "historyRedo") { e.preventDefault(); redo(); }
@@ -7958,16 +7972,15 @@ ${d.text.slice(0, 16000)}`;
     pop.innerHTML = `<div class="dtp-card cmp-card two">
         <button type="button" class="dtp-x" aria-label="Close">${iconX}</button>
         <div class="cmp-ref"><span class="he">${esc(ref)}</span><span class="en">${pas ? `${esc(book(s).en)} ${c}:${v}` : `${esc(cmEn(cm, s) || "")}${comm ? ` · ${esc(book(s).en)} ${c}:${v}` : ""}`}</span></div>
+        <div class="cmp-pend" hidden aria-live="polite"></div>
         <div class="cmp-cols${comm || pas ? " cu" : ""}"${pas ? ` data-kind="verse" data-s="${s}" data-c="${c}" data-v="${v}"` : comm ? ` data-kind="comm" data-cid="${esc(d.cid)}" data-s="${s}" data-c="${c}" data-v="${v}" data-i="${i}"` : ""}><div class="cmp-he${comm || pas ? " cu-he" : ""}${pas ? " cmp-pasuk" : ""}" dir="rtl"></div><div class="cmp-en" dir="ltr"></div></div>
         <div class="cmp-link" hidden></div>
         <div class="cmp-acts">
           ${comm || pas ? `<button type="button" class="cmp-copy">${iconCopy}<span>Copy</span></button>` : ""}
           <button type="button" class="cmp-copyph" hidden title="Each linked phrase, then its English — in the order of the Hebrew">${iconCopy}<span>Copy by phrases</span></button>
           <button type="button" class="cmp-fav ${on ? "on" : ""}" aria-pressed="${on}">${iconStar}<span>${on ? "Favourite" : "Add to favourites"}</span></button>
-          ${pas ? "" : `<button type="button" class="cmp-edit"><span>✎ My translation</span></button>`}
-          <button type="button" class="cmp-linkbtn"><span>⇄ Link phrases</span></button>
+          <button type="button" class="cmp-linkbtn" title="Link phrases (${esc(keyLabel("M:KeyK"))})"><span>⇄ Link phrases</span></button>
           <button type="button" class="cmp-revall" hidden><span>↺ Revert all</span></button>
-          ${pas ? "" : `<button type="button" class="cmp-heedit"><span>✎ Hebrew layout</span></button>`}
           <button type="button" class="cmp-herev" hidden><span>↺ Revert Hebrew</span></button>
         </div>
       </div>`;
@@ -7976,33 +7989,96 @@ ${d.text.slice(0, 16000)}`;
     const pairs = () => myPairs[key] || [];
     const mine = () => myTx[key] && myTx[key].en ? myTx[key] : null;
     const curHe = () => myHeOf(key) || heHtml;
-    let heEditing = false, heGood = "";
+    let heEditing = false, heGood = "", heT = 0;
+    // (the Hebrew's layout kept as you change it — only when its words are the same)
+    const saveHe = () => {
+      clearTimeout(heT);
+      const ed = $(".he-ed", heCol); if (!ed) return;
+      const out = heEditSerialize(ed);
+      if (heSig((() => { const d2 = document.createElement("div"); d2.innerHTML = out; return d2.textContent; })()) !== origSig) return;
+      const was = myHe[key] && myHe[key].he;
+      if (out === heEditHTML(heHtml)) delete myHe[key]; else myHe[key] = { he: out, t: Date.now() };
+      if ((myHe[key] && myHe[key].he) !== was) { saveMyHe(); pop._changed = true; }
+    };
     function drawHe() {
       if (heEditing) { drawHeEditor(); return; }
       heCol.innerHTML = pas ? heHtml : comm ? markQuotes(pgHebHTML(curHe(), false, !!myHeOf(key)), pqOf(d.cid, s, c, v, i)) : pgHebHTML(curHe(), false, !!myHeOf(key));
       pairs().forEach((pr, k) => { const tx = textNodes(heCol).text, r = withPunct(tx, findPhrase(tx, pr.hn, pr.hk, NH), pr.ht); if (r) wrapRange(heCol, r[0], r[1], () => { const m = document.createElement("mark"); m.className = `pair p${k % 6}${pairEdited(pr) ? " ed" : ""}`; m.dataset.pid = pr.id; return m; }); });
     }
-    function drawEn() {
+    /* (the owner, 19 Dec 2026: "make editing meforshim like divrei Torah — you just have to click the cursor on them in
+       the pop up"): tap the English and you're writing it, the cursor where you tapped; it's kept as you type; Done
+       (or closing) leaves it. It starts from the published English — its bold and punctuation as they are. */
+    let enT = 0;
+    const saveEn = () => {
+      clearTimeout(enT);
+      const ta = $(".cmp-ta", enCol); if (!ta) return;
+      const t = richSerialize(ta), flat = (h) => htmlToText(h || "").replace(/\s+/g, " ").trim();
+      if (!mine() && flat(t) === flat(en)) return;                 // (nothing changed from the published one)
+      if (flat(t)) myTx[key] = { en: t, h: 1, t: Date.now() }; else delete myTx[key];
+      saveMyTx(); pop._changed = true; paintRevAll();
+    };
+    function drawEn(at) {
       if (editing) {
-        // your translation starts from the published one — its bold and punctuation as they are — and B makes bold
-        enCol.innerHTML = `<div class="cmp-ta-tools no-tx"><button type="button" class="cmp-b" title="Bold — select words first"><b>B</b></button><button type="button" class="cmp-i" title="Italic"><i>I</i></button></div>
-          <div class="cmp-ta" contenteditable="true" dir="ltr" data-ph="Type your English for this ${comm ? "comment" : "paragraph"}…">${mine() ? myTxHTML(mine()) : en}</div>
-          <div class="cmp-ta-acts no-tx"><button type="button" class="cmp-save">Save</button><button type="button" class="cmp-cancel">Cancel</button>${mine() ? `<button type="button" class="cmp-del">Remove mine</button>` : ""}</div>`;
+        enCol.innerHTML = `<div class="cmp-ta-tools no-tx"><button type="button" class="cmp-b" title="Bold — select words first (${esc(keyLabel("M:KeyB"))})"><b>B</b></button><button type="button" class="cmp-i" title="Italic (${esc(keyLabel("M:KeyI"))})"><i>I</i></button><span class="cmp-ta-st">Writing — kept as you type</span><button type="button" class="cmp-done">Done</button>${mine() ? `<button type="button" class="cmp-del" title="Back to the published English">Remove mine</button>` : ""}</div>
+          <div class="cmp-ta" contenteditable="true" dir="ltr" data-ph="Type your English for this ${comm ? "comment" : "paragraph"}…">${mine() ? myTxHTML(mine()) : en}</div>`;
         const ta = $(".cmp-ta", enCol);
         const keep = (e) => { if (e.target.closest(".cmp-b, .cmp-i")) e.preventDefault(); };
         $(".cmp-ta-tools", enCol).addEventListener("pointerdown", keep); $(".cmp-ta-tools", enCol).addEventListener("mousedown", keep);
-        ta.focus(); return;
+        ta.addEventListener("input", () => { clearTimeout(enT); enT = setTimeout(saveEn, 500); });
+        ta.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); saveEn(); editing = false; drawEn(); } });
+        ta.focus({ preventScroll: true });
+        const r = at ? dvRangeAt(ta, at) : null;
+        if (r) { const sl = getSelection(); sl.removeAllRanges(); sl.addRange(r); }
+        return;
       }
       const m = mine(), usePub = !m || showPub;
       enCol.innerHTML = usePub
-        ? (en ? `${en}<div class="cmp-src">Translation: ${esc(src)}${m ? ` · <button type="button" class="cmp-swap">show mine</button>` : ""}</div>` : `<p class="cmp-none no-tx">${esc(noneMsg)} Tap ✎ My translation to write your own.</p>`)
-        : `${myTxHTML(m)}<div class="cmp-src">Your translation${en ? ` · <button type="button" class="cmp-swap">show the published one</button>` : ""}</div>`;
+        ? (en ? `${en}<div class="cmp-src">Translation: ${esc(src)}${m ? ` · <button type="button" class="cmp-swap">show mine</button>` : ""}${pas ? "" : ` · <span class="cmp-tap">tap the English to edit it</span>`}</div>` : `<p class="cmp-none no-tx">${esc(noneMsg)}${pas ? "" : " Tap here to write your own."}</p>`)
+        : `${myTxHTML(m)}<div class="cmp-src">Your translation${en ? ` · <button type="button" class="cmp-swap">show the published one</button>` : ""} · <span class="cmp-tap">tap it to edit</span></div>`;
       paintEnPairs(enCol, pairs(), true);              // your linked phrases, and your words in place of the ones you retyped
     }
+    /* linking (the owner, 19 Dec 2026: "linking phrases doesn't need to open a thing at the bottom — when you do one
+       side, the highlight should stay visible, and when you do the other side the link is confirmed automatically") */
+    const HLP = !!(window.CSS && CSS.highlights && typeof Highlight !== "undefined");
+    const colRange = (col, a, b) => {
+      const { list } = textNodes(col), r = document.createRange(); let s0 = null;
+      for (const { n, a: st } of list) { const en2 = st + n.data.length; if (s0 == null && a < en2) { r.setStart(n, Math.max(0, a - st)); s0 = 1; } if (s0 && b <= en2) { r.setEnd(n, Math.max(0, b - st)); return r; } }
+      return null;
+    };
+    const paintPend = () => {
+      if (!HLP) return;
+      const rs = [];
+      if (linking && pend.h) { const tx = textNodes(heCol).text, r = findPhrase(tx, pend.h.n, pend.h.k, NH); const rr = r && colRange(heCol, r[0], r[1]); if (rr) rs.push(rr); }
+      if (linking && pend.e) { const tx = textNodes(enCol).text, r = findPhrase(tx, pend.e.n, pend.e.k, NE); const rr = r && colRange(enCol, r[0], r[1]); if (rr) rs.push(rr); }
+      if (rs.length) CSS.highlights.set("mtpend", new Highlight(...rs)); else CSS.highlights.delete("mtpend");
+    };
+    const drawPend = () => {
+      const box = $(".cmp-pend", pop); if (!box) return;
+      pop.classList.toggle("cm-linking", linking);
+      if (!linking) { box.hidden = true; paintPend(); return; }
+      box.hidden = false;
+      const h = pend.h, e = pend.e;
+      box.innerHTML = !h && !e ? `<span class="cp-t">Select Hebrew words, then the English for them — they're linked as soon as you've picked both. Tap a coloured phrase to change or unlink it.</span>`
+        : h && !e ? `<span class="cp-t"><span class="he">${esc(h.t)}</span> — now select its English</span><button type="button" class="cp-stage" title="These words have no English: read them as a stage of their own">No English (a stage)</button><button type="button" class="cp-x" aria-label="Clear">×</button>`
+        : `<span class="cp-t">“${esc(e.t)}” — now select its Hebrew</span><button type="button" class="cp-x" aria-label="Clear">×</button>`;
+      paintPend();
+    };
+    // the link made — once both sides are picked
+    const linkNow = () => {
+      const h = pend.h, ep = pend.e; if (!linking || !h || !ep) return false;
+      if (editPid) { myPairs[key] = pairs().filter((x) => x.id !== editPid); editPid = null; }
+      addPair({ hn: h.n, hk: h.k, ht: h.t, en: ep.n, ek: ep.k, et: ep.t });
+      toast("Linked"); return true;
+    };
+    let pressing = false, lnT = 0;
+    const settle = (ms) => { clearTimeout(lnT); lnT = setTimeout(() => { if (pressing) return; if (!linkNow()) drawPend(); }, ms); };
+    pop.addEventListener("pointerdown", () => { pressing = true; });
+    ["pointerup", "pointercancel", "touchend", "keyup"].forEach((ev) => pop.addEventListener(ev, () => { pressing = false; if (linking) settle(60); }));
     function drawBar() {
-      bar.hidden = !linking;
+      bar.hidden = true;
       $(".cmp-linkbtn span", pop).textContent = linking ? "✕ Stop linking" : "⇄ Link phrases";   // (each link is kept as it is made — nothing waits for this)
-      if (!linking) return;
+      drawPend();
+      if (true) return;
       bar.innerHTML = `<div class="cl-hint">Highlight Hebrew words, and the English that translates them — they go into the boxes. Change the English as you like (the Hebrew: its punctuation only), then tap <b>Link</b>. Tap a coloured phrase to unlink it.</div>
         <div class="cl-sel">
           <div class="cl-slot cl-slot-e"><textarea class="cl-box" data-side="e" dir="ltr" rows="1" placeholder="English"></textarea><button type="button" class="cl-clear" data-side="e" aria-label="Clear the English">×</button></div>
@@ -8059,7 +8135,7 @@ ${d.text.slice(0, 16000)}`;
     function drawHeEditor() {
       heCol.innerHTML = `<div class="he-tools no-tx"><button type="button" class="he-b" title="Bold — select words first"><b>B</b></button><button type="button" class="he-para" title="A new paragraph where the cursor is">¶</button><span class="he-hint">Paragraphs, punctuation and bold only — the words stay as they are.</span></div>
         <div class="he-ed" contenteditable="true" dir="rtl" spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off">${heEditHTML(curHe())}</div>
-        <div class="he-acts no-tx"><button type="button" class="he-save">Save</button><button type="button" class="he-cancel">Cancel</button></div>`;
+        <div class="he-acts no-tx"><span class="cmp-ta-st">Kept as you go</span><button type="button" class="he-done">Done</button></div>`;
       const ed = $(".he-ed", heCol); heGood = ed.innerHTML;
       const hint = (t) => { const h = $(".he-hint", heCol); if (h) { h.textContent = t; h.classList.add("warn"); clearTimeout(h._t); h._t = setTimeout(() => { h.textContent = "Paragraphs, punctuation and bold only — the words stay as they are."; h.classList.remove("warn"); }, 2600); } };
       const touchesWords = (e) => {
@@ -8081,7 +8157,8 @@ ${d.text.slice(0, 16000)}`;
         if (t.startsWith("delete") && touchesWords(e)) { e.preventDefault(); hint("Words can't be deleted — only punctuation and paragraph breaks."); }
       });
       // anything that got past (a keyboard's own correction, say) is undone
-      ed.addEventListener("input", () => { if (heSig(ed.textContent) !== origSig) { ed.innerHTML = heGood; hint("That would change the words — undone."); } else heGood = ed.innerHTML; });
+      ed.addEventListener("input", () => { if (heSig(ed.textContent) !== origSig) { ed.innerHTML = heGood; hint("That would change the words — undone."); } else { heGood = ed.innerHTML; clearTimeout(heT); heT = setTimeout(saveHe, 600); } });
+      ed.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); saveHe(); heEditing = false; drawHe(); paintHeBtns(); } });
       ed.addEventListener("paste", (e) => { const t = (e.clipboardData && e.clipboardData.getData("text/plain")) || ""; if (!PUNCT.test(t)) { e.preventDefault(); hint("Only punctuation can be pasted."); } });
       const keep = (e) => { if (e.target.closest(".he-b, .he-para")) e.preventDefault(); };   // the buttons mustn't take the cursor away
       $(".he-tools", heCol).addEventListener("pointerdown", keep); $(".he-tools", heCol).addEventListener("mousedown", keep);
@@ -8103,10 +8180,17 @@ ${d.text.slice(0, 16000)}`;
       const ph = phraseOf(text, ab[0], ab[1], col === heCol ? NH : NE); if (!ph) return;
       const side = col === heCol ? "h" : "e";
       if (side === "e") ph.b = rangeBold(enCol, ab[0], ab[1]);
-      pend[side] = ph; vals[side] = ph.t; syncBar();
+      pend[side] = ph; vals[side] = ph.t;
+      settle(900);                                       // (the handles still: it's chosen)
     };
     document.addEventListener("selectionchange", onSel);
-    const obs = new MutationObserver(() => { if (!document.body.contains(pop)) { document.removeEventListener("selectionchange", onSel); obs.disconnect(); if (PG && pop._changed) pagerRefresh(pagerSpot()); } });
+    const obs = new MutationObserver(() => {
+      if (!document.body.contains(pop)) {
+        try { if (editing) saveEn(); if (heEditing) saveHe(); } catch {}            // (closed while writing: what you wrote is kept)
+        if (HLP) CSS.highlights.delete("mtpend");
+        document.removeEventListener("selectionchange", onSel); obs.disconnect(); if (PG && pop._changed) pagerRefresh(pagerSpot());
+      }
+    });
     obs.observe(document.body, { childList: true });
     const addPair = (pr) => {
       // a new link for words already linked takes the old one's place
@@ -8144,7 +8228,7 @@ ${d.text.slice(0, 16000)}`;
       if (!pop.isConnected) { document.removeEventListener("keydown", mtKey, true); return; }
       if (keyOf(e) !== "M:KeyK") return;
       e.preventDefault(); e.stopPropagation();
-      const go = $(".cl-link", pop); if (linking && go && !go.disabled) go.click(); else if (!linking) { const lb = $(".cmp-linkbtn", pop); if (lb) lb.click(); }
+      const lb = $(".cmp-linkbtn", pop); if (lb) lb.click();
     }, true);
     function showPair(pr) {
       $(".cmp-sub", pop)?.remove();
@@ -8177,6 +8261,27 @@ ${d.text.slice(0, 16000)}`;
     }
     pop.addEventListener("click", (e) => {
       if (e.target === pop || e.target.closest(".dtp-x")) { closeDvarPopup(); return; }
+      if (e.target.closest(".cp-x")) { pend = { h: null, e: null }; vals = { h: "", e: "" }; editPid = null; try { getSelection().removeAllRanges(); } catch {} drawPend(); return; }
+      if (e.target.closest(".cp-stage")) { const h = pend.h; if (!h) return; if (editPid) { myPairs[key] = pairs().filter((x) => x.id !== editPid); editPid = null; } addPair({ hn: h.n, hk: h.k, ht: h.t, en: "", ek: 0, et: "", stage: 1 }); toast("Marked as a stage"); return; }
+      if (e.target.closest(".cmp-done")) { saveEn(); editing = false; showPub = false; drawEn(); return; }
+      if (e.target.closest(".he-done")) { saveHe(); heEditing = false; redraw(); return; }
+      // tap the English, or the Hebrew (its layout), and you're editing it there — as in a dvar Torah
+      if (!linking && !pas) {
+        const inEn = e.target.closest(".cmp-en"), inHe = e.target.closest(".cmp-he");
+        const writeEn = inEn && !editing && !e.target.closest("button, a, .cmp-src, .cmp-ta-tools");
+        const writeHe = inHe && !heEditing && !e.target.closest("button, a, .he-tools, .he-acts");
+        if (writeEn || writeHe) {
+          const sl = getSelection(); if (sl && !sl.isCollapsed && (inEn || inHe).contains(sl.anchorNode)) return;   // (words being selected, to copy)
+          const col = writeEn ? enCol : heCol;
+          let node = null, off = 0;
+          if (document.caretPositionFromPoint) { const cp = document.caretPositionFromPoint(e.clientX, e.clientY); if (cp) { node = cp.offsetNode; off = cp.offset; } }
+          else if (document.caretRangeFromPoint) { const r = document.caretRangeFromPoint(e.clientX, e.clientY); if (r) { node = r.startContainer; off = r.startOffset; } }
+          const at = node && col.contains(node) ? dvPlaceOf(col, node, off) : null;
+          if (writeEn) { if (heEditing) { saveHe(); heEditing = false; drawHe(); paintHeBtns(); } editing = true; drawEn(at); }
+          else { if (editing) { saveEn(); editing = false; drawEn(); } heEditing = true; drawHe(); paintHeBtns(); const ed = $(".he-ed", heCol), r = ed && at ? dvRangeAt(ed, at) : null; if (r) { const s2 = getSelection(); s2.removeAllRanges(); s2.addRange(r); } }
+          return;
+        }
+      }
       if (e.target.closest(".cmp-heedit")) { heEditing = !heEditing; if (heEditing) { linking = false; editing = false; drawEn(); drawBar(); } drawHe(); paintHeBtns(); return; }
       if (e.target.closest(".he-cancel")) { heEditing = false; drawHe(); paintHeBtns(); return; }
       if (e.target.closest(".he-b")) { try { document.execCommand("styleWithCSS", false, false); } catch {} document.execCommand("bold"); return; }
@@ -8205,7 +8310,7 @@ ${d.text.slice(0, 16000)}`;
         saveMyTx(); editing = false; showPub = false; drawEn(); toast(t ? "Your translation is saved" : "Your translation is removed"); return;
       }
       if (e.target.closest(".cmp-del")) { delete myTx[key]; saveMyTx(); editing = false; drawEn(); toast("Your translation is removed"); return; }
-      if (e.target.closest(".cmp-linkbtn")) { if (heEditing) { heEditing = false; drawHe(); paintHeBtns(); } linking = !linking; editing = false; pend = { h: null, e: null }; vals = { h: "", e: "" }; drawEn(); drawBar(); return; }
+      if (e.target.closest(".cmp-linkbtn")) { if (heEditing) { saveHe(); heEditing = false; drawHe(); paintHeBtns(); } if (editing) saveEn(); linking = !linking; editing = false; editPid = null; pend = { h: null, e: null }; vals = { h: "", e: "" }; drawEn(); drawBar(); return; }
       const cl = e.target.closest(".cl-clear");
       if (cl) { pend[cl.dataset.side] = null; vals[cl.dataset.side] = ""; syncBar(); return; }
       if (e.target.closest(".cl-link")) {
@@ -8230,9 +8335,9 @@ ${d.text.slice(0, 16000)}`;
       if (el2) {
         const pr = pairs().find((x) => x.id === el2.dataset.pid); $(".cmp-sub", pop)?.remove(); if (!pr) return;
         editPid = pr.id; linking = true; editing = false;
-        pend = { h: { n: pr.hn, k: pr.hk, t: pr.ht }, e: pr.en ? { n: pr.en, k: pr.ek, t: pr.et } : null };
-        vals = { h: htmlToText(pr.ht), e: htmlToText(pairMine(pr) || pr.et || "") };
-        drawEn(); drawBar(); toast("Change the words or the English, then Link"); return;
+        pend = { h: { n: pr.hn, k: pr.hk, t: pr.ht }, e: null };
+        vals = { h: htmlToText(pr.ht), e: "" };
+        drawEn(); drawBar(); toast("Select the English for it — or other Hebrew words first"); return;
       }
       const rv = e.target.closest(".cs-revert");
       if (rv) { revertPair(rv.dataset.pid); $(".cmp-sub", pop)?.remove(); toast("Back to the original"); return; }
@@ -11326,7 +11431,7 @@ ${d.text.slice(0, 16000)}`;
       if (e.key === "Escape") closeAllDialogs();
       if (e.isComposing) return;
       const k = keyOf(e);
-      if (k === scKey("split")) { e.preventDefault(); scSplit(); }
+      if (k === scKey("split")) { e.preventDefault(); SC_LAST = Date.now(); scSplit(); }
       else if (k === scKey("search") && !PANE) { e.preventDefault(); $("#searchBtn").click(); }
       else if (k === scKey("keys")) { e.preventDefault(); scPopup(); }
     });

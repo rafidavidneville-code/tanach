@@ -2703,3 +2703,19 @@ textarea.dv-title { display: block; width: 100%; box-sizing: border-box; resize:
 .dtp-open.dv-prev { max-height: 16em; -webkit-mask-image: linear-gradient(to bottom, #000 85%, transparent); mask-image: linear-gradient(to bottom, #000 85%, transparent); }
 /* the Divrei Torah page's ✎ Tags, like the buttons beside it */
 .dt-tags { border: 1px solid var(--rule); background: var(--card); border-radius: 999px; padding: 6px 14px; font: inherit; font-size: .88rem; color: var(--ink-2); cursor: pointer; }
+/* the meforash's popup (19 Dec 2026): tap the English — or the Hebrew, for its layout — to edit it there; linking is a
+   slim line under the reference, and the side you've picked stays lit until you pick the other */
+.cm-pop:not(.cm-linking):not(.cm-pas) .cmp-en, .cm-pop:not(.cm-linking):not(.cm-pas) .cmp-he { cursor: text; }
+.cmp-tap { color: var(--ink-3); font-style: italic; }
+.cmp-ta-tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 0 0 6px; }
+.cmp-ta-tools .cmp-ta-st, .he-acts .cmp-ta-st { flex: 1 1 auto; font-size: .76rem; color: var(--ink-3); }
+.cmp-ta-tools .cmp-done, .he-acts .he-done { border: 1px solid var(--accent); background: var(--accent); color: #fff; border-radius: 999px; padding: 4px 14px; font: inherit; font-size: .85rem; cursor: pointer; }
+.cmp-ta-tools .cmp-del { border: 1px solid var(--rule); background: var(--card); color: var(--ink-2); border-radius: 999px; padding: 4px 12px; font: inherit; font-size: .8rem; cursor: pointer; }
+.he-acts { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.cmp-pend:not([hidden]) { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 8px; padding: 6px 10px; border-radius: 10px; background: color-mix(in srgb, var(--gold) 12%, var(--card)); border: 1px solid color-mix(in srgb, var(--gold) 45%, var(--rule)); font-size: .85rem; color: var(--ink-2); }
+.cmp-pend .cp-t { flex: 1 1 auto; min-width: 0; }
+.cmp-pend .cp-t .he { font-family: var(--f-he); font-size: 1.05rem; color: var(--ink); }
+.cmp-pend button { border: 1px solid var(--rule); background: var(--card); color: var(--ink-2); border-radius: 999px; padding: 3px 10px; font: inherit; font-size: .8rem; cursor: pointer; }
+.cmp-pend .cp-x { padding: 1px 9px; font-size: 1rem; line-height: 1.2; }
+::highlight(mtpend) { background-color: rgba(230, 170, 50, .45); color: inherit; }
+.cm-linking .cmp-he, .cm-linking .cmp-en { cursor: text; -webkit-user-select: text; user-select: text; }
