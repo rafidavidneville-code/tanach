@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "55692df17639";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "437744106e8b";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -3922,6 +3922,25 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
      (Lot, not "a lot"). The finder takes them before anything else. */
   let myTl = store.get("mytl", {});
   const saveMyTl = () => { store.set("mytl", myTl); if (TRANSLIT) TRANSLIT.mine = mineMap(); };
+  /* (the owner, 20 Dec 2026: "remove all duplicates from the dictionary and prevent them from being added"): one entry
+     for a word — its key as the finder reads it now, its English letters without stray punctuation; of two for the same
+     word, the newer. Done when it loads and when another device's copy comes in; adding a word that's there changes it. */
+  function tlDedupe() {
+    const out = {};
+    for (const [k, x] of Object.entries(myTl || {})) {
+      if (!x || !(x.he || x.off)) continue;
+      const lat = String(x.lat || k).replace(/\s+/g, " ").replace(/^[\s,.;:!?"“”'‘’()\[\]]+|[\s,.;:!?"“”‘’()\[\]]+$/g, "").trim();
+      const k2 = tlKey(lat); if (!k2) continue;
+      const y = Object.assign({}, x, { lat, he: String(x.he || "").replace(/\s+/g, " ").trim() });
+      if (out[k2] && (y.t || 0) < (out[k2].t || 0)) continue;
+      out[k2] = y;
+    }
+    const was = Object.keys(myTl || {}).length;
+    if (JSON.stringify(out) === JSON.stringify(myTl)) return 0;
+    myTl = out; saveMyTl();
+    return was - Object.keys(out).length;
+  }
+  setTimeout(() => { try { tlDedupe(); } catch {} }, 0);
   function mineMap() {
     const m = new Map(); let n = 1;
     for (const [k, x] of Object.entries(myTl || {})) { if (!x || !(x.he || x.off) || !k) continue; m.set(k, x); n = Math.max(n, k.split(" ").length); }
@@ -5883,7 +5902,24 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     $(".dv-dict", app).addEventListener("click", openDict);
     // transliterated words → Hebrew (Shabbos → שבת, Bereishis → בראשית, Moshe → משה, vayomer Hashem el Moshe →
     // ויאמר ה' אל משה), after a look at the list
+    // Hebrew words side by side (or with a comma between) are one run, in one right-to-left island: its words read in
+    // order, and the English punctuation around it stays where it belongs
+    const tlRuns = (chosen) => {
+      const runs = [];
+      for (const h of chosen) {
+        const r = runs[runs.length - 1];
+        // (only a space, a hyphen or a comma between — a stop, a colon or a semicolon ends a sentence or a clause, and the
+        //  next Hebrew word starts an island of its own: "Eretz Yisroel. Rashi" stays two)
+        if (r && /^[ \t\u00A0-]*,?[ \t\u00A0-]*$/.test(live.text.slice(r.b, h.a)) && !/\n/.test(live.text.slice(r.b, h.a))) { r.he += live.text.slice(r.b, h.a).replace(/-/g, " ").replace(/\s+/g, " ") + h.he; r.b = h.b; }
+        else runs.push({ a: h.a, b: h.b, he: h.he });
+      }
+      return runs;
+    };
     $(".dv-tlit", app).addEventListener("click", async () => {
+      /* (the owner, 20 Dec 2026: "highlighting a block of text and clicking transliterate should replace all instances of
+         words that are in the dictionary in that block"): with words selected, every one of them there the dictionaries
+         know is written in Hebrew at once — no list to tick (⌥Z, with them selected, takes them back) */
+      const sa = selAB && selAB[0] < selAB[1] ? selAB.slice() : null;
       const tok = showSheet(`<div class="dv-pick"><p class="dv-note dv-wait">Looking for words written in English letters…</p><div class="dv-btns"><button type="button" class="dvp-x">Cancel</button></div></div>`);
       panel.onclick = (e) => { if (e.target.closest(".dvp-x")) closePanel(); };
       let T, skip = [], hits;
@@ -5900,6 +5936,14 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
         hits = findTranslit(live.text, T, skip);
       } catch (err) {
         if (sheetLive(tok)) panel.innerHTML = `<div class="dv-pick"><p class="dv-note">Something went wrong looking for transliterations: ${esc(String((err && err.message) || err))}</p><div class="dv-btns"><button type="button" class="dvp-x">Close</button></div></div>`;
+        return;
+      }
+      if (sa) {
+        const inSel = hits.filter((h) => h.a >= sa[0] && h.b <= sa[1]);
+        closePanel();
+        if (!inSel.length) { toast("Nothing in the words selected is in the dictionary"); return; }
+        commit(); writeHebrew(tlRuns(inSel)); selAB = null;
+        toast(`Changed ${inSel.length} to Hebrew`); changed(); commit();
         return;
       }
       if (!hits.length) { panel.innerHTML = `<div class="dv-pick"><p class="dv-note">No transliterated words found. To change a word the lists don't know, use ⇄ Replace.</p><div class="dv-btns"><button type="button" class="dvp-x">Close</button></div></div>`; return; }
@@ -5926,14 +5970,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
         if (keep && typed.size) saveMyTl();
         live = richText(ed);
         const chosen = findTranslit(live.text, T, skip).filter((h) => on2.has(`${h.lat.toLowerCase()}\u0000${h.he}`)).map((h) => Object.assign({}, h, { he: typed.get(`${h.lat.toLowerCase()}\u0000${h.he}`) || h.he }));
-        // Hebrew words side by side (or with a comma between) are one run, in one right-to-left island: its words read
-        // in order, and the English punctuation around it stays where it belongs
-        const runs = [];
-        for (const h of chosen) {
-          const r = runs[runs.length - 1];
-          if (r && /^[ \t\u00A0-]*[,;:.]?[ \t\u00A0-]*$/.test(live.text.slice(r.b, h.a)) && !/\n/.test(live.text.slice(r.b, h.a))) { r.he += live.text.slice(r.b, h.a).replace(/-/g, " ").replace(/\s+/g, " ") + h.he; r.b = h.b; }
-          else runs.push({ a: h.a, b: h.b, he: h.he });
-        }
+        const runs = tlRuns(chosen);
         writeHebrew(runs);
         closePanel(); toast(runs.length ? `Changed ${chosen.length} to Hebrew` : "Nothing changed"); changed(); commit();
       };
@@ -11146,7 +11183,7 @@ ${d.text.slice(0, 16000)}`;
     if (keys.includes("sefarim")) mySf = store.get("sefarim", []);
     if (keys.includes("mytx")) myTx = store.get("mytx", {});
     if (keys.includes("myhe")) myHe = store.get("myhe", {});
-    if (keys.includes("mytl")) { myTl = store.get("mytl", {}); if (TRANSLIT) TRANSLIT.mine = mineMap(); }
+    if (keys.includes("mytl")) { myTl = store.get("mytl", {}); try { tlDedupe(); } catch {} if (TRANSLIT) TRANSLIT.mine = mineMap(); }
     if (keys.includes("pairs")) myPairs = store.get("pairs", {});
     if (keys.includes("settings")) {
       // a setting changed on another device: taken in the way the Settings panel does it, keeping your place (taking
@@ -11296,9 +11333,11 @@ ${d.text.slice(0, 16000)}`;
       const lat = $r(".dict-lat").value.replace(/\s+/g, " ").trim(), he = $r(".dict-he").value.replace(/\s+/g, " ").trim(), key = tlKey(lat);
       if (!key) { toast("Type the word in English letters"); $r(".dict-lat").focus(); return; }
       if (!HE_CHAR.test(he)) { toast("Type its Hebrew"); $r(".dict-he").focus(); return; }
+      const had = myTl[key];
+      if (had && had.he === he) { toast(`“${had.lat}” → ${he} is in your dictionary already`); $r(".dict-lat").value = $r(".dict-he").value = ""; $r(".dict-lat").focus(); return; }
       put(key, { lat, he, cap: T ? capOnly(lat, T) : false });
       $r(".dict-lat").value = $r(".dict-he").value = ""; $r(".dict-lat").focus();
-      toast(`“${lat}” → ${he}`); drawAll();
+      toast(had ? `“${lat}” is now ${he} (it was ${had.he || "kept in English"})` : `“${lat}” → ${he}`); drawAll();
     };
     root.addEventListener("click", (e) => {
       const row = e.target.closest(".dict-row"), key = row && row.dataset.key;

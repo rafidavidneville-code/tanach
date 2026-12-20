@@ -2757,3 +2757,7 @@ body.split-tb.split-on .dvar-edit .dvar-top > .dv-panel:not([hidden]) { left: 0;
 .cmp-scope button { border: 1px solid var(--rule); background: var(--paper); color: var(--ink-2); border-radius: 999px; padding: 4px 11px; font: inherit; cursor: pointer; }
 .cmp-scope button.on { background: var(--accent); border-color: var(--accent); color: var(--paper); }
 .sh-src .sh-he, .sh-src .sh-en { cursor: text; }
+/* copy mode's bar under the top bar: the editing bar, a sheet's and a dvar Torah's bars, and the split screen start below
+   it, not under it (the owner, 20 Dec 2026: "lots of glitches arise from opening things in the top bar") */
+body.copy-mode :is(.dvar-edit, .sheet-edit, .dvar-view) .dvar-top { top: calc(var(--topbar-h) + var(--bar-h)); }
+body.copy-mode.split-on .split { top: calc(var(--topbar-h) + var(--bar-h)); }
