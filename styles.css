@@ -2771,3 +2771,22 @@ body.copy-mode.split-on .split { top: calc(var(--topbar-h) + var(--bar-h)); }
 .dvr-rep .dvr-rephe { flex: 1 1 8em; min-width: 0; padding: 5px 10px; border: 1px solid var(--rule); border-radius: 8px; background: var(--paper); color: var(--ink); font-family: var(--f-he); font-size: 16px; }
 .dvr-rep small { color: var(--ink-3); }
 .dvr-rep .dvr-repback { border: 1px solid var(--rule); background: var(--paper); color: var(--ink-2); border-radius: 8px; padding: 4px 9px; cursor: pointer; font: inherit; }
+/* ⌥Z's list: ticked stays in Hebrew; "Remove from dictionary" by each (20 Dec 2026) */
+.dvu-row { flex-wrap: wrap; }
+.dvu-keepl { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.dvu-rml { margin-inline-start: auto; display: inline-flex; align-items: center; gap: 5px; font-size: .82rem; color: var(--ink-3); cursor: pointer; }
+/* the editing buttons in one line above the text (20 Dec 2026) */
+.cmp-edbar { margin: 0 0 6px; padding: 0 0 6px; border-bottom: 1px solid var(--rule-2); }
+.cmp-edbar .he-tools, .cmp-edbar .cmp-ta-tools { position: static; margin: 0; padding: 0; background: none; display: flex; align-items: center; flex-wrap: wrap; gap: 3px; direction: ltr; }
+.cmp-edbar .he-tools button, .cmp-edbar .cmp-ta-tools button { height: 30px; min-width: 30px; }
+.cmp-edbar .he-tools .he-v { min-width: 25px; height: 30px; font-size: 1.08rem; }
+.cmp-edbar .he-vs { gap: 1px; }
+.cmp-edbar .cmp-ta-st { flex: 1 1 auto; min-width: 0; font-size: .74rem; color: var(--ink-3); text-align: end; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cmp-edbar .he-done, .cmp-edbar .cmp-done { border: 1px solid var(--accent) !important; background: var(--accent) !important; color: #fff !important; border-radius: 999px !important; padding: 0 14px; font: inherit; font-size: .85rem; cursor: pointer; }
+.cmp-edbar .cmp-del { border-radius: 999px !important; padding: 0 12px; font-size: .8rem; color: var(--ink-2); }
+@media (max-width: 560px) { .cmp-edbar .cmp-ta-st { display: none; } }
+/* a sheet's outline (20 Dec 2026): headings, pesukim, meforshim, divrei Torah */
+.dv-aside .dv-as-list li.as-h button { font-weight: 600; color: var(--ink); }
+.dv-aside .dv-as-list li.as-p button, .dv-aside .dv-as-list li.as-c button { font-family: var(--f-he); padding-inline-start: 18px; }
+.dv-aside .dv-as-list li.as-dt button { padding-inline-start: 18px; }
+.dv-aside .dv-as-list li.as-dt button::before { content: "✎ "; color: var(--gold); }

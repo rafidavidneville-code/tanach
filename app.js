@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "7a8cd8ec944e";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "33d5fee8a2ee";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -2527,6 +2527,15 @@
           ${(sh.items || []).length ? (sh.items || []).map((x, k) => sheetItemHTML(x, k)).join("") : `<p class="empty">${pure ? "Nothing here yet." : "Nothing on it yet — tap Edit to add divrei Torah, pesukim, headings and notes; or ＋ beside a dvar Torah, a favourite, or in copy mode."}</p>`}
         </article></div>`;
     $$(".sh-dt", app).forEach((sec) => { const d = divrei.find((x) => x.id === sec.dataset.id); if (d) wireDvarSources(sec, d); });
+    /* the sheet's outline (the owner, 20 Dec 2026: "add to each sheet an outline to jump to pesukim, meforshim and each
+       dvar Torah"): its headings, its pesukim and meforshim, its divrei Torah — at the side, as a dvar Torah's subheadings */
+    { const art = $(".sheet", app);
+      if (art) dvAside(app, art, {
+        items: () => [...art.querySelectorAll(".sh-h, .sh-src, .sh-dt")],
+        labelOf: (el) => el.matches(".sh-h") ? [el.textContent.trim(), "as-h"]
+          : el.matches(".sh-dt") ? [((el.querySelector(".sh-dt-t") || el).textContent || "").trim(), "as-dt"]
+          : [`${((el.querySelector(".sh-badge") || {}).textContent || "").trim()} ${((el.querySelector(".sh-loc") || {}).textContent || "").trim()}`.trim(), el.matches(".sh-p") ? "as-p" : "as-c"],
+      }); }
     /* a dibbur hamatchil or a pasuk on the sheet: tap its Hebrew or its English and you're editing it, as in its pop up —
        your changes for this sheet only, or everywhere (the owner, 20 Dec 2026) */
     const article = $(".sheet", app);
@@ -4514,14 +4523,17 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     const aside = document.createElement("nav"); aside.className = "dv-aside"; aside.setAttribute("aria-label", "Subheadings");
     const jump = document.createElement("button"); jump.type = "button"; jump.className = "dv-jump"; jump.setAttribute("aria-label", "To the end"); jump.title = "To the end"; jump.innerHTML = iconDown; jump.hidden = true;
     document.body.append(aside, jump);
-    const heads = () => [...body.querySelectorAll("h1, h2, h3, h4")].filter((h) => h.textContent.trim());
+    // (opts.items: what to list instead of the subheadings — a sheet's headings, pesukim, meforshim and divrei Torah;
+    //  opts.labelOf(el) → [text, class])
+    const heads = opts.items || (() => [...body.querySelectorAll("h1, h2, h3, h4")].filter((h) => h.textContent.trim()));
+    const labelOf = opts.labelOf || ((h) => [h.textContent.trim(), ""]);
     let sig = "";
     const draw = () => {
       if (!body.isConnected) { aside.remove(); jump.remove(); return; }
-      const hs = heads(), s2 = hs.map((h) => h.textContent).join("\u0001");
+      const hs = heads(), s2 = hs.map((h) => labelOf(h)[0]).join("\u0001");
       aside.hidden = !hs.length; document.body.classList.toggle("has-dv-aside", !!hs.length);
       if (s2 === sig) return; sig = s2;
-      aside.innerHTML = `<button type="button" class="dv-as-t" aria-expanded="false"><span class="dv-as-ic">☰</span><span class="dv-as-l">Contents <span class="he">תוכן</span></span></button><ol class="dv-as-list">${hs.map((h, k) => `<li><button type="button" data-k="${k}" dir="${lineDir(h.textContent)}">${esc(h.textContent.trim().slice(0, 80))}</button></li>`).join("")}</ol>`;
+      aside.innerHTML = `<button type="button" class="dv-as-t" aria-expanded="false"><span class="dv-as-ic">☰</span><span class="dv-as-l">Contents <span class="he">תוכן</span></span></button><ol class="dv-as-list">${hs.map((h, k) => { const [tx, cl] = labelOf(h); return `<li${cl ? ` class="${cl}"` : ""}><button type="button" data-k="${k}" dir="${lineDir(tx)}">${esc(tx.slice(0, 80))}</button></li>`; }).join("")}</ol>`;
     };
     const top = () => (parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--topbar-h")) || 56) + (($(".dvar-edit .dvar-top, .dvar-view .dvar-top") || {}).offsetHeight || 0) + 12;
     aside.addEventListener("click", (e) => {
@@ -5738,35 +5750,58 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     let tlog = (d && d.tl || []).slice();                // what was written in Hebrew, and its English letters before
     /* back to the English letters (the owner, 16 Dec 2026: "allow for removing of specific or all transliteration
        changes"): each word or phrase written in Hebrew here that was English letters, one by one or all at once */
-    const openUntl = (again) => {
+    /* back to English letters (⌥Z) — the owner, 20 Dec 2026: "when you press alt z on highlighted text, the list for the
+       whole document shouldn't pop up but rather just of those transliterations; ticked ones should be ones that are
+       kept; there should be another option by each one to remove them from the dictionary". The list: the words selected
+       (or, with nothing selected, all of them here), each word once; ticked stays in Hebrew, the rest go back; "Remove
+       from dictionary" by each — yours taken out, and a word the automatic dictionary knows kept in English from now on. */
+    const openUntl = () => {
       live = richText(ed);
-      const t = live.text; let rows = [];
+      const t = live.text; const rows = [];
       const re = /\u2067([^\u2066-\u2069]+)\u2069/g; let m;
       while ((m = re.exec(t))) { const lg = [...tlog].reverse().find((x) => x.he === m[1] && !x.plain); if (lg) rows.push({ a: m.index, b: m.index + m[0].length, he: m[1], lat: lg.lat }); }
       for (const lg of tlog.filter((x) => x.plain)) { let i = 0; while ((i = t.indexOf(lg.he, i)) >= 0) { const b = i + lg.he.length; if (!rows.some((r) => i < r.b && r.a < b)) rows.push({ a: i, b, he: lg.he, lat: lg.lat }); i = b; } }
       rows.sort((x, y) => x.a - y.a);
-      /* (the owner, 20 Dec 2026: "reverting transliterations to English should revert only those that were replaced in
-         that highlight"): with words selected, those in them go back at once — nothing else */
-      const sa = again !== true && selAB && selAB[0] < selAB[1] ? selAB : null;
-      if (sa) {
-        const inSel = rows.filter((r) => r.a < sa[1] && sa[0] < r.b);
-        if (!inSel.length) { toast("Nothing in the words selected was written in Hebrew from English letters"); return; }
-        commit(); writeHebrew(inSel.map((r) => ({ a: r.a, b: r.b, he: r.lat, plain: true })), true);
-        for (const r of inSel) tlog = tlog.filter((x) => !(x.he === r.he && x.lat === r.lat) || rows.some((o) => !inSel.includes(o) && o.he === r.he));
-        changed(); commit(); selAB = null;
-        toast(inSel.length > 1 ? `${inSel.length} back in English letters` : "Back in English letters");
-        return;
-      }
-      showSheet(`<div class="dv-pick dvu"><div class="dv-pq">Back to English letters <span class="he">חזרה לאותיות לועזיות</span></div>
-          ${rows.length ? `<div class="dvu-list">${rows.map((r, i) => `<div class="dvu-row"><span class="he" dir="rtl">${esc(r.he)}</span> <span class="dvu-ar">←</span> <span dir="ltr">${esc(r.lat)}</span><button type="button" class="dvu-one" data-i="${i}">Back to English</button></div>`).join("")}</div>`
+      const sa = selAB && selAB[0] < selAB[1] ? selAB.slice() : null;
+      const mine = sa ? rows.filter((r) => r.a < sa[1] && sa[0] < r.b) : rows;
+      if (sa && !mine.length) { toast("Nothing in the words selected was written in Hebrew from English letters"); return; }
+      const gm = new Map();
+      for (const r of mine) { const k = r.lat.toLowerCase() + "\u0000" + r.he; const g = gm.get(k) || { lat: r.lat, he: r.he, at: [] }; g.at.push(r); gm.set(k, g); }
+      const groups = [...gm.values()];
+      showSheet(`<div class="dv-pick dvu"><div class="dv-pq">Back to English letters <span class="he">חזרה לאותיות לועזיות</span>${sa ? ` <span class="dv-note">— in the words selected</span>` : ""}</div>
+          ${groups.length ? `<p class="dv-note">Ticked ones stay in Hebrew; the rest go back to English letters.</p>
+            <div class="dvu-list">${groups.map((g, i) => `<div class="dvu-row"><label class="dvu-keepl"><input type="checkbox" class="dvu-keep" data-i="${i}"> <span class="he" dir="rtl">${esc(g.he)}</span></label> <span class="dvu-ar">←</span> <span dir="ltr">${esc(g.lat)}</span>${g.at.length > 1 ? ` <small class="dv-note">×${g.at.length}</small>` : ""}<label class="dvu-rml"><input type="checkbox" class="dvu-rm" data-i="${i}"> Remove from dictionary</label></div>`).join("")}</div>`
             : `<p class="dv-note">Nothing written in Hebrew here from English letters${tlog.length ? "" : " yet"}.</p>`}
-          <div class="dv-btns">${rows.length > 1 ? `<button type="button" class="dvu-all">All ${rows.length} back to English</button>` : ""}<button type="button" class="dvp-x">Close</button></div></div>`);
-      const back = (list) => { commit(); writeHebrew(list.map((r) => ({ a: r.a, b: r.b, he: r.lat, plain: true })), true); for (const r of list) tlog = tlog.filter((x) => !(x.he === r.he && x.lat === r.lat) || rows.some((o) => !list.includes(o) && o.he === r.he)); changed(); commit(); };
+          <div class="dv-btns">${groups.length ? `<button type="button" class="dvu-go"></button>` : ""}<button type="button" class="dvp-x">${groups.length ? "Cancel" : "Close"}</button></div></div>`);
+      const label = () => {
+        const b = $(".dvu-go", panel); if (!b) return;
+        const keep = new Set($$(".dvu-keep:checked", panel).map((c) => +c.dataset.i)), rm = $$(".dvu-rm:checked", panel).length;
+        const n = groups.filter((g, i) => !keep.has(i)).reduce((s2, g) => s2 + g.at.length, 0);
+        b.textContent = n ? `${n === 1 ? "It" : n} back to English${rm ? ` · ${rm} out of the dictionary` : ""}` : rm ? `Take ${rm} out of the dictionary` : "Keep them all";
+      };
+      label();
+      panel.onchange = label;
       panel.onclick = (e) => {
         if (e.target.closest(".dvp-x")) { closePanel(); return; }
-        if (e.target.closest(".dvu-all")) { back(rows); closePanel(); toast(`${rows.length} back in English letters`); return; }
-        const o = e.target.closest(".dvu-one"); if (!o) return;
-        back([rows[+o.dataset.i]]); toast("Back in English letters"); openUntl(true);
+        if (!e.target.closest(".dvu-go")) return;
+        const keep = new Set($$(".dvu-keep:checked", panel).map((c) => +c.dataset.i)), rmI = new Set($$(".dvu-rm:checked", panel).map((c) => +c.dataset.i));
+        const goBack = groups.filter((g, i) => !keep.has(i)), list = goBack.flatMap((g) => g.at);
+        commit();
+        if (list.length) {
+          writeHebrew(list.map((r) => ({ a: r.a, b: r.b, he: r.lat, plain: true })), true);
+          for (const g of goBack) tlog = tlog.filter((x) => !(x.he === g.he && x.lat === g.lat) || rows.some((o) => !list.includes(o) && o.he === g.he));
+        }
+        let out = 0;
+        for (const i of rmI) {
+          const g = groups[i], k = tlKey(g.lat); if (!k) continue;
+          delete myTl[k]; if (TRANSLIT) TRANSLIT.mine = mineMap();
+          const T = TRANSLIT, still = T ? findTranslit(g.lat, T, []).some((h) => h.a === 0) : true;
+          if (still) myTl[k] = { lat: g.lat.replace(/\s+/g, " "), he: "", off: 1, t: Date.now() };   // (the automatic dictionary knows it: kept in English)
+          out++;
+        }
+        if (out) saveMyTl();
+        changed(); commit(); selAB = null; closePanel();
+        toast([list.length ? `${list.length} back in English letters` : "", out ? `${out} out of your dictionary` : ""].filter(Boolean).join(" · ") || "Nothing changed");
       };
     };
     const HE_KEYS = ["קראטוןםפ", "שדגכעיחלךף", "זסבהנמצתץ"];
@@ -8250,6 +8285,7 @@ ${d.text.slice(0, 16000)}`;
         <div class="cmp-ref"><span class="he">${esc(ref)}</span><span class="en">${pas ? `${esc(book(s).en)} ${c}:${v}` : `${esc(cmEn(cm, s) || "")}${comm ? ` · ${esc(book(s).en)} ${c}:${v}` : ""}`}</span></div>
         ${opts.sheet ? `<div class="cmp-scope no-tx" role="radiogroup" aria-label="Where your changes go"><span>Your changes:</span><button type="button" role="radio" data-sc="sheet">This sheet only</button><button type="button" role="radio" data-sc="all">Everywhere</button></div>` : ""}
         <div class="cmp-pend" hidden aria-live="polite"></div>
+        <div class="cmp-edbar no-tx" hidden role="toolbar" aria-label="Editing"></div>
         <div class="cmp-cols${comm || pas ? " cu" : ""}"${pas ? ` data-kind="verse" data-s="${s}" data-c="${c}" data-v="${v}"` : comm ? ` data-kind="comm" data-cid="${esc(d.cid)}" data-s="${s}" data-c="${c}" data-v="${v}" data-i="${i}"` : ""}><div class="cmp-he${comm || pas ? " cu-he" : ""}${pas ? " cmp-pasuk" : ""}" dir="rtl"></div><div class="cmp-en" dir="ltr"></div></div>
         <div class="cmp-link" hidden></div>
         <div class="cmp-acts">
@@ -8263,6 +8299,11 @@ ${d.text.slice(0, 16000)}`;
       </div>`;
     document.body.append(pop);
     const heCol = $(".cmp-he", pop), enCol = $(".cmp-en", pop), bar = $(".cmp-link", pop);
+    /* the editing buttons — bold, italic, ¶, the vowels, Done — in one line above where the text starts, not taking room
+       in the column (the owner, 20 Dec 2026: "the bold, italic and vowel bar takes up way too much space") */
+    const edbar = $(".cmp-edbar", pop);
+    const edbarFor = (side, html) => { edbar.innerHTML = html; edbar.hidden = false; edbar.dataset.side = side; };
+    const edbarOff = (side) => { if (edbar.dataset.side === side) { edbar.hidden = true; edbar.innerHTML = ""; edbar.dataset.side = ""; } };
     const pairs = () => myPairs[key] || [];
     /* where your English and your Hebrew for this are kept: yours, everywhere — or, opened from a sheet with "This sheet
        only", the sheet's own (its item's ov[key]), the rest of the site as it was (the owner, 20 Dec 2026: "allow the
@@ -8299,7 +8340,8 @@ ${d.text.slice(0, 16000)}`;
     };
     function drawHe() {
       if (heEditing) { drawHeEditor(); return; }
-      if (HLP) CSS.highlights.delete("heedit");          // (your changes are green only while you're editing)
+      if (HLP) CSS.highlights.delete("heedit");
+      edbarOff("he");          // (your changes are green only while you're editing)
       heCol.innerHTML = pas ? (heMineNow() ? pgHebHTML(curHe(), false, true) : heHtml) : comm ? markQuotes(pgHebHTML(curHe(), false, !!heMineNow()), pqOf(d.cid, s, c, v, i)) : pgHebHTML(curHe(), false, !!heMineNow());
       pairs().forEach((pr, k) => { const tx = textNodes(heCol).text, r = withPunct(tx, findPhrase(tx, pr.hn, pr.hk, NH), pr.ht); if (r) wrapRange(heCol, r[0], r[1], () => { const m = document.createElement("mark"); m.className = `pair p${k % 6}${pairEdited(pr) ? " ed" : ""}`; m.dataset.pid = pr.id; return m; }); });
     }
@@ -8317,11 +8359,11 @@ ${d.text.slice(0, 16000)}`;
     };
     function drawEn(at) {
       if (editing) {
-        enCol.innerHTML = `<div class="cmp-ta-tools no-tx"><button type="button" class="cmp-b" title="Bold — select words first (${esc(keyLabel("M:KeyB"))})"><b>B</b></button><button type="button" class="cmp-i" title="Italic (${esc(keyLabel("M:KeyI"))})"><i>I</i></button><span class="cmp-ta-st">Writing — kept as you type</span><button type="button" class="cmp-done">Done</button>${mine() ? `<button type="button" class="cmp-del" title="Back to the published English">Remove mine</button>` : ""}</div>
-          <div class="cmp-ta" contenteditable="true" dir="ltr" data-ph="Type your English for this ${pas ? "pasuk" : comm ? "comment" : "paragraph"}…">${mine() ? myTxHTML(mine()) : en}</div>`;
+        edbarFor("en", `<div class="cmp-ta-tools"><button type="button" class="cmp-b" title="Bold — select words first (${esc(keyLabel("M:KeyB"))})"><b>B</b></button><button type="button" class="cmp-i" title="Italic (${esc(keyLabel("M:KeyI"))})"><i>I</i></button><span class="cmp-ta-st">Writing — kept as you type</span><button type="button" class="cmp-done">Done</button>${mine() ? `<button type="button" class="cmp-del" title="Back to the published English">Remove mine</button>` : ""}</div>`);
+        enCol.innerHTML = `          <div class="cmp-ta" contenteditable="true" dir="ltr" data-ph="Type your English for this ${pas ? "pasuk" : comm ? "comment" : "paragraph"}…">${mine() ? myTxHTML(mine()) : en}</div>`;
         const ta = $(".cmp-ta", enCol);
         const keep = (e) => { if (e.target.closest(".cmp-b, .cmp-i")) e.preventDefault(); };
-        $(".cmp-ta-tools", enCol).addEventListener("pointerdown", keep); $(".cmp-ta-tools", enCol).addEventListener("mousedown", keep);
+        $(".cmp-ta-tools", edbar).addEventListener("pointerdown", keep); $(".cmp-ta-tools", edbar).addEventListener("mousedown", keep);
         ta.addEventListener("input", () => { clearTimeout(enT); enT = setTimeout(saveEn, 500); clearTimeout(ta._g); ta._g = setTimeout(paintEnEd, 150); });
         ta.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); saveEn(); editing = false; drawEn(); } });
         ta.focus({ preventScroll: true });
@@ -8331,6 +8373,7 @@ ${d.text.slice(0, 16000)}`;
         return;
       }
       if (HLP) CSS.highlights.delete("enedit");
+      edbarOff("en");
       const m = mine(), usePub = !m || showPub;
       enCol.innerHTML = usePub
         ? (en ? `${enLeadHTML(en, "iso")}<div class="cmp-src">Translation: ${esc(src)}${m ? ` · <button type="button" class="cmp-swap">show mine</button>` : ""}${` · <span class="cmp-tap">tap the English to edit it</span>`}</div>` : `<p class="cmp-none no-tx">${esc(noneMsg)} Tap here to write your own.</p>`)
@@ -8524,9 +8567,8 @@ ${d.text.slice(0, 16000)}`;
       if (rs.length) CSS.highlights.set("heedit", new Highlight(...rs)); else CSS.highlights.delete("heedit");
     };
     function drawHeEditor() {
-      heCol.innerHTML = `<div class="he-tools no-tx"><button type="button" class="he-b" title="Bold — select words first"><b>B</b></button><button type="button" class="he-para" title="A new paragraph where the cursor is">¶</button><span class="he-vs" role="group" aria-label="ניקוד" dir="rtl">${HE_V.map(([m, nm]) => `<button type="button" class="he-v" data-m="${m}" title="${nm} — on the letter before the cursor">${m === "\u05C1" || m === "\u05C2" ? "ש" : "ב"}${m}</button>`).join("")}<button type="button" class="he-v he-v0" data-m="" title="Take off the vowels you added — on the letter before the cursor">✕</button></span><span class="he-hint">${HE_HINT}</span></div>
-        <div class="he-ed" contenteditable="true" dir="rtl" spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off">${heEditHTML(curHe())}</div>
-        <div class="he-acts no-tx"><span class="cmp-ta-st">Kept as you go · your changes are green</span><button type="button" class="he-done">Done</button></div>`;
+      edbarFor("he", `<div class="he-tools" title="${esc(HE_HINT)}"><button type="button" class="he-b" title="Bold — select words first"><b>B</b></button><button type="button" class="he-para" title="A new paragraph where the cursor is">¶</button><span class="he-vs" role="group" aria-label="ניקוד" dir="rtl">${HE_V.map(([m, nm]) => `<button type="button" class="he-v" data-m="${m}" title="${nm} — on the letter before the cursor">${m === "\u05C1" || m === "\u05C2" ? "ש" : "ב"}${m}</button>`).join("")}<button type="button" class="he-v he-v0" data-m="" title="Take off the vowels you added — on the letter before the cursor">✕</button></span><span class="cmp-ta-st">Kept as you go · changes in green</span><button type="button" class="he-done">Done</button></div>`);
+      heCol.innerHTML = `<div class="he-ed" contenteditable="true" dir="rtl" spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off">${heEditHTML(curHe())}</div>`;
       const ed = $(".he-ed", heCol); heGood = ed.innerHTML;
       // (the owner, 19 Dec 2026: "remove the refusal note" — what can't be done just doesn't happen)
       const kept = () => { heGood = ed.innerHTML; clearTimeout(heT); heT = setTimeout(saveHe, 600); paintHeEd(); };
@@ -8620,9 +8662,9 @@ ${d.text.slice(0, 16000)}`;
         const r = document.createRange(); r.setStart(node, a + cl.length); r.collapse(true); sel.removeAllRanges(); sel.addRange(r);
         kept();
       };
-      $$(".he-v", heCol).forEach((b) => b.addEventListener("click", (e) => { e.preventDefault(); putMark(b.dataset.m || ""); }));
+      $$(".he-v", edbar).forEach((b) => b.addEventListener("click", (e) => { e.preventDefault(); putMark(b.dataset.m || ""); }));
       const keep = (e) => { if (e.target.closest(".he-b, .he-para, .he-v")) e.preventDefault(); };   // the buttons mustn't take the cursor away
-      $(".he-tools", heCol).addEventListener("pointerdown", keep); $(".he-tools", heCol).addEventListener("mousedown", keep);
+      $(".he-tools", edbar).addEventListener("pointerdown", keep); $(".he-tools", edbar).addEventListener("mousedown", keep);
       ed.focus();
       paintHeEd(); setTimeout(paintHeEd, 350);       // (again once the keyboard's up and the page has settled)
     }
