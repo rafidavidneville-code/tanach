@@ -2761,3 +2761,13 @@ body.split-tb.split-on .dvar-edit .dvar-top > .dv-panel:not([hidden]) { left: 0;
    it, not under it (the owner, 20 Dec 2026: "lots of glitches arise from opening things in the top bar") */
 body.copy-mode :is(.dvar-edit, .sheet-edit, .dvar-view) .dvar-top { top: calc(var(--topbar-h) + var(--bar-h)); }
 body.copy-mode.split-on .split { top: calc(var(--topbar-h) + var(--bar-h)); }
+/* the dictionary's words, both sides to change; your replacements in the replace bar (20 Dec 2026) */
+.dict-edlat { flex: 1 1 7em; min-width: 0; padding: 5px 10px; border: 1px solid var(--rule); border-radius: 8px; background: var(--paper); color: var(--ink); font: inherit; font-size: 16px; }
+.dvr-reps { margin-top: 10px; border-top: 1px solid var(--rule-2); padding-top: 8px; }
+.dvr-reps summary { cursor: pointer; font-weight: 600; color: var(--ink-2); }
+.dvr-list { display: grid; gap: 6px; margin: 6px 0; max-height: 40vh; overflow-y: auto; }
+.dvr-rep { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.dvr-rep .dvr-replat { flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.dvr-rep .dvr-rephe { flex: 1 1 8em; min-width: 0; padding: 5px 10px; border: 1px solid var(--rule); border-radius: 8px; background: var(--paper); color: var(--ink); font-family: var(--f-he); font-size: 16px; }
+.dvr-rep small { color: var(--ink-3); }
+.dvr-rep .dvr-repback { border: 1px solid var(--rule); background: var(--paper); color: var(--ink-2); border-radius: 8px; padding: 4px 9px; cursor: pointer; font: inherit; }
