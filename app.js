@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "8c9589baade6";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "d34c7148b4d6";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -5536,7 +5536,9 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       return ++sheetTok;
     };
     const sheetLive = (tok) => tok === sheetTok && !panel.hidden && document.body.contains(panel);
+    let pickAB = null, pickH = 0;                           // (the words being linked, kept in sight)
     const closePanel = () => {
+      pickAB = null;
       sheetTok++; panel.hidden = true; panel.innerHTML = ""; panel.style.bottom = panel.style.maxHeight = "";
       panel.onclick = panel.onchange = panel.oninput = panel.onkeydown = null;
       if (window.CSS && CSS.highlights) { CSS.highlights.delete("dvpick"); CSS.highlights.delete("dvfind"); }
@@ -5753,8 +5755,10 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
         if (e.target.matches(".dvp-m")) { P.cid = e.target.value; P.i = null; P.key = null; drawShow(); suggest(); return; }
         if (e.target.matches(".dvp-c, .dvp-v")) { clearTimeout(typing); readCV(); P.i = null; drawShow(); }
       };
-      revealPick(a, b);
+      revealPick(a, b); pickAB = [a, b];
     };
+    // (the sheet grows — another kind of source, the filters — and the words it links stay in sight below it)
+    if (typeof ResizeObserver !== "undefined") new ResizeObserver(() => { const h = panel.hidden ? 0 : Math.round(panel.getBoundingClientRect().height); if (pickAB && h && Math.abs(h - pickH) > 8) { pickH = h; revealPick(...pickAB); } else pickH = h; }).observe(panel);
     // a name the finder marked to link ("Rashi", "the pasuk says") is linked by tapping it in the text: the tap
     // opens the picker straight away, without putting the caret there or bringing up the iPad's keyboard
     const mentionAt = (x, y) => {
@@ -6670,6 +6674,43 @@ ${d.text.slice(0, 16000)}`;
     const s = getSelection(); let b = s.anchorNode; b = b && (b.nodeType === 1 ? b : b.parentElement);
     b = b && b.closest(LD); if (b && t.contains(b)) ldEl(b);
   }, true);
+  /* split screen: the page beside the pane is laid out for the width it has, not the screen's (the owner, 21 Dec 2026:
+     "Make sure all formatting changes and all formats in general work in all sizes when split screen is open"). Every
+     @media (min-/max-width) rule for the page's own parts — not the top bar, the pane, popups or menus, which have the
+     whole screen — is read against the page's width while the pane is beside it, and goes back when it closes. */
+  const MQ_SCREEN = /topbar|\.split|split-|dt-pop|dtp-|sh-pop|more-menu|toast|overlay|#picker|\.panel\b|body\.pane|pane-|\.pane\b|copybar|\.brand|nav-|off-bar|site-footer|^html|:root|^body\s*$|#app\b|cmp-|cm-pop|tm-pop|sp-card|sf-list/;
+  let MQ = null, mqW = -1;
+  function mqRules() {
+    if (MQ) return MQ; MQ = [];
+    for (const sh of document.styleSheets) {
+      if (!sh.href || !/styles\.css/.test(sh.href)) continue;
+      let rules; try { rules = sh.cssRules; } catch { continue; }
+      for (const r of rules) {
+        if (!(r instanceof CSSMediaRule)) continue;
+        const t = r.media.mediaText, conds = [...t.matchAll(/\((min|max)-width:\s*(\d+)px\)/g)].map((m) => [m[1], +m[2]]);
+        if (!conds.length || t.replace(/\((min|max)-width:\s*\d+px\)/g, "").replace(/\band\b/g, "").trim()) continue;
+        const sels = [...r.cssRules].flatMap((x) => (x.selectorText || "").split(",").map((s) => s.trim()));
+        if (!sels.length || sels.some((s) => MQ_SCREEN.test(s))) continue;
+        MQ.push({ r, t, conds });
+      }
+    }
+    return MQ;
+  }
+  function mqFit() {
+    const b = document.body.classList, app = document.getElementById("app");
+    const on = !PANE && app && b.contains("split-on") && !b.contains("split-full") && !b.contains("split-tb") && !b.contains("pages-mode") && !b.contains("scroll-reader");
+    const w = on ? Math.round(document.documentElement.clientWidth - (parseFloat(getComputedStyle(app).marginRight) || 0)) : -1;
+    if (w === mqW) return; mqW = w;
+    for (const { r, t, conds } of mqRules()) {
+      const want = w < 0 ? t : conds.every(([k, n]) => (k === "max" ? w <= n : w >= n)) ? "all" : "not all";
+      if (r.media.mediaText !== want) r.media.mediaText = want;
+    }
+  }
+  if (!PANE) {
+    new MutationObserver(() => mqFit()).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+    window.addEventListener("resize", () => mqFit());
+    if (typeof ResizeObserver !== "undefined") { const a0 = document.getElementById("app"); if (a0) new ResizeObserver(() => mqFit()).observe(a0); }
+  }
   // (a tap outside a little menu: only closes it)
   let eatUntil = 0;
   function eatClick() { eatUntil = Date.now() + 700; }
@@ -8729,7 +8770,7 @@ ${d.text.slice(0, 16000)}`;
     // the Revert all button, while this comment has any of your own English
     const edCount = () => pairs().filter(pairEdited).length;
     const paintRevAll = () => { const b = $(".cmp-revall", pop); if (b) b.hidden = !(edCount() || mine()); };
-    const redraw = () => { drawHe(); drawEn(); drawBar(); paintRevAll(); paintHeBtns(); const cp = $(".cmp-copyph", pop); if (cp) cp.hidden = !pairs().length; };
+    const redraw = () => { drawHe(); drawEn(); drawBar(); paintRevAll(); paintHeBtns(); const cp = $(".cmp-copyph", pop); if (cp) cp.hidden = !pairs().length; pop.classList.toggle("cm-editing", !!(editing || heEditing)); };
     /* phrase by phrase, as you linked them (the owner, 16 Dec 2026: "add option to copy a dibbur hamatchil in order of
        linked phrases"): the reference, then each Hebrew phrase with its English under it, in the Hebrew's order */
     const copyPhrases = () => {

@@ -2844,3 +2844,16 @@ body.split-tb.split-on .dvar-edit .dvar-top > .dv-panel:not([hidden]) { max-heig
 .tm-list small { min-width: 1.6em; text-align: center; color: var(--ink-3); }
 .tag .rb-name { padding: 0 2px; }
 .tag .sf-au.set { font-size: .78em; color: var(--ink-3); }
+
+/* ── popups while editing: bigger, one scroll (the owner, 21 Dec 2026: "pop ups when editing should be bigger and should
+   be formatted better, eg why is there two scrolls when linking to divrei Torah") ──
+   · the sheet that hangs from the editing bar (linking, transliterations, replace, the dictionary) goes further down —
+     still leaving a few lines of the text, with the words it is about, in sight — and scrolls as one: its lists don't
+     scroll inside it; its Link · Cancel row stays at its foot;
+   · a meforash's or a pasuk's popup, once you edit or link in it, opens out — wider and taller. */
+.dvar-edit .dvar-top > .dv-panel:not([hidden]) { max-height: min(78dvh, calc(100dvh - var(--topbar-h) - var(--dvtop-h, 50px) - 96px)); }
+body.split-tb.split-on .dvar-edit .dvar-top > .dv-panel:not([hidden]) { max-height: min(78dvh, calc(100dvh - var(--topbar-h) - var(--dvtop-h, 50px) - var(--split-h) - 60px)); }
+.dv-panel :is(.dvp-dts, .dvp-show, .dvu-list, .dvr-list, .she-picks) { max-height: none; overflow: visible; }
+.dv-panel .dv-pick > .dv-btns:last-child { position: sticky; bottom: -12px; z-index: 2; background: var(--card); margin: 8px -14px -12px; padding: 8px 14px 10px; border-top: 1px solid var(--rule-2); }
+.cm-pop:is(.cm-editing, .cm-linking, :has(.cmp-edbar:not([hidden]))) .cmp-card { width: min(1040px, 100%); height: min(92dvh, 940px); max-height: none; }
+.cm-pop:is(.cm-editing, .cm-linking, :has(.cmp-edbar:not([hidden]))) .cmp-card .cmp-cols { flex: 1 1 auto; min-height: 0; }
