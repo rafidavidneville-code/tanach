@@ -2817,3 +2817,5 @@ body.copy-mode.split-on .split { top: calc(var(--topbar-h) + var(--bar-h)); }
 .cmp-sub { background: var(--card); -webkit-backdrop-filter: none; backdrop-filter: none; }
 body.split-tb.split-on .dvar-edit .dvar-top > .dv-panel:not([hidden]) { max-height: min(62dvh, calc(100dvh - var(--topbar-h) - var(--dvtop-h, 50px) - var(--split-h) - 24px)); }
 ::highlight(dvaside) { background-color: color-mix(in srgb, #2f6fb5 22%, transparent); }
+/* the Haftarot · Introductions · Hakdamot toggles beside a filter's chips (the owner, 21 Dec 2026) */
+.sp-chips .sp-sep { flex: none; width: 1px; align-self: stretch; background: var(--rule); margin: 3px 4px; }
