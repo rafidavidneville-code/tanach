@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "7161469d5730";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "091f1c8ff307";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -104,7 +104,7 @@
   const DEFAULTS = {
     mode: "side", nikkud: true, taamim: true, theme: "paper",
     rashiScript: true, rashiEn: true, rashiOpen: false, rashiLines: false, notes: true, copyFmt: "both",
-    pasukEn: "metsudah", linkOpen: "split", maftir: true, weekday: false, haftarah: true, haftCustom: "a", petuchot: true, sedarim: true, view: "scroll", qMarks: true, myPhrases: true, mfStrip: true, redQuotes: true, listPasuk: true, listParsha: true, listSeder: true,
+    pasukEn: "metsudah", linkOpen: "split", maftir: true, weekday: false, haftarah: true, haftCustom: "a", petuchot: true, sedarim: true, view: "scroll", qMarks: true, sheimos: "sub", myPhrases: true, mfStrip: true, redQuotes: true, listPasuk: true, listParsha: true, listSeder: true,
     pg_rashi: true, pg_ibnezra: true, pg_ramban: true, pg_rashbam: true, pg_bachya: true, pg_sforno: true, pg_kliyakar: true, pg_orhachaim: true, pg_beishalevi: true, pg_malbim: true, pg_guraryeh: true, pg_midrash: true, pg_chizkuni: true, pg_baalhaturim: true, pg_radak: true, pg_ralbag: true, pg_abarbanel: true,
     pg_order: ["rashi", "ibnezra", "ramban", "rashbam", "chizkuni", "baalhaturim", "bachya", "sforno", "kliyakar", "orhachaim", "radak", "ralbag", "abarbanel", "beishalevi", "malbim", "guraryeh", "midrash"],
   };
@@ -3223,7 +3223,7 @@
       const b = e.target.closest("[data-x]"); if (!b) return;
       const en = $(".sh-en", pop).checked; settings.sheetEn = en; saveSettings();
       const eco = $(".sh-eco", pop).checked; settings.sheetEco = eco; saveSettings();
-      const doc = sheetDoc(sh, en, eco), name = (sh.title || "sheet").replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 80) || "sheet";
+      const doc = sheetDoc(sh, en, eco), name = (doc.title || "sheet").replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 80) || "sheet";
       close();
       if (b.dataset.x === "print") printSheet(doc, sh);
       else if (b.dataset.x === "pdf") pdfFlow(doc, sh);
@@ -3236,7 +3236,7 @@
         // the Word document handed to the device's share list (on an iPad: Word, Docs …), else downloaded
         const blob = docxOf(doc), fname = name + ".docx", file = typeof File === "function" ? new File([blob], fname, { type: blob.type }) : null;
         const fallback = () => { download(blob, fname); toast("Word document made — open it in Word, or in Google Drive with Google Docs"); };
-        if (file && navigator.canShare && navigator.canShare({ files: [file] })) navigator.share({ files: [file], title: sh.title }).catch((err) => { if (!err || err.name !== "AbortError") fallback(); });
+        if (file && navigator.canShare && navigator.canShare({ files: [file] })) navigator.share({ files: [file], title: doc.title }).catch((err) => { if (!err || err.name !== "AbortError") fallback(); });
         else fallback();
       }
     });
@@ -3245,6 +3245,82 @@
      the format"): the sheet as HTML whose look is all written into it — each source a table (a tinted reference row, a
      row per pasuk / comment, the red or gold edge), the dvar Torah and notes one-cell tables, explicit right-to-left —
      because pasting into a document keeps inline styles and tables, not a page's classes */
+  /* ── the Names of Hashem that may not be erased, in whatever is printed, exported or copied: each with its usual
+     substitute (the owner, 21 Dec 2026: "Remove from all prints and exports the name of hashem that are sheimos and
+     replace each one with the appropriate substitute") ──
+       יהוה (any vowels) → ה׳ · אלהים, אלהי, אלהיך… and אלוה → אלקים, אלקי, אלקיך… and אלוק · אֵל → קֵל · יָהּ → קָהּ ·
+       אֲדֹנָי → אֲדֹ-נָי · שַׁדַּי → שַׁ-דַּי · צבאות after a Name → צבָ-אות
+     A prefix letter (ו ה ב כ ל מ ש) stays, and the vowels and te'amim. Words that only look like them are left: אֵלֶּה,
+     אֶל, אֲדֹנִי (my master), שָׂדַי, אדני and אל without vowels, הָאֵל meaning "these" (after a plural, as הֶעָרִים
+     הָאֵל), בֵּית־אֵל. Settings › Copying can keep them as written. */
+  const SH_MARKS = "\u0591-\u05BD\u05BF\u05C1\u05C2\u05C4\u05C5\u05C7\u034F\u200D";
+  const SH_WORD = new RegExp(`[\u05D0-\u05EA][\u05D0-\u05EA${SH_MARKS}]*`, "g"), SH_IS_MARK = new RegExp(`^[${SH_MARKS}]$`);
+  const SH_ELO = /^(?:אלוה|אלו?ה(?:ים|י|יך|יכם|יכן|יהם|יהן|ינו|יו|יה|ייך))$/;
+  const SH_NAME_BEFORE = /^[ובכלמשה]{0,2}(?:יהוה|ה|יקוק|אלו?[הק]ים|אלו?[הק]י|אלו?[הק]ינו|אדני)$/;
+  const sheimosOn = () => settings.sheimos !== "as";
+  const shSkel = (w) => w.replace(new RegExp(`[${SH_MARKS}]`, "g"), "");
+  function shWord(w, prev, next) {
+    const L = []; for (const ch of w) { if (L.length && SH_IS_MARK.test(ch)) L[L.length - 1].m += ch; else L.push({ c: ch, m: "" }); }
+    const sk = L.map((x) => x.c).join(""), vowelled = L.some((x) => x.m), out = (a) => a.map((x) => x.c + x.m).join("");
+    if (sk === "הללויה") { const q = L.slice(); q[4] = { c: "ק", m: q[4].m }; return out(q); }
+    for (let p = 0; p <= Math.min(3, sk.length - 2); p++) {
+      if (p && !/^[ובכלמשה]+$/.test(sk.slice(0, p))) break;
+      const core = sk.slice(p), pre = out(L.slice(0, p)), C = L.slice(p);
+      if (core === "יהוה") return pre + "ה׳";
+      if (SH_ELO.test(core)) { const i = core[2] === "ו" ? 3 : 2, q = C.slice(); q[i] = { c: "ק", m: q[i].m.replace(/\u05BC/g, "") }; return pre + out(q); }
+      if (core === "יה" && (C[1].m.includes("\u05BC") || (!p && !vowelled))) return pre + "ק" + C[0].m + "ה" + C[1].m;
+      if (core === "אל" && C[0].m.includes("\u05B5") && /^[ובכלמה]*$/.test(sk.slice(0, p))) {
+        const ps = shSkel(prev || ""), ns = shSkel(next || "");
+        if (ps === "בית" || ps === "ית") return null;                                           // (בֵּית־אֵל, a place)
+        if (/ה/.test(sk.slice(0, p)) && /^ה.*(?:ים|ות)$/.test(ps) && !SH_ELO.test(ps.replace(/^[ובכלמשה]{1,2}(?=אל)/, "")) && ps !== "האדנים" && !/^ה/.test(ns)) return null;   // (הָאֵל: "these")
+        if (!p && ns === "נולדו") return null;
+        return pre + "ק" + C[0].m + out(C.slice(1));
+      }
+      if (core === "אדני" && C[2].m.includes("\u05B8")) return pre + out(C.slice(0, 2)) + "-" + out(C.slice(2));
+      if (core === "שדי" && ((C[0].m.includes("\u05C1") && C[1].m.includes("\u05BC")) || (!p && !vowelled))) return pre + out(C.slice(0, 1)) + "-" + out(C.slice(1));
+      if (core === "צבאות" && p <= 1 && SH_NAME_BEFORE.test(shSkel(prev || ""))) return pre + out(C.slice(0, 2)) + "-" + out(C.slice(2));
+    }
+    return null;
+  }
+  // the substitutions in a text: [[from, to, with]]
+  function shEdits(t) {
+    const ws = [...t.matchAll(SH_WORD)], out = [];
+    ws.forEach((m, k) => {
+      if (!/[איצש]/.test(m[0])) return;
+      const r = shWord(m[0], k ? ws[k - 1][0] : "", k + 1 < ws.length ? ws[k + 1][0] : "");
+      if (r != null && r !== m[0]) out.push([m.index, m.index + m[0].length, r]);
+    });
+    return out;
+  }
+  function sheimosText(t) {
+    if (!t || !/[\u05D0-\u05EA]/.test(t)) return t;
+    let s2 = t; for (const [a, b, r] of shEdits(t).reverse()) s2 = s2.slice(0, a) + r + s2.slice(b);
+    return s2;
+  }
+  // in a page or a piece of one: its words read across its text (a word's neighbours may be in the next element), each
+  // changed where it is; returns what was changed, to put back
+  function sheimosDom(root, skip) {
+    const nodes = [], tw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (!/[\u05D0-\u05EA]/.test(n.data) || (n.parentElement && n.parentElement.closest("script, style, textarea, [contenteditable='true'], [contenteditable=''], .split" + (skip ? ", " + skip : ""))) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
+    let n; while ((n = tw.nextNode())) nodes.push(n);
+    if (!nodes.length) return [];
+    let all = "", at = [];
+    for (const x of nodes) { at.push(all.length); all += x.data + "\n"; }
+    const edits = shEdits(all); if (!edits.length) return [];
+    const was = new Map();
+    for (const [a, b, r] of edits.reverse()) {
+      let i = at.length - 1; while (i > 0 && at[i] > a) i--;
+      const x = nodes[i], o = a - at[i]; if (b - at[i] > x.data.length) continue;
+      if (!was.has(x)) was.set(x, x.data);
+      x.data = x.data.slice(0, o) + r + x.data.slice(b - at[i]);
+    }
+    return [...was];
+  }
+  const sheimosHtml = (html) => { if (!html || !/[\u05D0-\u05EA]/.test(html)) return html; const d = document.createElement("div"); d.innerHTML = html; sheimosDom(d); return d.innerHTML; };
+  const forOut = (o) => (o && sheimosOn() ? Object.assign({}, o, { html: sheimosHtml(o.html), plain: sheimosText(o.plain) }) : o);
+  /* printing the page itself (⌘P): the Names substituted while it prints, put back after */
+  let shPrinted = null;
+  window.addEventListener("beforeprint", () => { if (!sheimosOn() || shPrinted) return; try { shPrinted = sheimosDom(document.body, "#printArea"); } catch { shPrinted = null; } });
+  window.addEventListener("afterprint", () => { const w = shPrinted; shPrinted = null; if (w) for (const [x, t] of w) { try { if (x.isConnected) x.data = t; } catch {} } });
   function sheetPasteHtml(doc, tables = true) {
     const root = richHolder(doc.html), out = [];
     const F_EN = "Georgia, 'EB Garamond', 'Times New Roman', serif", F_HE = "'Noto Serif Hebrew', 'Times New Roman', serif", F_RA = "'Noto Rashi Hebrew', 'Noto Serif Hebrew', 'Times New Roman', serif";
@@ -3358,6 +3434,7 @@
     }
     const out = richHolder(h.join("\n"));
     out.querySelectorAll(".q").forEach((q) => q.setAttribute("style", eco ? "font-weight:bold" : "color:#9b2c22;font-weight:bold"));
+    if (sheimosOn()) { sheimosDom(out); return { title: sheimosText(sh.title), html: out.innerHTML, eco }; }
     return { title: sh.title, html: out.innerHTML, eco };
   }
   // (the site's colours: accent #7b2d26, gold #a5813b, paper #f6f1e6 / #efe7d6, card #fbf8f1, rules #ddd2bd / #e8dfcc,
@@ -3604,7 +3681,7 @@
     document.body.append(card); card.classList.add("sheet-bottom", "pdf-card");
     const close = () => card.remove();
     card.addEventListener("click", (e) => { if (e.target.closest(".sh-pop-x")) close(); });
-    const name = (sh && sh.title || doc.title || "sheet").replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 80) || "sheet";
+    const name = (doc.title || sh && sh.title || "sheet").replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 80) || "sheet";
     let pdf;
     try { pdf = await sheetPdf(doc, (i, n) => { const st = $(".sh-pdf-st", card); if (st) st.textContent = `Making page ${i} of ${n}…`; }); }
     catch (err) { const st = $(".sh-pdf-st", card); if (st) st.textContent = "The PDF couldn't be made here — try “Edit in Word or Google Docs”, then print from there."; return; }
@@ -11339,6 +11416,7 @@ ${d.text.slice(0, 16000)}`;
   let pendingCopy = null;
   /* Copy synchronously inside the tap (needed on iPhone), falling back to the async clipboard API */
   async function writeClipboard(out) {
+    out = forOut(out);                                  // (the Names of Hashem with their substitutes)
     pendingCopy = out;
     let ok = false;
     try { ok = document.execCommand("copy"); } catch {}
@@ -11412,7 +11490,7 @@ ${d.text.slice(0, 16000)}`;
     const r = selectionInContent(sel); if (!r) return;   // every copy from the text gets its reference
     const blocks = buildBlocks(unitsFromRange(r));
     if (!blocks.length) { if (blocks.enRefused) { e.preventDefault(); toast(PG ? "האנגלית מועתקת רק עם כל הדיבור המתחיל" : "A meforash's English is copied only with the whole comment"); } return; }
-    const out = formatCopy(blocks);
+    const out = forOut(formatCopy(blocks));
     e.clipboardData.setData("text/html", out.html);
     e.clipboardData.setData("text/plain", out.plain);
     e.preventDefault();
@@ -12184,7 +12262,7 @@ ${d.text.slice(0, 16000)}`;
         ${tog("weekday", "Weekday reading (Mon/Thu)")}
         ${tog("haftarah", "Haftarah")}
         ${settings.haftarah ? seg("haftCustom", [["a", "Ashkenazi"], ["s", "Sephardi"]]) : ""}`)}
-      ${sec("Copying", "העתקה", seg("copyFmt", [["both", "Hebrew + English"], ["he", "Hebrew only"]]))}
+      ${sec("Copying", "העתקה", seg("copyFmt", [["both", "Hebrew + English"], ["he", "Hebrew only"]]) + `<p class="set-note">The Names of Hashem in what you print, export or copy —</p>` + seg("sheimos", [["sub", "ה׳ · אלקים"], ["as", "As written"]]))}
       ${sec("Links in divrei Torah and sheets", "קישורים", `<p class="set-note">A pasuk or meforash linked in a dvar Torah or a sheet opens in a popup; from there it opens —</p>${seg("linkOpen", [["split", "Beside, first"], ["full", "Full screen"]])}`)}
       ${sec("Offline", "ללא חיבור", `<a class="set-link" href="#offline">Download sefarim for offline reading →</a>`)}`;
     // remember only what the reader opens or closes (drawing the panel also fires "toggle")
@@ -12455,6 +12533,7 @@ ${d.text.slice(0, 16000)}`;
       return;
     }
     if (key === "copyFmt") { updateCopyBar(); return; }
+    if (key === "sheimos" || key === "qMarks") return;      // (only what is printed, exported or copied: nothing on the page changes)
     if (key === "myPhrases") { hideMinePhrase(); if (PG) pagerRefresh(pagerSpot()); return; }
     if (key === "redQuotes") {
       if (PG) { const sp = pagerSpot(); Promise.resolve(settings.redQuotes ? fetchJSON(pqUrl(PG.slug)).catch(() => null) : null).then(() => PG && pagerRefresh(sp)); return; }
