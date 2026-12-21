@@ -2790,3 +2790,7 @@ body.copy-mode.split-on .split { top: calc(var(--topbar-h) + var(--bar-h)); }
 .dv-aside .dv-as-list li.as-p button, .dv-aside .dv-as-list li.as-c button { font-family: var(--f-he); padding-inline-start: 18px; }
 .dv-aside .dv-as-list li.as-dt button { padding-inline-start: 18px; }
 .dv-aside .dv-as-list li.as-dt button::before { content: "✎ "; color: var(--gold); }
+/* sorting the divrei Torah and favourites (21 Dec 2026) */
+#dtResults > .sp-count, #spResults > .sp-count { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.sp-sortl { margin-inline-start: auto; display: inline-flex; align-items: center; gap: 5px; color: var(--ink-3); }
+.sp-sort { font: inherit; font-family: var(--f-he); font-size: .9rem; color: var(--ink-2); background: var(--card); border: 1px solid var(--rule); border-radius: 999px; padding: 4px 12px; cursor: pointer; }

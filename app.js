@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "7600f757dc6a";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "34c073136736";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -701,6 +701,30 @@
     else if (k === "c") { const [cid, s, c, v, i] = a; if (isCommFav(cid, s, +c, +v, +i)) toggleCommFav(cid, s, +c, +v, +i); }
     else if (k === "i") { const [cid, s, ikey, p] = a; if (isIntroFav(cid, s, ikey, +p)) toggleIntroFav(cid, s, ikey, +p); }
   }
+  /* sorting (the owner, 21 Dec 2026: "create sort menu when looking through divrei Torah or favourites") — the choice
+     kept (settings.dtSort / favSort); the menu in Hebrew, as the site's other menus */
+  const sortSel = (opts, cur) => `<label class="sp-sortl" title="Sort"><span aria-hidden="true">⇅</span><select class="sp-sort" aria-label="Sort" dir="rtl">${opts.map(([v, t]) => `<option value="${v}"${v === cur ? " selected" : ""}>${esc(t)}</option>`).join("")}</select></label>`;
+  const FAV_SORTS = [["tanach", "לפי סדר התנ״ך"], ["new", "החדשים ראשונים"], ["old", "הישנים ראשונים"], ["mef", "לפי מפרש"]];
+  const DT_SORTS = [["edited", "עודכנו לאחרונה"], ["new", "החדשים ראשונים"], ["old", "הישנים ראשונים"], ["title", "לפי שם"], ["rabbi", "לפי רב"], ["tanach", "לפי סדר התנ״ך"]];
+  // (a dvar Torah's place in Tanach: its pasuk, else its parsha's start, else its sefer; none last)
+  const dvTanachKey = (d) => {
+    const o = d.on || {}, s = onSefer(o), p = dvPtags(o).map(ptagP).find(Boolean);
+    let c = +o.c || 0, v = +o.v || 0;
+    if (!c && p && p.range && p.range[0] === s) { c = p.range[1]; v = p.range[2]; }
+    return [s ? ORDER.indexOf(s) : 1e4, c, v];
+  };
+  function dvSorted(list, how) {
+    const cmpK = (a, b) => { for (let k = 0; k < a.length; k++) if (a[k] !== b[k]) return a[k] - b[k]; return 0; };
+    const by = {
+      edited: (a, b) => (b.u || b.t || 0) - (a.u || a.t || 0),
+      new: (a, b) => (b.t || 0) - (a.t || 0),
+      old: (a, b) => (a.t || 0) - (b.t || 0),
+      title: (a, b) => dvTitle(a).localeCompare(dvTitle(b), ["he", "en"], { sensitivity: "base" }),
+      rabbi: (a, b) => { const ra = dvRabbisOf(a).filter((r) => r !== YOU)[0] || "\uffff", rb = dvRabbisOf(b).filter((r) => r !== YOU)[0] || "\uffff"; return ra.localeCompare(rb, ["he", "en"], { sensitivity: "base" }) || (b.u || b.t) - (a.u || a.t); },
+      tanach: (a, b) => cmpK(dvTanachKey(a), dvTanachKey(b)) || (b.u || b.t) - (a.u || a.t),
+    }[how] || ((a, b) => (b.u || b.t || 0) - (a.u || a.t || 0));
+    return list.slice().sort(by);
+  }
   async function renderFavPage() {
     leavePages(); setPicker(null);
     document.title = "Favourites — Tanach Reader";
@@ -745,7 +769,14 @@
       if (F.dvt === "src" && !extra.length) { res.innerHTML = `<p class="empty">${divrei.length ? "Every pasuk and comment your divrei Torah quote is already in your favourites." : "No divrei Torah yet."}</p>`; return; }
       if (!pool().length) { res.innerHTML = `<p class="empty">No favourites yet — tap the ☆ beside any pasuk, or on any comment of a meforash.</p>`; return; }
       if (!hits.length) { res.innerHTML = `<p class="empty">Nothing matches.</p>`; return; }
-      res.innerHTML = `<div class="sp-count">${hits.length} of ${pool().length}${F.dvt === "src" ? " · quoted in your divrei Torah, not in your favourites" : F.dvt === "alldt" ? " · every pasuk and comment your divrei Torah quote" : ""}</div>` + INDEX.sections.map((sec) => {
+      const how = settings.favSort || "tanach";
+      if (how !== "tanach") {
+        const tOf = (r) => (r.f && r.f.t) || 0, mOf = (r) => (r.cid ? COMMENTARIES.findIndex((m) => m.id === r.cid) : -1);
+        hits.sort(how === "new" ? (a, b) => tOf(b) - tOf(a) : how === "old" ? (a, b) => tOf(a) - tOf(b) : (a, b) => mOf(a) - mOf(b));
+        res.innerHTML = `<div class="sp-count">${hits.length} of ${pool().length}${sortSel(FAV_SORTS, how)}</div><div class="fcards">${hits.map(recCard).join("")}</div>`;
+        return;
+      }
+      res.innerHTML = `<div class="sp-count">${hits.length} of ${pool().length}${F.dvt === "src" ? " · quoted in your divrei Torah, not in your favourites" : F.dvt === "alldt" ? " · every pasuk and comment your divrei Torah quote" : ""}${sortSel(FAV_SORTS, how)}</div>` + INDEX.sections.map((sec) => {
         const g = hits.filter((r) => r.sec === sec.id); if (!g.length) return "";
         return `<div class="saved-group"><div class="group-label saved-label"><span class="en">${esc(sec.en)}<small>${g.length}</small></span><span class="he">${esc(sec.he)}</span></div><div class="fcards">${g.map(recCard).join("")}</div></div>`;
       }).join("");
@@ -760,6 +791,7 @@
       F[g.dataset.f] = b.dataset.v; $$("button", g).forEach((x) => x.classList.toggle("on", x === b)); draw();
     }));
     $(".sp-clear", app).addEventListener("click", () => { Object.keys(F).forEach((k) => (F[k] = "")); renderFavPage(); });
+    $("#spResults").addEventListener("change", (e) => { if (e.target.matches(".sp-sort")) { settings.favSort = e.target.value; saveSettings(); draw(); } });
     $("#spResults").addEventListener("click", (e) => {
       const sb = e.target.closest("[data-sheetrec]");
       if (sb) { e.stopPropagation(); const it = recItem(sb.dataset.sheetrec); if (it) sheetMenu(sb, [it]); return; }
@@ -3827,12 +3859,14 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       const hits = all.filter(match), res = $("#dtResults");
       if (!all.length) { res.innerHTML = `<p class="empty">No divrei Torah yet. Paste one in with “Add a dvar Torah” — the pesukim and meforshim it quotes are found and linked.</p>`; return; }
       if (!hits.length) { res.innerHTML = `<p class="empty">Nothing matches.</p>`; return; }
-      res.innerHTML = `<div class="sp-count">${hits.length} of ${all.length}</div><div class="dcards">` + hits.map(dvCardHTML).join("") + `</div>`;
+      const how = settings.dtSort || "edited";
+      res.innerHTML = `<div class="sp-count">${hits.length} of ${all.length}${sortSel(DT_SORTS, how)}</div><div class="dcards">` + dvSorted(hits, how).map(dvCardHTML).join("") + `</div>`;
     };
     draw();
     let t = 0;
     $("#dtQ").addEventListener("input", (e) => { F.q = e.target.value; clearTimeout(t); t = setTimeout(draw, 150); });
     dvFiltersWire(app, F, draw, renderDivreiPage);
+    $("#dtResults").addEventListener("change", (e) => { if (e.target.matches(".sp-sort")) { settings.dtSort = e.target.value; saveSettings(); draw(); } });
     $("#dtResults").addEventListener("click", (e) => { const b = e.target.closest("[data-sheet-dt]"); if (b) { e.preventDefault(); sheetMenu(b, [{ k: "dt", id: b.dataset.sheetDt }]); } });
     $(".dt-tags", app).addEventListener("click", () => tagManager(() => renderDivreiPage()));
     $(".dt-exp", app).addEventListener("click", () => {
