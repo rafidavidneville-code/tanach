@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "33d5fee8a2ee";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "7600f757dc6a";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -3230,6 +3230,25 @@
     .sheet-doc.eco .note { border-right: 1.5pt solid #000 !important; padding: 2pt 9pt 2pt 0; font-style: italic; }
     .sheet-doc.eco .q { font-weight: 700; }
     .sheet-doc.eco td, .sheet-doc.eco th { border-color: #000 !important; }
+    /* in colour (the owner, 21 Dec 2026: "make the format for non-eco printing more similar to eco, just with coloured
+       headings and quotes and lines"): eco's layout — no boxes, no shading, the text in black — its headings, quotes,
+       badges, numbers and lines in the site's red and gold */
+    .sheet-doc:not(.eco) { color: #111; }
+    .sheet-doc:not(.eco) .src-block, .sheet-doc:not(.eco) .dvt, .sheet-doc:not(.eco) .note { border: 0; border-radius: 0; background: none; margin: 0 0 13pt; padding: 0; overflow: visible; }
+    .sheet-doc:not(.eco) .ref { background: none; padding: 0 0 2pt; margin: 0 0 3pt; border-bottom: 0.75pt solid #7b2d26; }
+    .sheet-doc:not(.eco) .comm .ref { border-bottom-color: #a5813b; }
+    .sheet-doc:not(.eco) .badge { background: none; color: #7b2d26; border: 0.75pt solid #7b2d26; padding: 0 6pt; margin-left: 5pt; }
+    .sheet-doc:not(.eco) .comm .badge { background: none; color: #8c6a2a; border-color: #a5813b; }
+    .sheet-doc:not(.eco) .refen { color: #555; }
+    .sheet-doc:not(.eco) .row { padding: 4pt 0 5pt; border-bottom: 0.5pt dotted #a5813b; }
+    .sheet-doc:not(.eco) .row.last { border-bottom: 0; }
+    .sheet-doc:not(.eco) .en, .sheet-doc:not(.eco) .sub, .sheet-doc:not(.eco) .meta { color: #222; }
+    .sheet-doc:not(.eco) .src { color: inherit; }
+    .sheet-doc:not(.eco) .dvt { border-top: 0.75pt solid #7b2d26; padding-top: 5pt; }
+    .sheet-doc:not(.eco) .kind-l { color: #a5813b; }
+    .sheet-doc:not(.eco) .meta { border-bottom: 0.5pt dotted #a5813b; }
+    .sheet-doc:not(.eco) .note { border-right: 1.5pt solid #a5813b; padding: 2pt 9pt 2pt 0; font-style: italic; }
+    .sheet-doc:not(.eco) td, .sheet-doc:not(.eco) th { border-color: #a5813b; }
     .sheet-doc .kp { break-inside: avoid; page-break-inside: avoid; }
     .sheet-doc .kn { height: 64pt; margin-bottom: -64pt; pointer-events: none; }`;
   /* a heading never ends a page (the owner, 13 Dec 2026: "headings in sheets don't start at the bottom of a page — there
@@ -3258,7 +3277,7 @@
     return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(doc.title)}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,600;1,400&family=Frank+Ruhl+Libre:wght@400;700&family=Noto+Rashi+Hebrew:wght@400;600&family=Noto+Serif+Hebrew:wght@400;600&display=swap" rel="stylesheet">
 <style>body { margin: 0; background: #f6f1e6; } main { max-width: 780px; margin: 0 auto; padding: 28px 22px 60px; } @page { size: A4; margin: 16mm; } @media print { body { background: none; } main { padding: 0; max-width: none; } }${SHEET_CSS}</style></head>
-<body${doc.eco ? ' style="background:#fff"' : ""}><main class="sheet-doc${doc.eco ? " eco" : ""}">${keptHtml(doc.html)}</main></body></html>`;
+<body style="background:#fff"><main class="sheet-doc${doc.eco ? " eco" : ""}">${keptHtml(doc.html)}</main></body></html>`;
   }
   // printing here: the sheet alone on the page (everything else hidden while printing — on an iPad, Print, then
   // "Save to Files" for a PDF)
@@ -3442,7 +3461,7 @@
     const SZ = { "fs-s": 20, "fs-n": 24, "fs-l": 30, "fs-xl": 36, "fs-xxl": 44 };
     const run = (t, f) => {
       const he = isHe(t);
-      const pr = (f.b ? "<w:b/><w:bCs/>" : "") + (f.i ? "<w:i/><w:iCs/>" : "") + (f.color ? `<w:color w:val="${f.color}"/>` : "") + (f.sz ? `<w:sz w:val="${f.sz}"/><w:szCs w:val="${f.sz + 2}"/>` : "") + (f.u ? '<w:u w:val="single"/>' : "") + (f.shd ? `<w:shd w:val="clear" w:color="auto" w:fill="${f.shd}"/>` : "") + (f.va ? `<w:vertAlign w:val="${f.va}"/>` : "") + (he ? "<w:rtl/>" : "");
+      const pr = (f.b ? "<w:b/><w:bCs/>" : "") + (f.i ? "<w:i/><w:iCs/>" : "") + (f.color ? `<w:color w:val="${f.color}"/>` : "") + (f.sz ? `<w:sz w:val="${f.sz}"/><w:szCs w:val="${f.sz + 2}"/>` : "") + (f.u ? '<w:u w:val="single"/>' : "") + (f.shd ? `<w:shd w:val="clear" w:color="auto" w:fill="${f.shd}"/>` : "") + (f.bdr ? `<w:bdr w:val="single" w:sz="4" w:space="1" w:color="${f.bdr}"/>` : "") + (f.va ? `<w:vertAlign w:val="${f.va}"/>` : "") + (he ? "<w:rtl/>" : "");
       return `<w:r>${pr ? `<w:rPr>${pr}</w:rPr>` : ""}<w:t xml:space="preserve">${xe(t)}</w:t></w:r>`;
     };
     const runsOf = (node, f, acc) => {
@@ -3458,9 +3477,9 @@
         if (tag === "i" || tag === "em") g.i = true;
         if (tag === "u") g.u = true;
         if (tag === "sup") g.va = "superscript"; if (tag === "sub") g.va = "subscript";
-        if (/\bq\b/.test(cl)) { g.color = "9B2C22"; g.b = true; } else if (/\bsrc\b/.test(cl)) g.color = "7B2D26";
-        if (/\bbadge\b/.test(cl)) { g.color = "FFFFFF"; g.b = true; g.shd = n.closest(".comm") ? "A5813B" : "7B2D26"; g.sz = 20; }
-        if (/\brefen\b/.test(cl)) { g.color = "8A7E6F"; g.b = false; g.sz = 19; }
+        if (/\bq\b/.test(cl)) { g.color = "9B2C22"; g.b = true; }
+        if (/\bbadge\b/.test(cl)) { const cm = !!n.closest(".comm"); g.color = cm ? "8C6A2A" : "7B2D26"; g.bdr = cm ? "A5813B" : "7B2D26"; g.b = true; g.sz = 20; }
+        if (/\brefen\b/.test(cl)) { g.color = "555555"; g.b = false; g.sz = 19; }
         if (/\bnum\b/.test(cl)) { g.color = "A5813B"; g.b = true; g.sz = 21; }
         const fs = /\bfs-(s|n|l|xl|xxl)\b/.exec(cl); if (fs) g.sz = SZ["fs-" + fs[1]];
         runsOf(n, g, acc);
@@ -3507,12 +3526,13 @@
     const srcTable = (el) => {
       const comm = /\bcomm\b/.test(el.className), edge = comm ? "A5813B" : "7B2D26", tint = comm ? "FBF6EA" : "FBF8F1", TW = 9752;
       const b = (side, sz, color, val = "single") => `<w:${side} w:val="${val}" w:sz="${sz}" w:space="0" w:color="${color}"/>`, nil = (side) => `<w:${side} w:val="nil"/>`;
-      const borders = doc.eco ? `${nil("top")}${nil("left")}${nil("bottom")}${nil("right")}${b("insideH", 4, "000000", "dotted")}` : `${b("top", 4, "DDD2BD")}${b("left", 4, "DDD2BD")}${b("bottom", 4, "DDD2BD")}${b("right", 24, edge)}${b("insideH", 4, "E8DFCC")}`;
+      // (as eco: no frame, a dotted line between the rows — in gold, or black for eco)
+      const borders = `${nil("top")}${nil("left")}${nil("bottom")}${nil("right")}${b("insideH", 4, doc.eco ? "000000" : "A5813B", "dotted")}`;
       let x = `<w:tbl><w:tblPr><w:tblW w:w="${TW}" w:type="dxa"/><w:tblLayout w:type="fixed"/><w:tblBorders>${borders}</w:tblBorders><w:tblCellMar><w:top w:w="60" w:type="dxa"/><w:left w:w="160" w:type="dxa"/><w:bottom w:w="60" w:type="dxa"/><w:right w:w="160" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid><w:gridCol w:w="${TW}"/></w:tblGrid>`;
-      const cell = (fill, make, keepNext) => { const keep = body.length; make(); const ps = body.splice(keep).join("") || "<w:p/>"; x += `<w:tr><w:trPr><w:cantSplit/></w:trPr><w:tc><w:tcPr><w:tcW w:w="${TW}" w:type="dxa"/><w:shd w:val="clear" w:color="auto" w:fill="${fill}"/></w:tcPr>${keepNext ? ps.replace(/<w:pPr>/g, "<w:pPr><w:keepNext/>") : ps}</w:tc></w:tr>`; };
+      const cell = (fill, make, keepNext) => { const keep = body.length; make(); const ps = body.splice(keep).join("") || "<w:p/>"; x += `<w:tr><w:trPr><w:cantSplit/></w:trPr><w:tc><w:tcPr><w:tcW w:w="${TW}" w:type="dxa"/>${fill ? `<w:shd w:val="clear" w:color="auto" w:fill="${fill}"/>` : ""}</w:tcPr>${keepNext ? ps.replace(/<w:pPr>/g, "<w:pPr><w:keepNext/>") : ps}</w:tc></w:tr>`; };
       for (const k of el.children) {
-        if (k.matches("p.ref")) cell("EFE7D6", () => para(k, "Ref", doc.eco ? '<w:pBdr><w:bottom w:val="single" w:sz="6" w:space="1" w:color="000000"/></w:pBdr>' : ""), true);
-        else if (k.matches(".row")) cell(tint, () => { for (const q of k.children) para(q, q.matches(".he") ? (comm ? "CommHe" : "PasukHe") : "EnText"); });
+        if (k.matches("p.ref")) cell("", () => para(k, "Ref", `<w:pBdr><w:bottom w:val="single" w:sz="6" w:space="1" w:color="${doc.eco ? "000000" : edge}"/></w:pBdr>`), true);
+        else if (k.matches(".row")) cell("", () => { for (const q of k.children) para(q, q.matches(".he") ? (comm ? "CommHe" : "PasukHe") : "EnText"); });
       }
       body.push(x + "</w:tbl>", `<w:p><w:pPr><w:spacing w:after="0" w:line="160" w:lineRule="exact"/></w:pPr></w:p>`);
     };
@@ -3528,7 +3548,7 @@
         else if (tag === "ul" || tag === "ol") list(el, 0);
         else if (tag === "table") table(el);
         else if (tag === "blockquote") para(el, "Quote");
-        else if (tag === "div" || tag === "section") { if (/\bnote\b/.test(cl)) { const keep = body.length; walk(el); for (let k = keep; k < body.length; k++) body[k] = body[k].replace("<w:pPr>", '<w:pPr><w:shd w:val="clear" w:color="auto" w:fill="F5ECD7"/>'); } else walk(el); }
+        else if (tag === "div" || tag === "section") { if (/\bnote\b/.test(cl)) { const keep = body.length; walk(el); for (let k = keep; k < body.length; k++) body[k] = body[k].replace("<w:pPr>", '<w:pPr><w:pBdr><w:right w:val="single" w:sz="12" w:space="8" w:color="A5813B"/></w:pBdr>').replace(/<w:r>(<w:rPr>)?/g, (m0, pr) => (pr ? "<w:r><w:rPr><w:i/><w:iCs/>" : "<w:r><w:rPr><w:i/><w:iCs/></w:rPr>")); } else walk(el); }
         else if (tag === "p") para(el, /\bsubh\b/.test(cl) ? "SubHead" : /\bsub\b/.test(cl) ? "Subtitle" : /\bmeta\b/.test(cl) ? "Meta" : /\bref\b/.test(cl) ? "Ref" : /\ben\b/.test(cl) ? "EnText" : "");
         else para(el, "");
       }
@@ -3540,16 +3560,16 @@
 <w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Georgia" w:hAnsi="Georgia" w:eastAsia="Georgia" w:cs="Times New Roman"/><w:sz w:val="22"/><w:szCs w:val="26"/><w:lang w:val="en-GB" w:bidi="he-IL"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="100" w:line="288" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>
 <w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>
 ${style("Title", "Title", '<w:jc w:val="center"/><w:spacing w:after="40"/>', '<w:b/><w:bCs/><w:color w:val="7B2D26"/><w:sz w:val="44"/><w:szCs w:val="48"/>', "<w:qFormat/>")}
-${style("Subtitle", "Subtitle", '<w:jc w:val="center"/><w:spacing w:after="60"/>', '<w:i/><w:color w:val="5A4F43"/><w:sz w:val="23"/><w:szCs w:val="28"/>', "<w:qFormat/>")}
+${style("Subtitle", "Subtitle", '<w:jc w:val="center"/><w:spacing w:after="60"/>', '<w:i/><w:color w:val="222222"/><w:sz w:val="23"/><w:szCs w:val="28"/>', "<w:qFormat/>")}
 ${style("Heading1", "heading 1", '<w:keepNext/><w:jc w:val="center"/><w:spacing w:before="300" w:after="140"/><w:pBdr><w:bottom w:val="single" w:sz="6" w:space="3" w:color="A5813B"/></w:pBdr><w:outlineLvl w:val="0"/>', '<w:b/><w:bCs/><w:color w:val="7B2D26"/><w:sz w:val="28"/><w:szCs w:val="32"/>', "<w:qFormat/>")}
 ${style("Heading2", "heading 2", '<w:keepNext/><w:spacing w:before="0" w:after="40"/><w:outlineLvl w:val="1"/>', '<w:b/><w:bCs/><w:color w:val="7B2D26"/><w:sz w:val="30"/><w:szCs w:val="34"/>', "<w:qFormat/>")}
 ${style("SubHead", "Subheading", '<w:keepNext/><w:spacing w:before="160" w:after="60"/>', '<w:b/><w:bCs/><w:sz w:val="27"/><w:szCs w:val="31"/>')}
-${style("Kind", "Kind", '<w:keepNext/><w:spacing w:before="240" w:after="0"/><w:pBdr><w:top w:val="single" w:sz="18" w:space="6" w:color="7B2D26"/></w:pBdr>', '<w:caps/><w:color w:val="8A7E6F"/><w:sz w:val="17"/><w:szCs w:val="19"/><w:spacing w:val="16"/>')}
+${style("Kind", "Kind", '<w:keepNext/><w:spacing w:before="240" w:after="0"/><w:pBdr><w:top w:val="single" w:sz="6" w:space="6" w:color="7B2D26"/></w:pBdr>', '<w:caps/><w:color w:val="A5813B"/><w:sz w:val="17"/><w:szCs w:val="19"/><w:spacing w:val="16"/>')}
 ${style("PasukHe", "Pasuk", '<w:jc w:val="right"/><w:spacing w:after="40" w:line="300" w:lineRule="auto"/>', '<w:sz w:val="28"/><w:szCs w:val="30"/>')}
 ${style("CommHe", "Meforash", '<w:jc w:val="both"/><w:spacing w:after="40" w:line="300" w:lineRule="auto"/>', '<w:sz w:val="24"/><w:szCs w:val="26"/>')}
-${style("Meta", "Meta", '<w:keepNext/><w:spacing w:after="120"/><w:pBdr><w:bottom w:val="single" w:sz="4" w:space="3" w:color="E8DFCC"/></w:pBdr>', '<w:color w:val="5A4F43"/><w:sz w:val="20"/><w:szCs w:val="22"/>')}
+${style("Meta", "Meta", '<w:keepNext/><w:spacing w:after="120"/><w:pBdr><w:bottom w:val="dotted" w:sz="4" w:space="3" w:color="A5813B"/></w:pBdr>', '<w:color w:val="222222"/><w:sz w:val="20"/><w:szCs w:val="22"/>')}
 ${style("Ref", "Reference", '<w:keepNext/><w:spacing w:before="0" w:after="0"/>', '<w:b/><w:bCs/><w:color w:val="7B2D26"/><w:sz w:val="23"/><w:szCs w:val="27"/>')}
-${style("EnText", "English", '<w:spacing w:after="40"/>', '<w:color w:val="5A4F43"/><w:sz w:val="21"/>')}
+${style("EnText", "English", '<w:spacing w:after="40"/>', '<w:color w:val="222222"/><w:sz w:val="21"/>')}
 ${style("Quote", "Quote", '<w:ind w:left="360" w:right="360"/>', "")}
 ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextualSpacing/>', "")}
 <w:style w:type="table" w:styleId="TableGrid"><w:name w:val="Table Grid"/><w:tblPr><w:tblBorders><w:top w:val="single" w:sz="4" w:space="0" w:color="B9AB92"/><w:left w:val="single" w:sz="4" w:space="0" w:color="B9AB92"/><w:bottom w:val="single" w:sz="4" w:space="0" w:color="B9AB92"/><w:right w:val="single" w:sz="4" w:space="0" w:color="B9AB92"/><w:insideH w:val="single" w:sz="4" w:space="0" w:color="B9AB92"/><w:insideV w:val="single" w:sz="4" w:space="0" w:color="B9AB92"/></w:tblBorders><w:tblCellMar><w:left w:w="100" w:type="dxa"/><w:right w:w="100" w:type="dxa"/></w:tblCellMar></w:tblPr></w:style>
