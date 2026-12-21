@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "3413dec87f7e";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "6bf91f6cfa8b";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -2531,7 +2531,7 @@
   function sheetItemHTML(x, idx) {
     const it = sheetItemData(x); if (!it) return `<section class="sh-it sh-missing">Something that isn’t here any more (a dvar Torah deleted, or a source not loaded).</section>`;
     if (it.kind === "h") return `<h2 class="sh-h" dir="auto"><span>${esc(it.text)}</span></h2>`;
-    if (it.kind === "n") return htmlToText(it.html) ? `<div class="sh-it sh-note dvar-body">${it.html}</div>` : "";
+    if (it.kind === "n") { if (!htmlToText(it.html)) return ""; let h = it.html; try { h = fixIsoDirs(splitMixedLines(richHolder(it.html))).innerHTML; } catch {} return `<div class="sh-it sh-note dvar-body">${h}</div>`; }
     if (it.kind === "dt") {
       const d = it.d, [oe, oh] = onLabel(d.on);
       return `<section class="sh-it sh-dt" data-id="${d.id}"><div class="sh-dt-k">Dvar Torah <span class="he">דבר תורה</span></div><h2 class="sh-dt-t" dir="auto"><a href="#dvar-${d.id}">${esc(dvTitle(d))}</a></h2>
@@ -3115,7 +3115,7 @@
     const root = richHolder(doc.html), out = [];
     const F_EN = "Georgia, 'EB Garamond', 'Times New Roman', serif", F_HE = "'Noto Serif Hebrew', 'Times New Roman', serif", F_RA = "'Noto Rashi Hebrew', 'Noto Serif Hebrew', 'Times New Roman', serif";
     const FS = { "fs-s": "10.5pt", "fs-n": "12pt", "fs-l": "15pt", "fs-xl": "18pt", "fs-xxl": "22pt" };
-    const dirOf = (el) => { const d = el.getAttribute("dir"); if (d === "rtl" || d === "ltr") return d; const m = /[A-Za-z\u05D0-\u05EA]/.exec(el.textContent || ""); return m && /[\u05D0-\u05EA]/.test(m[0]) ? "rtl" : "ltr"; };
+    const dirOf = (el) => { const d = el.getAttribute("dir"); if ((d === "rtl" || d === "ltr") && !el.hasAttribute("data-iso") && !el.hasAttribute("data-ld")) return d; return lineDir(el.textContent) === "rtl" ? "rtl" : "ltr"; };
     const fixDirs = (box) => box.querySelectorAll("p, li, h1, h2, h3, h4, blockquote, td, th").forEach((el) => { const d = dirOf(el); el.setAttribute("dir", d); el.style.direction = d; if (!el.style.textAlign && el.tagName !== "TD" && el.tagName !== "TH") el.style.textAlign = d === "rtl" ? "right" : "left"; });
     const inner = (el) => {                                    // a dvar Torah's or a note's body, its looks written in
       const b = el.cloneNode(true);
@@ -3509,7 +3509,7 @@
     const xe = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "");
     const isHe = (t) => /[֐-׿]/.test(t);
     const body = [], ordered = [];
-    const rtlOf = (el) => { const d = el.getAttribute && el.getAttribute("dir"); if (d === "rtl") return true; if (d === "ltr") return false; const m = /[A-Za-zא-ת]/.exec(el.textContent || ""); return m ? isHe(m[0]) : false; };
+    const rtlOf = (el) => { const d = el.getAttribute && el.getAttribute("dir"); if ((d === "rtl" || d === "ltr") && !el.hasAttribute("data-iso") && !el.hasAttribute("data-ld")) return d === "rtl"; return lineDir(el.textContent) === "rtl"; };
     const SZ = { "fs-s": 20, "fs-n": 24, "fs-l": 30, "fs-xl": 36, "fs-xxl": 44 };
     const run = (t, f) => {
       const he = isHe(t);
@@ -4409,14 +4409,20 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     }
     return null;
   }
+  /* (the owner, 21 Dec 2026: "In all places, dts sheets, preiveiws, translations, the line should only be right to left
+     if the entire line is in Hebrew") every line — a paragraph, a heading, a line of a paragraph — by lineDir: right to
+     left only with no English letter in it; a line of only numbers or signs keeps the way of what's around it */
   function fixIsoDirs(root) {
-    for (const el of [root, ...root.querySelectorAll("p, li, h1, h2, h3, h4, blockquote, div")]) {
-      if (el.getAttribute("dir") !== "auto" && !el.hasAttribute("data-iso")) continue;
-      const t = el.textContent, d = /[\u2066-\u2069]/.test(t) ? isoDir(t) : null;
-      if (d) { el.setAttribute("dir", d); el.setAttribute("data-iso", ""); }
-      else if (el.hasAttribute("data-iso")) { el.setAttribute("dir", "auto"); el.removeAttribute("data-iso"); }
+    for (const el of [root, ...root.querySelectorAll("p, li, h1, h2, h3, h4, blockquote, div, td, th, span.dv-ln")]) {
+      if (el.hasAttribute("dir") && el.getAttribute("dir") !== "auto" && !el.hasAttribute("data-iso")) continue;   // (a way set on purpose)
+      if (el !== root || !el.querySelector(BLOCKS)) setLineDir(el, el.textContent);
     }
     return root;
+  }
+  function setLineDir(el, t) {
+    const d = lineDir(t);
+    if (d !== "auto") { if (el.getAttribute("dir") !== d) el.setAttribute("dir", d); if (!el.hasAttribute("data-iso")) el.setAttribute("data-iso", ""); }
+    else if (el.hasAttribute("data-iso")) { el.setAttribute("dir", "auto"); el.removeAttribute("data-iso"); }
   }
   const textDir = (t) => (/[\u2066-\u2069]/.test(t) && isoDir(t)) || "auto";
   /* (the owner, 19 Dec 2026, of the previews and the outline: "only if the whole line is Hebrew should it go right to
@@ -4433,7 +4439,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       const lines = [[]];
       for (const n of [...el.childNodes]) { if (n.nodeName === "BR") lines.push([]); else if (el === root && n.nodeType === 1 && n.matches(BLOCKS)) lines.push([n], []); else lines[lines.length - 1].push(n); }
       const txt = (ns) => ns.map((n) => n.textContent).join("");
-      const dirs = lines.map((ns) => isoDir(txt(ns)));
+      const dirs = lines.map((ns) => { const d = lineDir(txt(ns)); return d === "auto" ? null : d; });
       if (new Set(dirs.filter(Boolean)).size < 2) continue;
       if (asParas) {
         if (el.tagName === "LI" || el.tagName === "TD" || el.tagName === "TH") continue;
@@ -6326,8 +6332,9 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
        letters — a line that was Hebrew and is now English is no longer held to right-to-left */
     ed.addEventListener("input", () => {
       const sl = getSelection(); if (!sl.rangeCount) return;
-      const b = blockOf(sl.anchorNode); if (!b || b.hasAttribute("data-iso")) return;
-      const dir = b.getAttribute("dir"); if (dir && dir !== "auto") b.setAttribute("dir", "auto");
+      const b = blockOf(sl.anchorNode); if (!b || b === ed) return;
+      if (!b.hasAttribute("dir")) b.setAttribute("dir", "auto");
+      if (b.getAttribute("dir") === "auto" || b.hasAttribute("data-iso")) setLineDir(b, b.textContent);
     });
     // title case: the title when you leave it, a subheading when you leave it (or press Enter at its end)
     titleEl.addEventListener("blur", () => { const t = titleCaseStr(titleEl.value); if (t !== titleEl.value) { titleEl.value = t; autoSoon(); } });
@@ -6586,6 +6593,29 @@ ${d.text.slice(0, 16000)}`;
       for (const n of m.removedNodes) if (n.nodeType === 1 && n.matches(".dt-pop, .sh-pop")) setTimeout(selBack, 0);
     }
   }).observe(document.body, { childList: true });
+  /* every other line that would go by its first letter (dir="auto": titles, headings, names, tags, cards, previews,
+     sheet notes, the boxes they're typed in) goes by lineDir too — right to left only when all of it is Hebrew — as it
+     comes into the page, and as it's typed */
+  const ldEl = (el) => {
+    if (el.matches("input, textarea")) { setLineDir(el, el.value); return; }
+    if (!el.querySelector(BLOCKS)) setLineDir(el, el.textContent);
+  };
+  const LD = '[dir="auto"], [data-iso]';
+  new MutationObserver((ms) => {
+    for (const m of ms) for (const n of m.addedNodes) {
+      if (n.nodeType === 3) { const pe = n.parentElement; if (pe && pe.matches(LD) && !pe.closest("#dvText")) ldEl(pe); continue; }
+      if (n.nodeType !== 1 || n.closest("#dvText") && n.id !== "dvText") continue;
+      if (n.matches(LD)) ldEl(n);
+      if (n.firstElementChild) n.querySelectorAll(LD).forEach(ldEl);
+    }
+  }).observe(document.body, { childList: true, subtree: true });
+  document.addEventListener("input", (e) => {
+    const t = e.target; if (!(t instanceof Element)) return;
+    if (t.matches("input, textarea") && t.matches(LD)) { setLineDir(t, t.value); return; }
+    if (!t.isContentEditable || t.id === "dvText") return;                    // (the dvar Torah's own: its input handler)
+    const s = getSelection(); let b = s.anchorNode; b = b && (b.nodeType === 1 ? b : b.parentElement);
+    b = b && b.closest(LD); if (b && t.contains(b)) ldEl(b);
+  }, true);
   // (a tap outside a little menu: only closes it)
   let eatUntil = 0;
   function eatClick() { eatUntil = Date.now() + 700; }
