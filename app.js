@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "32d03ee3f8a9";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "53e7cdcfeb21";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -2414,7 +2414,7 @@
       toast(!added ? `Already on “${sh.title}”` : r.includes("joined") && !r.includes("added") ? `Joined to the pesukim on “${sh.title}”` : r.includes("there") ? `Added to “${sh.title}” — what was already there wasn't added again` : `Added to “${sh.title}”`);
     };
     const close = () => { pop.remove(); document.removeEventListener("pointerdown", out, true); };
-    const out = (e) => { if (!pop.contains(e.target) && e.target !== anchor) close(); };
+    const out = (e) => { if (!pop.contains(e.target) && e.target !== anchor) { close(); eatClick(); } };
     setTimeout(() => document.addEventListener("pointerdown", out, true), 0);
     pop.addEventListener("click", (e) => {
       if (e.target.closest(".sh-pop-x")) { close(); return; }
@@ -2646,7 +2646,7 @@
       const r0 = ob.getBoundingClientRect(), w = Math.min(320, innerWidth - 16); pop.style.width = w + "px";
       if (innerWidth <= 560) pop.classList.add("sheet-bottom"); else { pop.style.left = Math.max(8, Math.min(innerWidth - w - 8, r0.right - w)) + "px"; pop.style.top = (r0.bottom + 6) + "px"; }
       const close = () => { pop.remove(); document.removeEventListener("pointerdown", out, true); };
-      const out = (e) => { if (!pop.contains(e.target) && e.target !== ob) close(); };
+      const out = (e) => { if (!pop.contains(e.target) && e.target !== ob) { close(); eatClick(); } };
       setTimeout(() => document.addEventListener("pointerdown", out, true), 0);
       pop.addEventListener("click", (e) => {
         if (e.target.closest(".sh-pop-x")) { close(); return; }
@@ -3082,7 +3082,7 @@
     const r = anchor.getBoundingClientRect(), w = Math.min(320, innerWidth - 16); pop.style.width = w + "px";
     if (innerWidth <= 560) pop.classList.add("sheet-bottom"); else { pop.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.right - w)) + "px"; pop.style.top = (r.bottom + 6) + "px"; }
     const close = () => { pop.remove(); document.removeEventListener("pointerdown", out, true); };
-    const out = (e) => { if (!pop.contains(e.target) && e.target !== anchor) close(); };
+    const out = (e) => { if (!pop.contains(e.target) && e.target !== anchor) { close(); eatClick(); } };
     setTimeout(() => document.addEventListener("pointerdown", out, true), 0);
     pop.addEventListener("click", (e) => {
       if (e.target.closest(".sh-pop-x")) { close(); return; }
@@ -4618,7 +4618,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       window.scrollTo({ top: h.getBoundingClientRect().top + scrollY - top(), behavior: "smooth" });
       if (opts.onJump) opts.onJump(h);
     });
-    document.addEventListener("pointerdown", function out(e) { if (!aside.isConnected) { document.removeEventListener("pointerdown", out, true); return; } if (!aside.contains(e.target)) aside.classList.remove("open"); }, true);
+    document.addEventListener("pointerdown", function out(e) { if (!aside.isConnected) { document.removeEventListener("pointerdown", out, true); return; } if (!aside.contains(e.target) && aside.classList.contains("open")) { aside.classList.remove("open"); eatClick(); } }, true);
     const seen = () => {
       if (!body.isConnected) { window.removeEventListener("scroll", seen); return; }
       const r = body.getBoundingClientRect();
@@ -5471,6 +5471,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       if (html != null) panel.innerHTML = html;
       panel.hidden = false; panel.scrollTop = 0;
       if (document.activeElement === ed) ed.blur();               // the keyboard goes down: the sheet is seen whole
+      asideSel(panel);                                            // (and iPad's selection and its menu with it: drawn over the sheet)
       trackSheet();
       return ++sheetTok;
     };
@@ -5479,6 +5480,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       sheetTok++; panel.hidden = true; panel.innerHTML = ""; panel.style.bottom = panel.style.maxHeight = "";
       panel.onclick = panel.onchange = panel.oninput = panel.onkeydown = null;
       if (window.CSS && CSS.highlights) { CSS.highlights.delete("dvpick"); CSS.highlights.delete("dvfind"); }
+      setTimeout(selBack, 0);
     };
     const revealPick = (a, b) => {
       const r = rangeAt(ed, live.nodes, a, b); if (!r) return;
@@ -6512,6 +6514,83 @@ ${d.text.slice(0, 16000)}`;
     const sc = e.target.closest && e.target.closest(".sp-body, .dtp-card, .cmp-he, .cmp-en, .cmp-cols");
     if (!sc || sc.scrollHeight <= sc.clientHeight) e.preventDefault();
   }, { passive: false });
+  /* ── bars and popups come before everything behind them (the owner, 21 Dec 2026: "Any pop ups or bars eg
+     transliteration bar should take precedent over anything behind it, so tapping anywhere on it should have no effect
+     on things behind it and it should hide all things behind it"):
+     · a tap anywhere on a bar (but a box to type in) leaves the focus, the caret and the selection behind it as they
+       were — nothing beneath moves and the keyboard doesn't drop;
+     · a drag on a floating bar or sheet never scrolls the page behind it (a list in it that can scroll still does);
+     · while a sheet, popup or menu is open, a selection behind it is put aside — iPad draws a selection, its handles and
+       its Copy · Look Up menu above everything on the page, so over the bar — and comes back when it closes (if those
+       words are still there); in a dvar Torah the words stay marked meanwhile;
+     · a tap outside a little menu (add to a sheet, export, the outline …) only closes it, as the ⋯ menu does.
+     (The editing bars sit above whatever floats in the page, and every bar is solid: styles.css.) ── */
+  const BARS = ".dv-panel:not([hidden]), .dvar-top, .dv-tools, .dv-pane, .dv-findbar, .dv-openlink, .pg-phrase, .copybar, .sh-pop, .more-menu, .cmp-edbar, .she-ntools, .off-bar, .topbar, .dv-aside";
+  const FLOATS = ".dv-panel:not([hidden]), .dv-pane, .dv-findbar, .pg-phrase, body.pages-mode .copybar, .sh-pop, .more-menu:not([hidden]), .off-bar, .dv-aside.open";
+  const typeIn = (t) => t.isContentEditable || !!t.closest("input, textarea, select, option");
+  function onBarDown(e) {
+    const t = e.target; if (!(t instanceof Element) || typeIn(t) || !t.closest(BARS)) return;
+    if (e.pointerType !== "touch" && t.clientWidth && (e.offsetX > t.clientWidth || e.offsetY > t.clientHeight)) return;   // (its scroll bar)
+    e.preventDefault();
+  }
+  document.addEventListener("pointerdown", onBarDown, true);
+  document.addEventListener("mousedown", onBarDown, true);
+  // (whether a box in a bar can still scroll that way)
+  const scrollsOn = (el, ax, d) => {
+    const cs = getComputedStyle(el);
+    if (!/auto|scroll/.test(ax === "x" ? cs.overflowX : cs.overflowY)) return false;
+    if (ax === "x") return el.scrollWidth - el.clientWidth > 1;
+    return d < 0 ? el.scrollTop + el.clientHeight < el.scrollHeight - 1 : el.scrollTop > 0;
+  };
+  const scrollsIn = (t, root, ax, d) => { for (let el = t; el; el = el.parentElement) { if (scrollsOn(el, ax, d)) return true; if (el === root) break; } return false; };
+  let barDrag = null;
+  document.addEventListener("touchstart", (e) => {
+    const t = e.target instanceof Element ? e.target : null, root = t && e.touches.length === 1 && !typeIn(t) && t.closest(FLOATS);
+    barDrag = root ? { t, root, x: e.touches[0].clientX, y: e.touches[0].clientY, ax: null } : null;
+  }, { capture: true, passive: true });
+  document.addEventListener("touchmove", (e) => {
+    const g = barDrag; if (!g || e.touches.length !== 1 || !e.cancelable) return;
+    const dx = e.touches[0].clientX - g.x, dy = e.touches[0].clientY - g.y;
+    if (!g.ax) { if (Math.abs(dx) < 3 && Math.abs(dy) < 3) return; g.ax = Math.abs(dx) > Math.abs(dy) ? "x" : "y"; }
+    if (!scrollsIn(g.t, g.root, g.ax, g.ax === "x" ? dx : dy)) e.preventDefault();
+  }, { capture: true, passive: false });
+  document.addEventListener("touchend", () => { barDrag = null; }, { capture: true, passive: true });
+  document.addEventListener("wheel", (e) => {
+    const t = e.target instanceof Element ? e.target : null, root = t && t.closest(FLOATS); if (!root) return;
+    const ax = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? "x" : "y";
+    if (!scrollsIn(t, root, ax, -(ax === "x" ? e.deltaX : e.deltaY))) e.preventDefault();
+  }, { capture: true, passive: false });
+  // a selection behind an open sheet, popup or menu: put aside, and back when it closes
+  const OVERS = ".dt-pop, .sh-pop, .dv-panel:not([hidden]), .more-menu:not([hidden])";
+  let selAside = null;
+  function asideSel(over) {
+    const s = getSelection(); if (!s.rangeCount || s.isCollapsed) return;
+    const r = s.getRangeAt(0); if (over && over.contains(r.commonAncestorContainer)) return;
+    if (!selAside) {
+      selAside = { r: r.cloneRange(), txt: String(r) };
+      if (window.CSS && CSS.highlights && typeof Highlight !== "undefined" && r.commonAncestorContainer.parentElement && r.commonAncestorContainer.parentElement.closest("#dvText, .dv-rich")) CSS.highlights.set("dvaside", new Highlight(selAside.r));
+    }
+    s.removeAllRanges();
+  }
+  function selBack() {
+    if (!selAside || document.querySelector(OVERS)) return;
+    const { r, txt } = selAside; selAside = null;
+    if (window.CSS && CSS.highlights) CSS.highlights.delete("dvaside");
+    const s = getSelection(); if (s.rangeCount && !s.isCollapsed) return;                  // (something else chosen meanwhile)
+    if (!r.startContainer.isConnected || !r.endContainer.isConnected || String(r) !== txt) return;
+    s.removeAllRanges(); s.addRange(r);
+  }
+  new MutationObserver((ms) => {
+    for (const m of ms) {
+      for (const n of m.addedNodes) if (n.nodeType === 1 && n.matches(".dt-pop, .sh-pop")) asideSel(n);
+      for (const n of m.removedNodes) if (n.nodeType === 1 && n.matches(".dt-pop, .sh-pop")) setTimeout(selBack, 0);
+    }
+  }).observe(document.body, { childList: true });
+  // (a tap outside a little menu: only closes it)
+  let eatUntil = 0;
+  function eatClick() { eatUntil = Date.now() + 700; }
+  document.addEventListener("click", (e) => { if (Date.now() < eatUntil) { eatUntil = 0; e.preventDefault(); e.stopPropagation(); } }, true);
+  document.addEventListener("pointercancel", () => { eatUntil = 0; }, true);
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && $(".dt-pop")) { closeDvarPopup(); e.stopImmediatePropagation(); } });
   document.addEventListener("click", (e) => { const b = e.target.closest(".dt-chip [data-dt], .pg-dt"); if (!b) return; e.preventDefault(); e.stopPropagation(); dvarPopup((b.dataset.dts || b.dataset.dt).split(",")); }, true);
 
@@ -11983,7 +12062,7 @@ ${d.text.slice(0, 16000)}`;
   function closeAllDialogs() { $$(".overlay").forEach((o) => (o.hidden = true)); document.body.style.overflow = ""; }
 
   /* phones (≤560px): find, favourites, account and settings go into a ⋯ menu, so the top bar always fits */
-  function closeMore() { const m = $("#moreMenu"), b = $("#moreBtn"); if (m && !m.hidden) { m.hidden = true; b && b.setAttribute("aria-expanded", "false"); } }
+  function closeMore() { const m = $("#moreMenu"), b = $("#moreBtn"); if (m && !m.hidden) { m.hidden = true; b && b.setAttribute("aria-expanded", "false"); setTimeout(selBack, 0); } }
   function wireMore() {
     const btn = $("#moreBtn"), m = $("#moreMenu"); if (!btn || !m) return;
     btn.addEventListener("click", (e) => {
@@ -11998,7 +12077,7 @@ ${d.text.slice(0, 16000)}`;
           ? `<button type="button" role="menuitem" data-mm="split">${$("#splitBtn").innerHTML.replace(/<span[^>]*>.*?<\/span>/g, "")}<span class="en">Tanach beside</span><span class="he">מסך מפוצל</span></button>` : ""}`;
       const r = btn.getBoundingClientRect();
       m.style.top = Math.round(r.bottom + 4) + "px"; m.style.right = Math.max(6, Math.round(innerWidth - r.right)) + "px";
-      m.hidden = false; btn.setAttribute("aria-expanded", "true");
+      m.hidden = false; btn.setAttribute("aria-expanded", "true"); asideSel(m);
     });
     m.addEventListener("click", (e) => {
       const it = e.target.closest("[role=menuitem]"); if (!it) return;

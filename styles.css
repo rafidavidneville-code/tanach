@@ -2794,3 +2794,15 @@ body.copy-mode.split-on .split { top: calc(var(--topbar-h) + var(--bar-h)); }
 #dtResults > .sp-count, #spResults > .sp-count { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .sp-sortl { margin-inline-start: auto; display: inline-flex; align-items: center; gap: 5px; color: var(--ink-3); }
 .sp-sort { font: inherit; font-family: var(--f-he); font-size: .9rem; color: var(--ink-2); background: var(--card); border: 1px solid var(--rule); border-radius: 999px; padding: 4px 12px; cursor: pointer; }
+
+/* ── bars and popups come before everything behind them (the owner, 21 Dec 2026: "Any pop ups or bars eg transliteration
+   bar should take precedent over anything behind it … it should hide all things behind it"): the editing bars — and the
+   sheets and boxes that hang from them — above whatever floats in the page (the "open link" chip, the outline and ↓
+   buttons); every bar and popup solid; the hanging sheet stops above the Tanach pane below it (split screen, phones);
+   a selection put aside while a sheet is open stays marked (app.js) ── */
+.dvar-edit .dvar-top, .sheet-edit .dvar-top, .dvar-view .dvar-top { z-index: 20; }
+.dvar-edit .dv-tools { z-index: 19; }
+.off-bar { background: var(--paper); -webkit-backdrop-filter: none; backdrop-filter: none; }
+.cmp-sub { background: var(--card); -webkit-backdrop-filter: none; backdrop-filter: none; }
+body.split-tb.split-on .dvar-edit .dvar-top > .dv-panel:not([hidden]) { max-height: min(62dvh, calc(100dvh - var(--topbar-h) - var(--dvtop-h, 50px) - var(--split-h) - 24px)); }
+::highlight(dvaside) { background-color: color-mix(in srgb, #2f6fb5 22%, transparent); }
