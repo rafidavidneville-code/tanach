@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "d34c7148b4d6";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "34b58a27206b";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -8105,7 +8105,7 @@ ${d.text.slice(0, 16000)}`;
   };
   const enSrcFor = (cid, s) => cid === "midrash" ? (/רבה$/.test((midT(s) || [""])[0]) ? "The Sefaria Midrash Rabbah, 2022 (CC-BY)" : "Sefaria Community Translation · Mike Feuer")
     : cid === "malbim" && s === "job" ? "Jeremy I. Pfeffer, Malbim's Job (Ktav, 2003)"
-    : cid === "malbim" && book(s).section !== "torah" ? "Mike Feuer (Jerusalem Anthology) · Matan · Sefaria Community Translation"
+    : cid === "malbim" && book(s).section !== "torah" ? "Mike Feuer (Jerusalem Anthology) · Betzalel Avraham Feinstein (2026) · Matan · Sefaria Community Translation"
     : cid !== "ibnezra" ? EN_SRC[cid]
     : book(s).section === "torah" ? "H. Norman Strickman & Arthur M. Silver (some comments Jay F. Shachter)"
     : s === "isaiah" ? "M. Friedländer" : "Sefaria Community Translation · Metsudah · Mike Feuer · Wikisource";
