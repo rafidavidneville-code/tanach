@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "118e03b74fff";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "7161469d5730";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -1749,6 +1749,85 @@
     }
     if (!HE_SK) HE_SK = o;
   })());
+  /* ── finding what words are from, loosely (the owner, 21 Dec 2026: "When linking brackets, the suggested link should be
+     far better than it currently is, also in general") — the words quoted need not be whole or in one piece: a pasuk
+     (or a comment) is scored by how many of them it has, in order (a prefix letter or a missing ו or י doesn't matter) ── */
+  const skSame = (a, b) => a === b || (a.length > 2 && PFX.test(a) && a.slice(1) === b) || (b.length > 2 && PFX.test(b) && b.slice(1) === a);
+  // how many of q are in ws in order, and whether they are there one after another
+  function lcsSk(q, ws) {
+    const m = ws.length; let prev = new Uint16Array(m + 1), cur = new Uint16Array(m + 1);
+    for (let i = 1; i <= q.length; i++) { cur[0] = 0; for (let j = 1; j <= m; j++) cur[j] = skSame(q[i - 1], ws[j - 1]) ? prev[j - 1] + 1 : Math.max(prev[j], cur[j - 1]); [prev, cur] = [cur, prev]; }
+    let run = 0;
+    for (let j = 0; j < m && run < q.length; j++) { let k = 0; while (k < q.length && j + k < m && skSame(q[k], ws[j + k])) k++; if (k > run) run = k; }
+    return { n: prev[m], run };
+  }
+  // the pesukim by their words: each word's skeleton (and without its prefix letter) → the pesukim it is in
+  let HE_IDX = null;
+  function heIndex(HE) {
+    if (HE_IDX) return HE_IDX;
+    const HS = heSkel(HE), ids = [], idx = new Map();
+    for (const [s, chs] of Object.entries(HS)) chs.forEach((vs, ci) => (vs || []).forEach((ws, vi) => {
+      const id = ids.length; ids.push([s, ci + 1, vi + 1, ws]); const seen = new Set();
+      for (const w of ws) for (const k of [w, w.length > 2 && PFX.test(w) ? w.slice(1) : ""]) {
+        if (!k || seen.has(k)) continue; seen.add(k); let l = idx.get(k); if (!l) idx.set(k, (l = [])); l.push(id);
+      }
+    }));
+    return (HE_IDX = { ids, idx });
+  }
+  /* pesukim with the words (skeletons q): [{s, c, v, n (how many in order), run (one after another), cov}] best first */
+  function looseWords(q, getIds, count, items, wordsOf, max) {
+    const uq = [...new Set(q)], cnt = new Map(); let inf = 0;
+    for (const w of uq) {
+      const hit = getIds(w); if (!hit || hit.size > count / 6) continue;     // (את, אשר, the like: in too many to tell)
+      inf++; for (const id of hit) cnt.set(id, (cnt.get(id) || 0) + 1);
+    }
+    if (!inf) return [];
+    const need = inf <= 2 ? inf : Math.max(2, Math.ceil(inf * 0.5));
+    const cands = [...cnt].filter(([, n]) => n >= need).sort((x, y) => y[1] - x[1]).slice(0, 600), out = [];
+    for (const [id] of cands) {
+      const { n, run } = lcsSk(q, wordsOf(id)); const cov = n / q.length;
+      if (n >= 2 && cov >= 0.5) out.push(Object.assign({ n, run, cov }, items(id)));
+    }
+    return out.sort((x, y) => y.cov - x.cov || y.run - x.run).slice(0, max || 12);
+  }
+  function loosePesukim(HE, q, max) {
+    const { ids, idx } = heIndex(HE);
+    return looseWords(q, (w) => { const s1 = new Set(idx.get(w) || []); if (w.length > 2 && PFX.test(w)) for (const id of idx.get(w.slice(1)) || []) s1.add(id); return s1; },
+      ids.length, (id) => ({ s: ids[id][0], c: ids[id][1], v: ids[id][2] }), (id) => ids[id][3], max);
+  }
+  // a meforash's comments on a sefer by their words (made once a sefer)
+  const COMM_IDX = new Map();
+  function commIndex(cid, s, D) {
+    const key = cid + ":" + s; if (COMM_IDX.has(key)) return COMM_IDX.get(key);
+    const ids = [], idx = new Map();
+    (D || []).forEach((vs, ci) => (vs || []).forEach((list, vi) => (list || []).forEach((h, i) => {
+      const ws = heTokens(htmlToText(h)).map((x) => SKEL(x.w)); const id = ids.length; ids.push([ci + 1, vi + 1, i, ws]); const seen = new Set();
+      for (const w of ws) for (const k of [w, w.length > 2 && PFX.test(w) ? w.slice(1) : ""]) { if (!k || seen.has(k)) continue; seen.add(k); let l = idx.get(k); if (!l) idx.set(k, (l = [])); l.push(id); }
+    })));
+    const r = { ids, idx }; COMM_IDX.set(key, r); return r;
+  }
+  function looseComments(cid, s, D, q, max) {
+    const { ids, idx } = commIndex(cid, s, D);
+    return looseWords(q, (w) => { const s1 = new Set(idx.get(w) || []); if (w.length > 2 && PFX.test(w)) for (const id of idx.get(w.slice(1)) || []) s1.add(id); return s1; },
+      Math.max(60, ids.length), (id) => ({ k: "c", cid, s, c: ids[id][0], v: ids[id][1], i: ids[id][2] }), (id) => ids[id][3], max);
+  }
+  // English words of a pasuk's translation (lower case, the little words left out)
+  const LINK_STOPW = new Set("the and of to in a that he his for with it was is on as not they be all i my you your their them unto upon which from by this were are have had who will shall but so at an or there then when me him her we us our".split(" "));
+  const enWordsOf = (t) => (String(t || "").toLowerCase().match(/[a-z]+/g) || []).filter((w) => w.length > 1 && !LINK_STOPW.has(w));
+  let EN_IDX = null;
+  function enIndex(EN) {
+    if (EN_IDX) return EN_IDX;
+    const ids = [], idx = new Map();
+    for (const [s, chs] of Object.entries(EN)) (chs || []).forEach((vs, ci) => (vs || []).forEach((t, vi) => {
+      const ws = enWordsOf(t), id = ids.length; ids.push([s, ci + 1, vi + 1, ws]);
+      for (const w of new Set(ws)) { let l = idx.get(w); if (!l) idx.set(w, (l = [])); l.push(id); }
+    }));
+    return (EN_IDX = { ids, idx });
+  }
+  function looseEnglish(EN, q, max) {
+    const { ids, idx } = enIndex(EN);
+    return looseWords(q, (w) => new Set(idx.get(w) || []), ids.length, (id) => ({ s: ids[id][0], c: ids[id][1], v: ids[id][2] }), (id) => ids[id][3], max);
+  }
   /* names in a dvar Torah's English (Ashkenazi and Sephardi spellings) → the sefer */
   const EN_SEFER = {
     bereishis: "genesis", bereshis: "genesis", breishis: "genesis", breishit: "genesis", bereishit: "genesis", bereshit: "genesis", beraishis: "genesis", braishis: "genesis",
@@ -5624,6 +5703,9 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       dropLinks(hit);
     };
     $(".dv-unlink", tools).addEventListener("click", unlinkSel);
+    // (the whole dvar Torah read for sources with nothing taken off — for the suggestions; once for each text)
+    let allMemo = null;
+    const allFound = async (text) => { if (allMemo && allMemo.t === text) return allMemo.r; const r = await findSources(text, { s: sef.value || null, ps: ptags }); allMemo = { t: text, r }; return r; };
     const openPicker = (a, b, pre = {}) => {
       // (the meforash the words are of — named in them, or just before them in the paragraph — is the one offered first)
       if (!pre.k && !pre.cid) {
@@ -5641,7 +5723,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       const commsOf = (s) => COMMENTARIES.filter((cm) => (INDEX.comm[cm.id] || []).includes(s));
       const introsOf = (s) => COMMENTARIES.filter((cm) => cm.introDir && INDEX.intros && (INDEX.intros[cm.id] || []).includes(s));
       let seq = 0;
-      showSheet();
+      const pTok = showSheet();
       // the perek and pasuk boxes are read as they are typed; only what is shown under them is redrawn
       const readCV = () => { const ci = $(".dvp-c", panel), vi = $(".dvp-v", panel); if (ci) P.c = numOf(ci.value) || null; if (vi) P.v = numOf(vi.value) || null; };
       /* another dvar Torah (the owner, 13 Dec 2026: "add ability to link text in a dvar Torah to another dvar Torah, with
@@ -5687,30 +5769,123 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
         $(".dvp-s", panel).value = P.s; if ($(".dvp-m", panel)) $(".dvp-m", panel).value = P.cid;
         drawShow(); suggest();
       };
-      /* suggestions (the owner, 17 Dec 2026: "improve systems for suggested link when linking by hand"): the pesukim with the
-         words selected — this sefer first, near the dvar Torah's own sources; for a meforash, its comments with them in
-         this sefer. Tap one to see it whole, then Confirm link. */
-      let sugSeq = 0;
-      const suggest = async () => {
-        const box = $(".dvp-sugg", panel); if (!box || (P.k !== "p" && P.k !== "c")) { if (box) box.innerHTML = ""; return; }
-        const my = ++sugSeq, words = heTokens(t.slice(a, b)).map((x) => x.w).filter((w) => w.length > 1);
-        if (words.length < 2) { box.innerHTML = ""; return; }
-        const q = " " + words.map(SKEL).join(" ") + " ", out = [];
-        const ctx = src.filter((x) => x.s && x.c).map((x) => [x.s, x.c, x.v || 1]);
-        const near = (s2, c2, v2) => ctx.reduce((m2, [s3, c3, v3]) => Math.min(m2, s3 === s2 ? Math.abs(c3 - c2) * 40 + Math.abs(v3 - v2) : 9999), 9999);
-        if (P.k === "p") {
-          const HE = await fetchJSON("data/search/he.json").catch(() => null); if (!HE || my !== sugSeq) return;
-          const HS = heSkel(HE);
-          for (const [s2, chs] of Object.entries(HS)) chs.forEach((vs, ci) => vs.forEach((w, vi) => { if ((" " + w.join(" ") + " ").includes(q)) out.push({ k: "p", s: s2, c: ci + 1, v: vi + 1, sc: (s2 === P.s ? 0 : 5000) + near(s2, ci + 1, vi + 1) }); }));
-        } else {
-          if (!(INDEX.comm[P.cid] || []).includes(P.s)) { box.innerHTML = ""; return; }
-          const D = await loadComm(P.cid, P.s).catch(() => null); if (!D || my !== sugSeq) return;
-          D.forEach((vs, ci) => (vs || []).forEach((list, vi) => (list || []).forEach((h, i) => { const sk = " " + heTokens(htmlToText(h)).map((x) => SKEL(x.w)).join(" ") + " "; if (sk.includes(q)) out.push({ k: "c", s: P.s, c: ci + 1, v: vi + 1, i, sc: near(P.s, ci + 1, vi + 1), dh: htmlToText(commParts(h, "").heDH).trim() }); })));
+      /* what the words most likely are (the owner, 17 Dec 2026: "improve systems for suggested link when linking by hand";
+         21 Dec 2026: "When linking brackets, the suggested link should be far better than it currently is, also in
+         general"): worked out once, best first, each with why —
+           • what the whole dvar Torah, read again with nothing taken off, finds in these words: a reference, a pasuk
+             quoted, a meforash's words;
+           • the words themselves: "שם" (or a perek and pasuk alone) after the last link before them; a meforash named
+             in them (or just before them) — his comment on that pasuk, by its ד"ה if they give one;
+           • the words quoted, loosely: pesukim (or the meforash's comments) with most of them, in order — the
+             dvar Torah's own sefer and parshiot, and the pesukim near its links, first.
+         The best goes into the boxes (Link is ready) unless you have chosen something already; the rest are under them. */
+      let G = null, touched = false, sugSeq = 0;
+      const gKey = (g) => (g.k === "c" ? `c:${g.cid}:${g.s}:${g.c}:${g.v}:${g.i}` : `p:${g.s}:${g.c}:${g.v}`);
+      const curKey = () => (P.k === "c" ? `c:${P.cid}:${P.s}:${P.c}:${P.v}:${P.i}` : P.k === "p" ? `p:${P.s}:${P.c}:${P.v}` : "");
+      const gLabel = (g) => (g.k === "c" ? `${cmHe(commMeta(g.cid) || {}, g.s)} · ${refHe(g.s, g.c, g.v)}` : refHe(g.s, g.c, g.v));
+      const linkGuesses = async () => {
+        const sel = t.slice(a, b), out = new Map();
+        const add = (g) => { if (!g.s || !g.c || !g.v || (g.k === "c" && (g.i == null || !g.cid))) return; const k = gKey(g), o = out.get(k); if (!o || g.sc < o.sc) out.set(k, Object.assign({}, g, { key: k })); };
+        const ctxSrc = src.filter((x) => x.s && x.c && (x.k === "p" || x.k === "c"));
+        const near = (s2, c2, v2) => ctxSrc.reduce((m2, x) => Math.min(m2, x.s === s2 ? Math.abs(x.c - c2) * 40 + Math.abs((x.v || 1) - v2) : 9999), 9999);
+        const ctxP = ptags.map((x) => parshaById(String(x).split(":")[0])).filter(Boolean);
+        const inCtx = (s2, c2, v2) => ctxP.some((p) => { const [ps, c1, v1, c3, v3] = p.range; return ps === s2 && (c2 > c1 || (c2 === c1 && v2 >= v1)) && (c2 < c3 || (c2 === c3 && v2 <= v3)); });
+        const home = sef.value || (ctxP[0] && ctxP[0].range[0]) || null;
+        const place = (s2, c2, v2) => (inCtx(s2, c2, v2) ? 0 : s2 === home ? 1 : 3) + Math.min(2, near(s2, c2, v2) / 200);
+        const pick = (x) => (x.k === "c" ? { k: "c", cid: x.cid, s: x.s, c: x.c, v: x.v, i: x.i } : { k: "p", s: x.s, c: x.c, v: x.v || 1 });
+        // 1. the whole dvar Torah read again
+        let all = null; try { all = await allFound(t); } catch {}
+        for (const x of (all && all.src) || []) {
+          if (!(x.a < b && a < x.b) || !(x.k === "p" || x.k === "c") || !x.s || !x.c) continue;
+          const ov = (Math.min(b, x.b) - Math.max(a, x.a)) / Math.max(1, b - a);
+          add(Object.assign(pick(x), { sc: 2 - ov, why: x.k === "c" ? "his words, quoted here" : x.qt || x.quote ? "its words, quoted here" : "the reference in these words", strong: ov >= 0.35 }));
+          if (x.k === "p" && !x.v && x.c) add({ k: "p", s: x.s, c: x.c, v: 1, sc: 3, why: "the perek these words name — its first pasuk", strong: false });
         }
-        if (my !== sugSeq) return;
-        out.sort((x, y) => x.sc - y.sc);
-        box.innerHTML = out.length ? `<p class="dv-note" dir="ltr">${out.length > 1 ? "Have these words — tap one to see it" : "Has these words — tap to see it"}</p><div class="dvp-sugs">${out.slice(0, 8).map((x) => `<button type="button" class="dvp-sug" data-sug="${x.k}:${x.s}:${x.c}:${x.v}:${x.i || 0}"><b>${esc(refHe(x.s, x.c, x.v))}</b>${x.dh ? ` <span>${esc(x.dh.slice(0, 40))}</span>` : ""}</button>`).join("")}</div>` : "";
+        // 2. the words themselves: שם, a perek and pasuk alone, a meforash, ד"ה
+        const prev = src.filter((x) => x.b <= a && x.s && x.c && (x.k === "p" || x.k === "c")).sort((x, y) => y.b - x.b)[0];
+        if (prev && (/(^|[\s(\[])שם(?=[\s,.:)\]]|$)/.test(sel) || /^\s*[(\[]?\s*(?:פרק\s*|פסוק\s*)?[א-ת]{1,3}["'״׳]?[א-ת]?\s*(?:[,:]\s*[א-ת]{1,3}["'״׳]?[א-ת]?)?\s*[)\]]?\s*$/.test(sel))) {
+          const lead = `(${refHe(prev.s, prev.c, prev.v || 1)}) `, bare = !/שם/.test(sel) && !/[(\[]/.test(sel) ? `(שם ${sel.trim()})` : sel;
+          let r = null; try { r = await findSources(lead + bare, { s: prev.s }); } catch {}
+          for (const x of (r && r.src) || []) if (x.a >= lead.length - 1 && x.s && x.c && (x.k === "p" || x.k === "c")) add(Object.assign(pick(x), { sc: 1.5, why: /שם/.test(sel) ? `“שם” — after ${refHe(prev.s, prev.c, prev.v || 1)}` : `named here — in ${refHe(prev.s, prev.c)}, as the link before`, strong: true }));
+          if (!r || !(r.src || []).some((x) => x.a >= lead.length - 1)) {
+            // (a perek and pasuk alone: in the sefer of the link before)
+            const m2 = /([א-ת]{1,3}["'״׳]?[א-ת]?)\s*[,:]\s*([א-ת]{1,3}["'״׳]?[א-ת]?)/.exec(sel), m1 = /^\s*[(\[]?\s*(?:שם\s*,?\s*)?(?:פסוק\s*)?([א-ת]{1,3}["'״׳]?[א-ת]?)\s*[)\]]?\s*$/.exec(sel);
+            const bk = book(prev.s);
+            if (m2) { const c2 = parseGematria(m2[1]), v2 = parseGematria(m2[2]); if (c2 >= 1 && c2 <= bk.verses.length && v2 >= 1 && v2 <= bk.verses[c2 - 1]) add({ k: "p", s: prev.s, c: c2, v: v2, sc: 1.6, why: `in ${bk.en}, as the link before`, strong: true }); }
+            else if (m1) { const v2 = parseGematria(m1[1]); if (v2 >= 1 && v2 <= bk.verses[prev.c - 1]) add({ k: "p", s: prev.s, c: prev.c, v: v2, sc: 1.6, why: `pasuk ${v2} of the perek before`, strong: true }); }
+          }
+        }
+        let cid = null;
+        for (const [id, re] of MEF_NAMES) { if (id === "midrash" || !COMMENTARIES.some((cm) => cm.id === id)) continue; re.lastIndex = 0; const m3 = re.exec(sel); if (m3 && (/[A-Za-z]/.test(m3[0]) || mefWhole(sel, m3.index, m3.index + m3[0].length))) { cid = id; break; } }
+        if (!cid) {                          // (named just before the words, in their paragraph — in English too)
+          const from = Math.max(0, t.lastIndexOf("\n", a - 1) + 1, a - 160), part = t.slice(from, a); let best = null;
+          for (const [id, re] of MEF_NAMES) { if (id === "midrash" || !COMMENTARIES.some((cm) => cm.id === id)) continue; re.lastIndex = 0; let m4; while ((m4 = re.exec(part))) if ((/[A-Za-z]/.test(m4[0]) || mefWhole(part, m4.index, m4.index + m4[0].length)) && (!best || m4.index > best.at)) best = { id, at: m4.index }; }
+          if (best) cid = best.id;
+        }
+        cid = cid || pre.cid || null;
+        const dhM = /(?:ב?ד["״'׳]ה|s\.\s?v\.)\s*["“„']?([^)\]”"\n]{2,60})/i.exec(sel);
+        if (cid) {
+          const found = [...out.values()].filter((g) => g.k === "p").sort((x, y) => x.sc - y.sc)[0];
+          const base = found || (prev ? { s: prev.s, c: prev.c, v: prev.v || 1 } : P.s && P.c && P.v ? { s: P.s, c: P.c, v: P.v } : null);
+          if (base && (INDEX.comm[cid] || []).includes(base.s)) {
+            const D = await loadComm(cid, base.s).catch(() => null); const list = D ? at(D, base.c, base.v) : [];
+            const nm = (commMeta(cid) || {}).en || cid;
+            if (dhM && list.length) {
+              const q = heTokens(dhM[1]).map((x) => SKEL(x.w));
+              list.forEach((h, i) => { const dh = htmlToText(commParts(h, "").heDH || "") || htmlToText(h).split(/\s+/).slice(0, 8).join(" "); const { n } = lcsSk(q, heTokens(dh).map((x) => SKEL(x.w))); const cov = q.length ? n / q.length : 0;
+                if (cov >= 0.5) add({ k: "c", cid, s: base.s, c: base.c, v: base.v, i, sc: 1.2 + (1 - cov) + i * 0.01, why: `${nm}, ד"ה ${dh.replace(/[.:,]+$/, "").slice(0, 28)}`, strong: cov >= 0.75 }); });
+            }
+            const gsc = found ? 2.5 : prev ? 3.6 : 7;          // (his comments on a pasuk only guessed at: after the words' own matches)
+            list.forEach((h, i) => add({ k: "c", cid, s: base.s, c: base.c, v: base.v, i, sc: gsc + i * 0.05 + (list.length > 1 ? 0.5 : 0), why: `${nm} on ${refEn(base.s, base.c, base.v)}${list.length > 1 ? ` — comment ${i + 1} of ${list.length}` : ""}`, strong: list.length === 1 && !!found }));
+          }
+        }
+        // 3. the words quoted, loosely
+        // (אלקים, as G-d's name is written in a dvar Torah, is אלהים in the pasuk)
+        const toks = heTokens(sel).map((x) => x.w.replace(/^([והבלמכש]{0,2})אלק(?=י|ה)/, "$1אלה")).filter((w) => w.length > 1 && !ETC.has(w) && !/^(שם|פרק|פסוק|ד"?ה)$/.test(w));
+        if (toks.length >= 2) {
+          const q = toks.map(SKEL);
+          const HE = await fetchJSON("data/search/he.json").catch(() => null);
+          if (HE) for (const h of loosePesukim(HE, q, 14)) add({ k: "p", s: h.s, c: h.c, v: h.v, sc: 4 + (1 - h.cov) * 6 + (h.run === q.length ? -1 : 0) + place(h.s, h.c, h.v), why: h.cov >= 0.999 ? (h.run === q.length ? "has these words" : "has all these words") : `has ${h.n} of these ${q.length} words`, strong: h.cov >= 0.85 && q.length >= 3 });
+          // a meforash's words: the one named (or the one just before), those this dvar Torah links to, Rashi and the Ramban
+          const bestP = [...out.values()].filter((g) => g.k === "p").reduce((m5, g) => Math.min(m5, g.sc), 99);
+          const cids = cid ? [cid] : [];
+          if (q.length >= 3 && bestP > 4.5) for (const id of [...ctxSrc.filter((x) => x.k === "c").map((x) => x.cid), "rashi", "ramban"]) if (!cids.includes(id)) cids.push(id);
+          for (const id of cids.slice(0, 4)) {
+            const sefs = [...new Set([home, P.s, ...ctxSrc.map((x) => x.s)].filter((x) => x && (INDEX.comm[id] || []).includes(x)))].slice(0, 2);
+            for (const s2 of sefs) {
+              const D = await loadComm(id, s2).catch(() => null); if (!D) continue;
+              for (const h of looseComments(id, s2, D, q, 6)) add({ k: "c", cid: id, s: s2, c: h.c, v: h.v, i: h.i, sc: 3.5 + (id === cid ? 0 : 1) + (1 - h.cov) * 6 + (h.run >= Math.min(q.length, 4) ? -0.5 : 0) + place(s2, h.c, h.v), why: `${(commMeta(id) || {}).en || id} — ${h.cov >= 0.999 ? "has these words" : `has ${h.n} of these ${q.length} words`}`, strong: h.cov >= 0.85 && q.length >= 3 && (id === cid || h.run >= 4) });
+            }
+          }
+        } else if (!HE_CHAR.test(sel)) {
+          const q = enWordsOf(sel);
+          if (q.length >= 3) {
+            const EN = await fetchJSON("data/search/en.json").catch(() => null);
+            if (EN) for (const h of looseEnglish(EN, q, 8)) add({ k: "p", s: h.s, c: h.c, v: h.v, sc: 5 + (1 - h.cov) * 6 + place(h.s, h.c, h.v), why: h.cov >= 0.999 ? "its English has these words" : `its English has ${h.n} of these ${q.length} words`, strong: h.cov >= 0.999 && q.length >= 3 });
+          }
+        }
+        return [...out.values()].sort((x, y) => x.sc - y.sc).slice(0, 8);
       };
+      const suggest = () => {
+        const box = $(".dvp-sugg", panel); if (!box) return;
+        if (P.k !== "p" && P.k !== "c") { box.innerHTML = ""; return; }
+        if (G == null) { box.innerHTML = `<p class="dv-note" dir="ltr">Looking for what these words are…</p>`; return; }
+        const list = G;
+        box.innerHTML = list.length ? `<p class="dv-note" dir="ltr">${P.why ? `Suggested: <b>${esc(P.why)}</b>. Others — tap one to see it` : list.length > 1 ? "Most likely — tap one to see it" : "Most likely — tap to see it"}</p><div class="dvp-sugs">${list.slice(0, 7).map((g) => `<button type="button" class="dvp-sug${g.key === curKey() ? " on" : ""}" data-sug="${g.k}:${g.s}:${g.c}:${g.v}:${g.i == null ? 0 : g.i}:${g.cid || ""}" title="${esc(g.why)}"><b>${esc(gLabel(g))}</b> <span dir="ltr">${esc(g.why)}</span></button>`).join("")}</div>` : "";
+      };
+      (async () => {
+        const my = ++sugSeq; let g = []; try { g = await linkGuesses(); } catch (e) { g = []; try { console.warn("link suggestions:", e); } catch {} }
+        G = g;
+        if (my !== sugSeq || !sheetLive(pTok) || !(P.k === "p" || P.k === "c")) return;
+        const best = g[0];
+        // (the best into the boxes: when it is a good guess, and you haven't chosen anything yet — or chose only by
+        //  being in a meforash's words, or by changing an existing link to something the guess agrees with)
+        if (best && best.strong && !touched && !(pre.s && pre.c && pre.v)) {
+          Object.assign(P, { k: best.k, s: best.s, c: best.c, v: best.v, why: best.why }); if (best.k === "c") { P.cid = best.cid; P.i = best.i; } else P.i = null;
+          if (P.k === "p" || P.k === "c") { drawAll(); return; }
+        }
+        suggest();
+      })();
       const drawShow = async () => {
         const my = ++seq, show = $(".dvp-show", panel), ok = $(".dvp-ok", panel); if (!show) return;
         ok.disabled = true;
@@ -5743,6 +5918,8 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
         ok.disabled = P.i == null;
       };
       drawAll();
+      panel.addEventListener("pointerdown", (e) => { if (e.target.closest("[data-k], .dvp-s, .dvp-m, .dvp-c, .dvp-v, .dvp-c1, .dvp-dt, .dvp-q")) { touched = true; P.why = null; } }, true);
+      panel.addEventListener("keydown", () => { touched = true; P.why = null; }, true);
       panel.onclick = (e) => {
         const k = e.target.closest("[data-k]"); if (k && !k.disabled) { readCV(); P.k = k.dataset.k; P.i = null; P.key = null; drawAll(); return; }
         const dt = e.target.closest(".dvp-dt");
@@ -5757,8 +5934,8 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
         }
         const sg = e.target.closest("[data-sug]");
         if (sg) {
-          const [k, s2, c2, v2, i2] = sg.dataset.sug.split(":"), y = k === "c" ? { k: "c", cid: P.cid, s: s2, c: +c2, v: +v2, i: +i2 } : { k: "p", s: s2, c: +c2, v: +v2 };
-          srcPopup(y, { confirm: () => { Object.assign(P, { k: y.k, s: y.s, c: y.c, v: y.v }); if (y.k === "c") P.i = y.i; doLink(); } });
+          const [k, s2, c2, v2, i2, cid2] = sg.dataset.sug.split(":"), y = k === "c" ? { k: "c", cid: cid2 || P.cid, s: s2, c: +c2, v: +v2, i: +i2 } : { k: "p", s: s2, c: +c2, v: +v2 };
+          srcPopup(y, { confirm: () => { Object.assign(P, { k: y.k, s: y.s, c: y.c, v: y.v }); if (y.k === "c") { P.cid = y.cid; P.i = y.i; } doLink(); } });
           return;
         }
         if (e.target.closest(".dvp-x")) { closePanel(); return; }

@@ -2912,3 +2912,7 @@ body.split-tb.split-on .dvar-edit .dvar-top > .dv-panel:not([hidden]) { max-heig
 .dv-qgrp .dv-qall { gap: 6px; }
 .dv-qgrp .dv-qauto { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; }
 .dv-qgrp .dv-qauto input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
+/* the suggested links: where each is from, and why (the owner, 21 Dec 2026) */
+.dvp-sug { display: inline-flex; align-items: baseline; gap: 6px; text-align: start; }
+.dvp-sug span[dir="ltr"] { font-family: var(--f-ui); font-size: .76rem; color: var(--ink-3); }
+.dvp-sug.on { background: color-mix(in srgb, var(--gold) 32%, var(--card)); border-color: var(--accent); }
