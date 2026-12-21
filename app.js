@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "40bff6b629b3";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "0b90fdee31d1";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -3284,8 +3284,8 @@
   // (the site's colours: accent #7b2d26, gold #a5813b, paper #f6f1e6 / #efe7d6, card #fbf8f1, rules #ddd2bd / #e8dfcc,
   // ink #221b14 / #5a4f43 / #8a7e6f; Rashi script for the meforshim when the site uses it)
   const SHEET_CSS = `
-    .sheet-doc { font-family: "EB Garamond", "Noto Serif Hebrew", "Tanach Hebrew", Georgia, "Times New Roman", serif; font-size: 12pt; line-height: 1.5; color: #221b14; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-    .sheet-doc [dir="rtl"], .sheet-doc .he { font-family: "Noto Serif Hebrew", "Tanach Hebrew", "SBL Hebrew", "David", "Times New Roman", serif; text-align: right; }
+    .sheet-doc { font-family: "EB Garamond", "Tanach Hebrew", "Noto Serif Hebrew", Georgia, "Times New Roman", serif; font-size: 12pt; line-height: 1.5; color: #221b14; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .sheet-doc [dir="rtl"], .sheet-doc .he { font-family: "Tanach Hebrew", "Noto Serif Hebrew", "SBL Hebrew", "David", "Times New Roman", serif; text-align: right; }
     .sheet-doc h1 { font-size: 23pt; color: #7b2d26; margin: 0 0 2pt; text-align: center; font-weight: 600; }
     .sheet-doc .sub { text-align: center; color: #5a4f43; margin: 0 0 4pt; font-style: italic; }
     .sheet-doc .sub[dir="rtl"] { font-family: "Frank Ruhl Libre", "Noto Serif Hebrew", serif; font-style: normal; text-align: center; font-size: 14pt; }
@@ -3300,12 +3300,12 @@
     .sheet-doc .ref { margin: 0; padding: 4pt 10pt; background: #efe7d6; border-bottom: 0.75pt solid #ddd2bd; color: #7b2d26; font-weight: 700; font-family: "Frank Ruhl Libre", "Noto Serif Hebrew", serif; font-size: 12pt; }
     .sheet-doc .badge { display: inline-block; background: #7b2d26; color: #fff; border-radius: 9pt; padding: 0 7pt; font-size: 10pt; font-weight: 700; margin-left: 4pt; }
     .sheet-doc .comm .badge { background: #a5813b; }
-    .sheet-doc .refen { font-family: "EB Garamond", "Noto Serif Hebrew", "Tanach Hebrew", Georgia, serif; font-weight: 400; color: #8a7e6f; font-size: 10pt; }
+    .sheet-doc .refen { font-family: "EB Garamond", "Tanach Hebrew", "Noto Serif Hebrew", Georgia, serif; font-weight: 400; color: #8a7e6f; font-size: 10pt; }
     .sheet-doc .row { padding: 5pt 10pt 6pt; border-bottom: 0.5pt solid #e8dfcc; }
     .sheet-doc .row.last { border-bottom: 0; }
     .sheet-doc .row .he { font-size: 14pt; line-height: 1.7; margin: 0 0 2pt; }
     .sheet-doc .comm .row .he { font-size: 12.5pt; line-height: 1.75; text-align: justify; }
-    .sheet-doc .comm.rashi .row .he { font-family: "Noto Rashi Hebrew", "Noto Serif Hebrew", "Tanach Hebrew", serif; }
+    .sheet-doc .comm.rashi .row .he { font-family: "Noto Rashi Hebrew", "Tanach Hebrew", "Noto Serif Hebrew", serif; }
     .sheet-doc .num { display: inline-block; min-width: 13pt; text-align: center; color: #a5813b; font-family: "Frank Ruhl Libre", serif; font-weight: 700; font-size: 10.5pt; border: 0.75pt solid #a5813b; border-radius: 8pt; padding: 0 3pt; margin-left: 3pt; }
     .sheet-doc .en { color: #5a4f43; margin: 0; font-size: 11.5pt; }
     .sheet-doc .dvt { border: 0.75pt solid #ddd2bd; border-top: 2.5pt solid #7b2d26; border-radius: 8pt; background: #fbf8f1; padding: 7pt 12pt 9pt; margin: 0 0 10pt; }
@@ -12049,10 +12049,10 @@ ${d.text.slice(0, 16000)}`;
   const FONT_SAMPLE = "אבג בְּרֵאשִׁ֖ית Ab ’“—–ĀāḤḥŠšÉé";
   const FONT_FACES = {
     // the rest of what Scroll and Pages use, so no font arrives after the page is shown (and moves the text)
-    all: ['600 1em "Noto Serif Hebrew"', '500 1em "Frank Ruhl Libre"', '900 1em "Frank Ruhl Libre"', '500 1em "EB Garamond"', '600 1em "EB Garamond"',
+    all: ['600 1em "Tanach Hebrew"', '600 1em "Noto Serif Hebrew"', '500 1em "Frank Ruhl Libre"', '900 1em "Frank Ruhl Libre"', '500 1em "EB Garamond"', '600 1em "EB Garamond"',
       '400 1em "IBM Plex Sans"', '500 1em "IBM Plex Sans"', '600 1em "IBM Plex Sans"', '400 1em "IBM Plex Sans Hebrew"', '500 1em "IBM Plex Sans Hebrew"', '600 1em "Noto Rashi Hebrew"'],
     pages: ['400 1em "Noto Rashi Hebrew"', '600 1em "Noto Rashi Hebrew"', '500 1em "Frank Ruhl Libre"', '700 1em "Frank Ruhl Libre"', '400 1em "Noto Serif Hebrew"', '400 1em "EB Garamond"', 'italic 400 1em "EB Garamond"'],
-    scroll: ['400 1em "Noto Serif Hebrew"', '500 1em "Noto Serif Hebrew"', '400 1em "Frank Ruhl Libre"', '700 1em "Frank Ruhl Libre"', '400 1em "EB Garamond"', 'italic 400 1em "EB Garamond"', '400 1em "Noto Rashi Hebrew"'],
+    scroll: ['400 1em "Tanach Hebrew"', '500 1em "Tanach Hebrew"', '400 1em "Noto Serif Hebrew"', '500 1em "Noto Serif Hebrew"', '400 1em "Frank Ruhl Libre"', '700 1em "Frank Ruhl Libre"', '400 1em "EB Garamond"', 'italic 400 1em "EB Garamond"', '400 1em "Noto Rashi Hebrew"'],
   };
   const fontsAsked = new Set();
   function fontsLoaded(kind) {
