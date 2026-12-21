@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "2583eba296f7";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "32d03ee3f8a9";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -30,7 +30,7 @@
     { id: "kliyakar", he: "כלי יקר", heIntro: "הקדמת כלי יקר", en: "Kli Yakar", dir: "data/kliyakar/", enDir: "data/kliyakar-en/", introDir: "data/kliyakar-intro/", note: "Torah" },
     { id: "orhachaim", he: "אור החיים", heIntro: "הקדמת אור החיים", en: "Or HaChaim", dir: "data/orhachaim/", enDir: "data/orhachaim-en/", introDir: "data/orhachaim-intro/", enSrc: "Munk", note: "Torah" },
     { id: "beishalevi", he: "בית הלוי", heIntro: "הקדמת בית הלוי", en: "Beit HaLevi", dir: "data/beishalevi/", enDir: "data/beishalevi-en/", introDir: "data/beishalevi-intro/", note: "Bereshit and Shemot" },
-    { id: "malbim", he: "מלבי״ם", en: "Malbim", dir: "data/malbim/", enDir: "data/malbim-en/", note: "Torah" },
+    { id: "malbim", he: "מלבי״ם", heIntro: "הקדמת המלבי״ם", en: "Malbim", dir: "data/malbim/", enDir: "data/malbim-en/", introDir: "data/malbim-intro/", note: "Torah, Nevi'im and Ketuvim (Biur HaMilot and Biur HaInyan)" },
     { id: "guraryeh", he: "גור אריה", en: "Gur Aryeh (Maharal)", dir: "data/guraryeh/", enDir: "data/guraryeh-en/", note: "Torah — the Maharal on Rashi" },
     // (Dec 2026, from Sefaria: the rest of the Mikraot Gedolot — Chizkuni, the Baal HaTurim printed there (Kitzur Ba'al
     // HaTurim), Radak, Ralbag, Abarbanel)
@@ -7900,6 +7900,8 @@ ${d.text.slice(0, 16000)}`;
     ralbag: "Mike Feuer · Sefaria Community Translation", abarbanel: "Sefaria Community Translation · Metsudah · D. E. Cohen",
   };
   const enSrcFor = (cid, s) => cid === "midrash" ? (/רבה$/.test((midT(s) || [""])[0]) ? "The Sefaria Midrash Rabbah, 2022 (CC-BY)" : "Sefaria Community Translation · Mike Feuer")
+    : cid === "malbim" && s === "job" ? "Jeremy I. Pfeffer, Malbim's Job (Ktav, 2003)"
+    : cid === "malbim" && book(s).section !== "torah" ? "Mike Feuer (Jerusalem Anthology) · Matan · Sefaria Community Translation"
     : cid !== "ibnezra" ? EN_SRC[cid]
     : book(s).section === "torah" ? "H. Norman Strickman & Arthur M. Silver (some comments Jay F. Shachter)"
     : s === "isaiah" ? "M. Friedländer" : "Sefaria Community Translation · Metsudah · Mike Feuer · Wikisource";
