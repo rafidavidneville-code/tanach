@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "5a91f031232b";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "0b0b39ba807f";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -9129,7 +9129,8 @@ ${d.text.slice(0, 16000)}`;
       if (settings.haftarah && b.section === "torah") {
         // a parsha ends here → its haftarah follows (full in parsha view, a card in the sefer)
         const ending = INDEX.parshiot.find((p) => p.range[0] === slug && p.range[3] === c && p.range[4] === v);
-        const full = !!ending && !haftClosed.has(ending.id);   // shown unless you folded it
+        // (closed until you open it — or go to it — the owner, 21 Dec 2026: "all haftarah are closed by default")
+        const full = !!ending && !!(readerState && readerState.haftFull && readerState.haftFull.has(ending.id)) && !haftClosed.has(ending.id);
         if (ending && (!isParsha || ending === r.p)) rows += `<section class="haftarah ${full ? "full" : "card"}" id="haft-${ending.id}" data-p="${ending.id}"></section>`;
       }
     }
@@ -12401,10 +12402,24 @@ ${d.text.slice(0, 16000)}`;
       if (e && e !== app && app.contains(e)) { el = e; break; }
     }
     if (!el) return () => {};
-    const y0 = el.getBoundingClientRect().top;
+    /* (the owner, 21 Dec 2026: "changing size of split screen jumps it up and down"): the line itself — the letter at
+       the top of what's seen, wherever its paragraph now wraps — is put back at the same height; the block, if not */
+    let ch = null;
+    for (const fx of [0.3, 0.5, 0.15]) {
+      const x = Math.round(ar.left + Math.max(10, ar.width * fx)), y = Math.round(top + 14);
+      let n = null, o = 0;
+      if (document.caretPositionFromPoint) { const cp = document.caretPositionFromPoint(x, y); if (cp) { n = cp.offsetNode; o = cp.offset; } }
+      else if (document.caretRangeFromPoint) { const cr = document.caretRangeFromPoint(x, y); if (cr) { n = cr.startContainer; o = cr.startOffset; } }
+      if (n && n.nodeType === 3 && app.contains(n) && n.data.length) { ch = [n, Math.min(o, n.data.length - 1)]; break; }
+    }
+    const rectOf = () => {
+      if (ch && ch[0].isConnected && ch[1] < ch[0].data.length) { const r = document.createRange(); r.setStart(ch[0], ch[1]); r.setEnd(ch[0], ch[1] + 1); const b = r.getClientRects()[0]; if (b) return b.top; }
+      return null;
+    };
+    const c0 = rectOf(), y0 = el.getBoundingClientRect().top;
     return () => requestAnimationFrame(() => requestAnimationFrame(() => {
-      if (!el.isConnected) return;
-      const d = el.getBoundingClientRect().top - y0;
+      const c1 = c0 != null ? rectOf() : null;
+      const d = c1 != null ? c1 - c0 : el.isConnected ? el.getBoundingClientRect().top - y0 : 0;
       if (Math.abs(d) > 1) window.scrollBy(0, d);
     }));
   }
