@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "7fc6e452fda7";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "52998b47dbc7";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -5323,6 +5323,14 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     ed.addEventListener("focus", () => caretSoon(true));
     ed.addEventListener("blur", () => { caretEl.hidden = true; });
     window.addEventListener("resize", function caretFit() { if (!caretEl.isConnected) { window.removeEventListener("resize", caretFit); return; } caretSoon(); });
+    /* the page's width changes without the window's — split screen opened or closed, its divider dragged, full ⇄ half:
+       the cursor drawn again where the words now wrap (the owner, 21 Dec 2026: "Cursor changes line when changing from
+       full screen to split or changes size") */
+    if (window.ResizeObserver) {
+      const caretRo = new ResizeObserver(() => { if (!caretEl.isConnected) { caretRo.disconnect(); return; } caretSoon(); });
+      caretRo.observe(ed); if (caretEl.parentElement && caretEl.parentElement !== ed) caretRo.observe(caretEl.parentElement);
+    }
+    if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener("loadingdone", () => { if (caretEl.isConnected) caretSoon(); });
     document.addEventListener("selectionchange", function keepRange() {
       if (!document.body.contains(ed)) { document.removeEventListener("selectionchange", keepRange); return; }
       caretSoon(true);
@@ -12700,6 +12708,17 @@ ${d.text.slice(0, 16000)}`;
   function holdPlace() {
     const app = $("#app"); if (!app) return () => {};
     const top = (parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0) + 6;
+    /* writing: the line the cursor is on stays where it is on the screen (the owner, 21 Dec 2026: "Cursor changes line
+       when changing from full screen to split or changes size") */
+    const ae = document.activeElement, sl = getSelection();
+    if (ae && ae.isContentEditable && app.contains(ae) && sl.rangeCount && ae.contains(sl.anchorNode)) {
+      const cr = sl.getRangeAt(0).cloneRange(); cr.collapse(!sl.isCollapsed && sl.focusNode === sl.anchorNode && sl.focusOffset < sl.anchorOffset);
+      const at = () => { const rs = cr.getClientRects(); const b = rs.length ? rs[0] : cr.getBoundingClientRect(); return b && (b.height || b.top) ? b.top : null; };
+      const y0 = at();
+      if (y0 != null && y0 > top && y0 < innerHeight - 20) return () => requestAnimationFrame(() => requestAnimationFrame(() => {
+        const y1 = at(); if (y1 != null && Math.abs(y1 - y0) > 1) window.scrollBy(0, y1 - y0);
+      }));
+    }
     const ar = app.getBoundingClientRect();
     let el = null;
     for (const fx of [0.3, 0.5, 0.15]) {
