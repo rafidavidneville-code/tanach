@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "0b0b39ba807f";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "2583eba296f7";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -12367,17 +12367,19 @@ ${d.text.slice(0, 16000)}`;
     });
     const up = () => {
       if (!on) return; on = false; cancelAnimationFrame(raf); raf = 0;
-      const back = holdMain();
+      const back = holdMain(), api = paneApi(), paneBack = api && api.hold ? api.hold() : null;
       el.classList.remove("dragging"); el.style.width = el.style.height = SPLIT.frame.style.width = SPLIT.frame.style.height = "";
       splitSize(); saveSettings(); back();
       // (the Tanach inside laid out for its new size — it had been held at its old one: no blank side)
       try { SPLIT.frame.contentWindow.dispatchEvent(new Event("resize")); } catch {}
+      if (paneBack) paneBack();
     };
     drag.addEventListener("pointerup", up); drag.addEventListener("pointercancel", up);
     drag.addEventListener("keydown", (e) => {
       const d = e.key === "ArrowLeft" || e.key === "ArrowUp" ? 0.04 : e.key === "ArrowRight" || e.key === "ArrowDown" ? -0.04 : 0; if (!d) return;
       e.preventDefault(); if (narrow()) settings.splitH = Math.min(0.8, Math.max(0.25, (settings.splitH || 0.5) + d)); else settings.splitW = Math.min(0.75, Math.max(0.25, (settings.splitW || 0.45) + d));
-      splitSize(); saveSettings();
+      const back = holdMain(), api = paneApi(), paneBack = api && api.hold ? api.hold() : null;
+      splitSize(); saveSettings(); back(); if (paneBack) paneBack();
     });
     drag.tabIndex = 0;
     return el;
@@ -12391,8 +12393,12 @@ ${d.text.slice(0, 16000)}`;
      2026: "ensure that page never jumps … when changing sizes and going full screen to split screen and turning it on
      and off"): the block at the top of what's seen is noted, and put back at the same height once the page is laid out
      again */
-  function holdMain() {
-    const app = $("#app"); if (!app || PANE) return () => {};
+  function holdMain() { return PANE ? () => {} : holdPlace(); }
+  /* (and the pane's own place, the same way, when its size changes — full ⇄ half, dragged, top/bottom ⇄ side by side:
+     the owner, 21 Dec 2026, "when changing modes and full to half there are jumps; also jumps changing size on the other
+     half") */
+  function holdPlace() {
+    const app = $("#app"); if (!app) return () => {};
     const top = (parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0) + 6;
     const ar = app.getBoundingClientRect();
     let el = null;
@@ -12526,8 +12532,10 @@ ${d.text.slice(0, 16000)}`;
   let paneBefore = null;
   function paneFull(on, quiet) {
     on = !!on; if (on === PANE_FULL) return;
+    const back = PG ? null : holdPlace();
     PANE_FULL = on; document.body.classList.toggle("pane-full", on); paneBtns();
     if (!quiet) try { window.parent.__tanachSplit.full(on); } catch {}
+    if (back) back();
     /* full screen is the site's regular Scroll at the same place, with minimise and close (the owner, 14 Dec 2026);
        minimised, the pane is as it was (Pages laid out again down the pane if it's in Pages) */
     // (the mode kept — Scroll stays Scroll, Pages stays Pages, laid out for its new size; the owner, 14 Dec 2026)
@@ -12592,7 +12600,7 @@ ${d.text.slice(0, 16000)}`;
     $("#paneFull").addEventListener("click", () => paneFull(true));
     $("#paneShrink").addEventListener("click", () => paneFull(false));
     $("#paneClose").addEventListener("click", () => { try { window.parent.__tanachSplit.close(); } catch {} });
-    window.__tanachPane = { go: (x) => paneGo(x), setFull: (on) => paneFull(on, true) };
+    window.__tanachPane = { go: (x) => paneGo(x), setFull: (on) => paneFull(on, true), hold: () => (PG ? () => {} : holdPlace()) };
     // a dvar Torah, a sheet, your favourites … opened from the pane open on the main page (the pane is the Tanach)
     document.addEventListener("click", (e) => {
       const a = e.target.closest('a[href^="#"]'); if (!a) return;
