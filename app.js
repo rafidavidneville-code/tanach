@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "54bf7f31027c";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "40bff6b629b3";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -104,7 +104,7 @@
   const DEFAULTS = {
     mode: "side", nikkud: true, taamim: true, theme: "paper",
     rashiScript: true, rashiEn: true, rashiOpen: false, rashiLines: false, notes: true, copyFmt: "both",
-    pasukEn: "metsudah", linkOpen: "split", maftir: true, weekday: false, haftarah: true, haftCustom: "a", petuchot: true, sedarim: true, view: "scroll", myPhrases: true, mfStrip: true, redQuotes: true, listPasuk: true, listParsha: true, listSeder: true,
+    pasukEn: "metsudah", linkOpen: "split", maftir: true, weekday: false, haftarah: true, haftCustom: "a", petuchot: true, sedarim: true, view: "scroll", qMarks: true, myPhrases: true, mfStrip: true, redQuotes: true, listPasuk: true, listParsha: true, listSeder: true,
     pg_rashi: true, pg_ibnezra: true, pg_ramban: true, pg_rashbam: true, pg_bachya: true, pg_sforno: true, pg_kliyakar: true, pg_orhachaim: true, pg_beishalevi: true, pg_malbim: true, pg_guraryeh: true, pg_midrash: true, pg_chizkuni: true, pg_baalhaturim: true, pg_radak: true, pg_ralbag: true, pg_abarbanel: true,
     pg_order: ["rashi", "ibnezra", "ramban", "rashbam", "chizkuni", "baalhaturim", "bachya", "sforno", "kliyakar", "orhachaim", "radak", "ralbag", "abarbanel", "beishalevi", "malbim", "guraryeh", "midrash"],
   };
@@ -1086,9 +1086,33 @@
     let q = qRanges(root, nodes, "qt"), nq = qRanges(root, nodes, "nq");
     const on = !rCovers(q, a, b, text);
     if (on) { q = rNorm(q.concat([[a, b]])); nq = rSub(nq, a, b); }
-    else { q = rSub(q, a, b); nq = rNorm(nq.concat(rAnd(heRuns(text, true), a, b))); }
+    else { q = rSub(q, a, b); nq = rNorm(nq.concat([[a, b]])); }
     setQuotes(root, q, nq); return on;
   }
+  /* the words between quotation marks — “…”, and "…" standing apart from the words around them (not the ״ of רש"י) —
+     as ranges of the text, without the marks (the owner, 21 Dec 2026: "Add option to automatically quote all words
+     between “” quotation marks") */
+  const QM_RES = [/“([^“”\n]+)”/g, /(?<=^|[\s(\[—–\-])"([^"\n]+)"(?=$|[\s.,;:!?)\]—–\-])/g, /„([^„“”\n]+)[“”]/g];
+  function qmarkRuns(text) {
+    const out = [];
+    for (const re of QM_RES) for (const m of text.matchAll(re)) {
+      let a = m.index + 1, b = m.index + 1 + m[1].length;
+      while (a < b && /\s/.test(text[a])) a++; while (b > a && /\s/.test(text[b - 1])) b--;
+      if (b > a && /[\p{L}\p{N}]/u.test(text.slice(a, b))) out.push([a, b]);
+    }
+    return rNorm(out);
+  }
+  // every run of words in quotation marks a quote, unless one was taken off by hand (.nq) → how many were added
+  function quoteMarks(root) {
+    const { text, nodes } = richText(root), runs = qmarkRuns(text); if (!runs.length) return 0;
+    const q = qRanges(root, nodes, "qt"), nq = qRanges(root, nodes, "nq");
+    let add = runs.filter(([a, b]) => !rCovers(q, a, b, text)); for (const [a, b] of nq) add = rSub(add, a, b);
+    add = add.filter(([a, b]) => text.slice(a, b).trim()); if (!add.length) return 0;
+    setQuotes(root, rNorm(q.concat(add)), nq); return add.length;
+  }
+  /* what is quoted — a quote's words, and words in quotation marks — isn't changed by Transliterations or Replace (the
+     owner, 21 Dec 2026: "And any quoted words should not be replaced") */
+  const quotedSpans = (root) => { const { text, nodes } = richText(root); return rNorm(qRanges(root, nodes, "qt").concat(qmarkRuns(text).map(([a, b]) => [a - 1, b + 1]))); };
   const quoteAuto = () => false;      // (the Hebrew is no longer quoted by itself — a pasuk's or meforash's words are, as found; the owner, 17 Dec 2026)
   // the selection inside `root` as text offsets (null if none)
   function selOffsets(root) {
@@ -2173,14 +2197,21 @@
     if (x.k !== "c") return ref;
     const m = commMeta(x.cid); return [`${cmEn(m, x.s)} on ${ref[0]}`, `${cmHe(m, x.s)} על ${ref[1]}`];
   }
+  /* a source's label in a list: English and Hebrew, each kept whole (the Hebrew under the English when there's no room
+     beside it); a dvar Torah by its title once, "Dvar Torah · דבר תורה" before it (the owner, 21 Dec 2026: "Formatting of
+     sources tab at the bottom of dts is mucked up") */
+  function srcLabelHTML(x) {
+    if (x.k === "d") { const d = divrei.find((y) => y.id === x.id), t = d ? dvTitle(d) : "(deleted)"; return `<span class="sl-k">Dvar Torah <span class="he">דבר תורה</span></span><bdi class="sl-t" dir="${lineDir(t)}">${esc(t)}</bdi>`; }
+    const [le, lh] = srcLabel(x); return `<span class="en">${esc(le)}</span><span class="he" dir="rtl">${esc(lh)}</span>`;
+  }
   const srcFav = (x) => (x.k === "d" ? false : x.k === "c" ? isCommFav(x.cid, x.s, x.c, x.v, x.i) : x.v ? isFav(x.s, x.c, x.v) : false);
   const dvarDate = (t) => { try { return new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }); } catch { return ""; } };
   function sourcesListHTML(d) {
     const seen = new Set(), rows = [];
     (d.src || []).forEach((x, n) => { const k = srcKey(x); if (seen.has(k)) return; seen.add(k); rows.push([x, n]); });
     if (!rows.length) return `<p class="empty">No pesukim or meforshim were found in it.</p>`;
-    return rows.map(([x, n]) => { const [le, lh] = srcLabel(x); const f = srcFav(x);
-      return `<div class="dt-srow"><a href="#" class="dt-open" data-n="${n}"><span class="en">${esc(le)}</span><span class="he">${esc(lh)}</span></a>
+    return rows.map(([x, n]) => { const f = srcFav(x);
+      return `<div class="dt-srow"><a href="#" class="dt-open" data-n="${n}">${srcLabelHTML(x)}</a>
         ${x.v ? `<button type="button" class="fc-star ${f ? "on" : ""}" data-favsrc="${n}" aria-pressed="${f}" aria-label="${f ? "Remove from favourites" : "Add to favourites"}" title="${f ? "In your favourites" : "Add to favourites"}">${iconStar}</button>` : ""}</div>`; }).join("");
   }
   function wireDvarSources(root, d) {
@@ -2778,8 +2809,8 @@
       if (ed.dataset.w) return; ed.dataset.w = "1";
       wireRichEditor(ed, () => {}); ed.addEventListener("input", () => noteSave(ed));
       // its Hebrew quoted by itself (as in a dvar Torah) after a paste and when you leave it
-      ed.addEventListener("paste", () => setTimeout(() => { if (quoteAuto() && quoteHebrew(ed)) noteSave(ed); }, 0));
-      ed.addEventListener("blur", () => { if (quoteAuto() && quoteHebrew(ed)) noteSave(ed); });
+      ed.addEventListener("paste", () => setTimeout(() => { if (settings.qMarks && quoteMarks(ed)) noteSave(ed); }, 0));
+      ed.addEventListener("blur", () => { if (settings.qMarks && quoteMarks(ed)) noteSave(ed); });
     });
     const drawList = () => { $(".she-list", app).innerHTML = sh.items.map(itemHTML).join("") || `<p class="empty">Empty — add things below.</p>`; wireNotes(); };
     draw();
@@ -4014,7 +4045,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
           <h2 class="dvar-sh">Sources <span class="he">מקורות</span></h2>
           <div class="dvar-srcs">${sourcesListHTML(d)}</div>
           ${(() => { const from = divrei.filter((y) => y.id !== d.id && (y.src || []).some((x) => x.k === "d" && x.id === d.id));
-            return from.length ? `<h2 class="dvar-sh">Linked from <span class="he">מקושר מ־</span></h2><div class="dvar-srcs">${from.map((y) => `<div class="dt-srow"><a href="#dvar-${y.id}" class="dt-from"><span class="en" dir="auto">${esc(dvTitle(y))}</span><span class="he" dir="auto">${esc(dvRabbisOf(y).join(" · "))}</span></a></div>`).join("")}</div>` : ""; })()}
+            return from.length ? `<h2 class="dvar-sh">Linked from <span class="he">מקושר מ־</span></h2><div class="dvar-srcs">${from.map((y) => `<div class="dt-srow"><a href="#dvar-${y.id}" class="dt-from"><bdi class="sl-t" dir="${lineDir(dvTitle(y))}">${esc(dvTitle(y))}</bdi>${dvRabbisOf(y).length ? `<bdi class="sl-r" dir="${lineDir(dvRabbisOf(y).join(" · "))}">${esc(dvRabbisOf(y).join(" · "))}</bdi>` : ""}</a></div>`).join("")}</div>` : ""; })()}
         </article>
       </div>`;
     wireDvarSources($(".dvar", app), d);
@@ -4575,6 +4606,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     ["bold", "M:KeyB", "Bold", "מודגש", "text", '[data-cmd="bold"]'], ["italic", "M:KeyI", "Italic", "נטוי", "text", '[data-cmd="italic"]'], ["underline", "M:KeyU", "Underline", "קו תחתון", "text", '[data-cmd="underline"]'],
     ["subh", "MA:Digit2", "Subheading — again for ordinary text", "כותרת משנה", "text", ".dv-subh"],
     ["quote", "A:KeyQ", "Quote — again to take it off", "ציטוט", "text", '[data-q="sel"]'],
+    ["qall", "AS:KeyQ", "Quote everything in quotation marks “ ”", "ציטוט כל מה שבמירכאות", "text", ".dv-qall"],
     ["al-l", "MS:KeyL", "Align left", "יישור לשמאל", "para", '[data-al="l"]'], ["al-c", "MS:KeyE", "Centre", "מרכוז", "para", '[data-al="c"]'], ["al-r", "MS:KeyR", "Align right", "יישור לימין", "para", '[data-al="r"]'],
     ["ul", "MS:Digit8", "Bulleted list", "רשימה", "para", '[data-cmd="insertUnorderedList"]'], ["ol", "MS:Digit7", "Numbered list", "רשימה ממוספרת", "para", '[data-cmd="insertOrderedList"]'],
     ["ind", "M:BracketRight", "More indent", "הזחה", "para", '[data-ind="1"]'], ["outd", "M:BracketLeft", "Less indent", "פחות הזחה", "para", '[data-ind="-1"]'],
@@ -4927,9 +4959,9 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
           <div class="dv-doc">
           <div class="dv-tools" role="toolbar" aria-label="Editing">
             <div class="dv-row dv-tabrow">
-              <span class="dv-grp dv-biu" role="group" aria-label="Text"><button type="button" data-cmd="bold" aria-label="Bold" title="Bold (⌘B)"><b>B</b></button><button type="button" data-cmd="italic" aria-label="Italic" title="Italic (⌘I)"><i>I</i></button><button type="button" data-cmd="underline" aria-label="Underline" title="Underline (⌘U)"><u>U</u></button><button type="button" class="dv-subh" data-blk="h3" aria-label="Subheading" title="Subheading — bold and a little larger; again for ordinary text (⌘⌥2)">${iconHead}</button><button type="button" class="dv-q" data-q="sel" aria-label="Quote" title="Quote — red and bold; again to take it off (⌘⇧Q)">${iconQuote}</button></span>
+              <span class="dv-grp dv-biu" role="group" aria-label="Text"><button type="button" data-cmd="bold" aria-label="Bold" title="Bold (⌘B)"><b>B</b></button><button type="button" data-cmd="italic" aria-label="Italic" title="Italic (⌘I)"><i>I</i></button><button type="button" data-cmd="underline" aria-label="Underline" title="Underline (⌘U)"><u>U</u></button><button type="button" class="dv-subh" data-blk="h3" aria-label="Subheading" title="Subheading — bold and a little larger; again for ordinary text (⌘⌥2)">${iconHead}</button><button type="button" class="dv-q" data-q="sel" aria-label="Quote" title="Quote — red and bold; again to take it off (⌥Q). Everything in quotation marks: Paragraph ▾">${iconQuote}</button></span>
               <div class="dv-tabs" role="group" aria-label="More tools">
-                <button type="button" class="dv-tab" data-tab="fmt" aria-expanded="false" aria-haspopup="true" aria-label="Paragraph: alignment, lists, table, a file" title="Paragraph: alignment, lists, a table, a file">${iconPara}<span class="dv-cv">${iconCaret}</span></button>
+                <button type="button" class="dv-tab" data-tab="fmt" aria-expanded="false" aria-haspopup="true" aria-label="Paragraph: alignment, lists, table, quotes, a file" title="Paragraph: alignment, lists, a table, quotation marks, a file">${iconPara}<span class="dv-cv">${iconCaret}</span></button>
                 <button type="button" class="dv-tab" data-tab="he" aria-expanded="false" aria-haspopup="true" aria-label="Hebrew: transliterations, replace, your dictionary" title="Hebrew: transliterations, replace, your dictionary"><span class="dv-ti dv-aleph">א</span><span class="dv-cv">${iconCaret}</span></button>
                 <button type="button" class="dv-tab dv-tab-keys" data-tab="keys" aria-expanded="false" aria-haspopup="true" aria-label="Keyboard shortcuts" title="Keyboard shortcuts">${iconKeys}<span class="dv-cv">${iconCaret}</span></button>
               </div>
@@ -4942,6 +4974,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
               <span class="dv-grp" role="group" aria-label="Alignment"><button type="button" data-al="l" aria-label="Align left" title="Align left (⌘⇧L)">${iconAlL}</button><button type="button" data-al="c" aria-label="Centre" title="Centre (⌘⇧E)">${iconAlC}</button><button type="button" data-al="r" aria-label="Align right" title="Align right (⌘⇧R)">${iconAlR}</button></span>
               <span class="dv-grp" role="group" aria-label="Lists"><button type="button" data-cmd="insertUnorderedList" aria-label="Bulleted list" title="Bulleted list (⌘⇧8)">${iconUl}</button><button type="button" data-cmd="insertOrderedList" aria-label="Numbered list" title="Numbered list (⌘⇧7)">${iconOl}</button><button type="button" data-ind="-1" aria-label="Less indent" title="Less indent (⌘[)">${iconOutd}</button><button type="button" data-ind="1" aria-label="More indent" title="More indent (⌘])">${iconInd}</button></span>
               <span class="dv-grp dv-tbl" role="group" aria-label="Table"><button type="button" data-tbl="new" aria-label="Insert a table" title="Insert a table (⌘⌥T)">${iconTable}<span class="dv-bl">Table</span></button><button type="button" data-tbl="row" class="dv-intbl" title="A row below (⌘⌥↓)">＋ Row</button><button type="button" data-tbl="col" class="dv-intbl" title="A column after (⌘⌥→)">＋ Column</button><button type="button" data-tbl="delrow" class="dv-intbl" title="Take this row out">− Row</button><button type="button" data-tbl="delcol" class="dv-intbl" title="Take this column out">− Column</button><button type="button" data-tbl="del" class="dv-intbl" title="Take the table out">Remove table</button></span>
+              <span class="dv-grp dv-grp-act dv-qgrp" role="group" aria-label="Quotes"><button type="button" class="dv-act dv-qall" title="Every word between quotation marks “ ” a quote — red and bold. Quoted words are left as they are by Transliterations and Replace (⌥⇧Q)"><span class="dv-qm" aria-hidden="true">“ ”</span><span class="dv-bl">Quote all in quotation marks</span></button><label class="dv-act dv-qauto" title="As you write, paste or upload: the words between “ ” quoted by themselves"><input type="checkbox" class="dv-qautoc"${settings.qMarks ? " checked" : ""}><span>Always</span></label></span>
               <label class="dv-act dv-file" title="Word (.docx), RTF, text or a web page — added at the end, with its bold, lists and tables (⌘⇧O)">${iconUpload}<span class="dv-bl">Upload a file</span><input type="file" accept=".docx,.rtf,.txt,.md,.html,.htm,text/plain,text/rtf,text/html,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden></label>
             </div>
             <div class="dv-row dv-pane dv-keys" data-pane="keys" role="group" data-label="Shortcuts · קיצורים" hidden>${scListHTML()}</div>
@@ -5111,9 +5144,10 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     const showFound = () => {
       const t = live.text;
       const rows = src.map((x, n) => { const [le, lh] = srcLabel(x); const q = t.slice(x.a, x.b);
-        return `<div class="dt-srow${x.m ? " man" : ""}"><span class="dv-q" dir="auto">“${esc(q.slice(0, 70))}${q.length > 70 ? "…" : ""}”</span> → <span class="en">${esc(le)}</span> <span class="he">${esc(lh)}</span>${x.m ? ` <span class="dv-tag">linked by you</span>` : ""}
+        const qq = q.replace(/\s+/g, " ").trim(), qs = qq.slice(0, 70) + (qq.length > 70 ? "…" : "");
+        return `<div class="dt-srow dv-srow${x.m ? " man" : ""}"><span class="dv-q" dir="ltr">“<bdi dir="${lineDir(qs)}">${esc(qs)}</bdi>”</span><span class="dv-to"><span class="dv-arr" aria-hidden="true">→</span>${srcLabelHTML(x)}${x.m ? `<span class="dv-tag">linked by you</span>` : ""}</span>
           <button type="button" class="dv-rm" data-n="${n}" aria-label="Remove this link">✕</button></div>`; }).join("");
-      const ment = mentions.map((x, n) => `<div class="dt-srow ment"><span class="dv-q" dir="auto">“${esc(x.q)}”</span> <span class="dv-tag">${x.kind === "c" ? esc(commMeta(x.cid).en) + " — which comment?" : "which pasuk?"}</span>
+      const ment = mentions.map((x, n) => `<div class="dt-srow dv-srow ment"><span class="dv-q" dir="ltr">“<bdi dir="${lineDir(x.q)}">${esc(x.q)}</bdi>”</span> <span class="dv-tag">${x.kind === "c" ? esc(commMeta(x.cid).en) + " — which comment?" : "which pasuk?"}</span>
           <button type="button" class="dv-linkm" data-n="${n}">Link…</button></div>`).join("");
       const nS = new Set(src.map(srcKey)).size;
       const html = src.length || mentions.length ? `<div class="dv-srcs">
@@ -5184,7 +5218,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     // what each shortcut does here (the keys themselves are in SC, top of the file)
     const ACT = {
       bold: () => press('[data-cmd="bold"]'), italic: () => press('[data-cmd="italic"]'), underline: () => press('[data-cmd="underline"]'),
-      subh: () => press(".dv-subh"), quote: () => press('[data-q="sel"]'),
+      subh: () => press(".dv-subh"), quote: () => press('[data-q="sel"]'), qall: () => press(".dv-qall"),
       "al-l": () => press('[data-al="l"]'), "al-c": () => press('[data-al="c"]'), "al-r": () => press('[data-al="r"]'),
       ul: () => press('[data-cmd="insertUnorderedList"]'), ol: () => press('[data-cmd="insertOrderedList"]'),
       ind: () => press('[data-ind="1"]'), outd: () => press('[data-ind="-1"]'),
@@ -6002,7 +6036,8 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
         </div>`);
       const fIn = $(".dvr-find", panel), tIn = $(".dvr-to", panel), nEl = $(".dvr-n", panel), ok = $(".dvr-ok", panel), sugEl = $(".dvm-sug", panel), keepL = $(".dvr-keepl", panel);
       (pre ? tIn : fIn).focus();                     // (while the tap is still the user's: the iPad's keyboard comes up)
-      let T = TRANSLIT, skip = null, hits = [], out = [], cap = false, tq = 0, autoTo = true;
+      let T = TRANSLIT, skip = null, hits = [], out = [], outQ = [], cap = false, tq = 0, autoTo = true;
+      const selQ = selAB && selAB[1] > selAB[0] ? selAB.slice() : null;     // (a word you selected yourself is replaced even in a quote)
       const findTxt = () => fIn.value.replace(/\s+/g, " ").trim();
       const mark = () => {
         if (!(window.CSS && CSS.highlights && typeof Highlight !== "undefined")) return;
@@ -6018,8 +6053,9 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
         const to = tIn.value.trim();
         cap = lat && T ? capOnly(f, T) : false;
         const all = f ? placesOf(f, cap) : [];
-        hits = all.filter(([x, y]) => !(skip || []).some(([p, q]) => x < q && p < y)); out = all.filter((h) => !hits.includes(h));
-        nEl.innerHTML = !f ? `<span class="dv-note">Type a word, or select it in the text first.</span>` : hits.length ? `Found <b>${hits.length}</b> time${hits.length === 1 ? "" : "s"}${out.length ? ` <span class="dv-note">· ${out.length} more in the English of a pasuk it quotes, left as ${out.length === 1 ? "it is" : "they are"}</span>` : ""}` : `<span class="dv-note">Not found${out.length ? " (only in the English of a pasuk it quotes)" : ""}.</span>`;
+        const qsp = quotedSpans(ed), inQ = ([x, y]) => qsp.some(([p, q]) => x < q && p < y) && !(selQ && x >= selQ[0] && y <= selQ[1]);
+        hits = all.filter(([x, y]) => !(skip || []).some(([p, q]) => x < q && p < y) && !inQ([x, y])); out = all.filter((h) => !hits.includes(h) && !inQ(h)); outQ = all.filter((h) => !hits.includes(h) && inQ(h));
+        nEl.innerHTML = !f ? `<span class="dv-note">Type a word, or select it in the text first.</span>` : hits.length ? `Found <b>${hits.length}</b> time${hits.length === 1 ? "" : "s"}${out.length ? ` <span class="dv-note">· ${out.length} more in the English of a pasuk it quotes, left as ${out.length === 1 ? "it is" : "they are"}</span>` : ""}${outQ.length ? ` <span class="dv-note">· ${outQ.length} in a quote, left as ${outQ.length === 1 ? "it is" : "they are"}</span>` : ""}` : `<span class="dv-note">Not found${out.length ? " (only in the English of a pasuk it quotes)" : outQ.length ? " (only in quotes — select it there to change it)" : ""}.</span>`;
         ok.disabled = !hits.length || !to;
         ok.textContent = hits.length > 1 ? `Replace all ${hits.length}` : "Replace";
         const one = $(".dvr-one", panel); if (one) { one.hidden = hits.length < 2; one.disabled = ok.disabled; }
@@ -6151,6 +6187,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
         try { skip = await pasukEnSpans(live.text, src, qspans, sefs); } catch (e) { skip = []; }
         if (!sheetLive(tok)) return;
         live = richText(ed);
+        skip = skip.concat(quotedSpans(ed));             // (quoted words stay as they are written)
         hits = findTranslit(live.text, T, skip);
       } catch (err) {
         if (sheetLive(tok)) panel.innerHTML = `<div class="dv-pick"><p class="dv-note">Something went wrong looking for transliterations: ${esc(String((err && err.message) || err))}</p><div class="dv-btns"><button type="button" class="dvp-x">Close</button></div></div>`;
@@ -6222,7 +6259,25 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     let pasteAt = null;
     $(".dvar-edit", app).addEventListener("paste", (e) => { if (ed.contains(e.target)) { const c = caretAt(); pasteAt = c ? Math.min(c[0], c[1]) : null; } }, true);
     // quoting the Hebrew by itself: after a paste (the paste handler has put it in by then), a file, and on saving
-    const autoQ = () => false;                // (all the Hebrew isn't quoted by itself any more — only the sources' words, as they're found)
+    // (all the Hebrew isn't quoted by itself any more — only the sources' words, as they're found; but what is in
+    //  quotation marks is, if Quotes ▸ Always is on: the owner, 21 Dec 2026)
+    const qmNow = () => { const c = caretAt(), n = quoteMarks(ed); if (n && c) reselect(ed, c[0], c[1]); return n; };
+    const autoQ = () => !!(settings.qMarks && qmNow());
+    $(".dv-qall", app).addEventListener("click", () => {
+      commit(); const n = qmNow(); setTimeout(closeTab, 0);
+      if (!n) { toast(qmarkRuns(richText(ed).text).length ? "Everything in quotation marks is a quote already" : "Nothing here is in quotation marks “ ”"); return; }
+      changed(); commit(); toolState(); toast(`Quoted ${n} — in quotation marks`);
+    });
+    $(".dv-qautoc", app).addEventListener("change", (e) => {
+      settings.qMarks = e.target.checked; saveSettings();
+      if (settings.qMarks) { commit(); if (qmNow()) { changed(); commit(); toolState(); } }
+      toast(settings.qMarks ? "Words in quotation marks “ ” will be quoted by themselves" : "Words in quotation marks are left as they are");
+    });
+    // the closing mark typed: the words before it are a quote
+    ed.addEventListener("input", (e) => {
+      if (!settings.qMarks || e.isComposing || !/^insert(Text|ReplacementText)$/.test(e.inputType || "") || !/[”"“]/.test(e.data || "")) return;
+      setTimeout(() => { if (ed.isConnected && qmNow()) { changed(); toolState(); } }, 0);
+    });
     /* Hebrew pasted into an English line — "(בראשית א, א) בראשית ברא…" — is a right-to-left island of its own, so its
        bracket stays at its right (the owner, 16 Dec 2026: "the reference bracket should be rightmost still") */
     const isolatePasted = (a, b) => {

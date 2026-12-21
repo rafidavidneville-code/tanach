@@ -2867,3 +2867,45 @@ body.split-tb.split-on .dvar-edit .dvar-top > .dv-panel:not([hidden]) { max-heig
 .dvar-body :is(div:not([class]), span.dv-ln):dir(rtl) { font-family: "EB Garamond", "Noto Serif Hebrew", "Tanach Hebrew", "SBL Hebrew", serif; }
 .dv-prev { font-family: "EB Garamond", "Noto Serif Hebrew", "Tanach Hebrew", Georgia, serif; font-size: 1.04rem; line-height: 1.5; }
 .dv-prev .dv-ln:dir(rtl) { font-size: 1.05em; }
+
+/* ── the sources at a dvar Torah's foot, and in the editor (the owner, 21 Dec 2026: "Formatting of sources tab at the
+   bottom of dts is mucked up"): each label whole — the Hebrew beside the English, or under it when there's no room,
+   never both squeezed into narrow columns; a dvar Torah by its title once; a Rabbi apart from the title; in the editor
+   the words linked in their quotation marks on the first line, → what they link to under them on narrow pages ── */
+.dt-srow .dt-open, .dt-srow .dt-from { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 10px; row-gap: 0; min-width: 0; flex: 1 1 auto; color: var(--ink); text-decoration: none; }
+.dt-srow .dt-open > *, .dt-srow .dt-from > *, .dv-to > * { min-width: 0; overflow-wrap: anywhere; }
+.dt-srow .dt-open .he, .dv-to .he { flex: 0 1 auto; }
+.dt-srow .sl-k { font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); white-space: nowrap; }
+.dt-srow .sl-k .he { letter-spacing: 0; text-transform: none; font-size: .82rem; margin-inline-start: 4px; }
+.dt-srow .sl-t { font-family: var(--f-en); font-size: 1.02rem; color: var(--ink); }
+.dt-srow .sl-r { font-size: .8rem; color: var(--ink-3); }
+.dt-srow .dt-from .sl-t { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--rule); }
+.dv-srow { display: grid; grid-template-columns: minmax(0, auto) minmax(0, 1fr) auto; align-items: baseline; column-gap: 10px; }
+.dv-srow .dv-q { min-width: 0; max-width: 28ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dv-srow .dv-q bdi { unicode-bidi: isolate; }
+.dv-to { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; row-gap: 0; min-width: 0; }
+.dv-to .dv-arr { color: var(--ink-3); }
+.dv-to .dv-tag { white-space: nowrap; }
+.dv-srow > .dv-rm, .dv-srow > .dv-linkm { align-self: center; }
+.dv-srow.ment { grid-template-columns: minmax(0, auto) minmax(0, 1fr) auto; }
+@container app (max-width: 620px) {
+  .dv-srow { grid-template-columns: minmax(0, 1fr) auto; }
+  .dv-srow .dv-q { grid-column: 1; max-width: none; }
+  .dv-srow .dv-to { grid-column: 1; grid-row: 2; }
+  .dv-srow > .dv-rm, .dv-srow > .dv-linkm { grid-column: 2; grid-row: 1 / span 2; }
+}
+@media (max-width: 620px) {
+  .dv-srow { grid-template-columns: minmax(0, 1fr) auto; }
+  .dv-srow .dv-q { grid-column: 1; max-width: none; }
+  .dv-srow .dv-to { grid-column: 1; grid-row: 2; }
+  .dv-srow > .dv-rm, .dv-srow > .dv-linkm { grid-column: 2; grid-row: 1 / span 2; }
+}
+.dv-to .sl-t { font-family: inherit; font-size: inherit; }
+@container app (max-width: 620px) { .dv-srow { row-gap: 2px; } }
+@media (max-width: 620px) { .dv-srow { row-gap: 2px; } }
+
+/* ── quotation marks, in the Paragraph box: everything in “ ” a quote, now or always (the owner, 21 Dec 2026) ── */
+.dv-qm { font-family: Georgia, "Times New Roman", serif; font-weight: 700; font-size: 1.05rem; line-height: 1; letter-spacing: -.5px; color: var(--accent); }
+.dv-qgrp .dv-qall { gap: 6px; }
+.dv-qgrp .dv-qauto { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; }
+.dv-qgrp .dv-qauto input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
