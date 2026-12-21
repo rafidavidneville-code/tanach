@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "3aaa6225e484";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "64d83601dade";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -1404,7 +1404,7 @@
     ["shabbat-parah", "Shabbat Parah", "שבת פרה", "sh"], ["shabbat-hachodesh", "Shabbat HaChodesh", "שבת החודש", "sh"], ["shabbat-hagadol", "Shabbat HaGadol", "שבת הגדול", "sh"],
     ["shabbat-chazon", "Shabbat Chazon", "שבת חזון", "sh"], ["shabbat-nachamu", "Shabbat Nachamu", "שבת נחמו", "sh"], ["shabbat-rosh-chodesh", "Shabbat Rosh Chodesh", "שבת ראש חודש", "sh"],
     ["elul", "Elul", "אלול", "z"], ["aseret-yemei-teshuvah", "Aseret Yemei Teshuvah", "עשרת ימי תשובה", "z"], ["sefirah", "Sefirat HaOmer", "ספירת העומר", "z"],
-    ["three-weeks", "The Three Weeks · Nine Days", "בין המצרים · תשעת הימים", "z"],
+    ["three-weeks", "The Three Weeks · Nine Days", "בין המצרים · תשעת הימים", "z"], ["shovavim", "Shovavim", "שובבי״ם", "z"],
     ["tzom-gedaliah", "Tzom Gedaliah", "צום גדליה", "f"], ["asara-btevet", "Asara BeTevet", "עשרה בטבת", "f"], ["taanit-esther", "Taanit Esther", "תענית אסתר", "f"],
     ["taanit-bechorot", "Taanit Bechorot", "תענית בכורות", "f"], ["shiva-asar-btammuz", "Shiva Asar BeTammuz", "שבעה עשר בתמוז", "f"], ["tisha-bav", "Tisha BeAv", "תשעה באב", "f"],
   ];
@@ -1419,7 +1419,7 @@
     ["shabbat-shuva", /shabb[ao][ts] shuva|שבת שובה/i], ["shabbat-shekalim", /parsh[ae][ts] shekalim|shabb[ao][ts] shekalim|שבת שקלים|פרשת שקלים/i], ["shabbat-zachor", /parsh[ae][ts] zachor|shabb[ao][ts] zachor|שבת זכור|פרשת זכור/i],
     ["shabbat-parah", /parsh[ae][ts] parah|shabb[ao][ts] parah|שבת פרה|פרשת פרה/i], ["shabbat-hachodesh", /parsh[ae][ts] ha-?chodesh|shabb[ao][ts] ha-?chodesh|שבת החודש|פרשת החודש/i],
     ["shabbat-hagadol", /shabb[ao][ts] ha-?gadol|שבת הגדול/i], ["shabbat-chazon", /shabb[ao][ts] chazon|שבת חזון/i], ["shabbat-nachamu", /shabb[ao][ts] nachamu|שבת נחמו/i],
-    ["yom-hashoah", /yom ha-?shoah|יום השואה/i], ["yom-hazikaron", /yom ha-?zikaron|יום הזיכרון/i]];
+    ["yom-hashoah", /yom ha-?shoah|יום השואה/i], ["shovavim", /shovavim|שובבי["״]?ם/i], ["yom-hazikaron", /yom ha-?zikaron|יום הזיכרון/i]];
   // the meforshim a dvar Torah can be there to explain: the site's, and others often explained
   const MEF_EXTRA = [["onkelos", "Onkelos", "אונקלוס"], ["yonatan", "Targum Yonatan", "תרגום יונתן"], ["mizrachi", "Mizrachi", "מזרחי"], ["sifseichachamim", "Sifsei Chachamim", "שפתי חכמים"],
     ["daaszekeinim", "Daas Zekeinim", "דעת זקנים"], ["tosafot", "Tosafot (on the Torah)", "תוספות"], ["haamekdavar", "Haamek Davar (Netziv)", "העמק דבר"], ["meshechchochma", "Meshech Chochmah", "משך חכמה"],
