@@ -1,4 +1,13 @@
 /* ───────── Tokens ───────── */
+/* Hebrew letters with all their vowels and te'amim from one font (the owner, 21 Dec 2026: "Ensure that nikudim don't
+   overlap with vowels ever"). A font that has the letters but not the cantillation (IBM Plex Sans Hebrew, Frank Ruhl
+   Libre) or not the vowels either (EB Garamond, the device's own) borrows the missing marks from another font, and they
+   land on top of the vowels. "Tanach Hebrew" is Noto Serif Hebrew (SIL OFL: fonts/OFL.txt) cut down to the Hebrew block
+   and kept with the site, so it works offline too; it stands before every such font, and Hebrew in a sentence of
+   English, a quote in a dvar Torah, a box to type in, takes its letters and marks from it together. */
+@font-face { font-family: "Tanach Hebrew"; src: url("fonts/tanach-hebrew.woff2") format("woff2"); unicode-range: U+0590-05FF, U+FB1D-FB4F, U+25CC; font-weight: 100 900; font-stretch: 62.5% 100%; font-display: swap; }
+:where(input, textarea, select) { font-family: var(--f-ui); }
+
 :root {
   --paper: #f6f1e6;
   --paper-2: #efe7d6;
@@ -15,11 +24,13 @@
   --hl-edge: #c9a24f;
   --shadow: 0 1px 2px rgba(60,40,20,.06), 0 8px 28px rgba(60,40,20,.10);
 
-  --f-he: "Noto Serif Hebrew", "SBL Hebrew", "Times New Roman", serif;
-  --f-he-display: "Frank Ruhl Libre", "Noto Serif Hebrew", serif;
-  --f-rashi: "Noto Rashi Hebrew", "Noto Serif Hebrew", serif;
-  --f-en: "EB Garamond", Georgia, serif;
-  --f-ui: "IBM Plex Sans", "IBM Plex Sans Hebrew", system-ui, sans-serif;
+  /* (every stack has "Tanach Hebrew" — Noto Serif Hebrew kept with the site, for the Hebrew letters and marks only —
+     before any font that has the letters but not all the vowels and te'amim: see the @font-face below) */
+  --f-he: "Noto Serif Hebrew", "Tanach Hebrew", "SBL Hebrew", "Times New Roman", serif;
+  --f-he-display: "Frank Ruhl Libre", "Tanach Hebrew", serif;
+  --f-rashi: "Noto Rashi Hebrew", "Tanach Hebrew", serif;
+  --f-en: "EB Garamond", "Tanach Hebrew", Georgia, serif;
+  --f-ui: "IBM Plex Sans", "Tanach Hebrew", "IBM Plex Sans Hebrew", system-ui, sans-serif;
 
   /* one standard size, fitted to the screen: a little smaller on phones so more of each line fits */
   --he-size: clamp(1.38rem, 1.2rem + .7vw, 1.55rem);
@@ -1202,11 +1213,11 @@ body.home-view .hero { padding-top: 34px; }
 .dvar-body p, .dvar-body li, .dvar-body blockquote, .dv-rich p, .dv-rich li, .dv-rich div { font-family: var(--f-en); font-size: 1.12rem; line-height: 1.7; }
 /* Hebrew inside an English paragraph (a quotation, a word written in Hebrew): the site's Hebrew face, not whatever
    the device falls back to (EB Garamond has no Hebrew) */
-.dvar-body :is(p, li, blockquote, h3):dir(ltr), .dv-rich :is(p, li, div, h3):dir(ltr) { font-family: "EB Garamond", "Noto Serif Hebrew", Georgia, serif; }
+.dvar-body :is(p, li, blockquote, h3):dir(ltr), .dv-rich :is(p, li, div, h3):dir(ltr) { font-family: "EB Garamond", "Noto Serif Hebrew", "Tanach Hebrew", Georgia, serif; }
 /* a paragraph whose lines run different ways (a pasuk, its English): each line a block of its own direction */
 .dvar-body .dv-ln { display: block; }
 .dvar-body .dv-ln:dir(rtl) { font-family: var(--f-he); }
-.dvar-body .dv-ln:dir(ltr) { font-family: "EB Garamond", "Noto Serif Hebrew", Georgia, serif; }
+.dvar-body .dv-ln:dir(ltr) { font-family: "EB Garamond", "Noto Serif Hebrew", "Tanach Hebrew", Georgia, serif; }
 .dvar-body p, .dvar-body blockquote, .dv-rich p { margin: 0 0 1em; }
 .dvar-body :is(p, li, blockquote, h3):dir(rtl), .dv-rich :is(p, li, div, h3):dir(rtl) { font-family: var(--f-he); }
 /* a subheading: bold and a little larger than the text */
@@ -2441,7 +2452,7 @@ html:has(body.split-tb.split-on:not(.split-full)) { scroll-padding-bottom: calc(
 .dvar-edit .dv-doc .dv-docend { margin: 0; padding: 0; }
 @media (max-width: 600px) { .dvar-edit .dv-doc { padding: 0; } }
 /* English is in the English face wherever it is — a Hebrew paragraph's English words too (the Hebrew face only for Hebrew) */
-.dvar-body :is(p, li, blockquote, h3):dir(rtl), .dv-rich :is(p, li, div, h3):dir(rtl), .dvar-body .dv-ln:dir(rtl) { font-family: "EB Garamond", "Noto Serif Hebrew", "SBL Hebrew", serif; }
+.dvar-body :is(p, li, blockquote, h3):dir(rtl), .dv-rich :is(p, li, div, h3):dir(rtl), .dvar-body .dv-ln:dir(rtl) { font-family: "EB Garamond", "Noto Serif Hebrew", "Tanach Hebrew", "SBL Hebrew", serif; }
 #dvText :is(p, li, div, h3, td, th) { font-size: 1.12rem; }
 #dvText h3 { font-size: 1.32rem; }
 /* tables in the editor */
@@ -2702,7 +2713,7 @@ textarea.dv-title { display: block; width: 100%; box-sizing: border-box; resize:
 .dv-prev p:last-child { margin-bottom: 0; }
 .dv-prev .dp-h { font-weight: 700; color: var(--ink); font-size: .92em; margin: .15em 0 .2em; }
 .dv-prev .qt, .dv-prev .q { color: var(--accent); font-weight: 700; }
-.dv-prev p:dir(rtl), .dv-prev .dp-h:dir(rtl) { font-family: "EB Garamond", "Noto Serif Hebrew", "SBL Hebrew", serif; font-size: 1.05em; }
+.dv-prev p:dir(rtl), .dv-prev .dp-h:dir(rtl) { font-family: "EB Garamond", "Noto Serif Hebrew", "Tanach Hebrew", "SBL Hebrew", serif; font-size: 1.05em; }
 .dv-prev .dv-ln { display: block; }
 .dc-text.dv-prev { max-height: 7.4em; -webkit-mask-image: linear-gradient(to bottom, #000 72%, transparent); mask-image: linear-gradient(to bottom, #000 72%, transparent); }
 .dtp-open.dv-prev { max-height: 16em; -webkit-mask-image: linear-gradient(to bottom, #000 85%, transparent); mask-image: linear-gradient(to bottom, #000 85%, transparent); }
