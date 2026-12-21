@@ -2857,3 +2857,13 @@ body.split-tb.split-on .dvar-edit .dvar-top > .dv-panel:not([hidden]) { max-heig
 .dv-panel .dv-pick > .dv-btns:last-child { position: sticky; bottom: -12px; z-index: 2; background: var(--card); margin: 8px -14px -12px; padding: 8px 14px 10px; border-top: 1px solid var(--rule-2); }
 .cm-pop:is(.cm-editing, .cm-linking, :has(.cmp-edbar:not([hidden]))) .cmp-card { width: min(1040px, 100%); height: min(92dvh, 940px); max-height: none; }
 .cm-pop:is(.cm-editing, .cm-linking, :has(.cmp-edbar:not([hidden]))) .cmp-card .cmp-cols { flex: 1 1 auto; min-height: 0; }
+
+/* ── a dvar Torah's first lines in its own font (the owner, 21 Dec 2026: "Make sure first lines of dt are in correct
+   font"): text typed or pasted before the first paragraph (no <p> round it) or in <div> lines took the site's sans;
+   now the whole of a dvar Torah — and its first lines previewed on a card or in a popup — is set as its paragraphs are:
+   Garamond for the English, Noto Serif Hebrew for the Hebrew ── */
+.dvar-body, .dv-rich { font-family: "EB Garamond", "Noto Serif Hebrew", "Tanach Hebrew", Georgia, serif; font-size: 1.12rem; line-height: 1.7; }
+.dvar-body div:not([class]), .dvar-body .dv-ln { font-size: inherit; line-height: inherit; }
+.dvar-body :is(div:not([class]), span.dv-ln):dir(rtl) { font-family: "EB Garamond", "Noto Serif Hebrew", "Tanach Hebrew", "SBL Hebrew", serif; }
+.dv-prev { font-family: "EB Garamond", "Noto Serif Hebrew", "Tanach Hebrew", Georgia, serif; font-size: 1.04rem; line-height: 1.5; }
+.dv-prev .dv-ln:dir(rtl) { font-size: 1.05em; }
