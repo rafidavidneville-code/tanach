@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "496723fe33bb";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "8c9589baade6";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -75,6 +75,7 @@
     sheets: { list: true, id: (x) => x.id, ts: (x) => x.u || x.t || 0 },
     themes: { list: true, id: (x) => x.id, ts: (x) => x.u || x.t || 0 },
     sefarim: { list: true, id: (x) => x.id, ts: (x) => x.u || x.t || 0 },   // (sefarim you added for divrei Torah to be on)
+    rabbis: { list: true, id: (x) => x.id, ts: (x) => x.u || x.t || 0 },    // (Rabbis you made in Your tags)
     mytx: { map: true, ts: (x) => (x && x.t) || 0 },
     myhe: { map: true, ts: (x) => (x && x.t) || 0 },
     mytl: { map: true, ts: (x) => (x && x.t) || 0 },          // (your own Hebrew for transliterated words)
@@ -1478,6 +1479,8 @@
     ["siddur", "Siddur", "סידור", "t"], ["haggadah", "Haggadah", "הגדה של פסח", "t"], ["machzor", "Machzor", "מחזור", "t"], ["selichot", "Selichot", "סליחות", "t"], ["kinot", "Kinot", "קינות", "t"], ["birkat-hamazon", "Birkat HaMazon", "ברכת המזון", "t"], ["zemirot", "Zemirot", "זמירות", "t"],
   ];
   let mySf = store.get("sefarim", []);
+  let myRabbis = store.get("rabbis", []);                      // (Rabbis you made in Your tags: {id, name, t})
+  const saveMyRabbis = () => store.set("rabbis", myRabbis);
   const saveMySf = () => store.set("sefarim", mySf);
   const sfOf = (id) => { const x = SEFARIM.find((y) => y[0] === id); if (x) return { id, en: x[1], he: x[2], g: x[3] }; const u = mySf.find((y) => y.id === id); return u ? { id, en: u.en || u.he, he: u.he || u.en, g: "u", au: u.au || "" } : null; };
   const sfAll = () => SEFARIM.map(([id, en, he, g]) => ({ id, en, he, g })).concat(mySf.map((u) => ({ id: u.id, en: u.en || u.he, he: u.he || u.en, g: "u", au: u.au || "" })));
@@ -3726,7 +3729,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
         ${d.summary && d.summary.text ? `<div class="dc-text" dir="${lineDir(sum)}">${esc(sum)}</div>` : `<div class="dc-text dv-prev">${dvPreviewHTML(d, 240)}</div>`}
       </a><button type="button" class="dc-add" data-sheet-dt="${d.id}" aria-label="Add “${esc(dvTitle(d))}” to a sheet" title="Add to a sheet">＋</button></div>`;
   }
-  const dvRabbis = () => [...new Set(divrei.flatMap((d) => dvRabbisOf(d).map((r) => r.trim())).filter(Boolean))].sort((a, b) => (a === YOU) - (b === YOU) || a.localeCompare(b));
+  const dvRabbis = () => [...new Set(divrei.flatMap((d) => dvRabbisOf(d).map((r) => r.trim())).concat(myRabbis.map((x) => x.name)).filter(Boolean))].sort((a, b) => (a === YOU) - (b === YOU) || a.localeCompare(b));
   /* the divrei Torah filters — the Divrei Torah page's, and a sheet's "＋ Dvar Torah" (the owner, 12 Dec 2026: "when
      adding divrei Torah to sheet include regular divrei Torah search stuff eg tags") */
   function dvFiltersHTML(F, all, nums = true) {
@@ -3834,49 +3837,109 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     row.addEventListener("contextmenu", (e) => { if (st) e.preventDefault(); });
     row.addEventListener("click", (e) => { if (Date.now() - dropped < 400) { e.preventDefault(); e.stopPropagation(); } }, true);
   }
+  /* ── your tags, in one place (the owner, 21 Dec 2026: "Wherever you are able to add your own custom tags (eg Sefer and
+     author), pressing edit should open up a pop up, with bubbles for each type of tag at the top where you should be able
+     to edit or remove existing tags of that type or create new ones, remove all other ways of doing this"). A bubble for
+     each kind — Rabbis, topics, methods, your sefarim (with who wrote them); under it that kind's tags: rename in place
+     (in every dvar Torah), ✕ to take it off every dvar Torah, and a box to make a new one. From a dvar Torah being
+     edited, a new one is put on it as well. opts: kind (the bubble open), draft (a new one's name, typed), onNew(kind,
+     id), onRabbi(from, to), onTheme(from, to), onSefer(from, to) — to = "" when taken off. ── */
+  const TM_KINDS = [["rabbi", "Rabbis", "רבנים"], ["topic", "Topics", "נושאים"], ["method", "Methods", "דרכים"], ["sefer", "Sefarim", "ספרים"]];
   function tagManager(after, opts = {}) {
     closeDvarPopup();
-    const pop = document.createElement("div"); pop.className = "dt-pop tm-pop"; pop.setAttribute("role", "dialog"); pop.setAttribute("aria-label", "Your Rabbis, topics and methods");
-    // (You: your name for what's exported, changed here — the tag itself stays "You")
-    const rrow = (r) => r === YOU ? `<div class="dv-thm-r tm-you"><span class="tm-you-l">You</span><input type="text" class="tm-myname" value="${esc(myName())}" placeholder="Your name — in what you export" dir="auto" aria-label="Your name, for “You” in what you export" autocomplete="name"><small>${divrei.filter((y) => dvRabbisOf(y).includes(YOU)).length}</small></div>`
-      : `<div class="dv-thm-r" data-rabbi="${esc(r)}"><input type="text" value="${esc(r)}" dir="auto" aria-label="Rename ${esc(r)}"><small>${divrei.filter((y) => dvRabbisOf(y).includes(r)).length}</small><button type="button" class="dv-thm-del rb-del" aria-label="Take ${esc(r)} off every dvar Torah">✕</button></div>`;
+    let kind = opts.kind || "rabbi", draft = opts.draft || "";
+    const pop = document.createElement("div"); pop.className = "dt-pop tm-pop"; pop.setAttribute("role", "dialog"); pop.setAttribute("aria-label", "Your tags");
+    const nDv = (fn) => divrei.filter(fn).length;
+    const counts = () => ({ rabbi: dvRabbis().filter((r) => r !== YOU).length, topic: tagsSorted("topic").length, method: tagsSorted("method").length, sefer: mySf.length });
+    const rowsOf = (k) => {
+      if (k === "rabbi") {
+        const rs = dvRabbis().filter((r) => r !== YOU);
+        return `<div class="dv-thm-r tm-you"><span class="tm-you-l">You</span><input type="text" class="tm-myname" value="${esc(myName())}" placeholder="Your name — in what you export" dir="auto" aria-label="Your name, for what you export"></div>`
+          + rs.map((r) => `<div class="dv-thm-r" data-rabbi="${esc(r)}"><input type="text" class="tm-name" value="${esc(r)}" dir="auto" aria-label="Rename ${esc(r)}"><small title="Divrei Torah">${nDv((y) => dvRabbisOf(y).includes(r))}</small><button type="button" class="dv-thm-del tm-del" aria-label="Take ${esc(r)} off every dvar Torah">✕</button></div>`).join("");
+      }
+      if (k === "sefer") return mySf.slice().sort((a, b) => (a.he || a.en).localeCompare(b.he || b.en)).map((u) => `<div class="dv-thm-r tm-sf" data-sf="${u.id}"><input type="text" class="tm-name" value="${esc(u.he || u.en)}" dir="auto" aria-label="The sefer's name"><input type="text" class="tm-au" value="${esc(u.au || "")}" placeholder="המחבר · Author" dir="auto" aria-label="Who wrote it"><small title="Divrei Torah">${nDv((y) => dvSf(y).some((x) => x.id === u.id))}</small><button type="button" class="dv-thm-del tm-del" aria-label="Delete this sefer">✕</button></div>`).join("");
+      return tagsSorted(k).map((x) => `<div class="dv-thm-r" data-id="${x.id}"><input type="text" class="tm-name" value="${esc(x.name)}" dir="auto" aria-label="Rename ${esc(x.name)}"><small title="Divrei Torah">${nDv((y) => dvThemes(y).includes(x.id))}</small><button type="button" class="dv-thm-k${isTopic(x) ? " tp" : ""}" title="${isTopic(x) ? "Make it a method" : "Make it a topic"}">⇄ ${isTopic(x) ? "דרך" : "נושא"}</button><button type="button" class="dv-thm-del tm-del" aria-label="Delete ${esc(x.name)}">✕</button></div>`).join("");
+    };
+    const NEW_PH = { rabbi: "A new Rabbi…  רב חדש", topic: "A new topic…  נושא חדש", method: "A new method…  דרך חדשה", sefer: "A new sefer…  ספר חדש" };
     const draw = () => {
-      const row = (x) => `<div class="dv-thm-r" data-id="${x.id}"><input type="text" value="${esc(x.name)}" dir="auto" aria-label="Rename ${esc(x.name)}"><button type="button" class="dv-thm-k${isTopic(x) ? " tp" : ""}" title="${isTopic(x) ? "A topic — tap to make it a method" : "A method — tap to make it a topic"}">${isTopic(x) ? "Topic · נושא" : "Method · דרך"}</button><small>${divrei.filter((y) => dvThemes(y).includes(x.id)).length}</small><button type="button" class="dv-thm-del" aria-label="Delete ${esc(x.name)}">✕</button></div>`;
-      const rs = dvRabbis(); if (!rs.includes(YOU)) rs.push(YOU);
+      const n = counts(), keep = document.activeElement && pop.contains(document.activeElement) && document.activeElement.matches(".tm-in") ? $(".tm-in", pop).value : draft;
       pop.innerHTML = `<div class="dtp-card tm-card"><button type="button" class="dtp-x" aria-label="Close">${iconX}</button>
-        <div class="dv-thm-h">Your tags <span class="he">התגיות שלך</span><span class="dv-thm-n">rename in place — in every dvar Torah · ⇄ changes a topic to a method · ✕ takes it off every dvar Torah</span></div>
-        <div class="tm-g tm-rabbis"><b>Rabbis · רבנים</b>${rs.map(rrow).join("") || `<p class="dv-note">None yet.</p>`}</div>
-        <div class="tm-new"><input type="text" class="tm-in" placeholder="A new one…" dir="auto" aria-label="A new topic or method" autocomplete="off"><button type="button" class="tm-add" data-k="topic">＋ Topic</button><button type="button" class="tm-add" data-k="method">＋ Method</button></div>
-        <div class="tm-g"><b>Topics · נושאים</b>${tagsSorted("topic").map(row).join("") || `<p class="dv-note">None yet.</p>`}</div>
-        <div class="tm-g"><b>Methods · דרכים</b>${tagsSorted("method").map(row).join("") || `<p class="dv-note">None yet.</p>`}</div></div>`;
+        <div class="tm-h">Your tags <span class="he">התגיות שלך</span></div>
+        <div class="tm-kinds" role="tablist">${TM_KINDS.map(([k, en, he]) => `<button type="button" role="tab" data-k="${k}" aria-selected="${k === kind}" class="${k === kind ? "on" : ""}">${en} <span class="he">${he}</span> <small>${n[k]}</small></button>`).join("")}</div>
+        <form class="tm-new"><input type="text" class="tm-in" value="${esc(keep)}" placeholder="${NEW_PH[kind]}" dir="auto" aria-label="${NEW_PH[kind]}" autocomplete="off" enterkeyhint="done">${kind === "sefer" ? `<input type="text" class="tm-in-au" placeholder="המחבר · Author" dir="auto" aria-label="Who wrote it" autocomplete="off" enterkeyhint="done">` : ""}<button type="submit">＋ Add${opts.onNew ? " and put it on" : ""}</button></form>
+        <p class="tm-note">${kind === "sefer" ? "Your own sefarim — the name and who wrote it, changed in every dvar Torah · ✕ deletes it" : "Change a name here and it changes in every dvar Torah · ✕ takes it off every one"}${kind === "topic" || kind === "method" ? " · ⇄ makes a topic a method, or a method a topic" : ""}</p>
+        <div class="tm-list">${rowsOf(kind) || `<p class="dv-note">None yet — make one above.</p>`}</div></div>`;
     };
     draw(); document.body.append(pop);
-    const changed = () => { saveThemes(); draw(); if (after) after(); };
+    if (draft) { const inp = $(".tm-in", pop); inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+    const changed = () => { draw(); if (after) after(); };
+    const clean = (v) => (v || "").replace(/\s+/g, " ").trim();
+    // a new one
+    pop.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const name = clean($(".tm-in", pop).value); if (!name) { $(".tm-in", pop).focus(); return; }
+      let id = null;
+      if (kind === "rabbi") {
+        id = isYou(name) ? YOU : (dvRabbis().find((r) => r.toLowerCase() === name.toLowerCase()) || name);
+        if (id !== YOU && !myRabbis.some((x) => x.name === id)) { myRabbis.push({ id: "r" + Date.now().toString(36), name: id, t: Date.now() }); saveMyRabbis(); }
+      } else if (kind === "sefer") {
+        id = sfFor(name); const au = clean(($(".tm-in-au", pop) || {}).value), u = mySf.find((y) => y.id === id);
+        if (u && au) { u.au = au; u.u = Date.now(); saveMySf(); }
+        if (id && !u) { const f = sfOf(id); toast(`“${f ? f.he : name}” is already one of the sefarim`); if (opts.onNew) opts.onNew(kind, id); if (opts.draft && opts.onNew) { closeDvarPopup(); if (after) after(); } else { $(".tm-in", pop).value = ""; } return; }
+      } else { const x = themeFor(name, kind); id = x && x.id; }
+      if (!id) return;
+      draft = "";
+      toast(`“${name}” ${opts.onNew ? "made, and put on this dvar Torah" : "made"}`);
+      if (opts.onNew) opts.onNew(kind, id);
+      if (opts.draft && opts.onNew) { closeDvarPopup(); if (after) after(); return; }
+      changed(); const inp = $(".tm-in", pop); inp.value = ""; inp.focus();
+    });
+    // renamed, or a sefer's author
     pop.addEventListener("change", (e) => {
-      if (e.target.matches(".tm-myname")) { settings.myName = e.target.value.replace(/\s+/g, " ").trim(); saveSettings(); toast(settings.myName ? `“You” is “${settings.myName}” in what you export` : "No name: “You” is left out of what you export"); return; }
-      const r = e.target.closest(".dv-thm-r"); if (!r || !e.target.matches("input")) return;
+      if (e.target.matches(".tm-myname")) { settings.myName = clean(e.target.value); saveSettings(); toast(settings.myName ? `“You” is “${settings.myName}” in what you export` : "No name: “You” is left out of what you export"); if (after) after(); return; }
+      const r = e.target.closest(".dv-thm-r"); if (!r || !e.target.matches(".tm-name, .tm-au")) return;
+      const v = clean(e.target.value);
       if (r.dataset.rabbi != null) {
-        const from = r.dataset.rabbi, to = e.target.value.replace(/\s+/g, " ").trim(); if (!to || to === from) { draw(); return; }
-        const n = rabbiRename(from, to); if (opts.onRabbi) opts.onRabbi(from, to);
-        toast(`“${from}” is now “${to}” in ${n} ${n === 1 ? "dvar" : "divrei"} Torah`); draw(); if (after) after(); return;
+        const from = r.dataset.rabbi, to = isYou(v) ? YOU : v; if (!to || to === from) { draw(); return; }
+        const n = rabbiRename(from, to); myRabbis = myRabbis.filter((x) => x.name !== from); if (to !== YOU && !myRabbis.some((x) => x.name === to)) myRabbis.push({ id: "r" + Date.now().toString(36), name: to, t: Date.now() }); saveMyRabbis();
+        if (opts.onRabbi) opts.onRabbi(from, to);
+        toast(`“${from}” is now “${to}” in ${n} ${n === 1 ? "dvar" : "divrei"} Torah`); changed(); return;
       }
-      const x = themeOf(r.dataset.id), v = e.target.value.replace(/\s+/g, " ").trim(); if (!x || !v) { draw(); return; }
+      if (r.dataset.sf) {
+        const u = mySf.find((y) => y.id === r.dataset.sf); if (!u) return;
+        if (e.target.matches(".tm-au")) { if (v) u.au = v; else delete u.au; }
+        else { if (!v) { draw(); return; } if (HE_CHAR.test(v)) { u.he = v; if (!u.en || u.en === u.he) u.en = ""; } else { u.en = v; if (!u.he || u.he === u.en) u.he = ""; } }
+        u.u = Date.now(); saveMySf(); changed(); return;
+      }
+      const x = themeOf(r.dataset.id); if (!x || !v) { draw(); return; }
       const same = themes.find((y) => y !== x && y.name.toLowerCase() === v.toLowerCase() && isTopic(y) === isTopic(x));
-      if (same) { for (const y of divrei) if (y.on && y.on.th && y.on.th.includes(x.id)) y.on.th = [...new Set(y.on.th.map((id) => (id === x.id ? same.id : id)))]; themes = themes.filter((y) => y !== x); saveDivrei(); }
-      else { x.name = v; x.u = Date.now(); }
-      changed();
+      if (same) {                                              // (renamed to one you have: the two become one)
+        for (const y of divrei) if (y.on && y.on.th && y.on.th.includes(x.id)) y.on.th = [...new Set(y.on.th.map((id) => (id === x.id ? same.id : id)))];
+        themes = themes.filter((y) => y !== x); saveDivrei(); if (opts.onTheme) opts.onTheme(x.id, same.id);
+      } else { x.name = v; x.u = Date.now(); }
+      saveThemes(); changed();
     });
     pop.addEventListener("click", (e) => {
       if (e.target === pop || e.target.closest(".dtp-x")) { closeDvarPopup(); return; }
-      const add = e.target.closest(".tm-add"); if (add) { const inp = $(".tm-in", pop); if (themeFor(inp.value, add.dataset.k)) { toast(`${TAGK[add.dataset.k][0]} “${inp.value.trim()}” made`); changed(); } return; }
-      const kb = e.target.closest(".dv-thm-k"); if (kb) { const x = themeOf(kb.closest(".dv-thm-r").dataset.id); if (x) { if (isTopic(x)) delete x.k; else x.k = "topic"; x.u = Date.now(); changed(); } return; }
-      const rb = e.target.closest(".rb-del");
-      if (rb) { if (!confirmInline(rb, "Take off?")) return; const from = rb.closest(".dv-thm-r").dataset.rabbi, n = rabbiRename(from, ""); if (opts.onRabbi) opts.onRabbi(from, ""); toast(`“${from}” taken off ${n} ${n === 1 ? "dvar" : "divrei"} Torah`); draw(); if (after) after(); return; }
-      const b = e.target.closest(".dv-thm-del"); if (!b || !confirmInline(b, "Delete?")) return;
-      const id = b.closest(".dv-thm-r").dataset.id;
+      const kb = e.target.closest(".tm-kinds [data-k]"); if (kb) { kind = kb.dataset.k; draft = ""; draw(); return; }
+      const sw = e.target.closest(".dv-thm-k"); if (sw) { const x = themeOf(sw.closest(".dv-thm-r").dataset.id); if (x) { if (isTopic(x)) delete x.k; else x.k = "topic"; x.u = Date.now(); saveThemes(); changed(); } return; }
+      const del = e.target.closest(".tm-del"); if (!del) return;
+      const r = del.closest(".dv-thm-r");
+      if (r.dataset.rabbi != null) {
+        if (!confirmInline(del, "Take off?")) return;
+        const from = r.dataset.rabbi, n = rabbiRename(from, ""); myRabbis = myRabbis.filter((x) => x.name !== from); saveMyRabbis();
+        if (opts.onRabbi) opts.onRabbi(from, ""); toast(`“${from}” taken off ${n} ${n === 1 ? "dvar" : "divrei"} Torah`); changed(); return;
+      }
+      if (!confirmInline(del, "Delete?")) return;
+      if (r.dataset.sf) {
+        const id = r.dataset.sf; mySf = mySf.filter((y) => y.id !== id); saveMySf();
+        let n = 0; for (const y of divrei) if (y.on && y.on.sf && y.on.sf.some((x) => (typeof x === "string" ? x : x.id) === id)) { y.on.sf = y.on.sf.filter((x) => (typeof x === "string" ? x : x.id) !== id); y.u = Date.now(); n++; }
+        if (n) saveDivrei(); if (opts.onSefer) opts.onSefer(id, ""); changed(); return;
+      }
+      const id = r.dataset.id;
       themes = themes.filter((x) => x.id !== id);
       for (const y of divrei) if (y.on && y.on.th && y.on.th.includes(id)) y.on.th = y.on.th.filter((t) => t !== id);
-      saveDivrei(); changed();
+      saveThemes(); saveDivrei(); if (opts.onTheme) opts.onTheme(id, ""); changed();
     });
   }
   function renderDivreiPage() {
@@ -4836,7 +4899,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
           <div class="dv-meta">
             <div class="tagbox" id="dvRabbis"><span class="tb-l">Rabbis <span class="he">רבנים</span></span><span class="tb-tags"></span>
               <input type="text" class="rb-add" list="dvRabbiList" placeholder="＋ Rabbi" dir="auto" autocomplete="off" aria-label="Add a Rabbi — who said or wrote it" enterkeyhint="done">
-              <button type="button" class="dv-thman-b rb-man" title="Rename or take off a Rabbi — in every dvar Torah" aria-label="Rename or take off a Rabbi in every dvar Torah">✎</button></div>
+              <button type="button" class="dv-thman-b tm-open" data-tmk="rabbi" title="Your Rabbis — make, rename or take off (Your tags)" aria-label="Edit your Rabbis">✎</button></div>
             <datalist id="dvRabbiList">${[...dvRabbis().filter((r) => r !== YOU), YOU].map((r) => `<option value="${esc(r)}">`).join("")}</datalist>
             <div class="tagbox" id="dvParshiot"><span class="tb-l">Parsha / sefer <span class="he">פרשה / ספר</span></span><span class="tb-tags"></span>
               <select aria-label="Add a parsha or its haftarah — or, in Nach and the Sefarim Chitzonim, the sefer"><option value="">＋ פרשה או ספר</option>${parshaOptions(null, null, true)}${INDEX.sections.filter((x) => x.id !== "torah").map((sec) => `<optgroup label="${esc(sec.he)}">${ORDER.filter((sl) => book(sl).section === sec.id).map((sl) => `<option value="bk:${sl}">${esc(book(sl).he)}</option>`).join("")}</optgroup>`).join("")}</select></div>
@@ -4847,16 +4910,13 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
 </div>
             <div class="tagbox sf-tb" id="dvSf"><span class="tb-l">Sefarim <span class="he">ספרים</span></span><span class="tb-tags"></span>
               <span class="sf-box"><input type="text" class="sf-in" placeholder="＋ ספר — גמרא, משנה, מדרש, רמב״ם…" dir="auto" autocomplete="off" autocapitalize="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="dvSfList" aria-autocomplete="list" aria-label="Add a sefer beyond Tanach that it is on — type to search; a name and then where in it (ברכות ב.) works too" enterkeyhint="done">
-              <div class="sf-list" id="dvSfList" role="listbox" hidden></div></span></div>
+              <div class="sf-list" id="dvSfList" role="listbox" hidden></div></span><button type="button" class="dv-thman-b tm-open" data-tmk="sefer" title="Your sefarim — make, rename, who wrote them, delete (Your tags)" aria-label="Edit your sefarim">✎</button></div>
             <div class="tagbox dv-tk" id="dvTopics" data-kind="topic"><span class="tb-l">Topics <span class="he">נושאים</span></span><span class="tb-tags"></span>
               <select aria-label="Add a topic — or make a new one"></select>
-              <input type="text" class="dv-thnew" placeholder="A new topic, then Enter" aria-label="A new topic" dir="auto" enterkeyhint="done" autocomplete="off" hidden>
-              <button type="button" class="dv-thman-b" title="Rename or delete your topics and methods" aria-label="Rename or delete your topics and methods">✎</button></div>
+              <button type="button" class="dv-thman-b tm-open" data-tmk="topic" title="Your topics — make, rename or delete (Your tags)" aria-label="Edit your topics">✎</button></div>
             <div class="tagbox dv-tk" id="dvThemes" data-kind="method"><span class="tb-l">Methods <span class="he">דרכים</span></span><span class="tb-tags"></span>
-              <select aria-label="Add a theme — or make a new one"></select>
-              <input type="text" class="dv-thnew" placeholder="A new theme, then Enter" aria-label="A new theme" dir="auto" enterkeyhint="done" autocomplete="off" hidden>
-              <button type="button" class="dv-thman-b" title="Rename or delete your themes" aria-label="Rename or delete your themes">✎</button></div>
-            <div class="dv-thman" hidden></div>
+              <select aria-label="Add a method — or make a new one"></select>
+              <button type="button" class="dv-thman-b tm-open" data-tmk="method" title="Your methods — make, rename or delete (Your tags)" aria-label="Edit your methods">✎</button></div>
             <div class="tagbox" id="dvChag"><span class="tb-l">Festival / fast <span class="he">חג / תענית</span></span><span class="tb-tags"></span>
               <select aria-label="Add a festival or fast day"><option value="">＋ חג או תענית</option>${chagOptions()}</select></div>
             <div class="tagbox" id="dvMef" title="Only when the dvar Torah is there to explain this meforash — not when it just quotes him"><span class="tb-l">Explains <span class="he">ביאור</span></span><span class="tb-tags"></span>
@@ -4911,9 +4971,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     const drawTags = () => {
       $("#dvRabbis .tb-tags").innerHTML = rabbis.map((r, i) => (r === YOU
         ? `<span class="tag tag-you" data-ord="${i}" title="${esc(myName() ? `You — “${myName()}” in what you export` : "You — your name (Account) in what you export")}"><span class="rb-you">You</span><button type="button" data-rr="${i}" aria-label="Remove You">×</button></span>`
-        : rbEd === i
-        ? `<span class="tag tag-ed"><input type="text" class="rb-edin" value="${esc(r)}" dir="auto" aria-label="The Rabbi's name" enterkeyhint="done" autocomplete="off"></span>`
-        : `<span class="tag" dir="auto" data-ord="${i}"><button type="button" class="rb-name" data-re="${i}" title="Change the name (here)">${esc(r)}</button><button type="button" data-rr="${i}" aria-label="Remove ${esc(r)}">×</button></span>`)).join("");
+        : `<span class="tag" dir="auto" data-ord="${i}"><span class="rb-name">${esc(r)}</span><button type="button" data-rr="${i}" aria-label="Remove ${esc(r)}">×</button></span>`)).join("");
       $("#dvParshiot .tb-tags").innerHTML = ptags.map((t, i) => { const [le, lh] = ptagLabel(t), p = ptagP(t);
         return `<span class="tag${ptagH(t) ? " haft" : ""}" data-ord="${i}"><span>${esc(le.replace(/^Parashat /, ""))}</span> <span class="he">${esc(lh)}</span>${!ptagH(t) && !ptags.includes(p.id + ":h") ? `<button type="button" class="tag-h" data-ph="${p.id}">＋ Haftarah</button>` : ""}<button type="button" data-pr="${i}" aria-label="Remove">×</button></span>`; }).join("")
         + bkTags().map((sl) => `<span class="tag bk"><span>${esc(book(sl).en)}</span> <span class="he">${esc(book(sl).he)}</span><button type="button" data-bkr="${sl}" aria-label="Remove ${esc(book(sl).en)}">×</button></span>`).join("");
@@ -4925,28 +4983,33 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
         $(".tb-tags", box).innerHTML = ths.map((id, i) => (kindOf(id) === k ? `<span class="tag th${k === "topic" ? " tp" : ""}" dir="auto" data-ord="${i}">${esc(themeOf(id).name)}<button type="button" data-thr="${i}" aria-label="Remove">×</button></span>` : "")).join("");
         $("select", box).innerHTML = `<option value="">＋ ${TAGK[k][2]}</option>` + tagsSorted(k).filter((x) => !ths.includes(x.id)).map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join("") + `<option value="__new">＋ ${TAGK[k][2]} ${k === "topic" ? "חדש" : "חדשה"}…</option>`;
       }
-      $("#dvSf .tb-tags").innerHTML = sfs.map((x, i) => { const f = sfOf(x.id); return f ? `<span class="tag sf" data-ord="${i}" title="${esc(f.en)}${f.au ? ` — ${esc(f.au)}` : ""}"><span class="he">${esc(f.he)}</span>${f.g === "u" ? (sfAuEd === i ? `<input type="text" class="sf-auin" value="${esc(f.au || "")}" placeholder="המחבר · Author" dir="auto" aria-label="Who wrote ${esc(f.en)}" enterkeyhint="done" autocomplete="off">` : `<button type="button" class="sf-au${f.au ? " set" : ""}" data-sfau="${i}" title="Who wrote it">${f.au ? esc(f.au) : "＋ מחבר"}</button>`) : ""}${sfAtEd === i ? `<input type="text" class="sf-atin" value="${esc(x.at || "")}" placeholder="דף ב. / פרק ג" dir="auto" aria-label="Where in ${esc(f.en)}" enterkeyhint="done" autocomplete="off">` : `<button type="button" class="sf-at${x.at ? " set" : ""}" data-sfa="${i}" title="Where in it — a daf, a perek, a halacha">${x.at ? esc(x.at) : "＋ איפה"}</button>`}<button type="button" data-sfr="${i}" aria-label="Remove ${esc(f.en)}">×</button></span>` : ""; }).join("");
+      $("#dvSf .tb-tags").innerHTML = sfs.map((x, i) => { const f = sfOf(x.id); return f ? `<span class="tag sf" data-ord="${i}" title="${esc(f.en)}${f.au ? ` — ${esc(f.au)}` : ""}"><span class="he">${esc(f.he)}</span>${f.au ? `<span class="sf-au set" title="Who wrote it">${esc(f.au)}</span>` : ""}${sfAtEd === i ? `<input type="text" class="sf-atin" value="${esc(x.at || "")}" placeholder="דף ב. / פרק ג" dir="auto" aria-label="Where in ${esc(f.en)}" enterkeyhint="done" autocomplete="off">` : `<button type="button" class="sf-at${x.at ? " set" : ""}" data-sfa="${i}" title="Where in it — a daf, a perek, a halacha">${x.at ? esc(x.at) : "＋ איפה"}</button>`}<button type="button" data-sfr="${i}" aria-label="Remove ${esc(f.en)}">×</button></span>` : ""; }).join("");
       const ai = $("#dvSf .sf-atin"); if (ai) { ai.focus(); ai.select(); }
       upd();
     };
     // (You — or your own name typed — is the Rabbi "You"; a new Rabbi goes before You, which is last unless moved)
-    const addRabbi = (inp) => {
+    const putRabbi = (v) => { if (v && !rabbis.includes(v)) { const k = rabbis.indexOf(YOU); if (v !== YOU && k >= 0 && k === rabbis.length - 1) rabbis.splice(k, 0, v); else rabbis.push(v); } drawTags(); autoSoon(); };
+    const addRabbi = (inp, ask) => {
       let v = inp.value.replace(/[,،]+$/, "").replace(/\s+/g, " ").trim();
       if (isYou(v) || (myName() && v.toLowerCase() === myName().toLowerCase())) v = YOU;
+      // (one you haven't got: made in Your tags — the only place tags are made)
+      if (v && v !== YOU) { const have = dvRabbis().find((r) => r.toLowerCase() === v.toLowerCase()); if (have) v = have; else { if (ask) { inp.value = ""; openTags("rabbi", v); } return; } }
       if (v && !rabbis.includes(v)) { const k = rabbis.indexOf(YOU); if (v !== YOU && k >= 0 && k === rabbis.length - 1) rabbis.splice(k, 0, v); else rabbis.push(v); }
       inp.value = ""; drawTags(); autoSoon();
     };
     const rin = $("#dvRabbis .rb-add");
-    // (a Rabbi's name changed here — or, from ✎, in every dvar Torah)
-    let rbEd = -1;
-    const rbDone = (inp) => { const i = rbEd; rbEd = -1; let v = inp.value.replace(/\s+/g, " ").trim(); if (isYou(v)) v = YOU; if (i >= 0 && i < rabbis.length) { if (!v) rabbis.splice(i, 1); else if (rabbis.includes(v) && rabbis[i] !== v) rabbis.splice(i, 1); else rabbis[i] = v; } drawTags(); autoSoon(); };
-    $("#dvRabbis").addEventListener("keydown", (e) => { if (!e.target.matches(".rb-edin")) return; if (e.key === "Enter") { e.preventDefault(); rbDone(e.target); } else if (e.key === "Escape") { rbEd = -1; drawTags(); } });
-    $("#dvRabbis").addEventListener("focusout", (e) => { if (e.target.matches(".rb-edin")) setTimeout(() => { if (rbEd >= 0 && e.target.isConnected) rbDone(e.target); }, 0); });
-    $(".rb-man", app).addEventListener("click", () => tagManager(null, { onRabbi: (from, to) => { const k = rabbis.indexOf(from); if (k >= 0) { if (!to || rabbis.includes(to)) rabbis.splice(k, 1); else rabbis[k] = to; } if (to && !rabbis.includes(to) && k >= 0) rabbis.splice(k, 0, to); drawTags(); autoSoon(); } }));
-    rin.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === ",") { e.preventDefault(); addRabbi(rin); } });
+    /* Your tags, from a row's ✎ (or a name, topic, method or sefer you haven't got): what changes there changes here */
+    const openTags = (kind, draft) => tagManager(() => { drawTags(); const dl = $("#dvRabbiList"); if (dl) dl.innerHTML = [...dvRabbis().filter((r) => r !== YOU), YOU].map((r) => `<option value="${esc(r)}">`).join(""); }, {
+      kind, draft,
+      onNew: (k, id) => { if (k === "rabbi") putRabbi(id); else if (k === "sefer") { if (!sfs.some((x) => x.id === id)) sfs.push({ id }); drawTags(); autoSoon(); } else { if (!ths.includes(id)) ths.push(id); drawTags(); autoSoon(); } },
+      onRabbi: (from, to) => { const k = rabbis.indexOf(from); if (k >= 0) { if (!to || rabbis.includes(to)) rabbis.splice(k, 1); else rabbis[k] = to; } drawTags(); autoSoon(); },
+      onTheme: (from, to) => { ths = [...new Set(ths.map((id) => (id === from ? to : id)).filter(Boolean))]; drawTags(); autoSoon(); },
+      onSefer: (from) => { sfs = sfs.filter((x) => x.id !== from); drawTags(); autoSoon(); },
+    });
+    $$(".tm-open", app).forEach((b) => b.addEventListener("click", () => openTags(b.dataset.tmk)));
+    rin.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === ",") { e.preventDefault(); addRabbi(rin, true); } });
     rin.addEventListener("change", () => addRabbi(rin));
     $("#dvRabbis").addEventListener("click", (e) => {
-      const nb = e.target.closest("[data-re]"); if (nb) { rbEd = +nb.dataset.re; drawTags(); const inp = $("#dvRabbis .rb-edin"); if (inp) { inp.focus(); inp.select(); } return; }
       const b = e.target.closest("[data-rr]"); if (b) { rabbis.splice(+b.dataset.rr, 1); drawTags(); } else if (e.target === e.currentTarget) rin.focus();
     });
     // (each row of tags in the order you drag them into)
@@ -4970,44 +5033,17 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     $("#dvChag").addEventListener("click", (e) => { const r = e.target.closest("[data-cr]"); if (r) { chags.splice(+r.dataset.cr, 1); drawTags(); } });
     $("#dvMef select").addEventListener("change", (e) => { const v = e.target.value; if (v && !mefs.includes(v)) mefs.push(v); e.target.value = ""; drawTags(); });
     $("#dvMef").addEventListener("click", (e) => { const r = e.target.closest("[data-mr]"); if (r) { mefs.splice(+r.dataset.mr, 1); drawTags(); } });
-    // themes: pick one, or "＋ נושא חדש…" to name a new one; ✎ to rename or delete them
-    const thMan = $(".dv-thman");
+    // topics and methods: pick one; "＋ … חדש…" makes one in Your tags (and puts it on)
     for (const box of $$(".dv-tk", app)) {
-      const k = box.dataset.kind, sel = $("select", box), nw = $(".dv-thnew", box);
-      sel.addEventListener("change", () => { const v = sel.value; sel.value = ""; if (v === "__new") { nw.hidden = false; nw.focus(); return; } if (v && !ths.includes(v)) ths.push(v); drawTags(); });
-      const addNew = () => { const x = themeFor(nw.value, k); nw.value = ""; nw.hidden = true; if (x && !ths.includes(x.id)) { ths.push(x.id); toast(`${TAGK[k][0]} “${x.name}”`); } drawTags(); if (!thMan.hidden) drawMan(); };
-      nw.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addNew(); } else if (e.key === "Escape") { nw.value = ""; nw.hidden = true; } });
-      nw.addEventListener("blur", () => { if (nw.value.trim()) addNew(); else nw.hidden = true; });
+      const k = box.dataset.kind, sel = $("select", box);
+      sel.addEventListener("change", () => { const v = sel.value; sel.value = ""; if (v === "__new") { openTags(k, ""); return; } if (v && !ths.includes(v)) ths.push(v); drawTags(); });
       box.addEventListener("click", (e) => { const r = e.target.closest("[data-thr]"); if (r) { ths.splice(+r.dataset.thr, 1); drawTags(); } });
     }
-    const drawMan = () => {
-      thMan.innerHTML = `<div class="dv-thm-h">Your topics and methods <span class="he">הנושאים והדרכים שלך</span><span class="dv-thm-n">rename in place · ⇄ makes a topic a method, or a method a topic · ✕ deletes it from every dvar Torah</span></div>` + (themes.length ? themesSorted().sort((a, b) => (isTopic(b) ? 1 : 0) - (isTopic(a) ? 1 : 0)).map((x) => `<div class="dv-thm-r" data-id="${x.id}"><input type="text" value="${esc(x.name)}" dir="auto" aria-label="Rename ${esc(x.name)}"><button type="button" class="dv-thm-k${isTopic(x) ? " tp" : ""}" title="${isTopic(x) ? "A topic — tap to make it a method" : "A method — tap to make it a topic"}">${isTopic(x) ? "Topic · נושא" : "Method · דרך"}</button><small>${divrei.filter((y) => dvThemes(y).includes(x.id)).length}</small><button type="button" class="dv-thm-del" aria-label="Delete ${esc(x.name)}">✕</button></div>`).join("") : `<p class="dv-note">None yet — “＋ נושא חדש…” or “＋ דרך חדשה…” makes one.</p>`);
-    };
-    $$(".dv-thman-b", app).forEach((b) => b.addEventListener("click", () => { thMan.hidden = !thMan.hidden; if (!thMan.hidden) drawMan(); }));
-    thMan.addEventListener("change", (e) => {
-      const r = e.target.closest(".dv-thm-r"); if (!r) return;
-      const x = themeOf(r.dataset.id), v = e.target.value.replace(/\s+/g, " ").trim(); if (!x || !v) { drawMan(); return; }
-      const same = themes.find((y) => y !== x && y.name.toLowerCase() === v.toLowerCase() && isTopic(y) === isTopic(x));
-      if (same) {                                              // (renamed to one you have: the two become one)
-        for (const y of divrei) if (y.on && y.on.th && y.on.th.includes(x.id)) y.on.th = [...new Set(y.on.th.map((id) => (id === x.id ? same.id : id)))];
-        ths = [...new Set(ths.map((id) => (id === x.id ? same.id : id)))]; themes = themes.filter((y) => y !== x); saveDivrei();
-      } else { x.name = v; x.u = Date.now(); }
-      saveThemes(); drawMan(); drawTags();
-    });
-    thMan.addEventListener("click", (e) => {
-      const kb = e.target.closest(".dv-thm-k");
-      if (kb) { const x = themeOf(kb.closest(".dv-thm-r").dataset.id); if (x) { if (isTopic(x)) delete x.k; else x.k = "topic"; x.u = Date.now(); saveThemes(); drawMan(); drawTags(); } return; }
-      const b = e.target.closest(".dv-thm-del"); if (!b || !confirmInline(b, "Delete?")) return;
-      const id = b.closest(".dv-thm-r").dataset.id;
-      themes = themes.filter((x) => x.id !== id);
-      for (const y of divrei) if (y.on && y.on.th && y.on.th.includes(id)) y.on.th = y.on.th.filter((t) => t !== id);
-      ths = ths.filter((t) => t !== id); saveThemes(); saveDivrei(); drawMan(); drawTags();
-    });
     /* sefarim beyond Tanach (the owner, 13 Dec 2026: "allow making divrei Torah on sefarim with dropdowns to search and
        tags"): type and the dropdown below lists the sefarim that fit — Hebrew or English, either spelling; a name and
        then where in it ("ברכות ב.", "Avot 1:2") gives the place too; one not in the list is added as yours. Each is a
        tag; ＋ איפה on it says where in the sefer. */
-    let sfAtEd = -1, sfAct = 0, sfRes = [], sfAuEd = -1;
+    let sfAtEd = -1, sfAct = 0, sfRes = [];
     const sfIn = $("#dvSf .sf-in"), sfList = $("#dvSfList");
     const sfClose = () => { sfList.hidden = true; sfIn.setAttribute("aria-expanded", "false"); };
     const drawSfList = () => {
@@ -5027,9 +5063,9 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     };
     const sfPick = (i) => {
       const r = sfRes[i]; if (!r) return;
-      const id = r.f ? r.f.id : sfFor(r.q); if (!id) return;
+      if (!r.f) { sfIn.value = ""; sfAct = 0; sfClose(); openTags("sefer", r.q); return; }      // (made in Your tags, with who wrote it)
+      const id = r.f.id;
       if (!sfs.some((x) => x.id === id && (x.at || "") === (r.at || ""))) sfs.push(r.at ? { id, at: r.at } : { id });
-      if (!r.f) toast(`“${r.q}” added to your sefarim`);
       sfIn.value = ""; sfAct = 0; sfClose(); drawTags();
     };
     sfIn.addEventListener("input", () => { sfAct = 0; drawSfList(); });
@@ -5046,13 +5082,9 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     $("#dvSf").addEventListener("click", (e) => {
       const r = e.target.closest("[data-sfr]"); if (r) { sfs.splice(+r.dataset.sfr, 1); sfAtEd = -1; drawTags(); return; }
       const a = e.target.closest("[data-sfa]"); if (a) { sfAtEd = +a.dataset.sfa; drawTags(); return; }
-      const au = e.target.closest("[data-sfau]"); if (au) { sfAuEd = +au.dataset.sfau; drawTags(); const inp = $("#dvSf .sf-auin"); if (inp) { inp.focus(); inp.select(); } return; }
       if (e.target === e.currentTarget) sfIn.focus();
     });
     const sfAtDone = (inp) => { const i = sfAtEd; if (i < 0 || !sfs[i]) return; const v = inp.value.replace(/\s+/g, " ").trim(); if (v) sfs[i].at = v; else delete sfs[i].at; sfAtEd = -1; drawTags(); };
-    const sfAuDone = (inp) => { const i = sfAuEd; sfAuEd = -1; const x = sfs[i], u = x && mySf.find((y) => y.id === x.id); if (u) { const v = inp.value.replace(/\s+/g, " ").trim(); if (v) u.au = v; else delete u.au; u.u = Date.now(); saveMySf(); } drawTags(); autoSoon(); };
-    $("#dvSf").addEventListener("keydown", (e) => { if (!e.target.matches(".sf-auin")) return; if (e.key === "Enter") { e.preventDefault(); sfAuDone(e.target); } else if (e.key === "Escape") { sfAuEd = -1; drawTags(); } });
-    $("#dvSf").addEventListener("focusout", (e) => { if (e.target.matches(".sf-auin")) setTimeout(() => { if (sfAuEd >= 0 && e.target.isConnected) sfAuDone(e.target); }, 0); });
     $("#dvSf").addEventListener("keydown", (e) => { if (!e.target.matches(".sf-atin")) return; if (e.key === "Enter") { e.preventDefault(); sfAtDone(e.target); } else if (e.key === "Escape") { sfAtEd = -1; drawTags(); } });
     $("#dvSf").addEventListener("focusout", (e) => { if (e.target.matches(".sf-atin")) setTimeout(() => { if (sfAtEd >= 0 && e.target.isConnected) sfAtDone(e.target); }, 0); });
     $("#dvTitle").addEventListener("input", upd);
@@ -11470,6 +11502,7 @@ ${d.text.slice(0, 16000)}`;
     if (keys.includes("sheets")) { sheets = store.get("sheets", []); for (const x of sheets) SHEETS_SEEN.add(x.id); sheetsTidied = false; }
     if (keys.includes("themes")) themes = store.get("themes", []);
     if (keys.includes("sefarim")) mySf = store.get("sefarim", []);
+    if (keys.includes("rabbis")) myRabbis = store.get("rabbis", []);
     if (keys.includes("mytx")) myTx = store.get("mytx", {});
     if (keys.includes("myhe")) myHe = store.get("myhe", {});
     if (keys.includes("mytl")) { myTl = store.get("mytl", {}); try { tlDedupe(); } catch {} if (TRANSLIT) TRANSLIT.mine = mineMap(); }

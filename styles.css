@@ -2819,3 +2819,28 @@ body.split-tb.split-on .dvar-edit .dvar-top > .dv-panel:not([hidden]) { max-heig
 ::highlight(dvaside) { background-color: color-mix(in srgb, #2f6fb5 22%, transparent); }
 /* the Haftarot · Introductions · Hakdamot toggles beside a filter's chips (the owner, 21 Dec 2026) */
 .sp-chips .sp-sep { flex: none; width: 1px; align-self: stretch; background: var(--rule); margin: 3px 4px; }
+
+/* ── Your tags (the owner, 21 Dec 2026): a bubble for each kind at the top; that kind's tags below, each to rename or
+   take off; a box to make a new one ── */
+.tm-pop .tm-card { max-width: 680px; width: calc(100vw - 24px); height: min(720px, calc(100dvh - 40px)); max-height: none; display: flex; flex-direction: column; overflow: hidden; padding: 18px 18px 12px; }
+.tm-h { font-family: var(--f-en); font-size: 1.25rem; font-weight: 600; color: var(--ink); margin: 0 36px 10px 0; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.tm-h .he { font-family: var(--f-he-display); font-weight: 500; color: var(--ink-2); }
+.tm-kinds { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 10px; border-bottom: 1px solid var(--rule); }
+.tm-kinds button { font: inherit; font-size: .9rem; border: 1px solid var(--rule); border-radius: 999px; background: var(--paper); color: var(--ink-2); padding: 6px 14px; cursor: pointer; white-space: nowrap; }
+.tm-kinds button small { color: var(--ink-3); font-size: .75rem; margin-inline-start: 2px; }
+.tm-kinds button.on { background: var(--accent); border-color: var(--accent); color: var(--paper); }
+.tm-kinds button.on small { color: inherit; opacity: .8; }
+.tm-kinds .he { font-family: var(--f-he-display); }
+.tm-pop .tm-new { display: flex; gap: 6px; margin: 12px 0 4px; flex-wrap: wrap; }
+.tm-pop .tm-new input { flex: 1 1 200px; min-width: 0; height: 38px; border: 1px solid var(--rule); border-radius: 10px; padding: 0 12px; font: inherit; background: var(--paper); color: var(--ink); }
+.tm-pop .tm-new .tm-in-au { flex: 1 1 140px; }
+.tm-pop .tm-new button { height: 38px; border: 1px solid var(--accent); border-radius: 10px; background: var(--accent); color: var(--paper); font: inherit; font-weight: 600; padding: 0 14px; cursor: pointer; white-space: nowrap; }
+.tm-note { font-size: .78rem; color: var(--ink-3); margin: 4px 0 8px; }
+.tm-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 2px; padding-bottom: 6px; }
+.tm-list .dv-thm-r { padding: 4px 0; }
+.tm-list .dv-thm-r input { font-size: 1rem; padding: 6px 4px; }
+.tm-list .tm-sf .tm-name { flex: 2 1 0; }
+.tm-list .tm-sf .tm-au { flex: 1.4 1 0; width: 0; min-width: 0; color: var(--ink-2); border-inline-start: 1px solid var(--rule-2); padding-inline-start: 8px; }
+.tm-list small { min-width: 1.6em; text-align: center; color: var(--ink-3); }
+.tag .rb-name { padding: 0 2px; }
+.tag .sf-au.set { font-size: .78em; color: var(--ink-3); }
