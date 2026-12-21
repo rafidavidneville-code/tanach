@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "0b90fdee31d1";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "7fc6e452fda7";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -10821,8 +10821,35 @@ ${d.text.slice(0, 16000)}`;
     for (const u of units.values()) {
       if (u.heParts) u.heSel = { txt: u.heParts.filter(Boolean).join(" ") };
       if (u.enParts) u.enSel = u.enParts.join(" ");
+      if (u.kind === "comm" && u.heSel && u.el) { try { const st = stagesInRange(u.el, range); if (st) u.stages = st; } catch {} }
     }
     return [...units.values()];
+  }
+  /* part of a comment that is divided into stages, with English linked to at least one: what is selected, stage by
+     stage — each stage's Hebrew (as much of it as is selected) and its English (the owner, 21 Dec 2026: "When
+     highlighting part of a meforash that is broken up into links (where at least one stage has English linked to it)
+     copy that part broken up into stages") — null when it isn't so, or the whole comment is selected */
+  function stagesInRange(el, range) {
+    const he = $(".cu-he", el); if (!he || !$(".ph-mine", he)) return null;
+    const all = document.createRange(); all.selectNodeContents(he);
+    if (range.compareBoundaryPoints(Range.START_TO_START, all) <= 0 && range.compareBoundaryPoints(Range.END_TO_END, all) >= 0) return null;
+    const P = minePieces(el); if (!P || P.loading || !P.segs.some((sg) => sg.pr && /\S/.test(sg.en || ""))) return null;
+    const cut = (x) => {
+      if (!range.intersectsNode(x)) return "";
+      const r = document.createRange(); r.selectNodeContents(x);
+      if (range.compareBoundaryPoints(Range.START_TO_START, r) > 0) r.setStart(range.startContainer, range.startOffset);
+      if (range.compareBoundaryPoints(Range.END_TO_END, r) < 0) r.setEnd(range.endContainer, range.endOffset);
+      return norm(cleanFrag(r.cloneContents()).textContent || "");
+    };
+    const out = [];
+    for (const sg of P.segs) {
+      const h = sg.els.map(cut).filter(Boolean).join(" "); if (!h) continue;
+      const en = norm(sg.en || ""), prev = out[out.length - 1];
+      // (stretches that read with one English — a gap split by a phrase of yours with none — are one stage)
+      if (prev && !sg.pr && prev.span && prev.span === sg.span) { prev.he += " " + h; continue; }
+      out.push({ he: h, en, span: sg.pr ? null : sg.span });
+    }
+    return out.length ? out : null;
   }
 
   const dhOf = (heHtml) => {
@@ -10914,6 +10941,7 @@ ${d.text.slice(0, 16000)}`;
         const dh = dhOf(d.he);
         const fullHe = (() => { const t = document.createElement("template"); t.innerHTML = heComm(d.he); return stripDH(cleanFrag(t.content)); })();
         if (!u.phrase && !(u.heSel && u.heSel.txt) && u.enSel != null) { blocks.enRefused = true; continue; }   // English alone isn't copied
+        if (u.stages) { blocks.push({ kind: "comm", s: u.s, c: u.c, v: u.v, cid: u.cid, dh: "", enDH: "", he: [u.stages.map((x) => x.he).join(" ")], en: [""], stages: u.stages, sec: u.cid === "midrash" ? msecOf(u.s, u.c, u.v, u.i) : null }); continue; }
         const he = u.heSel && u.heSel.txt ? u.heSel.txt : fullHe;
         const whole = norm(he) === norm(fullHe);
         // a meforash's English goes only with the whole comment — or with a phrase copied from the My Translation bar
@@ -10983,6 +11011,16 @@ ${d.text.slice(0, 16000)}`;
           h += `<p dir="rtl" style="direction:rtl;text-align:right;margin:0 0 2px">${esc(num(x))} ${esc(x.he)}</p>`;
           t += `\n‏${num(x)} ${x.he}`;
           if (both && x.en) { h += `<p dir="ltr" style="direction:ltr;text-align:left;margin:0 0 8px">${esc(x.en)}</p>`; t += `\n‎${x.en}`; }
+        }
+        html.push(h); plain.push(t);
+        continue;
+      }
+      if (b.stages) {
+        // stage by stage: its Hebrew, then its English
+        let h = `<p dir="rtl" style="direction:rtl;text-align:right;margin:0 0 6px">${ref.html}</p>`, t = `\u200F${ref.plain}`;
+        for (const x of b.stages) {
+          h += `<p dir="rtl" style="direction:rtl;text-align:right;margin:0 0 2px">${esc(x.he)}</p>`; t += `\n\u200F${x.he}`;
+          if (both && x.en) { h += `<p dir="ltr" style="direction:ltr;text-align:left;margin:0 0 8px">${esc(x.en)}</p>`; t += `\n\u200E${x.en}`; }
         }
         html.push(h); plain.push(t);
         continue;
