@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "64d83601dade";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "5a91f031232b";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -6068,9 +6068,9 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       return runs;
     };
     $(".dv-tlit", app).addEventListener("click", async () => {
-      /* (the owner, 20 Dec 2026: "highlighting a block of text and clicking transliterate should replace all instances of
-         words that are in the dictionary in that block"): with words selected, every one of them there the dictionaries
-         know is written in Hebrew at once — no list to tick (⌥Z, with them selected, takes them back) */
+      /* (the owner, 20–21 Dec 2026: "highlighting a block of text and clicking transliterate should replace all instances
+         of words that are in the dictionary in that block … the list of words with tick boxes of the words within the
+         highlight should still pop up"): with words selected, the list is of those in them only */
       const sa = selAB && selAB[0] < selAB[1] ? selAB.slice() : null;
       const tok = showSheet(`<div class="dv-pick"><p class="dv-note dv-wait">Looking for words written in English letters…</p><div class="dv-btns"><button type="button" class="dvp-x">Cancel</button></div></div>`);
       panel.onclick = (e) => { if (e.target.closest(".dvp-x")) closePanel(); };
@@ -6091,18 +6091,14 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
         return;
       }
       if (sa) {
-        const inSel = hits.filter((h) => h.a >= sa[0] && h.b <= sa[1]);
-        closePanel();
-        if (!inSel.length) { toast("Nothing in the words selected is in the dictionary"); return; }
-        commit(); writeHebrew(tlRuns(inSel)); selAB = null;
-        toast(`Changed ${inSel.length} to Hebrew`); changed(); commit();
-        return;
+        hits = hits.filter((h) => h.a >= sa[0] && h.b <= sa[1]);
+        if (!hits.length) { closePanel(); toast("Nothing in the words selected is in the dictionary"); return; }
       }
       if (!hits.length) { panel.innerHTML = `<div class="dv-pick"><p class="dv-note">No transliterated words found. To change a word the lists don't know, use ⇄ Replace.</p><div class="dv-btns"><button type="button" class="dvp-x">Close</button></div></div>`; return; }
       const groups = new Map();
       for (const h of hits) { const k = `${h.lat.toLowerCase()}\u0000${h.he}`; const g = groups.get(k) || { lat: h.lat, he: h.he, n: 0, phrase: h.phrase, mine: h.mine }; g.n++; groups.set(k, g); }
       const list = [...groups.entries()].sort((a, b) => (b[1].phrase ? 1 : 0) - (a[1].phrase ? 1 : 0) || b[1].n - a[1].n || a[1].lat.localeCompare(b[1].lat));
-      panel.innerHTML = `<div class="dv-pick"><div class="dv-pq">Write these in Hebrew? Untick any to keep as they are; tap the Hebrew to change it.</div>
+      panel.innerHTML = `<div class="dv-pick"><div class="dv-pq">Write these in Hebrew?${sa ? " <span class=\"dv-note\">— in the words selected</span>" : ""} Untick any to keep as they are; tap the Hebrew to change it.</div>
           <div class="dvt-list">${list.map(([k, g], i) => `<div class="dvt-row"><label><input type="checkbox" checked data-i="${i}"> <span>${esc(g.lat)}</span></label> → <input type="text" class="dvt-he" dir="rtl" lang="he" data-i="${i}" value="${esc(g.he)}" size="${Math.max(4, g.he.length + 1)}" autocomplete="off" spellcheck="false" aria-label="Hebrew for ${esc(g.lat)}">${g.mine ? ` <span class="dv-tag">yours</span>` : ""}${g.phrase ? ` <span class="dv-tag">phrase</span>` : ""}${g.n > 1 ? ` <span class="dv-tag">×${g.n}</span>` : ""}</div>`).join("")}</div>
           <label class="dvm-opt"><input type="checkbox" class="dvt-keep" checked> Add the Hebrew I change to my dictionary — write those words that way from now on</label>
           <div class="dv-btns"><button type="button" class="dvt-ok">Change ${list.length === 1 ? "it" : `${list.length}`}</button><button type="button" class="dvp-x">Cancel</button></div></div>`;
@@ -6121,7 +6117,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
         });
         if (keep && typed.size) saveMyTl();
         live = richText(ed);
-        const chosen = findTranslit(live.text, T, skip).filter((h) => on2.has(`${h.lat.toLowerCase()}\u0000${h.he}`)).map((h) => Object.assign({}, h, { he: typed.get(`${h.lat.toLowerCase()}\u0000${h.he}`) || h.he }));
+        const chosen = findTranslit(live.text, T, skip).filter((h) => (!sa || (h.a >= sa[0] && h.b <= sa[1])) && on2.has(`${h.lat.toLowerCase()}\u0000${h.he}`)).map((h) => Object.assign({}, h, { he: typed.get(`${h.lat.toLowerCase()}\u0000${h.he}`) || h.he }));
         const runs = tlRuns(chosen);
         writeHebrew(runs);
         closePanel(); toast(runs.length ? `Changed ${chosen.length} to Hebrew` : "Nothing changed"); changed(); commit();
