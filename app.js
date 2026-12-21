@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "52998b47dbc7";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "118e03b74fff";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -9657,6 +9657,33 @@ ${d.text.slice(0, 16000)}`;
   }, { passive: true });
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") guardPlace(4000); else unguard(); });
   window.addEventListener("pageshow", () => setTimeout(() => guardPlace(4000), 0));
+  /* the bars that stay put while the page scrolls — the editing bar at the top (sticky) and the ↓ to the end
+     (fixed) — laid out again (the owner, 21 Dec 2026: "Sometimes when scrolling, particularly after going off
+     the website and back of it the down arrow in the bottom right and the top edit bar is left behind"). Coming back to
+     the home-screen app, iPad's Safari can keep drawing them where they were, so they scroll away with the page: their
+     position is taken off and put back (a sticky bar made ordinary for a moment, a fixed one hidden for a moment, in
+     the same instant — nothing is drawn in between), and the page is moved by a pixel and back, so their place is
+     worked out afresh. Done when the page is shown again (and twice more as it settles), and when a scroll stops. */
+  const STICKY_BARS = ".dvar-edit .dvar-top, .sheet-edit .dvar-top, .dvar-view .dvar-top", FIXED_BARS = ".dv-jump:not([hidden])";
+  function refixBars(nudge) {
+    const st = $$(STICKY_BARS), fx = $$(FIXED_BARS); if (!st.length && !fx.length) return;
+    st.forEach((el) => { el.style.position = "relative"; });
+    fx.forEach((el) => { el.style.visibility = "hidden"; el.style.position = "absolute"; });
+    void document.body.offsetHeight;
+    st.forEach((el) => { el.style.position = ""; });
+    fx.forEach((el) => { el.style.position = ""; el.style.visibility = ""; });
+    if (nudge) {
+      const y = window.scrollY, x = window.scrollX;
+      selfScrollAt = Date.now(); window.scrollTo(x, y > 0 ? y - 1 : y + 1); window.scrollTo(x, y);
+    }
+  }
+  const refixSoon = () => { refixBars(true); setTimeout(() => refixBars(true), 350); setTimeout(() => refixBars(false), 1200); };
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") refixSoon(); });
+  window.addEventListener("pageshow", refixSoon);
+  window.addEventListener("focus", () => refixBars(false));
+  let refixT = 0;
+  window.addEventListener("scroll", () => { clearTimeout(refixT); refixT = setTimeout(() => { if (!touching) refixBars(false); }, 260); }, { passive: true });
+  window.addEventListener("touchend", () => { clearTimeout(refixT); refixT = setTimeout(() => refixBars(false), 700); }, { passive: true });
 
   /* ── Scroll: keeping your place ──
      A sefer is not put on the page whole. Only the perakim around where you're reading are there — a few screens
