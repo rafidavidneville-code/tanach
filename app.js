@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "3b523da10a70";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "a49425f75da1";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -2527,7 +2527,7 @@
   }
   /* ── putting things on a sheet: a small menu of your sheets (the newest first), or a new one ── */
   function sheetMenu(anchor, items) {
-    $$(".sh-pop").forEach((x) => x.remove());
+    $$(".sh-pop, .sh-exp-ov").forEach((x) => x.remove());
     sheetsTidy();
     const has = (sh) => items.every((x) => sheetHas(sh, x));
     const list = ownSheets().sort((a, b) => (b.u || b.t) - (a.u || a.t)).concat(sheets.filter((x) => x.auto).sort((a, b) => (b.u || b.t) - (a.u || a.t)));
@@ -2806,7 +2806,7 @@
     $(".sh-export", app).addEventListener("click", (e) => exportMenu(e.currentTarget, sh));
     const ob = $(".sh-ourp", app);
     if (ob) ob.addEventListener("click", () => {
-      $$(".sh-pop").forEach((x) => x.remove());
+      $$(".sh-pop, .sh-exp-ov").forEach((x) => x.remove());
       const cur = ourpOf(sh), ps = [...sheetContext(sh).ps].map(parshaById).filter(Boolean), p0 = ps[0];
       const pop = document.createElement("div"); pop.className = "sh-pop sh-ourpop"; pop.setAttribute("role", "menu");
       pop.innerHTML = `<div class="sh-pop-h">Our parsha <span class="he">פרשתנו</span><button type="button" class="sh-pop-x" aria-label="Close">×</button></div>
@@ -3256,13 +3256,19 @@
     return [x.part ? "Words of a meforash" : "Meforash", "מפרש", where];
   }
   function exportMenu(anchor, sh) {
-    $$(".sh-pop").forEach((x) => x.remove());
-    const pop = document.createElement("div"); pop.className = "sh-pop sh-exp"; pop.setAttribute("role", "menu");
+    $$(".sh-pop, .sh-exp-ov").forEach((x) => x.remove());
+    /* a pop up of its own in the middle of the screen, the page dimmed behind it (the owner, 22 Dec 2026: "Make export
+       box bigger more like a pop up"): what goes in on one side, how on the other; on a phone, the screen's height */
+    $$(".sh-exp-ov").forEach((x) => x.remove());
     const parts = sh.one ? [] : (sh.items || []);
-    pop.innerHTML = `<div class="sh-pop-h">Export <span class="he">ייצוא</span><button type="button" class="sh-pop-x" aria-label="Close">×</button></div>
+    const ov = document.createElement("div"); ov.className = "sh-exp-ov";
+    const pop = document.createElement("div"); pop.className = "sh-pop sh-exp sh-exp-big" + (parts.length > 1 ? " sx-two" : ""); pop.setAttribute("role", "dialog"); pop.setAttribute("aria-modal", "true"); pop.setAttribute("aria-label", "Export"); pop.tabIndex = -1;
+    pop.innerHTML = `<div class="sh-pop-h sx-h"><span>Export <span class="he">ייצוא</span>${sh.title ? ` <span class="sx-what" dir="auto">— ${esc(sh.title)}</span>` : ""}</span><button type="button" class="sh-pop-x" aria-label="Close">×</button></div>
+      <div class="sx-body">${parts.length > 1 ? `<div class="sx-col sx-left">` : ""}
       ${parts.length > 1 ? `<details class="sh-parts" open><summary><span>What goes in <span class="he">מה ייכלל</span></span> <span class="shp-cnt">${parts.length} of ${parts.length}</span></summary>
         <div class="shp-all"><button type="button" data-all="1">All</button><button type="button" data-all="0">None</button></div>
-        <div class="shp-list">${parts.map((x, i) => { const [ke, kh, t] = sheetPartLabel(x); return `<label class="shp-it shp-k-${x.k}"><input type="checkbox" data-pi="${i}" checked><span class="shp-k">${esc(ke)} <span class="he">${esc(kh)}</span></span><span class="shp-t" dir="auto">${esc(t)}</span></label>`; }).join("")}</div></details>` : ""}
+        <div class="shp-list">${parts.map((x, i) => { const [ke, kh, t] = sheetPartLabel(x); return `<label class="shp-it shp-k-${x.k}"><input type="checkbox" data-pi="${i}" checked><span class="shp-k">${esc(ke)} <span class="he">${esc(kh)}</span></span><span class="shp-t" dir="auto">${esc(t)}</span></label>`; }).join("")}</div></details></div>` : ""}
+      <div class="sx-col sx-right">
       <label class="sh-pop-o"><input type="checkbox" class="sh-en" ${settings.sheetEn === false ? "" : "checked"}> With the English of pesukim and meforshim</label>
       <label class="sh-pop-o sh-pop-eco" title="The same layout in black only — no colours, no shading, no boxes — for Print, the PDF, the web page and Word"><input type="checkbox" class="sh-eco" ${settings.sheetEco ? "checked" : ""}> Eco print — no colours, no boxes <span class="he">חסכוני</span></label>
       <div class="sh-pop-l">
@@ -3274,13 +3280,14 @@
         <button type="button" data-x="docx"><span>Download the Word document (.docx)</span><small>Word, Pages, Google Docs, LibreOffice</small></button>
         <button type="button" data-x="html"><span>Web page (.html)</span><small>Opens in any browser; to send or keep</small></button>
         <button type="button" data-x="txt"><span>Text (.txt)</span><small>Plain text, no formatting</small></button>
-      </div>`;
-    document.body.append(pop);
-    const r = anchor.getBoundingClientRect(), w = Math.min(320, innerWidth - 16); pop.style.width = w + "px";
-    if (innerWidth <= 560) pop.classList.add("sheet-bottom"); else { pop.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.right - w)) + "px"; pop.style.top = (r.bottom + 6) + "px"; }
-    const close = () => { pop.remove(); document.removeEventListener("pointerdown", out, true); };
-    const out = (e) => { if (!pop.contains(e.target) && e.target !== anchor) { close(); eatClick(); } };
-    setTimeout(() => document.addEventListener("pointerdown", out, true), 0);
+      </div></div></div>`;
+    ov.appendChild(pop); document.body.append(ov);
+    requestAnimationFrame(() => ov.classList.add("on"));
+    const key = (e) => { if (e.key === "Escape") { e.preventDefault(); close(); } };
+    const close = () => { ov.remove(); document.removeEventListener("keydown", key, true); try { anchor.focus({ preventScroll: true }); } catch {} };
+    ov.addEventListener("pointerdown", (e) => { if (e.target === ov) { e.preventDefault(); close(); eatClick(); } });
+    document.addEventListener("keydown", key, true);
+    setTimeout(() => { try { pop.focus({ preventScroll: true }); } catch {} }, 0);
     const countParts = () => { const n = $(".shp-cnt", pop); if (n) n.textContent = `${$$("[data-pi]", pop).filter((c) => c.checked).length} of ${parts.length}`; };
     pop.addEventListener("change", (e) => { if (e.target.matches("[data-pi]")) countParts(); });
     pop.addEventListener("click", (e) => {
@@ -3749,7 +3756,7 @@
   }
   // making it (a few seconds), then a small card to send it on — the tap there lets the share list open
   async function pdfFlow(doc, sh, why) {
-    $$(".sh-pop").forEach((x) => x.remove());
+    $$(".sh-pop, .sh-exp-ov").forEach((x) => x.remove());
     const card = document.createElement("div"); card.className = "sh-pop sh-pdf"; card.setAttribute("role", "dialog"); card.setAttribute("aria-label", "PDF");
     card.innerHTML = `<div class="sh-pop-h">PDF <span class="he">להדפסה ולשמירה</span><button type="button" class="sh-pop-x" aria-label="Close">×</button></div>${why ? `<p class="sh-pdf-why">${esc(why)}.</p>` : ""}<p class="sh-pdf-st" aria-live="polite">Making the pages…</p><div class="sh-pdf-b"></div>`;
     document.body.append(card); card.classList.add("sheet-bottom", "pdf-card");
@@ -7150,8 +7157,8 @@ ${d.text.slice(0, 16000)}`;
   }
   new MutationObserver((ms) => {
     for (const m of ms) {
-      for (const n of m.addedNodes) if (n.nodeType === 1 && n.matches(".dt-pop, .sh-pop")) asideSel(n);
-      for (const n of m.removedNodes) if (n.nodeType === 1 && n.matches(".dt-pop, .sh-pop")) setTimeout(selBack, 0);
+      for (const n of m.addedNodes) if (n.nodeType === 1 && n.matches(".dt-pop, .sh-pop, .sh-exp-ov")) asideSel(n);
+      for (const n of m.removedNodes) if (n.nodeType === 1 && n.matches(".dt-pop, .sh-pop, .sh-exp-ov")) setTimeout(selBack, 0);
     }
   }).observe(document.body, { childList: true });
   /* every other line that would go by its first letter (dir="auto": titles, headings, names, tags, cards, previews,
