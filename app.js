@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "502d6dcf00a5";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "dc3c2c2e2d52";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -3242,10 +3242,27 @@
   }
   /* ── exporting a sheet: Print / PDF (the browser's own: on an iPad, Print → Save to Files), a Word document
      (.docx, made here), a web page (.html), a copy to paste anywhere (Google Docs, GoodNotes, an email), or text ── */
+  /* a sheet's parts, each in a line: what kind, and which (the owner, 22 Dec 2026: "When you click export for a sheet, a
+     list of all components should come up (with all ticked by default) allowing you to untick any components you don't
+     want included in the export") */
+  function sheetPartLabel(x) {
+    if (x.k === "h") return ["Heading", "כותרת", x.text || "(empty)"];
+    if (x.k === "n") return ["Note", "הערה", (textOfRich(x.html || "").trim().replace(/\s+/g, " ").slice(0, 70)) || "(empty)"];
+    if (x.k === "dt") { const d = divrei.find((y) => y.id === x.id); return ["Dvar Torah", "דבר תורה", d ? dvTitle(dvAsVer(d, x.vk)) : "(deleted)"]; }
+    const it = sheetItemData(x, false);
+    const where = it ? `${it.badge && x.k !== "p" ? it.badge + " " : ""}${it.loc || it.ref || ""}`.trim() : x.k === "p" ? shRangeEn(x) : `${x.cid || ""} ${x.s} ${x.c}:${x.v}`;
+    if (x.k === "p") return [x.part ? "Words of a pasuk" : "Pesukim", x.part ? "מילים מפסוק" : "פסוקים", where];
+    if (x.k === "i") return ["Hakdama", "הקדמה", where];
+    return [x.part ? "Words of a meforash" : "Meforash", "מפרש", where];
+  }
   function exportMenu(anchor, sh) {
     $$(".sh-pop").forEach((x) => x.remove());
     const pop = document.createElement("div"); pop.className = "sh-pop sh-exp"; pop.setAttribute("role", "menu");
+    const parts = sh.one ? [] : (sh.items || []);
     pop.innerHTML = `<div class="sh-pop-h">Export <span class="he">ייצוא</span><button type="button" class="sh-pop-x" aria-label="Close">×</button></div>
+      ${parts.length > 1 ? `<details class="sh-parts" open><summary><span>What goes in <span class="he">מה ייכלל</span></span> <span class="shp-cnt">${parts.length} of ${parts.length}</span></summary>
+        <div class="shp-all"><button type="button" data-all="1">All</button><button type="button" data-all="0">None</button></div>
+        <div class="shp-list">${parts.map((x, i) => { const [ke, kh, t] = sheetPartLabel(x); return `<label class="shp-it shp-k-${x.k}"><input type="checkbox" data-pi="${i}" checked><span class="shp-k">${esc(ke)} <span class="he">${esc(kh)}</span></span><span class="shp-t" dir="auto">${esc(t)}</span></label>`; }).join("")}</div></details>` : ""}
       <label class="sh-pop-o"><input type="checkbox" class="sh-en" ${settings.sheetEn === false ? "" : "checked"}> With the English of pesukim and meforshim</label>
       <label class="sh-pop-o sh-pop-eco" title="The same layout in black only — no colours, no shading, no boxes — for Print, the PDF, the web page and Word"><input type="checkbox" class="sh-eco" ${settings.sheetEco ? "checked" : ""}> Eco print — no colours, no boxes <span class="he">חסכוני</span></label>
       <div class="sh-pop-l">
@@ -3264,15 +3281,26 @@
     const close = () => { pop.remove(); document.removeEventListener("pointerdown", out, true); };
     const out = (e) => { if (!pop.contains(e.target) && e.target !== anchor) { close(); eatClick(); } };
     setTimeout(() => document.addEventListener("pointerdown", out, true), 0);
+    const countParts = () => { const n = $(".shp-cnt", pop); if (n) n.textContent = `${$$("[data-pi]", pop).filter((c) => c.checked).length} of ${parts.length}`; };
+    pop.addEventListener("change", (e) => { if (e.target.matches("[data-pi]")) countParts(); });
     pop.addEventListener("click", (e) => {
       if (e.target.closest(".sh-pop-x")) { close(); return; }
+      const all = e.target.closest("[data-all]");
+      if (all) { $$("[data-pi]", pop).forEach((c) => { c.checked = all.dataset.all === "1"; }); countParts(); return; }
       const b = e.target.closest("[data-x]"); if (!b) return;
+      // (only the parts ticked)
+      let shx = sh;
+      if (parts.length > 1) {
+        const keep = new Set($$("[data-pi]", pop).filter((c) => c.checked).map((c) => +c.dataset.pi));
+        if (!keep.size) { toast("Tick at least one part to export"); return; }
+        if (keep.size < parts.length) shx = Object.assign({}, sh, { items: sh.items.filter((_, i) => keep.has(i)) });
+      }
       const en = $(".sh-en", pop).checked; settings.sheetEn = en; saveSettings();
       const eco = $(".sh-eco", pop).checked; settings.sheetEco = eco; saveSettings();
-      const doc = sheetDoc(sh, en, eco), name = (doc.title || "sheet").replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 80) || "sheet";
+      const doc = sheetDoc(shx, en, eco), name = (doc.title || "sheet").replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 80) || "sheet";
       close();
-      if (b.dataset.x === "print") printSheet(doc, sh);
-      else if (b.dataset.x === "pdf") pdfFlow(doc, sh);
+      if (b.dataset.x === "print") printSheet(doc, shx);
+      else if (b.dataset.x === "pdf") pdfFlow(doc, shx);
       else if (b.dataset.x === "goodnotes") writeClipboard(sheetPasteHtml(doc, false)).then((ok) => toast(ok ? "Copied — paste it into GoodNotes, Notes or an email" : "Couldn't copy here"));
       else if (b.dataset.x === "docx") { download(docxOf(doc), name + ".docx"); toast("Word document made"); }
       else if (b.dataset.x === "html") { download(new Blob([sheetHtmlFile(doc)], { type: "text/html" }), name + ".html"); toast("Web page made"); }
