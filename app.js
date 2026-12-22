@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "dc3c2c2e2d52";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "3b523da10a70";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -4780,8 +4780,26 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     }
     return root;
   }
+  /* (the owner, 22 Dec 2026: "Even if entire line is in Hebrew, if its connected to an English line above, no paragraph
+     break between, it should still go left to right with punctuation remaining after the word if thats were it was
+     before it was replaced") a line all in Hebrew that is the next line of an English one — after a line break, or the
+     next line of lines (a <div> straight after a <div>), with no empty line between — goes on left to right, its full
+     stop or comma after its last word, as it was when the words were English; after an empty line, or in a paragraph
+     of its own, it reads from the right */
+  const lineAfterEn = (el) => {
+    if (!el || !el.parentElement) return false;
+    const isLn = el.matches("span.dv-ln"), isDiv = el.tagName === "DIV" && !el.getAttribute("class");
+    if (!isLn && !isDiv) return false;
+    const p = el.previousElementSibling;
+    if (!p || !(isLn ? p.matches("span.dv-ln") : p.tagName === "DIV" && !p.getAttribute("class"))) return false;
+    const pt = p.textContent; if (!/\S/.test(pt)) return false;
+    const pd = lineDir(pt);
+    return pd === "ltr" || p.getAttribute("dir") === "ltr" && (pd === "auto" || p.hasAttribute("data-ltrc"));
+  };
   function setLineDir(el, t) {
-    const d = lineDir(t);
+    let d = lineDir(t);
+    if (d === "rtl" && lineAfterEn(el)) { d = "ltr"; if (!el.hasAttribute("data-ltrc")) el.setAttribute("data-ltrc", ""); }
+    else if (el.hasAttribute("data-ltrc")) el.removeAttribute("data-ltrc");
     if (d !== "auto") { if (el.getAttribute("dir") !== d) el.setAttribute("dir", d); if (!el.hasAttribute("data-iso")) el.setAttribute("data-iso", ""); }
     else if (el.hasAttribute("data-iso")) { el.setAttribute("dir", "auto"); el.removeAttribute("data-iso"); }
   }
@@ -4801,6 +4819,9 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       for (const n of [...el.childNodes]) { if (n.nodeName === "BR") lines.push([]); else if (el === root && n.nodeType === 1 && n.matches(BLOCKS)) lines.push([n], []); else lines[lines.length - 1].push(n); }
       const txt = (ns) => ns.map((n) => n.textContent).join("");
       const dirs = lines.map((ns) => { const d = lineDir(txt(ns)); return d === "auto" ? null : d; });
+      // (a line all in Hebrew straight after an English line — a line break between, no empty line — goes on left to right)
+      const isBlk = (ns) => ns.length === 1 && ns[0].nodeType === 1 && ns[0].matches(BLOCKS);
+      for (let k = 1; k < lines.length; k++) if (dirs[k] === "rtl" && dirs[k - 1] === "ltr" && txt(lines[k - 1]).trim() && !isBlk(lines[k - 1]) && !isBlk(lines[k])) dirs[k] = "ltr";
       if (new Set(dirs.filter(Boolean)).size < 2) continue;
       if (asParas) {
         if (el.tagName === "LI" || el.tagName === "TD" || el.tagName === "TH") continue;
@@ -6852,6 +6873,9 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       const b = blockOf(sl.anchorNode); if (!b || b === ed) return;
       if (!b.hasAttribute("dir")) b.setAttribute("dir", "auto");
       if (b.getAttribute("dir") === "auto" || b.hasAttribute("data-iso")) setLineDir(b, b.textContent);
+      // (the next lines, if they lean on this one: an English line above them, or not any more)
+      let n = b.nextElementSibling, k = 0;
+      while (n && k++ < 60 && n.tagName === "DIV" && !n.getAttribute("class") && n.hasAttribute("data-iso") && /\S/.test(n.textContent)) { setLineDir(n, n.textContent); n = n.nextElementSibling; }
     });
     // title case: the title when you leave it, a subheading when you leave it (or press Enter at its end)
     titleEl.addEventListener("blur", () => { const t = titleCaseStr(titleEl.value); if (t !== titleEl.value) { titleEl.value = t; autoSoon(); } });
