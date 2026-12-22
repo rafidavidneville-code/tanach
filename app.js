@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "38dd883e0797";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "899f1f523e86";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -2679,7 +2679,9 @@
     if (x.k === "dt") { const d = divrei.find((y) => y.id === x.id); return d ? `<span class="sb-k">Dvar Torah</span> <b dir="auto">${esc(dvTitle(d))}</b>${dvRabbisOf(d).length ? ` <span dir="auto">· ${esc(dvRabbisOf(d).join(" · "))}</span>` : ""}` : `<span class="sb-k">A dvar Torah that isn’t here any more</span>`; }
     const it = sheetItemData(x, false); if (!it) return `<span class="sb-k">Not loaded</span>`;
     const he = htmlToText(it.rows.map((r) => r.he).join(" ")).slice(0, 140);
-    return `<span class="sb-k">${x.k === "p" ? "Pesukim" : x.k === "i" ? "Introduction" : "Meforash"}</span> <span class="he" dir="rtl">${esc(it.ref)}</span> <span class="sb-he" dir="rtl">${esc(he)}${he.length >= 140 ? "…" : ""}</span>`;
+    // (a pasuk's, a meforash's or a hakdama's: right to left, its label in Hebrew — the owner, 22 Dec 2026: "The
+    //  preview of possukim and Meforshim when reordering parts of a sheet is formatted on the wrong side")
+    return `<span class="sb-k sb-khe">${esc(it.badge || (x.k === "p" ? "פסוקים" : x.k === "i" ? "הקדמה" : "מפרש"))}</span> <span class="he">${esc(it.loc || it.ref)}</span> <span class="sb-he">${esc(he)}${he.length >= 140 ? "…" : ""}</span>`;
   }
   async function renderSheetPage(r) {
     leavePages(); setPicker(null); divreiReady(); sheetsTidy();
@@ -2855,7 +2857,7 @@
       if (x.k === "h") return `<div class="she-it she-h" data-i="${i}"><input type="text" class="she-hin" value="${esc(x.text || "")}" placeholder="A heading" dir="auto" aria-label="Heading">${ctl}</div>`;
       if (x.k === "n") return `<div class="she-it she-n" data-i="${i}"><div class="she-nw"><div class="she-ntools" role="toolbar" aria-label="Note formatting"><button type="button" data-nc="bold" aria-label="Bold"><b>B</b></button><button type="button" data-nc="italic" aria-label="Italic"><i>I</i></button><button type="button" data-nc="underline" aria-label="Underline"><u>U</u></button><button type="button" data-nq="sel" title="Quote — red and bold; again to take it off (⌘⌥Q)">${iconQuote}</button></div>
           <div class="she-nin dv-rich" contenteditable="true" dir="auto" data-ph="A note — write anything here" role="textbox" aria-multiline="true" aria-label="Note">${x.html || ""}</div></div>${ctl}</div>`;
-      return `<div class="she-it" data-i="${i}"><div class="she-b">${sheetItemBrief(x)}</div>${ctl}</div>`;
+      return `<div class="she-it" data-i="${i}"><div class="she-b"${x.k === "dt" ? "" : ` dir="rtl"`}>${sheetItemBrief(x)}</div>${ctl}</div>`;
     };
     const draw = () => {
       app.innerHTML = `<div class="saved-page">${savedTabs("dt")}${dtSub("sh")}
@@ -6989,6 +6991,42 @@ ${d.text.slice(0, 16000)}`;
     const s = getSelection(); let b = s.anchorNode; b = b && (b.nodeType === 1 ? b : b.parentElement);
     b = b && b.closest(LD); if (b && t.contains(b)) ldEl(b);
   }, true);
+  /* a dvar Torah's title stands at the left even when it is all Hebrew — unless it runs to two lines or more at the
+     width it has, when it reads from the right (the owner, 22 Dec 2026: "Even if an entire title of a dvar Torah is in
+     hebrew, it should still be attached to the left side of the screen, unless it spans two lines (relative to the
+     size of the screen)"). Its page, its editor, the cards and the popup; looked at again whenever its width or words
+     change. */
+  const TITLE_SEL = ".dvar-h1, #dvTitle, .dc-title, .dtp-t";
+  function titleLines(el) {
+    if (el.tagName === "TEXTAREA") {
+      const cs = getComputedStyle(el), lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.3;
+      return Math.max(1, Math.round((el.scrollHeight - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0)) / lh));
+    }
+    const r = document.createRange(); r.selectNodeContents(el);
+    const tops = []; for (const b of r.getClientRects()) { if (b.width < 1) continue; if (!tops.some((t) => Math.abs(t - b.top) < b.height / 2)) tops.push(b.top); }
+    return tops.length || 1;
+  }
+  function titleSide(el) {
+    if (!el.isConnected) return;
+    const t = el.tagName === "TEXTAREA" ? el.value : el.textContent;
+    const left = lineDir(t) === "rtl" && titleLines(el) <= 1;
+    if (el.classList.contains("ttl-left") !== left) el.classList.toggle("ttl-left", left);
+  }
+  const titleRo = window.ResizeObserver ? new ResizeObserver((es) => es.forEach((e) => titleSide(e.target))) : null, titleSeen = new WeakSet();
+  const titleWatch = (el) => { titleSide(el); if (titleRo && !titleSeen.has(el)) { titleSeen.add(el); titleRo.observe(el); } };
+  new MutationObserver((ms) => {
+    for (const m of ms) {
+      if (m.type === "characterData") { const pe = m.target.parentElement, t = pe && pe.closest(TITLE_SEL); if (t) titleSide(t); continue; }
+      for (const n of m.addedNodes) {
+        if (n.nodeType === 3) { const t = n.parentElement && n.parentElement.closest(TITLE_SEL); if (t) titleSide(t); continue; }
+        if (n.nodeType !== 1) continue;
+        if (n.matches(TITLE_SEL)) titleWatch(n);
+        if (n.firstElementChild) n.querySelectorAll(TITLE_SEL).forEach(titleWatch);
+      }
+    }
+  }).observe(document.body, { childList: true, subtree: true, characterData: true });
+  document.addEventListener("input", (e) => { if (e.target && e.target.id === "dvTitle") titleSide(e.target); }, true);
+  if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener("loadingdone", () => $$(TITLE_SEL).forEach(titleSide));
   /* split screen: the page beside the pane is laid out for the width it has, not the screen's (the owner, 21 Dec 2026:
      "Make sure all formatting changes and all formats in general work in all sizes when split screen is open"). Every
      @media (min-/max-width) rule for the page's own parts — not the top bar, the pane, popups or menus, which have the

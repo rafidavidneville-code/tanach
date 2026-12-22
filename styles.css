@@ -2916,3 +2916,9 @@ body.split-tb.split-on .dvar-edit .dvar-top > .dv-panel:not([hidden]) { max-heig
 .dvp-sug { display: inline-flex; align-items: baseline; gap: 6px; text-align: start; }
 .dvp-sug span[dir="ltr"] { font-family: var(--f-ui); font-size: .76rem; color: var(--ink-3); }
 .dvp-sug.on { background: color-mix(in srgb, var(--gold) 32%, var(--card)); border-color: var(--accent); }
+
+/* a dvar Torah's title: at the left even when it is all Hebrew, unless it runs to two lines (the owner, 22 Dec 2026) */
+.ttl-left { text-align: left !important; }
+/* the sheet editor's list: a pasuk's or meforash's preview reads from the right */
+.she-b[dir="rtl"] { text-align: right; }
+.sb-k.sb-khe { text-transform: none; letter-spacing: 0; font-family: var(--f-he-display); font-size: .78rem; }
