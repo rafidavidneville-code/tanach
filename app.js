@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "899f1f523e86";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "345723d5c264";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -356,7 +356,7 @@
     let sm = s.match(/^sheet-auto-(parsha|haft|chag|mef|intro|theme|sefer|bk)-([a-z0-9-]+)$/); if (sm) return { view: "sheet", auto: sm[1], key: sm[2] };
     sm = s.match(/^sheet-([a-z0-9]+)$/); if (sm) return { view: "sheet", id: sm[1] };
     let d = s.match(/^dvar-edit-([a-z0-9]+)$/); if (d) return { view: "dvar-edit", id: d[1] };
-    d = s.match(/^dvar-([a-z0-9]+)$/); if (d) return { view: "dvar", id: d[1] };
+    d = s.match(/^dvar-([a-z0-9]+)(?:~([a-z0-9]+))?$/); if (d) return { view: "dvar", id: d[1], vk: d[2] || null };
     let m = s.match(/^parsha-([a-z-]+?)(?:-(\d+)-(\d+)|-(haftarah))?$/);
     if (m) {
       const p = INDEX.parshiot.find((x) => x.id === m[1]);
@@ -444,7 +444,7 @@
     else if (r.view === "account") renderAccountPage();
     else if (r.view === "dict") renderDictPage();
     else if (r.view === "divrei") renderDivreiPage();
-    else if (r.view === "dvar") renderDvarPage(r.id);
+    else if (r.view === "dvar") renderDvarPage(r.id, r.vk);
     else if (r.view === "dvar-edit") renderDvarEdit(r.id);
     else if (r.view === "sheets") renderSheetsPage();
     else if (r.view === "sheet") work = renderSheetPage(r);
@@ -2589,8 +2589,18 @@
     await Promise.allSettled(jobs);
   }
   // what an item says, ready to show: {kind, ref (Hebrew), refEn, rows [{he, en}], dt}
+  /* ── a dvar Torah's versions (the owner, 22 Dec 2026: "Clicking on a dvar Torah whilst on a sheet should open up edit
+     like normal with edits obviously being carried over to the actual dvar Torah as well (unless additional box is
+     unchecked in which case dvar Torah is saved again behind original accessible by a dropdown on dvar Torah under
+     title follows 'title of sheet' Version"): d.vers = [{id, sheet (its sheet's id), stitle (its sheet's title), title,
+     html, text, src, qs, rej, tl, t, u}] — the words as written for that sheet; the dvar Torah's tags stay one. A sheet's
+     item {k: "dt", id, vk} shows the version vk. ── */
+  const DV_VER_FIELDS = ["title", "html", "text", "src", "qs", "rej", "tl"];
+  const dvVerOf = (d, vk) => (vk && d && (d.vers || []).find((v) => v.id === vk)) || null;
+  // the dvar Torah as that version has it (its words; the rest its own)
+  const dvAsVer = (d, vk) => { const v = dvVerOf(d, vk); if (!v) return d; const o = Object.assign({}, d); for (const k of DV_VER_FIELDS) if (v[k] !== undefined) o[k] = v[k]; o.verOf = v; return o; };
   function sheetItemData(x, withEn = true) {
-    if (x.k === "dt") { const d = divrei.find((y) => y.id === x.id); return d ? { kind: "dt", d } : null; }
+    if (x.k === "dt") { const d = divrei.find((y) => y.id === x.id); return d ? { kind: "dt", d: dvAsVer(d, x.vk) } : null; }
     if (x.k === "h") return { kind: "h", text: x.text || "" };
     if (x.k === "n") return { kind: "n", html: x.html || "" };
     if (x.part && (x.k === "p" || x.k === "c")) {
@@ -2667,7 +2677,7 @@
     if (it.kind === "n") { if (!htmlToText(it.html)) return ""; let h = it.html; try { h = fixIsoDirs(splitMixedLines(richHolder(it.html))).innerHTML; } catch {} return `<div class="sh-it sh-note dvar-body">${h}</div>`; }
     if (it.kind === "dt") {
       const d = it.d, [oe, oh] = onLabel(d.on);
-      return `<section class="sh-it sh-dt" data-id="${d.id}"><div class="sh-dt-k">Dvar Torah <span class="he">דבר תורה</span></div><h2 class="sh-dt-t" dir="auto"><a href="#dvar-${d.id}">${esc(dvTitle(d))}</a></h2>
+      return `<section class="sh-it sh-dt" data-id="${d.id}"${idx != null ? ` data-i="${idx}"` : ""}><div class="sh-dt-k">Dvar Torah <span class="he">דבר תורה</span>${d.verOf ? ` <span class="sh-dt-ver" title="These words are this sheet's own — the dvar Torah itself is as it was">· this sheet's version</span>` : ""}</div><h2 class="sh-dt-t" dir="auto"><a href="#dvar-${d.id}${d.verOf ? `~${d.verOf.id}` : ""}">${esc(dvTitle(d))}</a></h2>
           ${dvRabbisOf(d).length || oe ? `<div class="sh-meta">${dvRabbisOf(d).length ? `<span dir="auto">${dvRabbisOf(d).map(esc).join(" · ")}</span>` : ""}${oe ? `<span class="en">${esc(oe)}</span><span class="he">${esc(oh)}</span>` : ""}</div>` : ""}
           <div class="dvar-body">${isoMergeHTML(ourParsha(linkRich(d.html || plainToRich(d.text), d.src || [], d.qs || []), OURP_NOW))}</div></section>`;
     }
@@ -2714,6 +2724,31 @@
           ${(sh.items || []).length ? (sh.items || []).map((x, k) => sheetItemHTML(x, k)).join("") : `<p class="empty">${pure ? "Nothing here yet." : "Nothing on it yet — tap Edit to add divrei Torah, pesukim, headings and notes; or ＋ beside a dvar Torah, a favourite, or in copy mode."}</p>`}
         </article></div>`;
     $$(".sh-dt", app).forEach((sec) => { const d = divrei.find((x) => x.id === sec.dataset.id); if (d) wireDvarSources(sec, d); });
+    /* a dvar Torah on the sheet: tap its words and you're editing it, the cursor where you tapped — the dvar Torah
+       itself, or (the box under its title unticked) this sheet's own version of it */
+    $$(".sh-dt", app).forEach((sec) => {
+      const body = $(".dvar-body", sec), d = divrei.find((x) => x.id === sec.dataset.id); if (!body || !d) return;
+      const go = (pl, y, title) => {
+        const x = (sh.items || [])[+sec.dataset.i];
+        DV_SHEET = { id: d.id, vk: x && x.vk && dvVerOf(d, x.vk) ? x.vk : null, sheet: sh.id || null, auto: sh.auto || null, key: sh.key || null, stitle: sh.title || "", idx: +sec.dataset.i, back: location.hash, top: Math.round(sec.getBoundingClientRect().top) };
+        DV_GOTO = { id: d.id, pl, y, edit: true, title }; goNow(`#dvar-edit-${d.id}`);
+      };
+      body.addEventListener("click", (e) => {
+        if (e.defaultPrevented || e.target.closest("a, button, input, select, .dt-src, .dt-open, [data-favsrc], .no-copy, sup")) return;
+        const sl = getSelection(); if (sl && !sl.isCollapsed && body.contains(sl.anchorNode)) return;
+        let node = null, off = 0;
+        if (document.caretPositionFromPoint) { const cp = document.caretPositionFromPoint(e.clientX, e.clientY); if (cp) { node = cp.offsetNode; off = cp.offset; } }
+        else if (document.caretRangeFromPoint) { const rr = document.caretRangeFromPoint(e.clientX, e.clientY); if (rr) { node = rr.startContainer; off = rr.startOffset; } }
+        if (!node || !body.contains(node)) { node = e.target; off = 0; }
+        go(dvPlaceOf(body, node, off), e.clientY);
+      });
+    });
+    // back from editing one: the sheet where it was
+    if (SHEET_RET && SHEET_RET.hash === location.hash) {
+      const g = SHEET_RET; SHEET_RET = null;
+      const put = () => { const el = $(`.sh-dt[data-i="${g.idx}"]`, app) || $(`.sh-dt[data-id="${g.id}"]`, app); if (el) window.scrollTo(0, Math.max(0, el.getBoundingClientRect().top + scrollY - g.top)); };
+      put(); requestAnimationFrame(put);
+    }
     /* the sheet's outline (the owner, 20 Dec 2026: "add to each sheet an outline to jump to pesukim, meforshim and each
        dvar Torah"): its headings, its pesukim and meforshim, its divrei Torah — at the side, as a dvar Torah's subheadings */
     { const art = $(".sheet", app);
@@ -4178,9 +4213,11 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       } catch { toast("That file couldn't be read"); }
     });
   }
-  function renderDvarPage(id) {
+  function renderDvarPage(id, vk) {
     leavePages(); setPicker(null); divreiReady();
-    const d = divrei.find((x) => x.id === id), app = $("#app");
+    const d0 = divrei.find((x) => x.id === id), app = $("#app");
+    // (a sheet's version of it: its words, under the dropdown below the title — the owner, 22 Dec 2026)
+    const V = dvVerOf(d0, vk), d = V ? dvAsVer(d0, V.id) : d0;
     if (!d) { app.innerHTML = `<div class="saved-page">${savedTabs("dt")}<p class="empty">That dvar Torah isn't here (it may have been deleted, or saved on another device).</p></div>`; return; }
     document.title = `${dvTitle(d)} — Tanach Reader`;
     const [oe, oh] = onLabel(Object.assign({}, d.on, { sf: [] }));            // (its sefarim: tags below, each to its sheet)
@@ -4191,6 +4228,9 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
             <span class="dvar-tools"><button type="button" class="dvar-find" title="Find in it (⌘F)" aria-label="Find in this dvar Torah">${iconSearch}<span class="dvt-l">Find</span></button><button type="button" class="dvar-exp" title="Copy, print, PDF, Word, GoodNotes…" aria-label="Copy or export">${iconShare}<span class="dvt-l">Export</span></button><button type="button" class="dvar-sheet" title="Put it on a sheet" aria-label="Put it on a sheet">${iconPlus}<span class="dvt-l">Sheet</span></button><button type="button" class="dvar-del" aria-label="Delete" title="Delete">${iconTrash}</button></span></div>
           <div class="dv-findbar" hidden></div>
           <h1 dir="auto" class="dvar-h1" title="Tap to edit">${esc(dvTitle(d))}</h1>
+          ${(d0.vers || []).length ? `<div class="dvar-vers"><label><span class="dvv-l">Version <span class="he">נוסח</span></span>
+            <select class="dvar-ver" aria-label="Which version">${[`<option value="">The dvar Torah itself · המקור</option>`, ...d0.vers.map((v) => `<option value="${esc(v.id)}"${V && V.id === v.id ? " selected" : ""}>“${esc(v.stitle || "A sheet")}” version</option>`)].join("")}</select></label>
+            ${V ? `<button type="button" class="dvar-verdel" title="Delete this version — the sheet shows the dvar Torah itself again">✕ Delete this version</button>` : ""}</div>` : ""}
           ${dvRabbisOf(d).length ? `<div class="dvar-rabbi" dir="auto">${dvRabbisOf(d).map(esc).join(" · ")}</div>` : ""}
           ${oe ? `<div class="dvar-on"><span class="en">On ${esc(oe)}</span><span class="he">על ${esc(oh)}</span></div>` : ""}
           ${dvMef(d).length || (d.on || {}).intro || dvThemes(d).length || dvSf(d).length ? `<div class="dc-tags">${dvSf(d).map((x) => { const [le, lh] = sfLabel(x); return `<a class="dc-tag dc-sf" href="#sheet-auto-sefer-${x.id}">📚 ${esc(le)}${lh !== le ? ` · <span class="he">${esc(lh)}</span>` : ""}</a>`; }).join("")}${[...dvTopics(d), ...dvMethods(d)].map((id) => `<a class="dc-tag dc-th${isTopic(themeOf(id)) ? " dc-tp" : ""}" href="${isTopic(themeOf(id)) ? `#sheet-auto-theme-${id}` : "#divrei-torah"}"${isTopic(themeOf(id)) ? "" : ` data-dtf="th:${id}"`} dir="auto" title="${isTopic(themeOf(id)) ? "Topic · נושא" : "Method · דרך — the divrei Torah that use it"}">${esc(themeOf(id).name)}</a>`).join("")}${dvMef(d).map((id) => { const m = mefOf(id); return m ? `<a class="dc-tag" href="#sheet-auto-mef-${id}">Explains ${esc(m[1])} · <span class="he">${esc(m[2])}</span></a>` : ""; }).join("")}${(d.on || {}).intro ? `<a class="dc-tag" href="#sheet-auto-intro-all">Hakdama · <span class="he">הקדמה</span></a>` : ""}</div>` : ""}
@@ -4205,9 +4245,16 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
         </article>
       </div>`;
     wireDvarSources($(".dvar", app), d);
-    refreshSummary(d);
+    if (!V) refreshSummary(d);
+    { const sel = $(".dvar-ver", app); if (sel) sel.addEventListener("change", () => goNow(`#dvar-${id}${sel.value ? "~" + sel.value : ""}`)); }
+    { const del = $(".dvar-verdel", app); if (del) del.addEventListener("click", () => {
+      if (!confirmInline(del, "Delete it? Tap again")) return;
+      d0.vers = (d0.vers || []).filter((v) => v.id !== V.id); if (!d0.vers.length) delete d0.vers; d0.u = Date.now(); saveDivrei();
+      for (const sh of sheets) for (const y of sh.items || []) if (y.k === "dt" && y.vk === V.id) { delete y.vk; sh.u = Date.now(); saveSheets(sh); }
+      toast("Version deleted"); goNow(`#dvar-${id}`);
+    }); }
     // one saved before sources were linked whole (and meforshim only by their own words): look again, once
-    if ((d.fv || 0) < 7) refindSources(d).then((ok) => { if (ok && current.view === "dvar" && current.id === id) renderDvarPage(id); });
+    if (!V && (d.fv || 0) < 7) refindSources(d).then((ok) => { if (ok && current.view === "dvar" && current.id === id) renderDvarPage(id); });
     $(".dvar-sheet", app).addEventListener("click", (e) => sheetMenu(e.currentTarget, [{ k: "dt", id }]));
     // (the export of a sheet — and a copy — for it alone; the owner, 16 Dec 2026)
     $(".dvar-exp", app).addEventListener("click", (e) => exportMenu(e.currentTarget, dvSheetOf(d)));
@@ -4219,7 +4266,11 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     document.addEventListener("keydown", keyF);
     dvAside(app, body);
     // tapping the text: the editor, the cursor where you tapped, that line where it was on the screen
-    const toEdit = (pl, y, title) => { DV_GOTO = { id, pl, y, edit: true, title }; goNow(`#dvar-edit-${id}`); };
+    const toEdit = (pl, y, title) => {
+      // (a version: editing it, as from its sheet)
+      if (V) { const sh = V.sheet ? sheets.find((x) => x.id === V.sheet) : null; DV_SHEET = { id, vk: V.id, sheet: V.sheet || null, auto: sh && sh.auto || null, key: sh && sh.key || null, stitle: V.stitle || "", idx: sh ? (sh.items || []).findIndex((y2) => y2.k === "dt" && y2.vk === V.id) : -1, back: location.hash, top: 80 }; }
+      DV_GOTO = { id, pl, y, edit: true, title }; goNow(`#dvar-edit-${id}`);
+    };
     body.addEventListener("click", (e) => {
       if (e.defaultPrevented || e.target.closest("a, button, input, select, .dt-src, .dt-open, [data-favsrc], .no-copy, sup")) return;
       const sl = getSelection(); if (sl && !sl.isCollapsed && body.contains(sl.anchorNode)) return;     // (words being selected, to copy)
@@ -5065,6 +5116,9 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
   }
   const isoMergeHTML = (h) => { try { const b = richHolder(h); mergeIsoDom(b); return b.innerHTML; } catch { return h; } };
   let DV_GOTO = null;                                    // {id, pl: {k, o}, y, edit}: where to open the page or the editor
+  let DV_SHEET = null;                                   // {id, vk, sheet, auto, key, stitle, idx, back, top}: the editor opened from a sheet (or a version)
+  let SHEET_RET = null;                                  // {hash, idx, id, top}: back to the sheet, where it was
+  let DV_VIEW_VER = null;                                // {id, vk}: the version shown on a dvar Torah's page
   let ROUTED_NOW = null;                                 // (a hash already shown — its hashchange is not shown again)
   function goNow(hash) {                                 // a page shown at once (inside the tap — the iPad's keyboard comes up only then)
     quietShow = true;
@@ -5076,14 +5130,18 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
   function renderDvarEdit(id) {
     leavePages(); setPicker(null); divreiReady();
     const d = id ? divrei.find((x) => x.id === id) : null, app = $("#app");
+    // opened from a sheet (or a version's page): the words that sheet shows — the dvar Torah's, or its version for it
+    const shc = DV_SHEET && d && DV_SHEET.id === d.id ? DV_SHEET : null; if (!shc) DV_SHEET = null;
+    const V0 = shc ? dvVerOf(d, shc.vk) : null, dc = V0 ? dvAsVer(d, V0.id) : d;
     document.title = `${d ? "Edit" : "New"} dvar Torah — Tanach Reader`;
     const DRAFT = "tanach:dvdraft:" + (d ? d.id : "new");
     const draft = (() => { try { const x = JSON.parse(localStorage.getItem(DRAFT) || "null"); return x && x.html && Date.now() - (x.t || 0) < 60 * 864e5 ? x : null; } catch { return null; } })();
     const on = Object.assign({}, d ? d.on : draft && draft.on);
     app.innerHTML = `<div class="saved-page">
         <div class="dvar-edit">
-          <div class="dvar-top"><a href="${d ? `#dvar-${d.id}` : "#divrei-torah"}" class="dvar-back">← ${d ? "Back" : "Divrei Torah"}</a><span class="dv-h" aria-live="polite">${d ? "Editing" : "New dvar Torah"}</span><button type="button" class="dv-save dv-save-top" disabled title="Saved as you write — Done finishes it">Done</button></div>
-          <textarea id="dvTitle" class="dv-title" rows="1" placeholder="Title  כותרת" dir="auto" aria-label="Title" enterkeyhint="next">${esc(d ? d.title : draft ? draft.title || "" : "")}</textarea>
+          <div class="dvar-top"><a href="${shc ? esc(shc.back) : d ? `#dvar-${d.id}` : "#divrei-torah"}" class="dvar-back">← ${shc && /^#sheet/.test(shc.back) ? "Sheet" : d ? "Back" : "Divrei Torah"}</a><span class="dv-h" aria-live="polite">${d ? "Editing" : "New dvar Torah"}</span><button type="button" class="dv-save dv-save-top" disabled title="Saved as you write — Done finishes it">Done</button></div>
+          <textarea id="dvTitle" class="dv-title" rows="1" placeholder="Title  כותרת" dir="auto" aria-label="Title" enterkeyhint="next">${esc(d ? dc.title : draft ? draft.title || "" : "")}</textarea>
+          ${shc ? `<label class="dv-shv"><input type="checkbox" class="dv-shvc"${V0 ? "" : " checked"}> <span>Change the dvar Torah itself too</span> <span class="dv-shvn"></span></label>` : ""}
           <div class="dv-meta">
             <div class="tagbox" id="dvRabbis"><span class="tb-l">Rabbis <span class="he">רבנים</span></span><span class="tb-tags"></span>
               <input type="text" class="rb-add" list="dvRabbiList" placeholder="＋ Rabbi" dir="auto" autocomplete="off" aria-label="Add a Rabbi — who said or wrote it" enterkeyhint="done">
@@ -5140,7 +5198,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
             </div>
           </div>
           <div class="dv-panel" hidden></div>
-          <div id="dvText" class="dv-rich" contenteditable="true" dir="auto" role="textbox" aria-multiline="true" aria-label="The dvar Torah" data-ph="Paste the dvar Torah here — Hebrew, English or both. Bold, italics, lists and tables from Word, Google Docs, GoodNotes or a web page are kept. The pesukim and meforshim it quotes are found and linked by themselves.">${d ? d.html || plainToRich(d.text) : draft ? draft.html : ""}</div>
+          <div id="dvText" class="dv-rich" contenteditable="true" dir="auto" role="textbox" aria-multiline="true" aria-label="The dvar Torah" data-ph="Paste the dvar Torah here — Hebrew, English or both. Bold, italics, lists and tables from Word, Google Docs, GoodNotes or a web page are kept. The pesukim and meforshim it quotes are found and linked by themselves.">${d ? dc.html || plainToRich(dc.text) : draft ? draft.html : ""}</div>
           <div class="dv-docend"><span class="dv-endmark" aria-hidden="true">סוף · End</span>
             <div class="dv-endbar"><span class="dv-saved" aria-live="polite"></span><span class="dv-status" aria-live="polite"></span><span class="dv-need" hidden>Saved — a title, a Rabbi or a parsha will make it easier to find.</span><span class="dv-tsp"></span><button type="button" class="dv-undoall" hidden title="Put it back as it was when you opened it">Undo all changes</button><button type="button" class="dv-save" disabled>Done</button></div></div>
           </div>
@@ -5284,8 +5342,8 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       requestAnimationFrame(fit); if (window.ResizeObserver) new ResizeObserver(() => { if (t.isConnected) fit(); }).observe(t.parentElement); }
     drawTags();
     // the text as the finder sees it (the editor's own DOM), its sources and mentions in the same offsets
-    let live = richText(ed), src = [], mentions = [], qspans = (d && d.qs || []).map((x) => Object.assign({ q: (d.text || "").slice(x.a, x.b) }, x)), rejected = new Set(d && d.rej || []), busy = 0, dirty = false, timer = 0;
-    if (d) src = remapSrc(d.text || "", live.text, d.src || []).map((x) => Object.assign(x, { q: live.text.slice(x.a, x.b) }));
+    let live = richText(ed), src = [], mentions = [], qspans = (d && dc.qs || []).map((x) => Object.assign({ q: (dc.text || "").slice(x.a, x.b) }, x)), rejected = new Set(d && dc.rej || []), busy = 0, dirty = false, timer = 0;
+    if (d) src = remapSrc(dc.text || "", live.text, dc.src || []).map((x) => Object.assign(x, { q: live.text.slice(x.a, x.b) }));
     const paint = () => {
       if (!window.CSS || !CSS.highlights || typeof Highlight === "undefined") return;
       const rs = (list) => list.map((x) => rangeAt(ed, live.nodes, x.a, x.b)).filter(Boolean);
@@ -6183,7 +6241,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
        words — and what to write instead; Hebrew is written as Hebrew (a right-to-left island). Each place it stands as a
        word, not inside the English of a pasuk it quotes; the places are marked in the text as you type. For words in
        English letters, what the lists would write is offered, and "Add to my dictionary" keeps it (see dictRuns) */
-    let tlog = (d && d.tl || []).slice();                // what was written in Hebrew, and its English letters before
+    let tlog = (d && dc.tl || []).slice();                // what was written in Hebrew, and its English letters before
     /* back to the English letters (the owner, 16 Dec 2026: "allow for removing of specific or all transliteration
        changes"): each word or phrase written in Hebrew here that was English letters, one by one or all at once */
     /* back to English letters (⌥Z) — the owner, 20 Dec 2026: "when you press alt z on highlighted text, the list for the
@@ -6615,7 +6673,47 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       if (savedEl) { savedEl.textContent = txt; savedEl.className = "dv-saved" + (cls ? " " + cls : ""); }
       if (headEl && ready) { headEl.textContent = cls === "ok" ? txt.replace(/^Saved · /, "Saved ") : cls === "busy" ? "Editing…" : cls === "draft" ? "Not saved yet" : txt.slice(0, 14); headEl.title = txt; headEl.className = "dv-h" + (cls ? " " + cls : ""); }
     };
+    /* from a sheet: the box under the title — ticked, the dvar Torah itself (a version this sheet had is given up: its
+       words are the dvar Torah's now); unticked, the sheet's own version, kept with the dvar Torah behind it, the dvar
+       Torah's words as they were */
+    const shvBox = $(".dv-shvc", app), shvOn = () => !shc || !shvBox || shvBox.checked;
+    const shvNote = () => { const n = $(".dv-shvn", app); if (n) n.textContent = shvOn() ? `— untick to keep these changes for “${shc.stitle || "this sheet"}” only` : `— these changes are “${shc.stitle || "this sheet"}”'s own version; the dvar Torah itself stays as it was`; };
+    const sheetOfShc = () => {
+      let sh = shc.sheet ? sheets.find((x) => x.id === shc.sheet) : null;
+      if (!sh && shc.auto) {                // (a sheet made by itself: your own version of it, in its place, holds the version)
+        const a = autoSheets().find((x) => x.auto === shc.auto && x.key === shc.key);
+        sh = a && autoOverride(a);
+        if (!sh && a) { const now = Date.now(); sh = { id: newId(), auto: a.auto, key: a.key, title: a.title, he: a.he, items: [], t: now, u: now }; for (const y of a.items) sheetAdd(sh, y); sheets.push(sh); }
+        if (sh) shc.sheet = sh.id;
+      }
+      return sh;
+    };
+    const itemOfShc = (sh) => { const x = sh && sh.items && sh.items[shc.idx]; return x && x.k === "dt" && x.id === saved.id ? x : sh && (sh.items || []).find((y) => y.k === "dt" && y.id === saved.id && (!shc.vk || y.vk === shc.vk)); };
+    const dropVer = () => {
+      if (!shc || !shc.vk || !saved) return;
+      saved.vers = (saved.vers || []).filter((v) => v.id !== shc.vk);
+      if (!saved.vers.length) delete saved.vers;
+      for (const sh of sheets) for (const y of sh.items || []) if (y.k === "dt" && y.vk === shc.vk) { delete y.vk; sh.u = Date.now(); saveSheets(sh); }
+      shc.vk = null;
+    };
+    const writeVer = (r) => {
+      const now = Date.now();
+      Object.assign(saved, { rabbis: r.rabbis, on: r.on, u: now });          // (its tags are the dvar Torah's own, one for all its versions)
+      let v = dvVerOf(saved, shc.vk);
+      if (!v) {
+        const sh = sheetOfShc();
+        v = { id: "v" + now.toString(36) + Math.random().toString(36).slice(2, 5), sheet: sh ? sh.id : shc.sheet || null, stitle: shc.stitle || (sh && sh.title) || "", t: now };
+        (saved.vers = saved.vers || []).push(v); shc.vk = v.id;
+        const x = itemOfShc(sh); if (x) { x.vk = v.id; sh.u = now; saveSheets(sh); }
+      }
+      for (const k of DV_VER_FIELDS) v[k] = r[k]; v.u = now;
+      const k = divrei.findIndex((x) => x.id === saved.id); if (k < 0) divrei.push(saved); else if (divrei[k] !== saved) divrei[k] = saved;
+      saveDivrei(); lastSig = sigOf(r); savedAt = now;
+      try { localStorage.removeItem(DRAFT); } catch {}
+    };
     const write = (r) => {
+      if (shc && saved && !shvOn()) { writeVer(r); return; }
+      if (shc && saved && shc.vk) dropVer();
       r.u = Date.now();
       if (saved) {
         Object.assign(saved, r);
@@ -6641,8 +6739,8 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
         lastSig = sigOf(r); showSaved("Draft kept on this device — add a title to save it", "draft"); return;
       }
       write(r);
-      if (leaving && openText !== r.text) { delete saved.summary; saveDivrei(); makeSummary(saved); }
-      if (undoAllB) undoAllB.hidden = false;
+      if (leaving && shvOn() && openText !== r.text) { delete saved.summary; saveDivrei(); makeSummary(saved); }
+      if (undoAllB && !shc) undoAllB.hidden = false;
       showSaved(`Saved · ${hhmm(savedAt)}`, "ok");
     }
     function autoSoon() { if (!ready) return; clearTimeout(autoT); autoT = setTimeout(() => autoSave(false), 2000); showSaved("Editing…", "busy"); }
@@ -6651,7 +6749,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     $(".dv-meta", app).addEventListener("click", (e) => { if (e.target.closest("button")) setTimeout(autoSoon, 0); });
     $("#dvSf").addEventListener("click", () => setTimeout(autoSoon, 0));
     // leaving — another page, the app put away, the tab closed: saved first
-    const leave = () => { if (!ready) return; if (!document.body.contains(ed)) { window.removeEventListener("hashchange", leave); window.removeEventListener("pagehide", leave); document.removeEventListener("visibilitychange", hide); } autoSave(true); };
+    const leave = () => { if (shc && saved && location.hash !== `#dvar-edit-${saved.id}`) DV_SHEET = null; if (!ready) return; if (!document.body.contains(ed)) { window.removeEventListener("hashchange", leave); window.removeEventListener("pagehide", leave); document.removeEventListener("visibilitychange", hide); } autoSave(true); };
     const hide = () => { if (document.visibilityState === "hidden") autoSave(false); };
     window.addEventListener("hashchange", leave); window.addEventListener("pagehide", leave); document.addEventListener("visibilitychange", hide);
     if (undoAllB) undoAllB.addEventListener("click", () => {
@@ -6682,7 +6780,13 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       if (!ed.textContent.trim()) { toast("Write something first — or Delete it from its page"); ed.focus(); return; }
       const r = recNow(); write(r); ready = false;
       if (window.CSS && CSS.highlights) ["dvsrc", "dvman", "dvmention", "dvpick", "dvfind", "dvautoq", "dvsearch", "dvsearchcur"].forEach((k) => CSS.highlights.delete(k));
-      if (openText !== r.text) { delete saved.summary; saveDivrei(); }
+      if (shvOn() && openText !== r.text) { delete saved.summary; saveDivrei(); }
+      if (shc) {                                          // (back to the sheet, the dvar Torah where it was — or to the version's page)
+        const back = /^#dvar-[a-z0-9]+~/.test(shc.back) ? (shc.vk ? `#dvar-${saved.id}~${shc.vk}` : `#dvar-${saved.id}`) : shc.back;
+        if (/^#sheet/.test(back)) SHEET_RET = { hash: back, idx: shc.idx, id: saved.id, top: here && here.y != null ? Math.max(60, here.y - 120) : shc.top };
+        else DV_GOTO = here && here.pl ? { id: saved.id, pl: here.pl, y: here.y, edit: false } : null;
+        DV_SHEET = null; toast(shvOn() ? "Dvar Torah saved" : `Saved — “${shc.stitle || "the sheet"}”'s version`); goNow(back); return;
+      }
       // (the page, with the line you were at where it was on the screen)
       DV_GOTO = here && here.pl ? { id: saved.id, pl: here.pl, y: here.y, edit: false } : null;
       toast("Dvar Torah saved"); goNow(`#dvar-${saved.id}`);
@@ -6723,6 +6827,12 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     // ← Back: the page, at the same place
     $(".dvar-back", app).addEventListener("click", (e) => {
       if (!d) return;
+      if (shc) {
+        e.preventDefault(); autoSave(true);
+        const back = /^#dvar-[a-z0-9]+~/.test(shc.back) ? (shc.vk ? `#dvar-${d.id}~${shc.vk}` : `#dvar-${d.id}`) : shc.back;
+        if (/^#sheet/.test(back)) SHEET_RET = { hash: back, idx: shc.idx, id: d.id, top: shc.top };
+        DV_SHEET = null; goNow(back); return;
+      }
       e.preventDefault(); autoSave(true);
       const tp = dvTopPlace(ed); DV_GOTO = tp ? { id: d.id, pl: tp.pl, y: tp.y, edit: false } : null; goNow(`#dvar-${d.id}`);
     });
@@ -6740,6 +6850,20 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
         }
       }
     } else if (DV_GOTO && DV_GOTO.edit) DV_GOTO = null;
+    if (shvBox) {
+      shvNote();
+      shvBox.addEventListener("change", () => {
+        if (!shvBox.checked && orig && saved) {
+          // (the dvar Torah itself back as it was when you came; what you have here goes to the sheet's version)
+          for (const k of DV_VER_FIELDS) { if (orig[k] === undefined) delete saved[k]; else saved[k] = JSON.parse(JSON.stringify(orig[k])); }
+          saveDivrei();
+        }
+        shvNote(); lastSig = ""; autoSave(false);
+        // (back to the words, the cursor where it was — a space typed next goes into the text, not the box)
+        try { if (lastRange && ed.contains(lastRange.startContainer)) { const sl = getSelection(); sl.removeAllRanges(); sl.addRange(lastRange); } ed.focus({ preventScroll: true }); caretSoon(false); } catch {}
+        toast(shvBox.checked ? "These changes are the dvar Torah's own now" : `These changes are “${shc.stitle || "this sheet"}”'s own — the dvar Torah itself is as it was`);
+      });
+    }
     setTimeout(() => { ready = true; lastSig = (() => { try { return sigOf(recNow()); } catch { return ""; } })(); }, 0);
     setTimeout(warmSkel, 400);
   }

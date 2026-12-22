@@ -2922,3 +2922,14 @@ body.split-tb.split-on .dvar-edit .dvar-top > .dv-panel:not([hidden]) { max-heig
 /* the sheet editor's list: a pasuk's or meforash's preview reads from the right */
 .she-b[dir="rtl"] { text-align: right; }
 .sb-k.sb-khe { text-transform: none; letter-spacing: 0; font-family: var(--f-he-display); font-size: .78rem; }
+
+/* a dvar Torah edited from a sheet: "Change the dvar Torah itself too" — and its versions on its page (the owner, 22 Dec 2026) */
+.dv-shv { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; margin: 2px 0 10px; font-size: .86rem; color: var(--ink-2); cursor: pointer; }
+.dv-shv input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); align-self: center; }
+.dv-shvn { color: var(--ink-3); font-size: .8rem; }
+.dvar-vers { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 2px 0 8px; }
+.dvar-vers label { display: inline-flex; align-items: center; gap: 6px; font-size: .82rem; color: var(--ink-3); }
+.dvar-ver { font: inherit; font-size: .88rem; padding: 3px 10px; border: 1px solid var(--rule); border-radius: 999px; background: var(--card); color: var(--ink); max-width: 100%; }
+.dvar-verdel { font: inherit; font-size: .78rem; border: 0; background: none; color: var(--ink-3); cursor: pointer; padding: 2px 4px; }
+.dvar-verdel:hover { color: var(--accent); }
+.sh-dt-ver { text-transform: none; letter-spacing: 0; color: var(--gold); }
