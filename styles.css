@@ -1910,7 +1910,7 @@ a.dc-tag:hover { color: var(--accent); }
 @media (max-width: 600px) {
   .sheet h1 { font-size: 1.6rem; }
   .sh-src-h { padding: 6px 12px 6px 10px; }
-  .sh-refen { flex-basis: 100%; margin-inline-start: 0; text-align: left; font-size: .8rem; }
+  .sh-refen { font-size: .8rem; }
   .sh-row { padding: 10px 12px 11px; gap: 8px; }
   .sh-dt { padding: 10px 14px 12px; }
 }
@@ -3005,3 +3005,9 @@ body.split-tb.split-on .dvar-edit .dvar-top > .dv-panel:not([hidden]) { max-heig
   .sh-exp-big .sh-pop-l > button { min-height: 0; }
 }
 .sh-pop.sh-exp-big:focus { outline: none; }
+
+/* a source's reference line on a sheet: on one line whenever it fits — the badge, the Hebrew place and the English each
+   kept whole, and only put under one another when there is no room (the owner, 22 Dec 2026: "Refrence for Meforshim/
+   possukim on sheet covers multiple lines for no reason") */
+.sh-src-h > * { white-space: nowrap; min-width: 0; }
+.sh-src-h .sh-loc { overflow: hidden; text-overflow: ellipsis; }
