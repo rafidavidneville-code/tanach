@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "72d110ce68cd";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "986061684485";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -378,7 +378,7 @@
     if (!INDEX) return;                     // index still loading: boot() routes when it's ready
     const tok = ++routeTok;
     // (a dvar Torah's side list, ↓ and marks belong to its page)
-    $$(".dv-aside, .dv-jump").forEach((x) => x.remove()); document.body.classList.remove("has-dv-aside");
+    $$(".dv-aside, .dv-jump, .dv-pick-ov").forEach((x) => x.remove()); document.body.classList.remove("has-dv-aside");
     if (window.CSS && CSS.highlights) ["dvsearch", "dvsearchcur", "dvautoq"].forEach((k) => CSS.highlights.delete(k));
     setTimeout(showBack, 0);                // (views that return early below have set `current` by then)
     setTimeout(syncScrollPad, 60);          // (a page's own stuck bar counted, or no longer)
@@ -1833,7 +1833,7 @@
     bereishis: "genesis", bereshis: "genesis", breishis: "genesis", breishit: "genesis", bereishit: "genesis", bereshit: "genesis", beraishis: "genesis", braishis: "genesis",
     shemos: "exodus", shemot: "exodus", shmos: "exodus", shmot: "exodus", vayikra: "leviticus", vayikrah: "leviticus", bamidbar: "numbers", bemidbar: "numbers", bamidbor: "numbers",
     devarim: "deuteronomy", devorim: "deuteronomy", dvarim: "deuteronomy", yehoshua: "joshua", shoftim: "judges", shofetim: "judges",
-    shmuel: "samuel", shemuel: "samuel", melachim: "kings", melochim: "kings", yeshayahu: "isaiah", yeshaya: "isaiah", yeshayah: "isaiah", yishayahu: "isaiah",
+    shmuel: "samuel", shemuel: "samuel", melachim: "kings", melochim: "kings", malachim: "kings", malochim: "kings", melakhim: "kings", yeshayahu: "isaiah", yeshaya: "isaiah", yeshayah: "isaiah", yishayahu: "isaiah",
     yirmiyahu: "jeremiah", yirmeyahu: "jeremiah", yirmiya: "jeremiah", yirmiyah: "jeremiah", yechezkel: "ezekiel", yechezkiel: "ezekiel",
     hoshea: "hosea", yoel: "joel", ovadiah: "obadiah", ovadia: "obadiah", ovadyah: "obadiah", yonah: "jonah", yona: "jonah", michah: "micah", micha: "micah",
     nachum: "nahum", chavakuk: "habakkuk", tzefaniah: "zephaniah", tzefanyah: "zephaniah", tzephaniah: "zephaniah", chaggai: "haggai", chagai: "haggai",
@@ -1847,6 +1847,96 @@
     const numbered = base === "samuel" || base === "kings" || base === "chronicles", n = EN_NUM[(pre || post || "").toLowerCase()];
     if (numbered) return n ? `${n}-${base}` : null;
     return (pre || post) ? null : base;
+  }
+  /* where words say a source is, though not all of it (the owner, 22 Dec 2026: "if there is any indication of where it is
+     eg its says Malachim Aleph Bet but not possuk you should recognise that too"): a sefer, with its perek and pasuk if
+     they are given — in Hebrew ("מלכים א ב", "בספר שמות", "בראשית פרק ג") or in English, by number or by the letters'
+     names ("Malachim Aleph Bet", "Bereishis perek gimmel", "Tehillim Kuf Yud Tes", "Shmuel Bet") →
+     [{s, c|null, v|null, a, b}]. A sefer alone counts only when the words say it is a sefer ("Sefer Iyov", "ספר דברים"),
+     or it is one with a number ("Melachim Bet") — "דברים" and "Ruth" are words and names too. */
+  const LETTER_NAMES = { aleph: 1, alef: 1, beis: 2, bet: 2, bais: 2, beth: 2, beit: 2, veis: 2, vet: 2, gimmel: 3, gimel: 3, gimmal: 3, daled: 4, dalet: 4, daleth: 4, hei: 5, heh: 5, hey: 5,
+    vav: 6, vov: 6, waw: 6, zayin: 7, zayen: 7, ches: 8, chet: 8, cheth: 8, het: 8, tes: 9, tet: 9, teth: 9, yud: 10, yod: 10, kaf: 20, chaf: 20, chof: 20, caf: 20, lamed: 30, lamid: 30,
+    mem: 40, nun: 50, samech: 60, samekh: 60, ayin: 70, pei: 80, peh: 80, fei: 80, tzadi: 90, tzaddi: 90, tzadik: 90, tsadi: 90, kuf: 100, kof: 100, kuph: 100, qof: 100,
+    reish: 200, resh: 200, shin: 300, tav: 400, taf: 400, sav: 400, tof: 400 };
+  let EN_PLACE = null;
+  const enPlaceNames = () => {
+    if (EN_PLACE) return EN_PLACE;
+    const m = new Map();                                     // name (letters only) → a sefer, or "kings" &c. wanting its number
+    for (const [k, s] of Object.entries(EN_SEFER)) m.set(k, s);
+    for (const s of ORDER) for (const k of bookKeys(s)) {
+      if (/^i{1,2}-/.test(s)) { const nb = k.replace(/^(?:i{1,2}|[12])(?=[a-z])|(?:i{1,2}|[12])$/, ""); if (nb && nb !== k && !m.has(nb)) m.set(nb, s.replace(/^i{1,2}-/, "")); m.set(k, s); }
+      else if (!m.has(k)) m.set(k, s);
+    }
+    for (const k of ["samuel", "kings", "chronicles"]) m.set(k, k);
+    return (EN_PLACE = m);
+  };
+  function placesNamed(text) {
+    const out = [], numbered = (x) => x === "samuel" || x === "kings" || x === "chronicles";
+    const ok = (s, c, v) => s && INDEX.books[s] && (!c || (c >= 1 && c <= book(s).verses.length)) && (!v || (c && v >= 1 && v <= book(s).verses[c - 1]));
+    // Hebrew
+    const names = [];
+    for (const [s, b] of Object.entries(INDEX.books)) names.push([b.he.replace(/["״׳']/g, ""), s]);
+    for (const [a, s] of Object.entries(HE_ALIASES)) names.push([a, s]);
+    names.sort((x, y) => y[0].length - x[0].length);
+    const G = `[א-ת]{1,3}["'״׳]?[א-ת]?`, esc2 = (x) => x.replace(/["']/g, (q) => `\\${q}`).replace(/ /g, "\\s+");
+    const heRe = new RegExp(`(^|[^א-ת])(ב?ספר\\s+|[בלמו](?=[א-ת]{3}))?(${names.map((x) => esc2(x[0])).join("|")})(["'״׳]?)(?![א-ת])(?:(\\s*,?\\s*(?:(פרק|פרקים)\\s*)?(${G}))(?![א-ת])(?:\\s*[,:\\s]\\s*(?:(פסוק|פסוקים)\\s*)?(${G})(?![א-ת]))?)?`, "g");
+    let m;
+    while ((m = heRe.exec(text))) {
+      const nm = m[3].replace(/\s+/g, " "), s = (names.find((x) => x[0] === nm) || [])[1]; if (!s) continue;
+      const a = m.index + m[1].length, nameEnd = a + (m[2] || "").length + m[3].length + m[4].length;
+      let c = m[7] ? parseGematria(m[7]) : null, v = m[9] ? parseGematria(m[9]) : null, b = m.index + m[0].length;
+      if (c && !(c >= 1 && c <= book(s).verses.length)) { if (m[6]) continue; c = v = null; }
+      if (v && !ok(s, c, v)) v = null;
+      if (!c) b = nameEnd; else if (!v) b = nameEnd + m[5].length;
+      if (m[2] && m[2].length === 1 && nm.replace(/[^א-ת]/g, "").length < 4) continue;   // (a letter before an abbreviation: a word)
+      if (!c && !(m[2] && m[2].length > 1) && !/(\s|["״])[אב]$/.test(nm)) continue;   // (a sefer alone: only as "ספר …", or numbered)
+      out.push({ s, c: c || null, v: v || null, a, b });
+      if (!c) heRe.lastIndex = nameEnd;
+    }
+    // English
+    const T = [...text.matchAll(/[A-Za-z]+|\d+|[א-ת]+["'״׳]?[א-ת]?|[:,.;()]/g)].map((x) => ({ w: x[0], lw: x[0].toLowerCase(), a: x.index, b: x.index + x[0].length }));
+    const NUMW = { i: "i", "1": "i", first: "i", aleph: "i", alef: "i", ii: "ii", "2": "ii", second: "ii", beis: "ii", bet: "ii", bais: "ii", beth: "ii", beit: "ii" };
+    const PN = enPlaceNames();
+    // a number at k: digits, letters' names (largest first: "Yud Beis", "Kuf Yud Tes"), or Hebrew letters → [n, next k]
+    const numAt = (k) => {
+      const x = T[k]; if (!x) return null;
+      if (/^\d+$/.test(x.w)) return [+x.w, k + 1];
+      if (/^[א-ת]/.test(x.w)) { const n = parseGematria(x.w); return n > 0 && x.w.replace(/["'״׳]/g, "").length <= 3 ? [n, k + 1] : null; }
+      let n = 0, last = 1e9, j = k;
+      while (j < T.length && j < k + 3 && LETTER_NAMES[T[j].lw] && LETTER_NAMES[T[j].lw] < last && T[j].a - (j > k ? T[j - 1].b : T[j].a) <= 2) { last = LETTER_NAMES[T[j].lw]; n += last; j++; }
+      return n ? [n, j] : null;
+    };
+    let lastB = -1;
+    for (let i = 0; i < T.length; i++) {
+      if (!/^[a-z]/.test(T[i].lw) || T[i].a < lastB) continue;
+      let base = null, len = 0;
+      for (const L of [3, 2, 1]) { if (i + L > T.length || !T.slice(i, i + L).every((x) => /^[a-z]/.test(x.lw))) continue; const k = T.slice(i, i + L).map((x) => x.lw).join(""); if (PN.has(k)) { base = PN.get(k); len = L; break; } }
+      if (!base || (len === 1 && T[i].w.length < 3)) continue;
+      let a = T[i].a, j = i + len, s = base, said = false;
+      const pre = i > 0 ? T[i - 1].lw : "";
+      if (/^(sefer|book|seifer)$/.test(pre) || (pre === "of" && i > 1 && T[i - 2].lw === "book")) { said = true; a = T[pre === "of" ? i - 2 : i - 1].a; }
+      if (numbered(base)) {
+        if (i > 0 && NUMW[pre] && /^(i{1,2}|[12]|first|second)$/.test(pre)) { s = `${NUMW[pre]}-${base}`; a = T[i - 1].a; }
+        else if (T[j] && NUMW[T[j].lw] && !/^\d/.test(T[j].w)) { s = `${NUMW[T[j].lw]}-${base}`; j++; }
+        else if (T[j] && /^[12]$/.test(T[j].w) && T[j + 1] && (/^\d+$/.test(T[j + 1].w) || T[j + 1].w === ",")) { s = `${NUMW[T[j].w]}-${base}`; j++; }
+        else continue;
+        said = true;
+      }
+      if (!INDEX.books[s]) continue;
+      let b = T[j - 1].b, c = null, v = null, k = j;
+      if (T[k] && T[k].w === ",") k++;
+      const chw = T[k] && /^(chapter|chap|ch|perek|perakim|psalm)$/.test(T[k].lw); if (chw) k++; if (T[k] && T[k].w === "." && chw) k++;
+      const cn = numAt(k);
+      if (cn && cn[0] >= 1 && cn[0] <= book(s).verses.length) {
+        c = cn[0]; k = cn[1]; b = T[k - 1].b;
+        let k2 = k; if (T[k2] && /^[:,.]$/.test(T[k2].w)) k2++;
+        const vw = T[k2] && /^(verse|verses|vs|vv|v|pasuk|passuk|possuk|posuk|pesukim|psukim)$/.test(T[k2].lw); if (vw) { k2++; if (T[k2] && T[k2].w === ".") k2++; }
+        if (vw || (T[k] && /^[:,.]$/.test(T[k].w))) { const vn = numAt(k2); if (vn && vn[0] >= 1 && vn[0] <= book(s).verses[c - 1]) { v = vn[0]; b = T[vn[1] - 1].b; } }
+      } else if (chw) continue;
+      if (!c && !said) continue;
+      out.push({ s, c, v, a, b }); lastB = b;
+    }
+    return out.sort((x, y) => x.a - y.a);
   }
   /* an English quotation of a pasuk is compared with the site's English in these forms (names either way) */
   const EN_SAME = { god: "g", gd: "g", lord: "g", hashem: "g", elokim: "g", elohim: "g", jacob: "yaakov", yaakov: "yaakov", isaac: "yitzchak", yitzchak: "yitzchak", yitzchok: "yitzchak",
@@ -5828,7 +5918,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
        2026: "when scrolling whilst linking words or transliterating the bottom bar becomes disconnected from the bottom
        of the screen") */
     const vv = window.visualViewport;
-    let sheetRAF = 0, sheetTok = 0;
+    let sheetRAF = 0, sheetTok = 0, popOv = null, popHome = null, popNext = null;   // (popOv: the linking pop up, below)
     /* (16 Dec 2026, the owner: "prevent bottom bar when linking or replacing becoming disconnected": the sheet now
        hangs from the editing bar at the top, part of it — nothing to keep in step while the page scrolls) */
     const fitSheet = () => {
@@ -5837,6 +5927,12 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       const ae = document.activeElement;
       const typing = !!ae && panel.contains(ae) && (ae.isContentEditable || ae.tagName === "TEXTAREA" || (ae.tagName === "INPUT" && !/^(checkbox|radio|button|submit|file|range)$/.test(ae.type)));
       const kb = typing && vv ? Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)) : 0;
+      if (popOv && panel.parentElement === popOv) {          // (the linking pop up: kept above the keyboard while a box in it is typed in)
+        const pb = kb > 40 ? kb + "px" : "", mh = kb > 40 ? Math.max(180, Math.round(vv.height - 24)) + "px" : "";
+        if (popOv.style.paddingBottom !== pb) popOv.style.paddingBottom = pb;
+        if (panel.style.maxHeight !== mh) panel.style.maxHeight = mh;
+        return true;
+      }
       const bt = kb > 40 ? kb + "px" : "", mh = kb > 40 ? Math.max(180, Math.round(vv.height * 0.8)) + "px" : "";
       if (panel.style.bottom !== bt) panel.style.bottom = bt;
       if (panel.style.maxHeight !== mh) panel.style.maxHeight = mh;
@@ -5848,7 +5944,28 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       const step = () => { if (fitSheet()) sheetRAF = requestAnimationFrame(step); else { sheetRAF = 0; document.documentElement.classList.remove("dv-sheet-on"); } };
       step();
     };
+    /* linking opens as a pop up of its own — over everything, the page dimmed behind it (the owner, 22 Dec 2026:
+       "Linking in divrei Torah should open a pop up not just a scrollable thing at the top"); the other sheets
+       (replace, transliterations …) still hang from the editing bar */
+    const popPanel = () => {
+      if (popOv) return;
+      popHome = panel.parentElement; popNext = panel.nextSibling;
+      popOv = document.createElement("div"); popOv.className = "dv-pick-ov";
+      popOv.addEventListener("pointerdown", (e) => { if (e.target === popOv) { e.preventDefault(); closePanel(); } });
+      document.body.append(popOv); popOv.append(panel);
+      panel.classList.add("dv-pop"); panel.setAttribute("role", "dialog"); panel.setAttribute("aria-modal", "true");
+      requestAnimationFrame(() => { if (popOv) popOv.classList.add("on"); });
+    };
+    const unpopPanel = () => {
+      if (!popOv) return;
+      const ov = popOv; popOv = null;
+      panel.classList.remove("dv-pop"); panel.removeAttribute("role"); panel.removeAttribute("aria-modal"); panel.style.maxHeight = "";
+      if (popHome && popHome.isConnected) { if (popNext && popNext.parentNode === popHome) popHome.insertBefore(panel, popNext); else popHome.append(panel); }
+      ov.remove();
+    };
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && popOv && !panel.hidden && !$(".dt-pop")) { e.preventDefault(); closePanel(); } });
     const showSheet = (html) => {
+      unpopPanel();
       panel.onclick = panel.onchange = panel.oninput = panel.onkeydown = null;
       if (html != null) panel.innerHTML = html;
       panel.hidden = false; panel.scrollTop = 0;
@@ -5861,6 +5978,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     let pickAB = null, pickH = 0;                           // (the words being linked, kept in sight)
     const closePanel = () => {
       pickAB = null;
+      unpopPanel();
       sheetTok++; panel.hidden = true; panel.innerHTML = ""; panel.style.bottom = panel.style.maxHeight = "";
       panel.onclick = panel.onchange = panel.oninput = panel.onkeydown = null;
       if (window.CSS && CSS.highlights) { CSS.highlights.delete("dvpick"); CSS.highlights.delete("dvfind"); }
@@ -5869,6 +5987,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     const revealPick = (a, b) => {
       const r = rangeAt(ed, live.nodes, a, b); if (!r) return;
       if (window.CSS && CSS.highlights && typeof Highlight !== "undefined") CSS.highlights.set("dvpick", new Highlight(r));
+      if (popOv) return;                                          // (a pop up: the words are named at its top)
       requestAnimationFrame(() => {
         // (the sheet hangs from the editing bar: the words are kept in sight below it)
         const hang = panel.parentElement && panel.parentElement.classList.contains("dvar-top") && !panel.hidden;
@@ -5924,7 +6043,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       const commsOf = (s) => COMMENTARIES.filter((cm) => (INDEX.comm[cm.id] || []).includes(s));
       const introsOf = (s) => COMMENTARIES.filter((cm) => cm.introDir && INDEX.intros && (INDEX.intros[cm.id] || []).includes(s));
       let seq = 0;
-      const pTok = showSheet();
+      const pTok = showSheet(); popPanel();
       // the perek and pasuk boxes are read as they are typed; only what is shown under them is redrawn
       const readCV = () => { const ci = $(".dvp-c", panel), vi = $(".dvp-v", panel); if (ci) P.c = numOf(ci.value) || null; if (vi) P.v = numOf(vi.value) || null; };
       /* another dvar Torah (the owner, 13 Dec 2026: "add ability to link text in a dvar Torah to another dvar Torah, with
@@ -5940,7 +6059,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
         };
         const cms = commsOf(P.s), ics = introsOf(P.s);
         panel.innerHTML = `<div class="dv-pick dv-pick-dt">
-            <div class="dv-pq" dir="auto">Link “${esc(t.slice(a, b).slice(0, 90))}” to…</div>
+            <div class="dv-pq dvp-head"><span dir="auto">Link “${esc(t.slice(a, b).slice(0, 90))}” to…</span><button type="button" class="dvp-x dvp-xx" aria-label="Close">${iconX}</button></div>
             ${chipsHTML(cms, ics)}
             <input type="search" class="dvp-q she-q" value="${esc(F.q)}" placeholder="Search — title, text, Rabbi, theme…  חיפוש" aria-label="Search your divrei Torah" autocomplete="off">
             ${dvFiltersHTML(F, all, true)}
@@ -5959,7 +6078,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
         if (P.k === "i" && !ics.some((cm) => cm.id === P.cid)) P.cid = ics[0] ? ics[0].id : "";
         const ms = P.k === "c" ? cms : P.k === "i" ? ics : [];
         panel.innerHTML = `<div class="dv-pick">
-            <div class="dv-pq" dir="auto">Link “${esc(t.slice(a, b).slice(0, 90))}” to…</div>
+            <div class="dv-pq dvp-head"><span dir="auto">Link “${esc(t.slice(a, b).slice(0, 90))}” to…</span><button type="button" class="dvp-x dvp-xx" aria-label="Close">${iconX}</button></div>
             <div class="sp-chips"><button type="button" data-k="p" class="${P.k === "p" ? "on" : ""}">A pasuk <span class="he">פסוק</span></button><button type="button" data-k="c" class="${P.k === "c" ? "on" : ""}" ${cms.length ? "" : "disabled"}>A meforash <span class="he">מפרש</span></button><button type="button" data-k="i" class="${P.k === "i" ? "on" : ""}" ${ics.length ? "" : "disabled"} title="${ics.length ? "A meforash's introduction to the sefer or to a parsha" : "No introductions on this sefer"}">An introduction <span class="he">הקדמה</span></button><button type="button" data-k="d" class="${P.k === "d" ? "on" : ""}" title="Another of your divrei Torah">A dvar Torah <span class="he">דבר תורה</span></button></div>
             <div class="dv-prow"><select class="dvp-s" aria-label="Sefer">${seferOptions()}</select>${P.k !== "i" ? `<input class="dvp-c" inputmode="text" enterkeyhint="next" value="${P.c || ""}" aria-label="Perek" placeholder="Perek"><input class="dvp-v" inputmode="text" enterkeyhint="done" value="${P.v || ""}" aria-label="Pasuk" placeholder="Pasuk">` : ""}
               ${ms.length ? `<select class="dvp-m" aria-label="Meforash">${ms.map((cm) => `<option value="${cm.id}">${esc(cmHe(cm, P.s))}</option>`).join("")}</select>` : ""}</div>
@@ -5980,7 +6099,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
            • the words quoted, loosely: pesukim (or the meforash's comments) with most of them, in order — the
              dvar Torah's own sefer and parshiot, and the pesukim near its links, first.
          The best goes into the boxes (Link is ready) unless you have chosen something already; the rest are under them. */
-      let G = null, touched = false, sugSeq = 0;
+      let G = null, touched = false, sugSeq = 0, PART = null;
       const gKey = (g) => (g.k === "c" ? `c:${g.cid}:${g.s}:${g.c}:${g.v}:${g.i}` : `p:${g.s}:${g.c}:${g.v}`);
       const curKey = () => (P.k === "c" ? `c:${P.cid}:${P.s}:${P.c}:${P.v}:${P.i}` : P.k === "p" ? `p:${P.s}:${P.c}:${P.v}` : "");
       const gLabel = (g) => (g.k === "c" ? `${cmHe(commMeta(g.cid) || {}, g.s)} · ${refHe(g.s, g.c, g.v)}` : refHe(g.s, g.c, g.v));
@@ -5992,8 +6111,23 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
         const ctxP = ptags.map((x) => parshaById(String(x).split(":")[0])).filter(Boolean);
         const inCtx = (s2, c2, v2) => ctxP.some((p) => { const [ps, c1, v1, c3, v3] = p.range; return ps === s2 && (c2 > c1 || (c2 === c1 && v2 >= v1)) && (c2 < c3 || (c2 === c3 && v2 <= v3)); });
         const home = sef.value || (ctxP[0] && ctxP[0].range[0]) || null;
-        const place = (s2, c2, v2) => (inCtx(s2, c2, v2) ? 0 : s2 === home ? 1 : 3) + Math.min(2, near(s2, c2, v2) / 200);
+        /* where the words — or the words beside them, in their paragraph — say it is, even without the pasuk ("Malachim
+           Aleph Bet", "(שם פרק ג)" aside, "בספר שמות"): the words' own first, then just after them, then just before */
+        const lnA = Math.max(0, t.lastIndexOf("\n", a - 1) + 1, a - 160), nl = t.indexOf("\n", b), lnB = Math.min(nl < 0 ? t.length : nl, b + 80);
+        const hIn = placesNamed(sel), hAfter = placesNamed(t.slice(b, lnB)), hBefore = placesNamed(t.slice(lnA, a));
+        const hint = hIn[0] || hAfter[0] || hBefore[hBefore.length - 1] || null, hFrom = hIn[0] ? "in" : hAfter[0] ? "after" : hint ? "before" : null;
+        const inHint = (s2, c2) => !!hint && s2 === hint.s && (!hint.c || c2 === hint.c);
+        const place = (s2, c2, v2) => (inHint(s2, c2) ? -1.5 : 0) + (inCtx(s2, c2, v2) ? 0 : s2 === home ? 1 : 3) + Math.min(2, near(s2, c2, v2) / 200);
         const pick = (x) => (x.k === "c" ? { k: "c", cid: x.cid, s: x.s, c: x.c, v: x.v, i: x.i } : { k: "p", s: x.s, c: x.c, v: x.v || 1 });
+        const hName = hint ? (hint.c ? refHe(hint.s, hint.c, hint.v) : book(hint.s).he) : "";
+        if (hint && hint.v) add({ k: "p", s: hint.s, c: hint.c, v: hint.v, sc: hFrom === "in" ? 0.9 : hFrom === "after" ? 1.4 : 2.4, why: hFrom === "in" ? "the reference in these words" : hFrom === "after" ? "the reference just after these words" : "the reference just before these words", strong: hFrom !== "before" });
+        PART = hint && !hint.v && (hFrom === "in" || hint.c) ? { s: hint.s, c: hint.c || null, why: `${hFrom === "in" ? "these words name" : hFrom === "after" ? "the words after these name" : "the words before these name"} ${hName}${hint.c ? " — which pasuk?" : " — which perek?"}` } : null;
+        // (the words quoted, in the perek named: each of its pesukim, however few of the words it shares)
+        if (hint && hint.c && !hint.v) {
+          const qh = heTokens(sel).map((x) => SKEL(x.w.replace(/^([והבלמכש]{0,2})אלק(?=י|ה)/, "$1אלה"))).filter((w) => w.length > 1);
+          const HE0 = qh.length >= 2 ? await fetchJSON("data/search/he.json").catch(() => null) : null, vs0 = HE0 && HE0[hint.s] && HE0[hint.s][hint.c - 1];
+          if (vs0) vs0.forEach((txt, vi) => { const { n, run } = lcsSk(qh, String(txt || "").split(" ").map(SKEL)); const cov = n / qh.length; if (n >= 2 && cov >= 0.4) add({ k: "p", s: hint.s, c: hint.c, v: vi + 1, sc: 1.3 + (1 - cov) * 3 - (run >= 3 ? 0.2 : 0), why: `in ${hName}, as written here — has ${cov >= 0.999 ? "these words" : `${n} of these ${qh.length} words`}`, strong: cov >= 0.6 }); });
+        }
         // 1. the whole dvar Torah read again
         let all = null; try { all = await allFound(t); } catch {}
         for (const x of (all && all.src) || []) {
@@ -6071,8 +6205,10 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
         const box = $(".dvp-sugg", panel); if (!box) return;
         if (P.k !== "p" && P.k !== "c") { box.innerHTML = ""; return; }
         if (G == null) { box.innerHTML = `<p class="dv-note" dir="ltr">Looking for what these words are…</p>`; return; }
-        const list = G;
-        box.innerHTML = list.length ? `<p class="dv-note" dir="ltr">${P.why ? `Suggested: <b>${esc(P.why)}</b>. Others — tap one to see it` : list.length > 1 ? "Most likely — tap one to see it" : "Most likely — tap to see it"}</p><div class="dvp-sugs">${list.slice(0, 7).map((g) => `<button type="button" class="dvp-sug${g.key === curKey() ? " on" : ""}" data-sug="${g.k}:${g.s}:${g.c}:${g.v}:${g.i == null ? 0 : g.i}:${g.cid || ""}" title="${esc(g.why)}"><b>${esc(gLabel(g))}</b> <span dir="ltr">${esc(g.why)}</span></button>`).join("")}</div>` : "";
+        const list = G, part = PART && P.why === PART.why;
+        // (a Hebrew name inside the English kept in its own order: "these words name מלכים א ב׳ — which pasuk?")
+        const bd = (x) => esc(x).replace(/[\u05d0-\u05ea][\u05d0-\u05ea\u0591-\u05c7\s"'׳״,:.\-]*[\u05d0-\u05ea׳״'"]|[\u05d0-\u05ea]/g, (h) => `<bdi dir="rtl">${h}</bdi>`);
+        box.innerHTML = part && !list.length ? `<p class="dv-note" dir="ltr"><b>${bd(P.why)}</b></p>` : list.length ? `<p class="dv-note" dir="ltr">${part ? `<b>${bd(P.why)}</b> Or — tap one to see it` : P.why ? `Suggested: <b>${bd(P.why)}</b>. Others — tap one to see it` : list.length > 1 ? "Most likely — tap one to see it" : "Most likely — tap to see it"}</p><div class="dvp-sugs">${list.slice(0, 7).map((g) => `<button type="button" class="dvp-sug${g.key === curKey() ? " on" : ""}" data-sug="${g.k}:${g.s}:${g.c}:${g.v}:${g.i == null ? 0 : g.i}:${g.cid || ""}" title="${esc(g.why)}"><b>${esc(gLabel(g))}</b> <span dir="ltr">${bd(g.why)}</span></button>`).join("")}</div>` : "";
       };
       (async () => {
         const my = ++sugSeq; let g = []; try { g = await linkGuesses(); } catch (e) { g = []; try { console.warn("link suggestions:", e); } catch {} }
@@ -6084,6 +6220,11 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
         if (best && best.strong && !touched && !(pre.s && pre.c && pre.v)) {
           Object.assign(P, { k: best.k, s: best.s, c: best.c, v: best.v, why: best.why }); if (best.k === "c") { P.cid = best.cid; P.i = best.i; } else P.i = null;
           if (P.k === "p" || P.k === "c") { drawAll(); return; }
+        }
+        // (the words say where, but not which pasuk: that sefer and perek in the boxes, and its pesukim to choose from)
+        if (PART && !touched && !(pre.s && pre.c && pre.v) && !(best && best.strong)) {
+          Object.assign(P, { s: PART.s, c: PART.c, v: null, i: null, why: PART.why });
+          drawAll(); return;
         }
         suggest();
       })();
@@ -6101,11 +6242,24 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
           ok.disabled = !P.key; return;
         }
         const c = P.c, v = P.v, bk = book(P.s);
-        if (!(c >= 1 && c <= bk.verses.length && v >= 1 && v <= bk.verses[c - 1])) { show.innerHTML = `<p class="dv-note" dir="ltr">${c >= 1 && c <= bk.verses.length ? `Perek ${c} has ${bk.verses[c - 1]} pesukim — choose a pasuk.` : `Choose a perek (1–${bk.verses.length}) and a pasuk.`}</p>`; return; }
+        /* no perek yet, or no pasuk (the words said only where — "Malachim Aleph Bet"): the perakim, or the perek's
+           pesukim, to choose from; a pasuk is seen whole, with its English, before it is linked (the owner, 22 Dec 2026:
+           "when selecting possukim to link … you should have to click on it to open popup of possuk and its English and
+           then confirm like when linking Meforshim") */
+        if (!(c >= 1 && c <= bk.verses.length)) {
+          show.innerHTML = `<p class="dv-note" dir="ltr">${c ? `${esc(bk.en)} has ${bk.verses.length} perakim — which one?` : "Which perek?"}</p><div class="dvp-nums">` + bk.verses.map((n, i) => `<button type="button" class="dvp-n" data-c="${i + 1}" title="Perek ${i + 1}"><b>${gematria(i + 1)}</b><small>${i + 1}</small></button>`).join("") + `</div>`;
+          return;
+        }
         const HE = await fetchJSON("data/search/he.json").catch(() => null); if (my !== seq) return;
-        const pw = HE && HE[P.s] && HE[P.s][c - 1] ? HE[P.s][c - 1][v - 1] : "";
+        const vs = (HE && HE[P.s] && HE[P.s][c - 1]) || [];
+        if (!(v >= 1 && v <= bk.verses[c - 1])) {
+          show.innerHTML = `<div class="dvp-pasuk"><b>${esc(refHe(P.s, c))}</b></div><p class="dv-note" dir="ltr">${v ? `Perek ${c} has ${bk.verses[c - 1]} pesukim — which one?` : "Which pasuk?"}${P.k === "p" ? " Tap one to see it with its English, then link it." : ""}</p><div class="dvp-grid dvp-vgrid">` +
+            Array.from({ length: bk.verses[c - 1] }, (_, i) => { const w = String(vs[i] || "").split(" ").filter(Boolean); return `<button type="button" class="dvp-c1 dvp-vb" data-v="${i + 1}"><b>${gematria(i + 1)}</b> <span>${esc(w.slice(0, 7).join(" "))}${w.length > 7 ? "…" : ""}</span></button>`; }).join("") + `</div>`;
+          return;
+        }
+        const pw = vs[v - 1] || "";
         const head = `<div class="dvp-pasuk"><b>${esc(refHe(P.s, c, v))}</b> ${esc(pw)}</div>`;
-        if (P.k === "p") { show.innerHTML = head; ok.disabled = false; return; }
+        if (P.k === "p") { show.innerHTML = `<button type="button" class="dvp-see">${head}<span class="dvp-seeh" dir="ltr">Tap to see it with its English, then link it</span></button>`; ok.disabled = false; return; }
         show.innerHTML = head + `<p class="dv-note">Loading…</p>`;
         const data = await loadComm(P.cid, P.s).catch(() => null); if (my !== seq) return;
         const list = data ? at(data, c, v) : [];
@@ -6119,12 +6273,30 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
         ok.disabled = P.i == null;
       };
       drawAll();
-      panel.addEventListener("pointerdown", (e) => { if (e.target.closest("[data-k], .dvp-s, .dvp-m, .dvp-c, .dvp-v, .dvp-c1, .dvp-dt, .dvp-q")) { touched = true; P.why = null; } }, true);
+      panel.addEventListener("pointerdown", (e) => { if (e.target.closest("[data-k], .dvp-s, .dvp-m, .dvp-c, .dvp-v, .dvp-c1, .dvp-dt, .dvp-q, .dvp-n, .dvp-see")) { touched = true; P.why = null; } }, true);
+      // (a pasuk or a comment: seen whole, with its English, and then Confirm link)
+      const askLink = () => {
+        if (P.k !== "p" && P.k !== "c") { doLink(); return; }
+        if ($(".dvp-c", panel)) readCV();
+        const bk = book(P.s); if (!(P.c >= 1 && P.c <= bk.verses.length && P.v >= 1 && P.v <= bk.verses[P.c - 1]) || (P.k === "c" && P.i == null)) return;
+        srcPopup(P.k === "c" ? { k: "c", cid: P.cid, s: P.s, c: P.c, v: P.v, i: P.i } : { k: "p", s: P.s, c: P.c, v: P.v }, { confirm: () => doLink() });
+      };
+      const setBox = (sel, n) => { const el = $(sel, panel); if (el) el.value = n || ""; };
       panel.addEventListener("keydown", () => { touched = true; P.why = null; }, true);
       panel.onclick = (e) => {
         const k = e.target.closest("[data-k]"); if (k && !k.disabled) { readCV(); P.k = k.dataset.k; P.i = null; P.key = null; drawAll(); return; }
         const dt = e.target.closest(".dvp-dt");
         if (dt) { P.dt = dt.dataset.dt; $$(".dvp-dt", panel).forEach((x) => { x.classList.toggle("on", x === dt); const m = x.querySelector(":scope > span:last-child"); if (m) m.textContent = x === dt ? "✓" : ""; }); $(".dvp-ok", panel).disabled = false; return; }
+        const pn = e.target.closest(".dvp-n");
+        if (pn) { P.c = +pn.dataset.c; P.v = null; P.i = null; setBox(".dvp-c", P.c); setBox(".dvp-v", ""); drawShow(); return; }
+        const vb = e.target.closest(".dvp-vb");
+        if (vb) {
+          readCV(); P.v = +vb.dataset.v; P.i = null; setBox(".dvp-v", P.v);
+          if (P.k === "p") { const y = { k: "p", s: P.s, c: P.c, v: P.v }; drawShow(); srcPopup(y, { confirm: () => { Object.assign(P, y); doLink(); } }); }
+          else drawShow();
+          return;
+        }
+        if (e.target.closest(".dvp-see")) { askLink(); return; }
         const c1 = e.target.closest(".dvp-c1");
         if (c1) {
           if (c1.dataset.key != null) { P.key = c1.dataset.key; $$(".dvp-c1", panel).forEach((x) => x.classList.toggle("on", x === c1)); $(".dvp-ok", panel).disabled = false; return; }
@@ -6140,7 +6312,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
           return;
         }
         if (e.target.closest(".dvp-x")) { closePanel(); return; }
-        if (e.target.closest(".dvp-ok")) doLink();
+        if (e.target.closest(".dvp-ok")) askLink();
       };
       /* the link made (no "Done": it is kept as you go). Linking words that are part of a link changes only those words —
          the rest of the old link stays as it was (the owner, 16 Dec 2026: "changing part of a link should change only that part") */
@@ -7100,8 +7272,8 @@ ${d.text.slice(0, 16000)}`;
        words are still there); in a dvar Torah the words stay marked meanwhile;
      · a tap outside a little menu (add to a sheet, export, the outline …) only closes it, as the ⋯ menu does.
      (The editing bars sit above whatever floats in the page, and every bar is solid: styles.css.) ── */
-  const BARS = ".dv-panel:not([hidden]), .dvar-top, .dv-tools, .dv-pane, .dv-findbar, .dv-openlink, .pg-phrase, .copybar, .sh-pop, .more-menu, .cmp-edbar, .she-ntools, .off-bar, .topbar, .dv-aside";
-  const FLOATS = ".dv-panel:not([hidden]), .dv-pane, .dv-findbar, .pg-phrase, body.pages-mode .copybar, .sh-pop, .more-menu:not([hidden]), .off-bar, .dv-aside.open";
+  const BARS = ".dv-panel:not([hidden]), .dv-pick-ov, .dvar-top, .dv-tools, .dv-pane, .dv-findbar, .dv-openlink, .pg-phrase, .copybar, .sh-pop, .more-menu, .cmp-edbar, .she-ntools, .off-bar, .topbar, .dv-aside";
+  const FLOATS = ".dv-panel:not([hidden]), .dv-pick-ov, .dv-pane, .dv-findbar, .pg-phrase, body.pages-mode .copybar, .sh-pop, .more-menu:not([hidden]), .off-bar, .dv-aside.open";
   const typeIn = (t) => t.isContentEditable || !!t.closest("input, textarea, select, option");
   function onBarDown(e) {
     const t = e.target; if (!(t instanceof Element) || typeIn(t) || !t.closest(BARS)) return;
@@ -7224,7 +7396,7 @@ ${d.text.slice(0, 16000)}`;
      "Make sure all formatting changes and all formats in general work in all sizes when split screen is open"). Every
      @media (min-/max-width) rule for the page's own parts — not the top bar, the pane, popups or menus, which have the
      whole screen — is read against the page's width while the pane is beside it, and goes back when it closes. */
-  const MQ_SCREEN = /topbar|\.split|split-|dt-pop|dtp-|sh-pop|more-menu|toast|overlay|#picker|\.panel\b|body\.pane|pane-|\.pane\b|copybar|\.brand|nav-|off-bar|site-footer|^html|:root|^body\s*$|#app\b|cmp-|cm-pop|tm-pop|sp-card|sf-list/;
+  const MQ_SCREEN = /topbar|\.split|split-|dt-pop|dtp-|sh-pop|more-menu|toast|overlay|#picker|\.panel\b|body\.pane|pane-|\.pane\b|copybar|\.brand|nav-|off-bar|site-footer|^html|:root|^body\s*$|#app\b|cmp-|cm-pop|tm-pop|sp-card|sf-list|dv-pick-ov|sh-exp|dvp-vgrid/;
   let MQ = null, mqW = -1;
   function mqRules() {
     if (MQ) return MQ; MQ = [];
