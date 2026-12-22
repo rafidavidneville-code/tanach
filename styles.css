@@ -3115,3 +3115,23 @@ html:has(.dict-ov), html:has(.dict-ov) body { overflow: hidden; overscroll-behav
 .dxp-v > .dv-tag { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dxp-v .dict-btns { flex: none; }
 .dxp-v .dict-btns button { white-space: nowrap; }
+/* a whole new term (the owner, 22 Dec 2026) */
+.dict-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.dict-newb { flex: none; padding: 7px 16px; border-radius: 999px; border: 1px solid var(--accent); background: var(--accent); color: #fff; font: inherit; font-size: .92rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.dict-newb .en { font-weight: 400; opacity: .85; margin-inline-start: 4px; }
+.dict-card.dict-new { border-style: dashed; border-color: color-mix(in srgb, var(--accent) 55%, var(--rule)); background: color-mix(in srgb, var(--accent) 4%, var(--card)); justify-content: center; }
+.dict-card.dict-new .dict-c-he { color: var(--accent); font-size: 1.1rem; }
+.dict-card.dict-new .dict-c-lats { white-space: normal; color: var(--ink-3); font-size: .82rem; }
+.dxp-t .he { font-family: var(--f-he-display); font-weight: 400; color: var(--ink-3); font-size: .8em; margin-inline-start: 6px; }
+.dxp-nhe { width: 100%; box-sizing: border-box; padding: 8px 12px; border: 1px solid var(--rule); border-radius: 10px; background: var(--paper); color: var(--ink); caret-color: var(--accent); }
+.dxp-have .dxp-open { border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; padding: 0; }
+.dxp-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.dxp-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; border: 1px solid var(--rule); border-radius: 999px; background: color-mix(in srgb, var(--gold) 8%, var(--card)); padding: 3px 4px 3px 12px; font-size: .95rem; }
+.dxp-chip small { font-size: .74rem; color: var(--ink-3); white-space: nowrap; }
+.dxp-chip small bdi[dir="rtl"] { font-family: var(--f-he); font-size: 1.05em; }
+.dxp-chipx { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; border: 0; background: transparent; color: var(--ink-3); cursor: pointer; }
+.dxp-chipx:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--ink); }
+.dxp-nsave { padding: 8px 18px; border-radius: 999px; border: 1px solid var(--accent); background: var(--accent); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+.dxp-nsave:disabled { opacity: .45; cursor: default; }
+.dxp-ncancel { padding: 8px 16px; border-radius: 999px; border: 1px solid var(--accent); background: var(--card); color: var(--accent); font: inherit; cursor: pointer; }
+.dxp-nadd { flex: none; padding: 7px 16px; border-radius: 999px; border: 1px solid var(--accent); background: var(--card); color: var(--accent); font: inherit; font-size: .9rem; cursor: pointer; }
