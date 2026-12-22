@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "345723d5c264";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "502d6dcf00a5";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -2915,7 +2915,7 @@
       // (by why: the same topic, the same parsha, the same sources … the same sefer — each under its strongest reason)
       box.innerHTML = list.length ? `<div class="she-sh">Suggested divrei Torah <span class="he">הצעות</span></div>` + SUG_WHY.map(([r, en, he]) => {
         const g = list.filter((x) => x.r === r); if (!g.length) return "";
-        return `<div class="she-sgh">${esc(en)} <span class="he">${esc(he)}</span></div>` + g.map(({ d, why }) => `<button type="button" class="she-pick she-sg" data-sg="${d.id}"><b dir="auto">${esc(dvTitle(d))}</b><small dir="auto">${esc(why.slice(0, 3).map((w) => w.t).join(" · "))}</small><span>＋</span></button>`).join("");
+        return `<div class="she-sgh">${esc(en)} <span class="he">${esc(he)}</span></div><div class="she-grid">` + g.map(({ d, why }) => `<button type="button" class="she-pick she-sg" data-sg="${d.id}" title="Add it to the sheet"><b dir="auto">${esc(dvTitle(d))}</b><small dir="auto">${esc(why.slice(0, 3).map((w) => w.t).join(" · "))}</small><span>＋</span></button>`).join("") + `</div>`;
       }).join("") : "";
     };
     // the notes are small editors of their own (wired again whenever the list is redrawn)
@@ -2970,7 +2970,7 @@
           const hits = all.filter((d) => onMatches(d, F) && dvTextMatch(d, F.q));
           return hits.length ? `<div class="sp-count">${hits.length} of ${all.length}</div>` + hits.map((d) => {
             const inIt = sheetHas(sh, { k: "dt", id: d.id }), tags = [...dvThemes(d).map((id) => themeOf(id).name), ...dvChag(d).map((c) => (chagOf(c) || [])[1]), ...dvMef(d).map((m) => `Explains ${(mefOf(m) || [])[1]}`), dvHak(d) ? "Hakdama" : ""].filter(Boolean);
-            return `<button type="button" class="she-pick${inIt ? " in" : ""}" data-dt="${d.id}"><b dir="auto">${esc(dvTitle(d))}</b><small dir="auto">${esc([dvRabbisOf(d).join(" · "), onLabel(d.on)[0]].filter(Boolean).join(" · "))}</small>${tags.length ? `<span class="she-tags">${tags.map((t) => `<span class="dc-tag" dir="auto">${esc(t)}</span>`).join("")}</span>` : ""}<span class="she-pk">${inIt ? "✓" : "＋"}</span></button>`;
+            return `<button type="button" class="she-pick${inIt ? " in" : ""}" data-dt="${d.id}" aria-pressed="${inIt}" title="${inIt ? "On the sheet — tap again to take it off" : "Add it to the sheet"}"><b dir="auto">${esc(dvTitle(d))}</b><small dir="auto">${esc([dvRabbisOf(d).join(" · "), onLabel(d.on)[0]].filter(Boolean).join(" · "))}</small>${tags.length ? `<span class="she-tags">${tags.map((t) => `<span class="dc-tag" dir="auto">${esc(t)}</span>`).join("")}</span>` : ""}<span class="she-pk">${inIt ? "✓" : "＋"}</span></button>`;
           }).join("") : `<p class="empty">${all.length ? "Nothing matches." : "No divrei Torah yet."}</p>`;
         };
         const open = () => {
@@ -2984,8 +2984,18 @@
         open();
         panel.onclick = (ev) => {
           if (ev.target.closest(".she-px")) { panel.hidden = true; return; }
-          const b = ev.target.closest("[data-dt]"); if (!b || b.classList.contains("in")) return;
-          unskip(b.dataset.dt); if (sheetAdd(sh, { k: "dt", id: b.dataset.dt }) !== "there") save(); b.classList.add("in"); $(".she-pk", b).textContent = "✓";
+          const b = ev.target.closest("[data-dt]"); if (!b) return;
+          const pk = $(".she-pk", b);
+          if (b.classList.contains("in")) {
+            // (on the sheet already: tapped again, taken off — the owner, 22 Dec 2026: "when you add to sheet, tapping it
+            //  again should remove it"; off an automatic sheet it stays off)
+            const i = sh.items.findIndex((x) => x.k === "dt" && x.id === b.dataset.dt);
+            if (i >= 0) { const [x] = sh.items.splice(i, 1); if (sh.auto && x) sh.skip = [...new Set([...(sh.skip || []), x.id])]; save(); }
+            b.classList.remove("in"); b.setAttribute("aria-pressed", "false"); b.title = "Add it to the sheet"; if (pk) pk.textContent = "＋";
+            drawList(); drawSug(); toast("Taken off the sheet"); return;
+          }
+          unskip(b.dataset.dt); if (sheetAdd(sh, { k: "dt", id: b.dataset.dt }) !== "there") save();
+          b.classList.add("in"); b.setAttribute("aria-pressed", "true"); b.title = "On the sheet — tap again to take it off"; if (pk) pk.textContent = "✓";
           drawList(); drawSug();
         };
       } else if (k === "c") mefPanel(panel, sh, async (x) => {
@@ -7120,7 +7130,7 @@ ${d.text.slice(0, 16000)}`;
      hebrew, it should still be attached to the left side of the screen, unless it spans two lines (relative to the
      size of the screen)"). Its page, its editor, the cards and the popup; looked at again whenever its width or words
      change. */
-  const TITLE_SEL = ".dvar-h1, #dvTitle, .dc-title, .dtp-t";
+  const TITLE_SEL = ".dvar-h1, #dvTitle, .dc-title, .dtp-t, .she-pick > b";
   function titleLines(el) {
     if (el.tagName === "TEXTAREA") {
       const cs = getComputedStyle(el), lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.3;

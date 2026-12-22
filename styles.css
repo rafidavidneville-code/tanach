@@ -2933,3 +2933,20 @@ body.split-tb.split-on .dvar-edit .dvar-top > .dv-panel:not([hidden]) { max-heig
 .dvar-verdel { font: inherit; font-size: .78rem; border: 0; background: none; color: var(--ink-3); cursor: pointer; padding: 2px 4px; }
 .dvar-verdel:hover { color: var(--accent); }
 .sh-dt-ver { text-transform: none; letter-spacing: 0; color: var(--gold); }
+
+/* ── divrei Torah to link, or to add to a sheet: a grid of cards, not a long list in a box of its own (the owner,
+   22 Dec 2026: "The scroll when linking divrei Torah or adding them to sheets is awkward, make it a grid") ── */
+.she-picks, .dvp-dts, .she-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 8px; align-items: stretch; max-height: none; overflow: visible; }
+.dv-pick-dt .dvp-dts { max-height: none; overflow: visible; border-top: 0; margin-top: 8px; }
+.she-picks > :is(.sp-count, .empty, p), .dvp-dts > :is(.sp-count, .empty, p) { grid-column: 1 / -1; }
+:is(.she-picks, .dvp-dts, .she-grid) .she-pick { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto 1fr; align-content: start; gap: 2px 8px;
+  border: 1px solid var(--rule); border-radius: 10px; background: var(--card); padding: 9px 10px 10px; min-height: 64px; transition: border-color .12s, background .12s; }
+:is(.she-picks, .dvp-dts, .she-grid) .she-pick b { white-space: normal; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; line-height: 1.3; grid-column: 1; grid-row: 1; }
+:is(.she-picks, .dvp-dts, .she-grid) .she-pick small { white-space: normal; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; grid-column: 1 / -1; grid-row: 2; }
+:is(.she-picks, .dvp-dts, .she-grid) .she-pick .she-tags { grid-column: 1 / -1; grid-row: 3; align-self: end; }
+:is(.she-picks, .dvp-dts, .she-grid) .she-pick > span:not(.she-tags) { grid-column: 2; grid-row: 1; align-self: start; font-weight: 600; }
+:is(.she-picks, .dvp-dts, .she-grid) .she-pick:hover { background: var(--paper-2); border-color: color-mix(in srgb, var(--accent) 40%, var(--rule)); }
+.she-picks .she-pick.in, .dvp-dts .she-pick.on { opacity: 1; cursor: pointer; border-color: var(--accent); background: color-mix(in srgb, var(--gold) 16%, var(--card)); box-shadow: inset 0 0 0 1px var(--accent); }
+.she-grid { margin-bottom: 4px; }
+@media (max-width: 520px) { .she-picks, .dvp-dts, .she-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; } :is(.she-picks, .dvp-dts, .she-grid) .she-pick { padding: 8px 8px 9px; } }
+@container app (max-width: 520px) { .she-picks, .dvp-dts, .she-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; } }
