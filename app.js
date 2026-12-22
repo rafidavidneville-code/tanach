@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "986061684485";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "27380d3c0a77";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -7272,8 +7272,8 @@ ${d.text.slice(0, 16000)}`;
        words are still there); in a dvar Torah the words stay marked meanwhile;
      · a tap outside a little menu (add to a sheet, export, the outline …) only closes it, as the ⋯ menu does.
      (The editing bars sit above whatever floats in the page, and every bar is solid: styles.css.) ── */
-  const BARS = ".dv-panel:not([hidden]), .dv-pick-ov, .dvar-top, .dv-tools, .dv-pane, .dv-findbar, .dv-openlink, .pg-phrase, .copybar, .sh-pop, .more-menu, .cmp-edbar, .she-ntools, .off-bar, .topbar, .dv-aside";
-  const FLOATS = ".dv-panel:not([hidden]), .dv-pick-ov, .dv-pane, .dv-findbar, .pg-phrase, body.pages-mode .copybar, .sh-pop, .more-menu:not([hidden]), .off-bar, .dv-aside.open";
+  const BARS = ".dv-panel:not([hidden]), .dv-pick-ov, .dict-ov, .dvar-top, .dv-tools, .dv-pane, .dv-findbar, .dv-openlink, .pg-phrase, .copybar, .sh-pop, .more-menu, .cmp-edbar, .she-ntools, .off-bar, .topbar, .dv-aside";
+  const FLOATS = ".dv-panel:not([hidden]), .dv-pick-ov, .dict-ov, .dv-pane, .dv-findbar, .pg-phrase, body.pages-mode .copybar, .sh-pop, .more-menu:not([hidden]), .off-bar, .dv-aside.open";
   const typeIn = (t) => t.isContentEditable || !!t.closest("input, textarea, select, option");
   function onBarDown(e) {
     const t = e.target; if (!(t instanceof Element) || typeIn(t) || !t.closest(BARS)) return;
@@ -7396,7 +7396,7 @@ ${d.text.slice(0, 16000)}`;
      "Make sure all formatting changes and all formats in general work in all sizes when split screen is open"). Every
      @media (min-/max-width) rule for the page's own parts — not the top bar, the pane, popups or menus, which have the
      whole screen — is read against the page's width while the pane is beside it, and goes back when it closes. */
-  const MQ_SCREEN = /topbar|\.split|split-|dt-pop|dtp-|sh-pop|more-menu|toast|overlay|#picker|\.panel\b|body\.pane|pane-|\.pane\b|copybar|\.brand|nav-|off-bar|site-footer|^html|:root|^body\s*$|#app\b|cmp-|cm-pop|tm-pop|sp-card|sf-list|dv-pick-ov|sh-exp|dvp-vgrid/;
+  const MQ_SCREEN = /topbar|\.split|split-|dt-pop|dtp-|sh-pop|more-menu|toast|overlay|#picker|\.panel\b|body\.pane|pane-|\.pane\b|copybar|\.brand|nav-|off-bar|site-footer|^html|:root|^body\s*$|#app\b|cmp-|cm-pop|tm-pop|sp-card|sf-list|dv-pick-ov|sh-exp|dvp-vgrid|dict-ov|dict-pop|dxp-/;
   let MQ = null, mqW = -1;
   function mqRules() {
     if (MQ) return MQ; MQ = [];
@@ -12402,7 +12402,7 @@ ${d.text.slice(0, 16000)}`;
     $("#app").innerHTML = `<div class="saved-page dict-page">
         <div class="dvar-top"><a href="#account" class="dvar-back">← Account</a></div>
         <h1 class="dict-h1">My dictionary <span class="he">המילון שלי</span></h1>
-        <p class="dict-intro">The Hebrew for words you write in English letters. When you write a dvar Torah, your words become Hebrew by themselves as you type or paste them, and <b>א Transliterations → Hebrew</b> uses them before anything else.</p>
+        <p class="dict-intro">The Hebrew for words you write in English letters. In a dvar Torah, <b>א Transliterations → Hebrew</b> uses yours before anything else.</p>
         <div id="dictBox"></div></div>`;
     wireDict($("#dictBox"));
   }
@@ -12438,90 +12438,206 @@ ${d.text.slice(0, 16000)}`;
     }
     return { list: out, more: false };
   }
+  /* (the owner, 22 Dec 2026: "In the dictionary, if two words go to the same Hebrew word (achdus, achdut) sperate entries
+     aren't needed, only when you click on it should you see all versions and be able to edit Hebrew and add other
+     English words that go to that Hebrew word, use grid instead of list and merge my words with automatic just put a tag
+     next to them to say they are mine and allow to filter for them"): one card for each Hebrew word — yours and the
+     automatic dictionary's together, yours tagged "mine", with a filter for them — in a grid. A card opens with every
+     spelling that becomes that word: its Hebrew to change (for all of them), another spelling to add, and each spelling
+     to respell, take off, or keep in English. */
+  let DICT_REV = null;                       // the automatic dictionary by its Hebrew: he → [{lat, kind}] (made once)
+  function dictRev(T) {
+    if (DICT_REV && DICT_REV.T === T) return DICT_REV.m;
+    const m = new Map(), cap = (w) => w.replace(/(^|\s)([a-z])/g, (x, a, b) => a + b.toUpperCase());
+    const add = (he, lat, kind) => { if (!he || !lat) return; let l = m.get(he); if (!l) m.set(he, (l = [])); l.push({ lat, kind }); };
+    const gen = T.gen || {};
+    for (const [lat, he, k] of T.rows || []) add(he, lat, k);
+    for (const [he, lats] of Object.entries(gen["~nm"] || {})) for (const l of lats.split("|")) add(he, cap(l), "nm");
+    for (const [he, lats] of Object.entries(gen["~ex"] || {})) for (const l of lats.split("|")) add(he, cap(l), "ex");
+    for (const k in gen) { if (k.charCodeAt(0) === 126) continue; const v = gen[k], s0 = v.charCodeAt(0) === 42 || v.charCodeAt(0) === 33 ? 1 : 0, bar = v.indexOf("|", s0); add(bar < 0 ? v.slice(s0) : v.slice(s0, bar), k, "g"); }
+    for (const [k, he] of Object.entries(gen["~lt"] || {})) add(he, cap(k), "lt");
+    DICT_REV = { T, m }; return m;
+  }
   function wireDict(root, opt = {}) {
-    let T = TRANSLIT, q = "", lim = 60, tq = 0, editing = null;
+    let T = TRANSLIT, q = "", lim = 60, tq = 0, onlyMine = false, pop = null;
     root.innerHTML = `<div class="dict${opt.sheet ? " dict-sheet" : ""}">
         <input type="search" class="dict-q" placeholder="Search — English letters or Hebrew  חיפוש" aria-label="Search the dictionary" autocomplete="off" autocapitalize="off" spellcheck="false">
         <p class="dv-note dict-how">Your words are used when you tap <b>Transliterations</b> (${esc(keyLabel(scKey("tlit")))}) in a dvar Torah: every one of them there is offered at once, to change together. Nothing turns into Hebrew by itself as you write.</p>
-        <section class="dict-sec"><h2 class="dict-h">My words <span class="he">המילים שלי</span> <small class="dict-n"></small></h2>
-          <div class="dict-add"><input type="text" class="dict-lat" dir="ltr" placeholder="In English letters — Shabbos" aria-label="The word in English letters" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="next"><span class="dict-ar" aria-hidden="true">→</span><input type="text" class="dict-he" dir="rtl" lang="he" placeholder="בעברית — שבת" aria-label="Its Hebrew" autocomplete="off" spellcheck="false" enterkeyhint="done"><button type="button" class="dict-addb">Add</button></div>
-          <div class="dict-mine"></div></section>
-        <section class="dict-sec"><h2 class="dict-h">The automatic dictionary <span class="he">המילון האוטומטי</span></h2>
-          <p class="dv-note">Names and terms written by hand, every name in Tanach in its spellings, and the words of Tanach as they're spelt in English letters. Change a word's Hebrew (it becomes yours), or keep a word in English letters — it's never changed.</p>
-          <div class="dict-alist"><p class="dv-note">Loading…</p></div></section>
+        <div class="dict-add"><input type="text" class="dict-lat" dir="ltr" placeholder="In English letters — Shabbos" aria-label="A word in English letters" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="next"><span class="dict-ar" aria-hidden="true">→</span><input type="text" class="dict-he" dir="rtl" lang="he" placeholder="בעברית — שבת" aria-label="Its Hebrew" autocomplete="off" spellcheck="false" enterkeyhint="done"><button type="button" class="dict-addb">Add</button></div>
+        <div class="dict-filt sp-chips" role="group" aria-label="Show"><button type="button" class="on" data-f="all">כל המילים <span class="en">All</span></button><button type="button" data-f="mine">שלי <span class="en">Mine</span> <small class="dict-n"></small></button></div>
+        <p class="dv-note dict-auto-note">Yours (tagged <span class="dv-tag dict-mine-tag">mine</span>) and the automatic dictionary — names and terms written by hand, every name in Tanach in its spellings, and the words of Tanach as they're spelt in English letters — together, one card for each Hebrew word. Tap one to see all its spellings, change its Hebrew, or add another spelling.</p>
+        <div class="dict-grid"><p class="dv-note">Loading…</p></div>
       </div>`;
     const $r = (sel) => root.querySelector(sel);
-    const mineList = () => Object.entries(myTl || {}).filter(([k, x]) => x && k && (x.he || x.off)).sort((a, b) => a[1].lat.localeCompare(b[1].lat));
+    const cap = (w) => w.replace(/(^|\s)([a-z])/g, (x, a, b) => a + b.toUpperCase());
+    const mineE = () => Object.entries(myTl || {}).filter(([k, x]) => x && k && (x.he || x.off));
     const matchQ = (lat, he) => { if (!q) return true; if (HE_CHAR.test(q)) return (he || "").includes(q); const l = q.toLowerCase(); return lat.toLowerCase().includes(l) || tlKey(lat).startsWith(tlKey(q) || "\u0000"); };
-    const rowHTML = (key, lat, he, extra, btns, alts, where) => editing === where + key
-      ? `<div class="dict-row dict-ed" data-key="${esc(key)}" data-lat="${esc(lat)}"><input type="text" class="dict-edlat" dir="ltr" value="${esc(lat)}" aria-label="In English letters" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="next"><span class="dict-ar">→</span><input type="text" class="dict-edin" dir="rtl" lang="he" value="${esc(he || "")}" placeholder="עברית" aria-label="The Hebrew for ${esc(lat)}" autocomplete="off" spellcheck="false" enterkeyhint="done"><button type="button" class="dict-save">Save</button><button type="button" class="dict-cancel">Cancel</button></div>`
-      : `<div class="dict-row" data-key="${esc(key)}" data-lat="${esc(lat)}" data-he="${esc(he || "")}"><span class="dict-lat-t" dir="ltr">${esc(lat)}</span><span class="dict-ar">→</span><span class="dict-he-t" dir="rtl" lang="he">${he ? esc(he) : `<i class="dict-keep">kept in English</i>`}${alts && alts.length ? `<small class="dict-alts"> · ${alts.slice(0, 3).map(esc).join(" · ")}</small>` : ""}</span>${extra}<span class="dict-btns">${btns}</span></div>`;
-    const drawMine = () => {
-      const all = mineList(), rows = all.filter(([k, x]) => matchQ(x.lat, x.he));
-      $r(".dict-n").textContent = all.length ? String(all.length) : "";
-      $r(".dict-mine").innerHTML = rows.length ? rows.map(([k, x]) => rowHTML(k, x.lat, x.off ? "" : x.he, x.cap ? `<span class="dv-tag">with a capital</span>` : "", `${`<button type="button" class="dict-edit" aria-label="Change the Hebrew for ${esc(x.lat)}">✎</button>`}<button type="button" class="dict-del" aria-label="Delete ${esc(x.lat)}" title="${x.off ? "Let the automatic dictionary change it again" : "Delete"}">✕</button>`, null, "m")).join("")
-        : `<p class="dv-note">${all.length ? "None of yours match." : "None yet — add one above, or use ⇄ Replace or ✎ in a dvar Torah."}</p>`;
+    // (what the automatic dictionary makes of a spelling, with nothing of yours)
+    const autoOf = (key) => { if (!T) return ""; const h = T.man && T.man.get(key); if (h) return h.he; const e = T.exm && T.exm.get(key); if (e) return e.he; const g = (T.gen || {})[key]; return g ? g.replace(/^[*!]/, "").split("|")[0] : ""; };
+    // every spelling that becomes this Hebrew: the automatic dictionary's (unless yours changed it) and yours
+    const versionsOf = (he) => {
+      const out = new Map(), mine = myTl || {};
+      for (const x of (T ? dictRev(T).get(he) || [] : [])) { const k = tlKey(x.lat); if (!k || out.has(k)) continue; const my = mine[k]; if (my && (my.off || my.he !== he)) continue; out.set(k, { key: k, lat: my ? my.lat : x.lat, kind: x.kind, mine: !!my, auto: true, was: he }); }
+      for (const [k, x] of Object.entries(mine)) { if (!x || x.off || x.he !== he) continue; const o = out.get(k); if (o) { o.mine = true; o.lat = x.lat; } else out.set(k, { key: k, lat: x.lat, kind: null, mine: true, auto: false, was: autoOf(k) }); }
+      return [...out.values()];
     };
-    const drawAuto = () => {
-      const box = $r(".dict-alist"); if (!box) return;
-      if (!T) { box.innerHTML = `<p class="dv-note">Loading…</p>`; return; }
-      const { list, more } = dictAuto(T, q, lim);
-      box.innerHTML = (list.length ? list.map((x) => {
-        const mine = (myTl || {})[x.key];
-        const tag = `<span class="dv-tag">${esc(DICT_KIND[x.kind] || "")}</span>${mine ? ` <span class="dv-tag dict-yours">${mine.off ? "kept in English" : `yours: ${esc(mine.he)}`}</span>` : ""}`;
-        return rowHTML(x.key, x.lat, x.he, tag, mine ? `<button type="button" class="dict-edit" aria-label="Change ${esc(x.lat)}">✎</button><button type="button" class="dict-undo" title="Back to the automatic Hebrew">Undo</button>` : `<button type="button" class="dict-edit" aria-label="Change the Hebrew for ${esc(x.lat)}">✎</button><button type="button" class="dict-off" title="Keep it in English letters — never change it">Keep in English</button>`, x.alts, "a");
-      }).join("") : `<p class="dv-note">${q ? "Nothing in the automatic dictionary matches." : ""}</p>`) + (more ? `<button type="button" class="dict-more">Show more</button>` : "");
+    // the cards: [{id, he, off, lats, mine, kind}] — yours and the automatic dictionary's, grouped by their Hebrew
+    const groups = () => {
+      const G = new Map(), order = [];
+      const push = (lat, he, key, kind, mine) => {
+        const off = !he, id = off ? "~" + key : he; let g = G.get(id);
+        if (!g) { g = { id, he, off, key, lats: [], keys: new Set(), mine: false, kind: null }; G.set(id, g); order.push(g); }
+        if (!g.keys.has(key)) { g.keys.add(key); g.lats.push(lat); }
+        if (mine) g.mine = true; if (kind && !g.kind) g.kind = kind;
+      };
+      const items = [];
+      for (const [k, x] of mineE()) if (matchQ(x.lat, x.he)) items.push({ lat: x.lat, he: x.off ? "" : x.he, key: k, mine: true });
+      let more = false;
+      if (T) {
+        const r = dictAuto(T, q, lim); more = r.more;
+        for (const x of r.list) { const my = (myTl || {})[x.key]; if (my) continue; items.push({ lat: x.lat, he: x.he, key: x.key, kind: x.kind }); }
+      }
+      if (!q) items.sort((a, b) => a.lat.localeCompare(b.lat));
+      for (const x of items) push(x.lat, x.he, x.key, x.kind, x.mine);
+      return { list: onlyMine ? order.filter((g) => g.mine) : order, more: more && !onlyMine };
     };
-    const drawAll = () => { drawMine(); drawAuto(); };
-    drawAll();
-    if (!T) loadTranslit().then((t) => { T = t; if (root.isConnected) drawAuto(); }).catch(() => { const b = $r(".dict-alist"); if (b) b.innerHTML = `<p class="dv-note">The automatic dictionary couldn't be loaded — check the connection.</p>`; });
+    const kindTag = (k) => (k && DICT_KIND[k] ? `<span class="dv-tag">${esc(DICT_KIND[k])}</span>` : "");
+    const mineTag = `<span class="dv-tag dict-mine-tag">mine</span>`;
+    const drawGrid = () => {
+      const n = mineE().length; $r(".dict-n").textContent = n ? String(n) : "";
+      const box = $r(".dict-grid"); if (!box) return;
+      if (!T && !onlyMine) { box.innerHTML = `<p class="dv-note">Loading…</p>`; return; }
+      const { list, more } = groups();
+      box.innerHTML = list.length ? list.map((g) => {
+        const all = g.off ? g.lats : [...new Set([...g.lats, ...versionsOf(g.he).map((v) => v.lat)])], extra = all.length > 3 ? ` <small>+${all.length - 3}</small>` : "";
+        return `<button type="button" class="dict-card${g.mine ? " is-mine" : ""}${g.off ? " is-off" : ""}" data-g="${esc(g.id)}">
+            <span class="dict-c-he" dir="rtl" lang="he">${g.off ? esc(g.lats[0]) : esc(g.he)}</span>
+            <span class="dict-c-lats" dir="ltr">${g.off ? `<i class="dict-keep">kept in English letters</i>` : all.slice(0, 3).map(esc).join(" · ") + extra}</span>
+            <span class="dict-c-tags">${g.mine ? mineTag : ""}${kindTag(g.kind)}</span></button>`;
+      }).join("") + (more ? `<button type="button" class="dict-more">Show more</button>` : "")
+        : `<p class="dv-note">${onlyMine ? (n ? "None of yours match." : "None of yours yet — add one above, or use ⇄ Replace or ✎ in a dvar Torah.") : q ? "Nothing in the dictionary matches." : ""}</p>`;
+    };
+    drawGrid();
+    if (!T) loadTranslit().then((t) => { T = t; if (root.isConnected) drawGrid(); }).catch(() => { const b = $r(".dict-grid"); if (b) b.innerHTML = `<p class="dv-note">The automatic dictionary couldn't be loaded — check the connection.</p>`; });
     const put = (key, x) => { if (x) myTl[key] = Object.assign({ t: Date.now() }, x); else delete myTl[key]; saveMyTl(); };
+    const capOf = (lat) => (T ? capOnly(lat, T) : false);
     const addOne = () => {
       const lat = $r(".dict-lat").value.replace(/\s+/g, " ").trim(), he = $r(".dict-he").value.replace(/\s+/g, " ").trim(), key = tlKey(lat);
       if (!key) { toast("Type the word in English letters"); $r(".dict-lat").focus(); return; }
       if (!HE_CHAR.test(he)) { toast("Type its Hebrew"); $r(".dict-he").focus(); return; }
       const had = myTl[key];
       if (had && had.he === he) { toast(`“${had.lat}” → ${he} is in your dictionary already`); $r(".dict-lat").value = $r(".dict-he").value = ""; $r(".dict-lat").focus(); return; }
-      put(key, { lat, he, cap: T ? capOnly(lat, T) : false });
+      put(key, { lat, he, cap: capOf(lat) });
       $r(".dict-lat").value = $r(".dict-he").value = ""; $r(".dict-lat").focus();
-      toast(had ? `“${lat}” is now ${he} (it was ${had.he || "kept in English"})` : `“${lat}” → ${he}`); drawAll();
+      toast(had ? `“${lat}” is now ${he} (it was ${had.he || "kept in English"})` : `“${lat}” → ${he}`); drawGrid();
+    };
+    /* ── a card opened: every spelling of its Hebrew ── */
+    let respell = null;
+    const escPop = (e) => { if (e.key !== "Escape" || !pop) return; e.preventDefault(); e.stopImmediatePropagation(); if (respell) { respell = null; drawPop(); } else closePop(); };
+    const closePop = () => { if (pop) { pop.remove(); pop = null; respell = null; document.removeEventListener("keydown", escPop, true); } };
+    const drawPop = () => {
+      if (!pop) return;
+      const g = pop.g, card = pop.querySelector(".dict-pop");
+      if (g.off) {
+        const x = (myTl || {})[g.key];
+        if (!x || !x.off) { closePop(); return; }
+        card.innerHTML = `<div class="dxp-h"><span class="dxp-t" dir="ltr">${esc(x.lat)}</span><button type="button" class="dxp-x" aria-label="Close">${iconX}</button></div>
+          <div class="dxp-b"><p class="dv-note">Kept in English letters — Transliterations never change it.</p>
+            <div class="dxp-sec"><div class="dxp-l">Give it a Hebrew <span class="he">בעברית</span></div><div class="dxp-herow"><input type="text" class="dxp-hein" dir="rtl" lang="he" placeholder="עברית" aria-label="Its Hebrew" autocomplete="off" spellcheck="false" enterkeyhint="done"><button type="button" class="dxp-hes">Save</button></div></div>
+            <div class="dxp-acts"><button type="button" class="dxp-on">Let it change again</button></div></div>`;
+        return;
+      }
+      const vs = versionsOf(g.he);
+      if (!vs.length) { closePop(); return; }
+      const row = (v) => respell === v.key
+        ? `<div class="dxp-v dxp-ed" data-key="${esc(v.key)}"><input type="text" class="dxp-relat" dir="ltr" value="${esc(v.lat)}" aria-label="Its spelling" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done"><span class="dict-btns"><button type="button" class="dxp-resave">Save</button><button type="button" class="dxp-recancel">Cancel</button></span></div>`
+        : `<div class="dxp-v" data-key="${esc(v.key)}"><span class="dxp-lat" dir="ltr">${esc(v.lat)}</span>${v.mine ? mineTag : ""}${kindTag(v.kind)}${v.mine && v.was && v.was !== g.he ? `<small class="dxp-was">automatic: <bdi dir="rtl">${esc(v.was)}</bdi></small>` : ""}<span class="dict-btns">${
+          v.mine ? `<button type="button" class="dxp-re" aria-label="Change the spelling ${esc(v.lat)}" title="Change the spelling">✎</button>${v.was && v.was !== g.he ? `<button type="button" class="dxp-undo" title="Back to the automatic Hebrew — ${esc(v.was)}">Undo</button>` : `<button type="button" class="dxp-del" aria-label="Take off ${esc(v.lat)}" title="${v.auto ? "Not yours — the automatic dictionary has it the same" : "Take it off"}">✕</button>`}`
+          : `<button type="button" class="dxp-off" title="Keep it in English letters — never change it">Keep in English</button>`}</span></div>`;
+      card.innerHTML = `<div class="dxp-h"><span class="dxp-t" dir="rtl" lang="he">${esc(g.he)}</span><button type="button" class="dxp-x" aria-label="Close">${iconX}</button></div>
+        <div class="dxp-b">
+          <div class="dxp-sec"><div class="dxp-l">The Hebrew <span class="he">העברית</span></div>
+            <div class="dxp-herow"><input type="text" class="dxp-hein" dir="rtl" lang="he" value="${esc(g.he)}" aria-label="The Hebrew" autocomplete="off" spellcheck="false" enterkeyhint="done"><button type="button" class="dxp-hes" disabled>Save</button></div>
+            <p class="dv-note">Changed here, it changes for every spelling below${vs.length > 1 ? ` (all ${vs.length})` : ""} — and they become yours.</p></div>
+          <div class="dxp-sec"><div class="dxp-l">In English letters <span class="he">באותיות לועזיות</span> <small>${vs.length}</small></div>
+            <div class="dxp-vs">${vs.map(row).join("")}</div>
+            <div class="dxp-add"><input type="text" class="dxp-addin" dir="ltr" placeholder="Another spelling that is ${esc(g.he)}" aria-label="Another spelling" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done"><button type="button" class="dxp-addb">Add</button></div></div>
+        </div>`;
+      if (respell) { const i = card.querySelector(".dxp-relat"); if (i) { i.focus(); i.select(); } }
+    };
+    const openPop = (g) => {
+      closePop();
+      pop = document.createElement("div"); pop.className = "dict-ov"; pop.g = g;
+      pop.innerHTML = `<div class="dict-pop" role="dialog" aria-modal="true" aria-label="${esc(g.off ? g.lats[0] : g.he)}"></div>`;
+      document.body.append(pop); drawPop(); document.addEventListener("keydown", escPop, true);
+      requestAnimationFrame(() => { if (pop) pop.classList.add("on"); });
+      pop.addEventListener("pointerdown", (e) => { if (e.target === pop) { e.preventDefault(); closePop(); } });
+      pop.addEventListener("click", popClick);
+      pop.addEventListener("input", (e) => { if (e.target.matches(".dxp-hein")) { const b = pop.querySelector(".dxp-hes"); if (b) b.disabled = !HE_CHAR.test(e.target.value) || (!g.off && e.target.value.trim() === g.he); } });
+      pop.addEventListener("keydown", (e) => {
+        if (e.key !== "Enter") return;
+        const b = e.target.matches(".dxp-hein") ? ".dxp-hes" : e.target.matches(".dxp-addin") ? ".dxp-addb" : e.target.matches(".dxp-relat") ? ".dxp-resave" : null;
+        if (b) { e.preventDefault(); const el = pop.querySelector(b); if (el && !el.disabled) el.click(); }
+      });
+      const i = pop.querySelector(g.off ? ".dxp-hein" : ".dxp-x"); if (i && g.off) i.focus(); else { const c = pop.querySelector(".dict-pop"); c.tabIndex = -1; c.focus({ preventScroll: true }); }
+    };
+    const popClick = (e) => {
+      const g = pop && pop.g; if (!g) return;
+      if (e.target.closest(".dxp-x")) { closePop(); return; }
+      if (e.target.closest(".dxp-on")) { put(g.key, null); toast("The automatic dictionary will change it again"); closePop(); drawGrid(); return; }
+      if (e.target.closest(".dxp-hes")) {
+        const he = pop.querySelector(".dxp-hein").value.replace(/\s+/g, " ").trim(); if (!HE_CHAR.test(he)) { toast("Type its Hebrew"); return; }
+        if (g.off) { const x = myTl[g.key]; put(g.key, { lat: x.lat, he, cap: capOf(x.lat) }); toast(`“${x.lat}” → ${he}`); }
+        else {
+          const vs = versionsOf(g.he);
+          for (const v of vs) { if (autoOf(v.key) === he) put(v.key, null); else put(v.key, { lat: v.lat, he, cap: capOf(v.lat) || !!(myTl[v.key] && myTl[v.key].cap) }); }
+          toast(vs.length > 1 ? `All ${vs.length} spellings are now ${he}` : `Now ${he}`);
+        }
+        pop.g = { id: he, he, off: false, key: g.key, lats: [] }; drawPop(); drawGrid(); return;
+      }
+      if (e.target.closest(".dxp-addb")) {
+        const inp = pop.querySelector(".dxp-addin"), lat = inp.value.replace(/\s+/g, " ").trim(), key = tlKey(lat);
+        if (!key) { toast("Type the spelling in English letters"); inp.focus(); return; }
+        if (versionsOf(g.he).some((v) => v.key === key)) { toast(`“${lat}” is ${g.he} already`); inp.select(); return; }
+        const had = myTl[key];
+        if (autoOf(key) === g.he && had) put(key, null); else put(key, { lat, he: g.he, cap: capOf(lat) });
+        toast(had ? `“${lat}” is now ${g.he} (it was ${had.he || "kept in English"})` : `“${lat}” → ${g.he}`);
+        drawPop(); drawGrid(); const i2 = pop && pop.querySelector(".dxp-addin"); if (i2) i2.focus(); return;
+      }
+      const vr = e.target.closest(".dxp-v"), key = vr && vr.dataset.key; if (!vr) return;
+      if (e.target.closest(".dxp-re")) { respell = key; drawPop(); return; }
+      if (e.target.closest(".dxp-recancel")) { respell = null; drawPop(); return; }
+      if (e.target.closest(".dxp-resave")) {
+        const lat = vr.querySelector(".dxp-relat").value.replace(/\s+/g, " ").trim(), k2 = tlKey(lat);
+        if (!k2) { toast("Type the spelling in English letters"); return; }
+        const x = myTl[key] || {}; if (k2 !== key) delete myTl[key];
+        put(k2, { lat, he: g.he, cap: capOf(lat) || (k2 === key && !!x.cap) });
+        respell = null; drawPop(); drawGrid(); toast("Saved"); return;
+      }
+      if (e.target.closest(".dxp-del") || e.target.closest(".dxp-undo")) { const x = myTl[key]; put(key, null); drawPop(); drawGrid(); toast(e.target.closest(".dxp-undo") ? `Back to the automatic Hebrew — ${autoOf(key) || ""}` : x ? `“${x.lat}” taken off` : "Taken off"); return; }
+      if (e.target.closest(".dxp-off")) { const v = versionsOf(g.he).find((y) => y.key === key); put(key, { lat: v ? v.lat : key, he: "", off: 1 }); drawPop(); drawGrid(); toast(`“${v ? v.lat : key}” stays in English letters`); }
     };
     root.addEventListener("click", (e) => {
-      const row = e.target.closest(".dict-row"), key = row && row.dataset.key;
       if (e.target.closest(".dict-addb")) { addOne(); return; }
-      if (e.target.closest(".dict-more")) { lim += 100; drawAuto(); return; }
-      if (!row) return;
-      if (e.target.closest(".dict-edit")) { editing = (row.closest(".dict-mine") ? "m" : "a") + key; drawAll(); const i = root.querySelector(".dict-ed .dict-edin"); if (i) { i.focus(); i.select(); } return; }
-      if (e.target.closest(".dict-cancel")) { editing = null; drawAll(); return; }
-      /* (the owner, 20 Dec 2026: "there should be the ability to edit all replacements in the dictionary page and the
-         replace bar"): a word's English letters and its Hebrew, either or both — yours, kept in English, or the
-         automatic dictionary's (which becomes yours) */
-      if (e.target.closest(".dict-save")) {
-        const he = row.querySelector(".dict-edin").value.replace(/\s+/g, " ").trim();
-        const latIn = row.querySelector(".dict-edlat"), was = (myTl[key] && myTl[key].lat) || row.dataset.lat;
-        const lat = latIn ? latIn.value.replace(/\s+/g, " ").trim() : was, k2 = tlKey(lat);
-        if (!k2) { toast("Type the word in English letters"); return; }
-        if (!HE_CHAR.test(he)) { toast("Type its Hebrew"); return; }
-        const mineRow = !!row.closest(".dict-mine");
-        if (k2 !== key && mineRow) delete myTl[key];                    // (a new spelling of a word of yours: in its place)
-        const merged = k2 !== key && myTl[k2];
-        put(k2, { lat, he, cap: (T ? capOnly(lat, T) : false) || (k2 === key && myTl[key] && myTl[key].cap) });
-        editing = null; drawAll(); toast(merged ? `Saved — in place of “${merged.lat}” → ${merged.he || "English"}` : "Saved"); return;
+      if (e.target.closest(".dict-more")) { lim += 100; drawGrid(); return; }
+      const f = e.target.closest(".dict-filt [data-f]");
+      if (f) { onlyMine = f.dataset.f === "mine"; $$(".dict-filt [data-f]", root).forEach((b) => b.classList.toggle("on", b === f)); drawGrid(); return; }
+      const c = e.target.closest(".dict-card");
+      if (c) {
+        const id = c.dataset.g, off = id[0] === "~";
+        const g = off ? { id, off: true, key: id.slice(1), he: "", lats: [((myTl || {})[id.slice(1)] || {}).lat || id.slice(1)] } : { id, he: id, off: false, lats: [] };
+        openPop(g);
       }
-      if (e.target.closest(".dict-del")) { const x = myTl[key]; put(key, null); drawAll(); toast(x && x.off ? "The automatic dictionary will change it again" : "Deleted"); return; }
-      if (e.target.closest(".dict-undo")) { put(key, null); drawAll(); toast("Back to the automatic Hebrew"); return; }
-      if (e.target.closest(".dict-off")) { put(key, { lat: row.dataset.lat, he: "", off: 1 }); drawAll(); toast(`“${row.dataset.lat}” stays in English letters`); }
     });
     root.addEventListener("keydown", (e) => {
       if (e.key !== "Enter") return;
       if (e.target.matches(".dict-lat")) { e.preventDefault(); $r(".dict-he").focus(); }
       else if (e.target.matches(".dict-he")) { e.preventDefault(); addOne(); }
-      else if (e.target.matches(".dict-edlat")) { e.preventDefault(); const h = e.target.closest(".dict-row").querySelector(".dict-edin"); if (h) { h.focus(); h.select(); } }
-      else if (e.target.matches(".dict-edin")) { e.preventDefault(); const b = e.target.closest(".dict-row").querySelector(".dict-save"); if (b) b.click(); }
       else if (e.target.matches(".dict-q")) e.preventDefault();
     });
-    root.addEventListener("input", (e) => { if (e.target.matches(".dict-q")) { clearTimeout(tq); tq = setTimeout(() => { q = e.target.value.trim(); lim = 60; editing = null; drawAll(); }, 200); } });
-    root.addEventListener("change", (e) => { if (e.target.matches(".dict-auto")) { settings.tlAuto = e.target.checked; saveSettings(); toast(e.target.checked ? "Your words become Hebrew as you write" : "Your words stay as you write them — use א Transliterations → Hebrew"); } });
+    root.addEventListener("input", (e) => { if (e.target.matches(".dict-q")) { clearTimeout(tq); tq = setTimeout(() => { q = e.target.value.trim(); lim = 60; drawGrid(); }, 200); } });
+    // (the page or the sheet gone: its pop up with it)
+    new MutationObserver((ms, ob) => { if (!root.isConnected) { closePop(); ob.disconnect(); } }).observe(document.body, { childList: true, subtree: true });
   }
   /* #account — signing in and out, kept apart from Settings; the profile icon on the top bar opens it */
   /* the Account page's way back (the owner, 13 Dec 2026: "add back button when going onto profile page"): to the page it

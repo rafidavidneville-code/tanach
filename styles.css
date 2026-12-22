@@ -3048,3 +3048,70 @@ html:has(.dv-pick-ov), html:has(.dv-pick-ov) body { overflow: hidden; overscroll
 .dvp-vgrid .dvp-vb:hover, .dvp-vgrid .dvp-vb:focus-visible { border-color: var(--accent); outline: none; }
 @media (max-width: 520px) { .dvp-vgrid { grid-template-columns: 1fr; } }
 .dv-pop .dvp-ok:not(:disabled) { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+/* ── My dictionary as a grid of cards, one for each Hebrew word (the owner, 22 Dec 2026) ── */
+.toast { z-index: 450; }                     /* (a toast is seen over any pop up) */
+.dict-filt { margin: 0; }
+.dict-filt .en { font-size: .82em; color: inherit; opacity: .75; margin-inline-start: 4px; }
+.dict-filt small:not(:empty) { margin-inline-start: 4px; min-width: 18px; padding: 0 6px; border-radius: 999px; background: color-mix(in srgb, var(--gold) 22%, transparent); font-size: .74rem; }
+.dict-auto-note { margin: 0; }
+.dict-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; align-items: stretch; }
+.dict-grid > .dv-note { grid-column: 1 / -1; }
+.dict-card { display: flex; flex-direction: column; align-items: stretch; gap: 3px; min-width: 0; text-align: start; border: 1px solid var(--rule); border-radius: 12px; background: var(--card); padding: 9px 12px 10px; color: var(--ink); font: inherit; cursor: pointer; transition: border-color .12s, background .12s; }
+.dict-card:hover, .dict-card:focus-visible { border-color: var(--accent); background: color-mix(in srgb, var(--gold) 8%, var(--card)); outline: none; }
+.dict-card.is-mine { border-color: color-mix(in srgb, var(--accent) 45%, var(--rule)); }
+.dict-c-he { font-family: var(--f-he); font-size: 1.22rem; font-weight: 700; line-height: 1.3; text-align: right; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dict-card.is-off .dict-c-he { font-family: var(--f-en); font-size: 1.02rem; text-align: left; }
+.dict-c-lats { font-size: .86rem; color: var(--ink-2); text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dict-c-lats small { color: var(--ink-3); font-size: .78rem; }
+.dict-c-tags { display: flex; flex-wrap: wrap; gap: 4px; min-height: 0; }
+.dict-c-tags:empty { display: none; }
+.dict-c-tags .dv-tag, .dxp-v .dv-tag { font-size: .7rem; }
+.dict-mine-tag { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, transparent); background: color-mix(in srgb, var(--accent) 8%, transparent); font-weight: 600; }
+.dict-grid > .dict-more { grid-column: 1 / -1; justify-self: start; }
+.dict-sheet .dict-grid { max-height: 46vh; max-height: 46dvh; overflow-y: auto; overscroll-behavior: contain; padding: 2px; }
+@media (max-width: 520px) { .dict-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* a card opened */
+.dict-ov { position: fixed; inset: 0; z-index: 95; background: rgba(20, 14, 10, 0); display: flex; align-items: center; justify-content: center; padding: max(14px, env(safe-area-inset-top)) 14px max(14px, env(safe-area-inset-bottom)); transition: background .15s; overscroll-behavior: contain; touch-action: none; }
+.dict-ov.on { background: rgba(20, 14, 10, .38); }
+html:has(.dict-ov), html:has(.dict-ov) body { overflow: hidden; overscroll-behavior: none; }
+.dict-pop { width: min(560px, 100%); max-height: min(780px, 88vh); max-height: min(780px, 88dvh); display: flex; flex-direction: column; background: var(--card); border: 1px solid var(--rule); border-radius: 18px; box-shadow: 0 24px 70px rgba(0, 0, 0, .3); overflow: hidden; touch-action: pan-y; transform: translateY(8px) scale(.985); opacity: 0; transition: transform .16s, opacity .16s; outline: none; }
+.dict-ov.on .dict-pop { transform: none; opacity: 1; }
+.dxp-h { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px 10px 18px; border-bottom: 1px solid var(--rule-2); }
+.dxp-t { font-family: var(--f-he); font-size: 1.5rem; font-weight: 700; color: var(--accent); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dxp-t[dir="ltr"] { font-family: var(--f-en); font-size: 1.2rem; }
+.dxp-x { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 50%; border: 0; background: transparent; color: var(--ink-3); cursor: pointer; }
+.dxp-x:hover { background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--ink); }
+.dxp-b { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 12px 18px 16px; display: grid; gap: 14px; align-content: start; }
+.dxp-sec { display: grid; gap: 6px; }
+.dxp-l { font-size: .78rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-3); display: flex; align-items: baseline; gap: 6px; }
+.dxp-l .he { font-family: var(--f-he-display); text-transform: none; letter-spacing: 0; font-weight: 400; }
+.dxp-l small { margin-inline-start: auto; font-size: .74rem; padding: 0 7px; border-radius: 999px; background: color-mix(in srgb, var(--gold) 18%, transparent); color: var(--ink-2); letter-spacing: 0; }
+.dxp-sec > .dv-note, .dxp-b > .dv-note { margin: 0; }
+.dxp-herow, .dxp-add { display: flex; gap: 6px; align-items: center; }
+.dxp-herow input, .dxp-add input, .dxp-relat { flex: 1 1 auto; min-width: 0; font: inherit; font-size: 16px; padding: 7px 12px; border: 1px solid var(--rule); border-radius: 10px; background: var(--paper); color: var(--ink); caret-color: var(--accent); }
+.dxp-hein { font-family: var(--f-he) !important; font-size: 1.15rem !important; }
+.dxp-hes, .dxp-addb, .dxp-resave, .dxp-recancel, .dxp-on { flex: none; padding: 7px 16px; border-radius: 999px; border: 1px solid var(--accent); background: var(--accent); color: #fff; font: inherit; font-size: .9rem; cursor: pointer; }
+.dxp-addb, .dxp-recancel, .dxp-on { background: var(--card); color: var(--accent); }
+.dxp-hes:disabled { opacity: .45; cursor: default; }
+.dxp-vs { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px; }
+.dxp-v { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-width: 0; border: 1px solid var(--rule-2); border-radius: 10px; padding: 6px 6px 6px 10px; font-size: .95rem; }
+.dxp-v.dxp-ed { grid-column: 1 / -1; flex-wrap: nowrap; }
+.dxp-lat { color: var(--ink); min-width: 0; overflow-wrap: anywhere; }
+.dxp-was { flex-basis: 100%; font-size: .76rem; color: var(--ink-3); }
+.dxp-was bdi { font-family: var(--f-he); font-size: 1.05em; }
+.dxp-v .dict-btns { margin-inline-start: auto; }
+.dxp-acts { display: flex; gap: 8px; }
+@media (max-width: 600px) {
+  .dict-ov { align-items: flex-end; padding: max(14px, env(safe-area-inset-top)) 0 0; }
+  .dict-pop { width: 100%; max-height: 90vh; max-height: 90dvh; border-radius: 18px 18px 0 0; border-bottom: 0; padding-bottom: env(safe-area-inset-bottom); transform: translateY(24px); }
+  .dxp-vs { grid-template-columns: 1fr; }
+}
+@media (max-width: 520px) { .dict-add input { flex: 1 1 5.5em; } .dict-add .dict-ar { display: none; } }
+/* (a spelling's row on one line: the pop up wide enough for two of them, and its tag giving way first) */
+.dict-pop { width: min(680px, 100%); }
+.dxp-v:not(.dxp-ed) { flex-wrap: wrap; }
+.dxp-v > .dxp-lat { flex: 0 1 auto; }
+.dxp-v > .dv-tag { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dxp-v .dict-btns { flex: none; }
+.dxp-v .dict-btns button { white-space: nowrap; }
