@@ -3135,3 +3135,6 @@ html:has(.dict-ov), html:has(.dict-ov) body { overflow: hidden; overscroll-behav
 .dxp-nsave:disabled { opacity: .45; cursor: default; }
 .dxp-ncancel { padding: 8px 16px; border-radius: 999px; border: 1px solid var(--accent); background: var(--card); color: var(--accent); font: inherit; cursor: pointer; }
 .dxp-nadd { flex: none; padding: 7px 16px; border-radius: 999px; border: 1px solid var(--accent); background: var(--card); color: var(--accent); font: inherit; font-size: .9rem; cursor: pointer; }
+/* on Home the split pane is hidden (the owner, 16 Dec 2026), so it must not keep its side of the screen blank (23 Dec 2026) */
+body.home-view.split-on #app, body.home-view.split-on .site-footer { margin-right: 0 !important; }
+body.home-view.split-tb.split-on #app { padding-bottom: 0 !important; }

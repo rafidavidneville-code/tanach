@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "e368ebcd5b35";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "8a3420f89127";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -5714,6 +5714,18 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       if (lost && lastRange && ed.contains(lastRange.startContainer)) { ed.focus(); sl.removeAllRanges(); sl.addRange(lastRange); }
       else ed.focus();
     };
+    /* coming back to the site (from another app): the editor the words were being typed into takes the cursor again,
+       so typing needs no click (the owner, 23 Dec 2026: "every time you go off the website you need to manually click
+       again to type") */
+    let edAway = false;
+    const edLeave = () => { edAway = document.activeElement === ed; };
+    const edBack = () => {
+      if (!document.body.contains(ed)) { window.removeEventListener("blur", edLeave); document.removeEventListener("visibilitychange", edVis); window.removeEventListener("focus", edBack); return; }
+      if (document.visibilityState === "hidden") { edLeave(); return; }
+      if (edAway) { edAway = false; setTimeout(backToSel, 0); }
+    };
+    const edVis = () => { if (document.visibilityState === "hidden") edLeave(); else edBack(); };
+    window.addEventListener("blur", edLeave); document.addEventListener("visibilitychange", edVis); window.addEventListener("focus", edBack);
     /* the lines the cursor or the selection is in (the owner, 13 Dec 2026: "add word alignment (left to right, right to
        left or centre), add subheading option which puts things in bold and a bit larger than the rest of the text"):
        the innermost blocks it touches; words typed straight into the editor are made a paragraph first */
