@@ -3138,3 +3138,6 @@ html:has(.dict-ov), html:has(.dict-ov) body { overflow: hidden; overscroll-behav
 /* on Home the split pane is hidden (the owner, 16 Dec 2026), so it must not keep its side of the screen blank (23 Dec 2026) */
 body.home-view.split-on #app, body.home-view.split-on .site-footer { margin-right: 0 !important; }
 body.home-view.split-tb.split-on #app { padding-bottom: 0 !important; }
+/* favourites whose text is still arriving (or failed): said, not dropped without a word (the owner, 24 Dec 2026) */
+.sp-gap { font-size: .84rem; color: var(--ink-3); margin: 0 2px 8px; }
+.sp-gap .sp-retry { font: inherit; color: var(--accent, #7a5230); background: none; border: 0; text-decoration: underline; cursor: pointer; padding: 0; }

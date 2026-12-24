@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "ec9dea10059a";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "ca0969984f5f";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -613,10 +613,12 @@
   }
   async function recordsFor(list) {
     const jobs = [];
+    // (a text that fails to arrive is asked for once more — the favourites page used to drop it without a word)
+    const again = (fn) => () => Promise.resolve().then(fn).catch(() => new Promise((r) => setTimeout(r, 700)).then(fn));
     for (const f of list) {
-      if (!f.cid) jobs.push(loadText(f.b));
-      else if (f.kind === "intro") { const m = commMeta(f.cid); if (m.introDir) jobs.push(fetchJSON(m.introDir + f.b + ".json")); }
-      else { jobs.push(loadComm(f.cid, f.b)); if (commMeta(f.cid).enDir) jobs.push(loadCommEn(f.cid, f.b)); }
+      if (!f.cid) jobs.push(again(() => loadText(f.b))());
+      else if (f.kind === "intro") { const m = commMeta(f.cid); if (m.introDir) jobs.push(again(() => fetchJSON(m.introDir + f.b + ".json"))()); }
+      else { jobs.push(again(() => loadComm(f.cid, f.b))()); if (commMeta(f.cid).enDir) jobs.push(again(() => loadCommEn(f.cid, f.b))()); }
     }
     await Promise.allSettled(jobs);
     return list.map(favRecord).filter(Boolean);
@@ -728,13 +730,15 @@
     }[how] || ((a, b) => (b.u || b.t || 0) - (a.u || a.t || 0));
     return list.slice().sort(by);
   }
-  async function renderFavPage() {
+  async function renderFavPage(retry = 0) {
     leavePages(); setPicker(null); DT_INDEX = null; favFresh();     // (the "in a dvar Torah" filter reads what is there now)
     document.title = "Favourites — Tanach Reader";
     const app = $("#app");
     app.innerHTML = `<div class="saved-page">${savedTabs("fav")}<div class="loading" style="padding:30px 0">טוען…</div></div>`;
     const [recs, extra] = await Promise.all([favRecords(), dvSrcRecords()]);
     if (current.view !== "favourites") return;
+    const gap = favourites.filter((f) => INDEX.books[f.b] && (!f.cid || commMeta(f.cid))).length - recs.length;
+    if (gap > 0 && retry < 2) setTimeout(() => { if (current.view === "favourites") renderFavPage(retry + 1); }, 2500 * (retry + 1));
     const F = FAV_F;
     // (every source your divrei Torah quote, in your favourites or not — the owner, 14 Dec 2026: "add a search option in
     //  favourites for all dvar Torah sources")
@@ -762,8 +766,10 @@
             <button type="button" class="sp-clear">Clear</button>
           </div>
         </div>
+        ${gap > 0 ? `<p class="sp-gap">${gap} saved ${gap === 1 ? "favourite" : "favourites"} ${retry < 2 ? "still loading" : "couldn’t be loaded"} · <button type="button" class="sp-retry">Try again</button></p>` : ""}
         <div id="spResults"></div>
       </div>`;
+    $(".sp-retry", app)?.addEventListener("click", () => renderFavPage(0));
     $$(".sp-filters select", app).forEach((s) => setSelVal(s, F[s.dataset.f] || ""));
     pillFilters($(".sp-filters", app));
     const draw = () => {
