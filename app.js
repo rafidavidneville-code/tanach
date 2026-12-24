@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "8a3420f89127";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "1bed7d5151c6";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -673,7 +673,7 @@
     const ids = new Set(); for (const k of keys) for (const id of dtIndex().get(k) || []) ids.add(id);
     return [...ids].map((id) => divrei.find((d) => d.id === id)).filter(Boolean);
   }
-  const recDts = (r) => r.kind === "intro" ? [] : dtLinksFor(r.kind === "comm" ? [r.key, `p:${r.s}:${r.c}:${r.v}`] : [r.key]);
+  const recDts = (r) => r.kind === "intro" ? [] : dtLinksFor([r.key]);
   function recCard(r) {
     const [le, lh] = recLabel(r), [re, rh] = recRef(r);
     const dts = recDts(r);
@@ -727,7 +727,7 @@
     return list.slice().sort(by);
   }
   async function renderFavPage() {
-    leavePages(); setPicker(null);
+    leavePages(); setPicker(null); DT_INDEX = null;     // (the "in a dvar Torah" filter reads what is there now)
     document.title = "Favourites — Tanach Reader";
     const app = $("#app");
     app.innerHTML = `<div class="saved-page">${savedTabs("fav")}<div class="loading" style="padding:30px 0">טוען…</div></div>`;
@@ -1661,7 +1661,7 @@
     const put = (k, d) => { const l = DT_INDEX.get(k) || []; if (!l.includes(d.id)) l.push(d.id); DT_INDEX.set(k, l); };
     for (const d of divrei) {
       for (const x of d.src || []) {
-        const keys = x.k === "c" ? [`c:${x.cid}:${x.s}:${x.c}:${x.v}:${x.i}`, `p:${x.s}:${x.c}:${x.v}`] : x.v ? [`p:${x.s}:${x.c}:${x.v}`] : [];
+        const keys = x.k === "c" ? [`c:${x.cid}:${x.s}:${x.c}:${x.v}:${x.i}`] : x.v ? [`p:${x.s}:${x.c}:${x.v}`] : [];   // (a meforash is only its own comment: not every other one on that pasuk — the owner, 24 Dec 2026)
         for (const [s2, c2, v2] of x.more || []) keys.push(`p:${s2}:${c2}:${v2}`);
         for (const k of keys) put(k, d);
       }
@@ -4360,8 +4360,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
         ${savedTabs("dt")}
         <article class="dvar dvar-view">
           <div class="dvar-top"><a href="#divrei-torah" class="dvar-back">← Divrei Torah</a>
-            <span class="dvar-tools"><button type="button" class="dvar-find" title="Find in it (⌘F)" aria-label="Find in this dvar Torah">${iconSearch}<span class="dvt-l">Find</span></button><button type="button" class="dvar-exp" title="Copy, print, PDF, Word, GoodNotes…" aria-label="Copy or export">${iconShare}<span class="dvt-l">Export</span></button><button type="button" class="dvar-sheet" title="Put it on a sheet" aria-label="Put it on a sheet">${iconPlus}<span class="dvt-l">Sheet</span></button><button type="button" class="dvar-del" aria-label="Delete" title="Delete">${iconTrash}</button></span></div>
-          <div class="dv-findbar" hidden></div>
+            <span class="dvar-tools"><button type="button" class="dvar-find" title="Find in it (⌘F)" aria-label="Find in this dvar Torah">${iconSearch}<span class="dvt-l">Find</span></button><button type="button" class="dvar-exp" title="Copy, print, PDF, Word, GoodNotes…" aria-label="Copy or export">${iconShare}<span class="dvt-l">Export</span></button><button type="button" class="dvar-sheet" title="Put it on a sheet" aria-label="Put it on a sheet">${iconPlus}<span class="dvt-l">Sheet</span></button><button type="button" class="dvar-del" aria-label="Delete" title="Delete">${iconTrash}</button></span><div class="dv-findbar" hidden></div></div>
           <h1 dir="auto" class="dvar-h1" title="Tap to edit">${esc(dvTitle(d))}</h1>
           ${(d0.vers || []).length ? `<div class="dvar-vers"><label><span class="dvv-l">Version <span class="he">נוסח</span></span>
             <select class="dvar-ver" aria-label="Which version">${[`<option value="">The dvar Torah itself · המקור</option>`, ...d0.vers.map((v) => `<option value="${esc(v.id)}"${V && V.id === v.id ? " selected" : ""}>“${esc(v.stitle || "A sheet")}” version</option>`)].join("")}</select></label>
