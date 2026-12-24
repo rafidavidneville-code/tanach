@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "ca0969984f5f";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "cbd1620c4503";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -5718,8 +5718,8 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     const backToSel = () => {
       const sl = getSelection();
       const lost = !(sl.rangeCount && ed.contains(sl.anchorNode)) || (sl.isCollapsed && lastRange && !lastRange.collapsed && Date.now() - toolAt < 1500);
-      if (lost && lastRange && ed.contains(lastRange.startContainer)) { ed.focus(); sl.removeAllRanges(); sl.addRange(lastRange); }
-      else ed.focus();
+      if (lost && lastRange && ed.contains(lastRange.startContainer)) { ed.focus({ preventScroll: true }); sl.removeAllRanges(); sl.addRange(lastRange); }
+      else ed.focus({ preventScroll: true });
     };
     /* coming back to the site (from another app): the editor the words were being typed into takes the cursor again,
        so typing needs no click (the owner, 23 Dec 2026: "every time you go off the website you need to manually click
@@ -5729,7 +5729,11 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     const edBack = () => {
       if (!document.body.contains(ed)) { window.removeEventListener("blur", edLeave); document.removeEventListener("visibilitychange", edVis); window.removeEventListener("focus", edBack); return; }
       if (document.visibilityState === "hidden") { edLeave(); return; }
-      if (edAway) { edAway = false; setTimeout(backToSel, 0); }
+      // the cursor comes back without the page moving to it, and never away from another box you have tapped
+      if (edAway) { edAway = false; setTimeout(() => {
+        const f = document.activeElement; if (f && f !== document.body && f !== ed) return;
+        const y = window.scrollY; backToSel(); window.scrollTo(0, y);
+      }, 0); }
     };
     const edVis = () => { if (document.visibilityState === "hidden") edLeave(); else edBack(); };
     window.addEventListener("blur", edLeave); document.addEventListener("visibilitychange", edVis); window.addEventListener("focus", edBack);
@@ -12303,6 +12307,7 @@ ${d.text.slice(0, 16000)}`;
     if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error((j.error && j.error.message) || "PUSH"); }
   }
   /* bring this device and the account together: merge each store, keep the result here, send it back */
+  const stable = (x) => JSON.stringify(x, (k, v) => v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map((n) => [n, v[n]])) : v);
   async function cloudSync(quiet = true) {
     if (!acct || !cloudReady() || cloudBusy) return;
     cloudBusy = true; cloudState = "syncing"; paintAcct();
@@ -12327,7 +12332,7 @@ ${d.text.slice(0, 16000)}`;
           merged = fromItems(k, M);
         }
         const t = Math.max(m.t || 0, (rm && rm.t) || 0);
-        if (JSON.stringify(merged) !== JSON.stringify(local)) { cloudApplying = true; try { store.set(k, merged); } finally { cloudApplying = false; } changed.push(k); }
+        if (stable(merged) !== stable(local)) { cloudApplying = true; try { store.set(k, merged); } finally { cloudApplying = false; } changed.push(k); }
         m.tomb = tomb; m.t = t;
         if (!rm || JSON.stringify(rm.data) !== JSON.stringify(merged) || JSON.stringify(rm.tomb || {}) !== JSON.stringify(tomb)) await cloudPush(k, { data: merged, tomb, t: t || Date.now() });
       }
@@ -12370,7 +12375,21 @@ ${d.text.slice(0, 16000)}`;
     else if (readerState) {
       $$(".verse[data-s]").forEach((r) => syncMarks(r.dataset.s, +r.dataset.c, +r.dataset.v));
       $$(".rrow.cu").forEach((r) => { const d = r.dataset, on = isCommFav(d.cid, d.s, +d.c, +d.v, +d.i); $$(".c-fav", r).forEach((b) => b.classList.toggle("on", on)); });
-    } else if (!$("#app .dv-edit") && !$("#app .sheet-edit")) route();             // (never while writing a dvar Torah or a sheet)
+    } else if (!$("#app .dvar-edit") && !$("#app .sheet-edit")) redrawInPlace();    // (never while writing a dvar Torah or a sheet)
+  }
+  /* the page drawn again with what a sync brought in, leaving you where you were (the owner, 24 Dec 2026: "going on
+     and off the website causes the scroll to jump a lot"); not while something is being typed into */
+  function redrawInPlace() {
+    const f = document.activeElement;
+    if (f && f.matches && f.matches("input, textarea, [contenteditable=true]")) return;
+    const y = window.scrollY, hash = location.hash, ev = ["touchstart", "wheel", "keydown", "mousedown"];
+    let moved = false; const mine = () => { moved = true; };
+    ev.forEach((e) => window.addEventListener(e, mine, { capture: true, passive: true }));
+    const back = () => { if (!moved && location.hash === hash && Math.abs(window.scrollY - y) > 2) window.scrollTo(0, y); };
+    Promise.resolve(route()).then(() => {
+      back(); setTimeout(back, 300);
+      setTimeout(() => { back(); ev.forEach((e) => window.removeEventListener(e, mine, { capture: true })); }, 900);
+    });
   }
   const FB_ERR = { EMAIL_EXISTS: "There's already an account with this email — sign in instead.", EMAIL_NOT_FOUND: "No account with this email.", INVALID_PASSWORD: "That password isn't right.",
     INVALID_LOGIN_CREDENTIALS: "The email or the password isn't right.", INVALID_EMAIL: "That isn't an email address.", MISSING_PASSWORD: "Type a password.", TOO_MANY_ATTEMPTS_TRY_LATER: "Too many tries — wait a little and try again.",
