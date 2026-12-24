@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "1bed7d5151c6";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "ec9dea10059a";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -467,16 +467,18 @@
      {kind: "intro", cid, b, key, p}. They live on their own page (#favourites) with search and filters; the divrei
      Torah you paste in live beside it (#divrei-torah), each with the pesukim and meforshim it quotes found and linked.
      Both are kept in this browser (localStorage), with export / import. */
+  // the saved list, as it is now: the split pane keeps its own copy, which can be older than what the main page saved
+  const favFresh = () => { favourites = store.get("favourites", favourites) || []; };
   const isCommFav = (cid, s, c, v, i) => favourites.some((f) => f.cid === cid && f.kind !== "intro" && f.b === s && f.c === c && f.v === v && f.i === i);
   const isIntroFav = (cid, s, key, p) => favourites.some((f) => f.kind === "intro" && f.cid === cid && f.b === s && f.key === key && f.p === p);
   function toggleCommFav(cid, s, c, v, i) {
-    const m = commMeta(cid);
+    favFresh(); const m = commMeta(cid);
     if (isCommFav(cid, s, c, v, i)) { favourites = favourites.filter((f) => !(f.cid === cid && f.kind !== "intro" && f.b === s && f.c === c && f.v === v && f.i === i)); toast(PG ? "הוסר מהמועדפים" : "Removed from favourites"); }
     else { favourites.push({ b: s, c, v, cid, i, t: Date.now() }); toast(PG ? `★ ${m ? cmHe(m, s) : cid} על ${book(s).he} ${plainGem(c)}:${plainGem(v)} — נוסף למועדפים` : `★ ${m ? cmEn(m, s) : cid} on ${refEn(s, c, v)} added to favourites`); }
     store.set("favourites", favourites); syncCommMarks(cid, s, c, v, i);
   }
   function toggleIntroFav(cid, s, key, p, c, v) {
-    const m = commMeta(cid);
+    favFresh(); const m = commMeta(cid);
     if (isIntroFav(cid, s, key, p)) { favourites = favourites.filter((f) => !(f.kind === "intro" && f.cid === cid && f.b === s && f.key === key && f.p === p)); toast("Removed from favourites"); }
     else { favourites.push({ kind: "intro", cid, b: s, key, p, c: c || 1, v: v || 1, t: Date.now() }); toast(`★ ${m ? introName(m) : "Introduction"} added to favourites`); }
     store.set("favourites", favourites);
@@ -697,7 +699,7 @@
     return null;
   }
   function unfav(key) {
-    const [k, ...a] = key.split(":");
+    favFresh(); const [k, ...a] = key.split(":");
     if (k === "p") { const [s, c, v] = a; removeFav(s, +c, +v); syncMarks(s, +c, +v); }
     else if (k === "c") { const [cid, s, c, v, i] = a; if (isCommFav(cid, s, +c, +v, +i)) toggleCommFav(cid, s, +c, +v, +i); }
     else if (k === "i") { const [cid, s, ikey, p] = a; if (isIntroFav(cid, s, ikey, +p)) toggleIntroFav(cid, s, ikey, +p); }
@@ -727,7 +729,7 @@
     return list.slice().sort(by);
   }
   async function renderFavPage() {
-    leavePages(); setPicker(null); DT_INDEX = null;     // (the "in a dvar Torah" filter reads what is there now)
+    leavePages(); setPicker(null); DT_INDEX = null; favFresh();     // (the "in a dvar Torah" filter reads what is there now)
     document.title = "Favourites — Tanach Reader";
     const app = $("#app");
     app.innerHTML = `<div class="saved-page">${savedTabs("fav")}<div class="loading" style="padding:30px 0">טוען…</div></div>`;
@@ -8217,8 +8219,9 @@ ${d.text.slice(0, 16000)}`;
 
   /* ───────── Favourites (a star on each pasuk) ───────── */
   const isFav = (s, c, v) => favourites.some((f) => !f.cid && f.b === s && f.c === c && f.v === v);
-  function removeFav(s, c, v) { favourites = favourites.filter((f) => f.cid || !(f.b === s && f.c === c && f.v === v)); store.set("favourites", favourites); }
+  function removeFav(s, c, v) { favFresh(); favourites = favourites.filter((f) => f.cid || !(f.b === s && f.c === c && f.v === v)); store.set("favourites", favourites); }
   function toggleFav(s, c, v) {
+    favFresh();
     if (isFav(s, c, v)) { removeFav(s, c, v); syncMarks(s, c, v); toast("Removed from favourites"); return; }
     favourites.push({ b: s, c, v, t: Date.now() });
     store.set("favourites", favourites);
