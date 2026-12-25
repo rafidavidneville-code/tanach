@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "cbd1620c4503";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "bc18f903a49f";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -6137,8 +6137,17 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
         /* where the words — or the words beside them, in their paragraph — say it is, even without the pasuk ("Malachim
            Aleph Bet", "(שם פרק ג)" aside, "בספר שמות"): the words' own first, then just after them, then just before */
         const lnA = Math.max(0, t.lastIndexOf("\n", a - 1) + 1, a - 160), nl = t.indexOf("\n", b), lnB = Math.min(nl < 0 ? t.length : nl, b + 80);
+        // (a reference beside them is theirs only when nothing else is between: not another link's, not another
+        //  sentence, not more than a few words away — the owner, 24 Dec 2026: "the perakim and possuk number of another
+        //  potential link is given to the link instead". A farther one still says which sefer.)
+        const others = src.filter((x) => !(x.a < b && a < x.b));
+        const free = (x0, x1) => !others.some((o) => o.a < x1 && x0 < o.b);
+        const nextTo = (gap) => !/[.!?\n]/.test(gap) && (gap.match(/[א-תA-Za-z]+(?:["'״׳][א-תA-Za-z]*)?/g) || []).length <= 3;
         const hIn = placesNamed(sel), hAfter = placesNamed(t.slice(b, lnB)), hBefore = placesNamed(t.slice(lnA, a));
-        const hint = hIn[0] || hAfter[0] || hBefore[hBefore.length - 1] || null, hFrom = hIn[0] ? "in" : hAfter[0] ? "after" : hint ? "before" : null;
+        const nAfter = hAfter.find((h) => free(b, b + h.b) && nextTo(t.slice(b, b + h.a)));
+        const nBefore = [...hBefore].reverse().find((h) => free(lnA + h.a, a) && nextTo(t.slice(lnA + h.b, a)));
+        const far = hAfter[0] || hBefore[hBefore.length - 1];
+        const hint = hIn[0] || nAfter || nBefore || (far ? { s: far.s, c: null, v: null } : null), hFrom = hIn[0] ? "in" : nAfter ? "after" : hint ? "before" : null;
         const inHint = (s2, c2) => !!hint && s2 === hint.s && (!hint.c || c2 === hint.c);
         const place = (s2, c2, v2) => (inHint(s2, c2) ? -1.5 : 0) + (inCtx(s2, c2, v2) ? 0 : s2 === home ? 1 : 3) + Math.min(2, near(s2, c2, v2) / 200);
         const pick = (x) => (x.k === "c" ? { k: "c", cid: x.cid, s: x.s, c: x.c, v: x.v, i: x.i } : { k: "p", s: x.s, c: x.c, v: x.v || 1 });
@@ -9683,7 +9692,7 @@ ${d.text.slice(0, 16000)}`;
       $$(".he-v", edbar).forEach((b) => b.addEventListener("click", (e) => { e.preventDefault(); putMark(b.dataset.m || ""); }));
       const keep = (e) => { if (e.target.closest(".he-b, .he-para, .he-v")) e.preventDefault(); };   // the buttons mustn't take the cursor away
       $(".he-tools", edbar).addEventListener("pointerdown", keep); $(".he-tools", edbar).addEventListener("mousedown", keep);
-      ed.focus();
+      ed.focus({ preventScroll: true });
       paintHeEd(); setTimeout(paintHeEd, 350);       // (again once the keyboard's up and the page has settled)
     }
     redraw();
@@ -11710,7 +11719,24 @@ ${d.text.slice(0, 16000)}`;
     };
   }
 
+  /* a speech often runs over several pesukim, so one copied by itself ends in a closing quote that nothing opened:
+     those are left out (across the pesukim copied together — the owner, 24 Dec 2026) */
+  function strayQuotes(parts) {
+    let open = 0; const all = parts.join(" ");
+    return parts.map((x) => {
+      let t = String(x || "").replace(/[“”]/g, (q) => (q === "“" ? (open++, q) : open > 0 ? (open--, q) : ""));
+      if (!all.includes("‘")) t = t.replace(/([.,!?;:])’$/, "$1");
+      return t.trim();
+    });
+  }
+  function tidyQuotes(b) {
+    if (b.kind !== "verse") return b;
+    if (!b.items) return Object.assign({}, b, { en: strayQuotes(b.en) });
+    const items = [...b.items].sort((a, c) => a.c - c.c || a.v - c.v), en = strayQuotes(items.map((x) => x.en));
+    return Object.assign({}, b, { items: items.map((x, i) => Object.assign({}, x, { en: en[i] })), en });
+  }
   function formatCopy(blocks) {
+    blocks = blocks.map(tidyQuotes);
     const both = settings.copyFmt === "both";
     const html = [], plain = [];
     for (const b of blocks) {
@@ -13531,6 +13557,20 @@ ${d.text.slice(0, 16000)}`;
   // where the pane was last in this session (the owner, 14 Dec 2026: "split screen should save last place for that
   // session") — opened there again, even after the page is reloaded; its exact scroll is the pane's own (sessionStorage)
   const splitSessAt = () => { try { return sessionStorage.getItem("tanach:splitat:s") || ""; } catch { return ""; } };
+  /* typing in the pane with the iPad's keyboard up: Safari slides what is seen up the page, and the pane (fixed to
+     the page) slid with it, showing the dvar Torah behind — it is held to what is seen (the owner, 24 Dec 2026) */
+  function splitKb() {
+    const el = SPLIT.el, vv = window.visualViewport; if (!el || !vv) return;
+    const up = SPLIT.on && !el.hidden && window.innerHeight - vv.height > 120 && vv.scale < 1.05;
+    const bottom = up ? `${Math.max(0, Math.round(window.innerHeight - vv.offsetTop - vv.height))}px` : "";
+    const side = !document.body.classList.contains("split-tb") || el.classList.contains("full");
+    const bar = el.classList.contains("full") ? 0 : parseFloat(getComputedStyle(el).getPropertyValue("--topbar-h")) || 0;
+    const top = up && side ? `${Math.round(Math.max(vv.offsetTop, bar))}px` : "";
+    if (el.style.bottom !== bottom) el.style.bottom = bottom;
+    if (el.style.top !== top) el.style.top = top;
+    el.style.maxHeight = up && !side ? `${Math.round(vv.height)}px` : "";
+  }
+  if (!PANE && window.visualViewport) { window.visualViewport.addEventListener("resize", splitKb); window.visualViewport.addEventListener("scroll", splitKb); }
   function splitHost() {
     if (SPLIT.el) return SPLIT.el;
     const el = document.createElement("aside"); el.className = "split"; el.id = "split"; el.hidden = true;
