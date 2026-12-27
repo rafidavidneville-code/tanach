@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "580d49359abd";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "fe7dc439ae0e";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -2647,28 +2647,63 @@
      versions in its dropdowns, this has just the sources in the dt, toggleable if English should be carried over or
      not"): an ordinary sheet, marked with the dvar Torah it is of (`from`) — edited and exported like any other */
   const srcSheetOf = (id) => sheets.find((x) => x.from === id);
-  function dvSourceItems(d) {
-    const out = [], p = (s2, c, v) => { if (INDEX.books[s2] && c && v) out.push({ k: "p", s: s2, c, v }); };
-    for (const x of (d.src || []).slice().sort((a, b) => a.a - b.a).concat(dvAt(d))) {
+  /* … and the words it quotes that aren't one of them (the owner, 27 Dec 2026: "add quoted words") — each a note of its
+     own, in the order of the dvar Torah, edited or taken off like anything on a sheet */
+  async function dvSourceItems(d) {
+    const src = d.src || [], out = [], seen = new Set();
+    const p = (s2, c, v) => { if (INDEX.books[s2] && c && v) out.push({ k: "p", s: s2, c, v }); };
+    const add = (x) => {
       if (x.k === "c" && INDEX.books[x.s]) out.push({ k: "c", cid: x.cid, s: x.s, c: x.c, v: x.v, i: x.i });
       else if (x.k === "i" && INDEX.books[x.s]) out.push({ k: "i", cid: x.cid, s: x.s, key: x.key, p: x.p || 0 });
       else if (x.k === "p") p(x.s, x.c, x.v);
       for (const [s2, c2, v2] of x.more || []) p(s2, c2, v2);
+    };
+    const root = richHolder(linkRich(d.html || plainToRich(d.text), src, d.qs || []));
+    try { quoteMarks(root); } catch {}                                   // (words in quotation marks too)
+    let last = null;
+    for (const el of root.querySelectorAll(".dt-src[data-n], .dt-qt, .qt")) {
+      if (el.matches(".dt-src")) { const n = +el.dataset.n; if (!seen.has(n)) { seen.add(n); add(src[n]); last = null; } continue; }
+      if (el.closest(".dt-src") || el.parentElement.closest(".qt, .dt-qt")) continue;
+      // (one quotation in several spans — bold inside it — is one)
+      if (last) { const r = document.createRange(); r.setStartAfter(last.el); r.setEndBefore(el); if (!r.toString().trim()) { last.item.words += r.toString() + el.textContent; last.el = el; continue; } }
+      const item = { k: "n", words: el.textContent }; out.push(item); last = { el, item };
     }
-    return out;
+    src.forEach((x, n) => { if (!seen.has(n)) add(x); });
+    dvAt(d).forEach(add);
+    // (words already there — inside a pasuk or comment on the sheet — aren't written again)
+    const bare = (t) => String(t).toLowerCase().replace(/[\u0591-\u05c7\u2066-\u2069]/g, "").replace(/[וי]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+    const srcs = out.filter((x) => x.k !== "n");
+    try { await sheetLoad(srcs); } catch {}
+    const have = srcs.map((x) => { const it = sheetItemData(x, true); return it ? ` ${bare(htmlToText(it.rows.map((r) => `${r.he} ${r.en || ""}`).join(" ")))} ` : ""; }).join("|");
+    const done = new Set();
+    return out.filter((x) => {
+      if (x.k !== "n") return true;
+      const w = x.words.replace(/[\u2066-\u2069]/g, "").replace(/\s+/g, " ").trim().replace(/^["“”„]+|["“”„]+$/g, "").trim(), key = bare(w);
+      delete x.words;
+      if (!key || done.has(key) || have.includes(` ${key} `)) return false;
+      done.add(key); x.q = key; x.html = `<p dir="${lineDir(w)}"><span class="qt">${esc(w)}</span></p>`;
+      return true;
+    });
+  }
+  // (put on a sheet: how many were new — a quotation once, however often it is asked for)
+  function addSrcItems(sh, items) {
+    let n = 0;
+    for (const x of items) { if (x.k === "n" && (sh.items || []).some((y) => y.k === "n" && y.q === x.q)) continue; if (sheetAdd(sh, x) !== "there") n++; }
+    return n;
   }
   // (under the title, on the dvar Torah and on its source sheet: the dvar Torah, its versions, its source sheet)
   function dvVersHTML(d0, on) {
     const sh = srcSheetOf(d0.id), opt = (v, t) => `<option value="${esc(v)}"${on === v ? " selected" : ""}>${esc(t)}</option>`;
     return `<label><span class="dvv-l">Version <span class="he">נוסח</span></span><select class="dvar-ver" aria-label="Which version">${opt("", "המקור · The dvar Torah itself")}${(d0.vers || []).map((v) => opt(v.id, `“${v.stitle || "A sheet"}” version`)).join("")}${opt("__sheet", sh ? "דף מקורות · Source sheet" : "＋ דף מקורות · Make a source sheet")}</select></label>`;
   }
-  function openSrcSheet(d0, d) {
+  async function openSrcSheet(d0, d) {
     let sh = srcSheetOf(d0.id);
     if (!sh) {
-      const items = dvSourceItems(d);
-      if (!items.length) { toast("No pesukim or meforshim in it yet — link or tag some first"); return false; }
+      const items = await dvSourceItems(d);
+      if (!items.length) { toast("No sources or quoted words in it yet — link, tag or quote some first"); return false; }
+      if ((sh = srcSheetOf(d0.id))) { goNow(`#sheet-${sh.id}`); return true; }
       const now = Date.now(); sh = { id: newId(), from: d0.id, title: `${dvTitle(d0)} — מקורות`, items: [], t: now, u: now };
-      for (const x of items) sheetAdd(sh, x);
+      addSrcItems(sh, items);
       sheets.push(sh); saveSheets(); toast("Source sheet made");
     }
     goNow(`#sheet-${sh.id}`); return true;
@@ -2958,8 +2993,8 @@
       const sel = $(".sh-from .dvar-ver", app);
       sel.addEventListener("change", () => { if (sel.value !== "__sheet") goNow(`#dvar-${dFrom.id}${sel.value ? "~" + sel.value : ""}`); });
       $(".sh-enck", app).addEventListener("change", (e) => { sh.noEn = !e.target.checked; sh.u = Date.now(); saveSheets(sh); renderSheetPage(r); });
-      $(".sh-resrc", app).addEventListener("click", () => {
-        let n = 0; for (const x of dvSourceItems(dFrom)) if (sheetAdd(sh, x) !== "there") n++;
+      $(".sh-resrc", app).addEventListener("click", async () => {
+        const n = addSrcItems(sh, await dvSourceItems(dFrom));
         if (!n) { toast("Nothing new — every source is here"); return; }
         sh.u = Date.now(); saveSheets(sh); toast("Added"); renderSheetPage(r);
       });
@@ -4451,7 +4486,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       </div>`;
     wireDvarSources($(".dvar", app), d);
     if (!V) refreshSummary(d);
-    { const sel = $(".dvar-ver", app); if (sel) sel.addEventListener("change", () => { if (sel.value === "__sheet") { if (!openSrcSheet(d0, d)) sel.value = V ? V.id : ""; return; } goNow(`#dvar-${id}${sel.value ? "~" + sel.value : ""}`); }); }
+    { const sel = $(".dvar-ver", app); if (sel) sel.addEventListener("change", () => { if (sel.value === "__sheet") { openSrcSheet(d0, d).then((ok) => { if (!ok) sel.value = V ? V.id : ""; }); return; } goNow(`#dvar-${id}${sel.value ? "~" + sel.value : ""}`); }); }
     { const del = $(".dvar-verdel", app); if (del) del.addEventListener("click", () => {
       if (!confirmInline(del, "Delete it? Tap again")) return;
       d0.vers = (d0.vers || []).filter((v) => v.id !== V.id); if (!d0.vers.length) delete d0.vers; d0.u = Date.now(); saveDivrei();
