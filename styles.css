@@ -3151,3 +3151,6 @@ body.home-view.split-tb.split-on #app { padding-bottom: 0 !important; }
 .dvar-at { margin: 6px 0; }
 .dv-atadd { border: 0; background: none; padding: 6px 4px; font: inherit; color: var(--accent); cursor: pointer; }
 .sp-chips.dvp-tag [data-k="i"], .sp-chips.dvp-tag [data-k="d"] { display: none; }
+.sh-from { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 14px; margin: 0 0 14px; }
+.sh-enl { display: inline-flex; align-items: center; gap: 6px; font-size: .9rem; cursor: pointer; }
+.sh-resrc { border: 0; background: none; font: inherit; font-size: .9rem; color: var(--accent); cursor: pointer; }

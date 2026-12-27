@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "a941881f6dda";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "580d49359abd";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -2643,6 +2643,36 @@
     for (const x of items) sheetAdd(sh, x);
     sheets.push(sh); saveSheets(); return sh;
   }
+  /* a dvar Torah's source sheet (the owner, 27 Dec 2026: "for every dvar Torah … a source sheet, available parallel to the
+     versions in its dropdowns, this has just the sources in the dt, toggleable if English should be carried over or
+     not"): an ordinary sheet, marked with the dvar Torah it is of (`from`) — edited and exported like any other */
+  const srcSheetOf = (id) => sheets.find((x) => x.from === id);
+  function dvSourceItems(d) {
+    const out = [], p = (s2, c, v) => { if (INDEX.books[s2] && c && v) out.push({ k: "p", s: s2, c, v }); };
+    for (const x of (d.src || []).slice().sort((a, b) => a.a - b.a).concat(dvAt(d))) {
+      if (x.k === "c" && INDEX.books[x.s]) out.push({ k: "c", cid: x.cid, s: x.s, c: x.c, v: x.v, i: x.i });
+      else if (x.k === "i" && INDEX.books[x.s]) out.push({ k: "i", cid: x.cid, s: x.s, key: x.key, p: x.p || 0 });
+      else if (x.k === "p") p(x.s, x.c, x.v);
+      for (const [s2, c2, v2] of x.more || []) p(s2, c2, v2);
+    }
+    return out;
+  }
+  // (under the title, on the dvar Torah and on its source sheet: the dvar Torah, its versions, its source sheet)
+  function dvVersHTML(d0, on) {
+    const sh = srcSheetOf(d0.id), opt = (v, t) => `<option value="${esc(v)}"${on === v ? " selected" : ""}>${esc(t)}</option>`;
+    return `<label><span class="dvv-l">Version <span class="he">נוסח</span></span><select class="dvar-ver" aria-label="Which version">${opt("", "המקור · The dvar Torah itself")}${(d0.vers || []).map((v) => opt(v.id, `“${v.stitle || "A sheet"}” version`)).join("")}${opt("__sheet", sh ? "דף מקורות · Source sheet" : "＋ דף מקורות · Make a source sheet")}</select></label>`;
+  }
+  function openSrcSheet(d0, d) {
+    let sh = srcSheetOf(d0.id);
+    if (!sh) {
+      const items = dvSourceItems(d);
+      if (!items.length) { toast("No pesukim or meforshim in it yet — link or tag some first"); return false; }
+      const now = Date.now(); sh = { id: newId(), from: d0.id, title: `${dvTitle(d0)} — מקורות`, items: [], t: now, u: now };
+      for (const x of items) sheetAdd(sh, x);
+      sheets.push(sh); saveSheets(); toast("Source sheet made");
+    }
+    goNow(`#sheet-${sh.id}`); return true;
+  }
   /* ── putting things on a sheet: a small menu of your sheets (the newest first), or a new one ── */
   function sheetMenu(anchor, items) {
     $$(".sh-pop, .sh-exp-ov").forEach((x) => x.remove());
@@ -2789,8 +2819,8 @@
     }
     return box.innerHTML;
   }
-  function sheetItemHTML(x, idx) {
-    const it = sheetItemData(x); if (!it) return `<section class="sh-it sh-missing">Something that isn’t here any more (a dvar Torah deleted, or a source not loaded).</section>`;
+  function sheetItemHTML(x, idx, noEn) {
+    const it = sheetItemData(x, !noEn); if (!it) return `<section class="sh-it sh-missing">Something that isn’t here any more (a dvar Torah deleted, or a source not loaded).</section>`;
     if (it.kind === "h") return `<h2 class="sh-h" dir="auto"><span>${esc(it.text)}</span></h2>`;
     if (it.kind === "n") { if (!htmlToText(it.html)) return ""; let h = it.html; try { h = fixIsoDirs(splitMixedLines(richHolder(it.html))).innerHTML; } catch {} return `<div class="sh-it sh-note dvar-body">${h}</div>`; }
     if (it.kind === "dt") {
@@ -2831,15 +2861,17 @@
     // (new divrei Torah that belong here go onto your edited version by themselves — the owner, 16 Dec 2026: "new divrei
     //  Torah should also be added to this sheet"; one you took off stays off)
     if (more.length) { for (const x of more) sheetAdd(sh, x); sh.u = Date.now(); saveSheets(sh); toast(`${more.length} new ${more.length === 1 ? "dvar" : "divrei"} Torah added to your sheet`); more = []; }
+    const dFrom = sh.from ? divrei.find((x) => x.id === sh.from) : null;
     app.innerHTML = `<div class="saved-page">${savedTabs("dt")}${dtSub("sh")}
         <article class="sheet">
-          <div class="dvar-top"><a href="#sheets" class="dvar-back">← Sheets</a>
+          <div class="dvar-top"><a href="${dFrom ? `#dvar-${dFrom.id}` : "#sheets"}" class="dvar-back">← ${dFrom ? "Dvar Torah" : "Sheets"}</a>
             <span class="dvar-tools"><button type="button" class="sh-edit">Edit</button>${hasP ? `<button type="button" class="sh-ourp${OURP_NOW ? " on" : ""}" aria-haspopup="menu" title="Write “our Parsha” for this sheet’s parsha, in its divrei Torah — here only">${OURP_NOW ? "✓ " : ""}Our parsha</button>` : ""}<button type="button" class="sh-export" aria-haspopup="menu">Export ▾</button>${edited ? `<button type="button" class="sh-reset" title="Throw away your changes: the sheet made by itself again">Undo my edits</button>` : pure ? "" : `<button type="button" class="sh-del">Delete</button>`}</span></div>
           <header class="sh-head"><h1 dir="auto">${esc(sh.title)}</h1>${sh.he ? `<div class="sh-he-t">${esc(sh.he)}</div>` : ""}
           ${sh.sub ? `<div class="sh-subt" dir="auto">${esc(sh.sub)}</div>` : ""}</header>
+          ${dFrom ? `<div class="dvar-vers sh-from">${dvVersHTML(dFrom, "__sheet")}<label class="sh-enl"><input type="checkbox" class="sh-enck"${sh.noEn ? "" : " checked"}> English <span class="he">אנגלית</span></label><button type="button" class="sh-resrc" title="Add any sources the dvar Torah has that aren’t here — nothing is taken off">↻ Add new sources</button></div>` : ""}
           ${pure ? `<p class="sh-autonote">Made by itself from your divrei Torah’s tags — every one that belongs. Edit it and your version takes its place here.</p>` : edited ? `<p class="sh-autonote">Your edited version of the automatic sheet.</p>` : ""}
           ${more.length ? `<div class="sh-more"><span>${more.length} more ${more.length === 1 ? "dvar" : "divrei"} Torah ${more.length === 1 ? "belongs" : "belong"} here: ${more.slice(0, 3).map((x) => { const d = divrei.find((y) => y.id === x.id); return d ? `“${esc(dvTitle(d))}”` : ""; }).filter(Boolean).join(", ")}${more.length > 3 ? "…" : ""}</span><button type="button" class="sh-addmore">＋ Add ${more.length === 1 ? "it" : "them"}</button></div>` : ""}
-          ${(sh.items || []).length ? (sh.items || []).map((x, k) => sheetItemHTML(x, k)).join("") : `<p class="empty">${pure ? "Nothing here yet." : "Nothing on it yet — tap Edit to add divrei Torah, pesukim, headings and notes; or ＋ beside a dvar Torah, a favourite, or in copy mode."}</p>`}
+          ${(sh.items || []).length ? (sh.items || []).map((x, k) => sheetItemHTML(x, k, sh.noEn)).join("") : `<p class="empty">${pure ? "Nothing here yet." : "Nothing on it yet — tap Edit to add divrei Torah, pesukim, headings and notes; or ＋ beside a dvar Torah, a favourite, or in copy mode."}</p>`}
         </article></div>`;
     $$(".sh-dt", app).forEach((sec) => { const d = divrei.find((x) => x.id === sec.dataset.id); if (d) wireDvarSources(sec, d); });
     /* a dvar Torah on the sheet: tap its words and you're editing it, the cursor where you tapped — the dvar Torah
@@ -2922,6 +2954,16 @@
     else if (!pure) $(".sh-del", app).addEventListener("click", (e) => { if (!confirmInline(e.currentTarget, "Delete the sheet? Tap again")) return; sheets = sheets.filter((x) => x.id !== sh.id); saveSheets(); toast("Sheet deleted"); location.hash = "#sheets"; });
     if (more.length) $(".sh-addmore", app).addEventListener("click", () => { for (const x of more) sheetAdd(sh, x); sh.u = Date.now(); saveSheets(sh); renderSheetPage(r); });
     $(".sh-export", app).addEventListener("click", (e) => exportMenu(e.currentTarget, sh));
+    if (dFrom) {
+      const sel = $(".sh-from .dvar-ver", app);
+      sel.addEventListener("change", () => { if (sel.value !== "__sheet") goNow(`#dvar-${dFrom.id}${sel.value ? "~" + sel.value : ""}`); });
+      $(".sh-enck", app).addEventListener("change", (e) => { sh.noEn = !e.target.checked; sh.u = Date.now(); saveSheets(sh); renderSheetPage(r); });
+      $(".sh-resrc", app).addEventListener("click", () => {
+        let n = 0; for (const x of dvSourceItems(dFrom)) if (sheetAdd(sh, x) !== "there") n++;
+        if (!n) { toast("Nothing new — every source is here"); return; }
+        sh.u = Date.now(); saveSheets(sh); toast("Added"); renderSheetPage(r);
+      });
+    }
     const ob = $(".sh-ourp", app);
     if (ob) ob.addEventListener("click", () => {
       $$(".sh-pop, .sh-exp-ov").forEach((x) => x.remove());
@@ -3387,7 +3429,7 @@
         <div class="shp-all"><button type="button" data-all="1">All</button><button type="button" data-all="0">None</button></div>
         <div class="shp-list">${parts.map((x, i) => { const [ke, kh, t] = sheetPartLabel(x); return `<label class="shp-it shp-k-${x.k}"><input type="checkbox" data-pi="${i}" checked><span class="shp-k">${esc(ke)} <span class="he">${esc(kh)}</span></span><span class="shp-t" dir="auto">${esc(t)}</span></label>`; }).join("")}</div></details></div>` : ""}
       <div class="sx-col sx-right">
-      <label class="sh-pop-o"><input type="checkbox" class="sh-en" ${settings.sheetEn === false ? "" : "checked"}> With the English of pesukim and meforshim</label>
+      <label class="sh-pop-o"><input type="checkbox" class="sh-en" ${(sh.from ? sh.noEn : settings.sheetEn === false) ? "" : "checked"}> With the English of pesukim and meforshim</label>
       <label class="sh-pop-o sh-pop-eco" title="The same layout in black only — no colours, no shading, no boxes — for Print, the PDF, the web page and Word"><input type="checkbox" class="sh-eco" ${settings.sheetEco ? "checked" : ""}> Eco print — no colours, no boxes <span class="he">חסכוני</span></label>
       <div class="sh-pop-l">
         <button type="button" data-x="edit"><span>Edit in Word or Google Docs</span><small>${navigator.canShare ? "Pick Word or Docs in the list that opens" : "A Word document, ready to open in Word or Google Docs"} — colours, blocks and styles kept</small></button>
@@ -3420,7 +3462,8 @@
         if (!keep.size) { toast("Tick at least one part to export"); return; }
         if (keep.size < parts.length) shx = Object.assign({}, sh, { items: sh.items.filter((_, i) => keep.has(i)) });
       }
-      const en = $(".sh-en", pop).checked; settings.sheetEn = en; saveSettings();
+      const en = $(".sh-en", pop).checked;
+      if (sh.from) { if (!!sh.noEn === en) { sh.noEn = !en; sh.u = Date.now(); saveSheets(sh); if (current.view === "sheet") renderSheetPage(Object.assign({}, current)); } } else { settings.sheetEn = en; saveSettings(); }
       const eco = $(".sh-eco", pop).checked; settings.sheetEco = eco; saveSettings();
       const doc = sheetDoc(shx, en, eco), name = (doc.title || "sheet").replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 80) || "sheet";
       close();
@@ -4390,9 +4433,8 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
           <div class="dvar-top"><a href="#divrei-torah" class="dvar-back">← Divrei Torah</a>
             <span class="dvar-tools"><button type="button" class="dvar-find" title="Find in it (⌘F)" aria-label="Find in this dvar Torah">${iconSearch}<span class="dvt-l">Find</span></button><button type="button" class="dvar-exp" title="Copy, print, PDF, Word, GoodNotes…" aria-label="Copy or export">${iconShare}<span class="dvt-l">Export</span></button><button type="button" class="dvar-sheet" title="Put it on a sheet" aria-label="Put it on a sheet">${iconPlus}<span class="dvt-l">Sheet</span></button><button type="button" class="dvar-del" aria-label="Delete" title="Delete">${iconTrash}</button></span><div class="dv-findbar" hidden></div></div>
           <h1 dir="auto" class="dvar-h1" title="Tap to edit">${esc(dvTitle(d))}</h1>
-          ${(d0.vers || []).length ? `<div class="dvar-vers"><label><span class="dvv-l">Version <span class="he">נוסח</span></span>
-            <select class="dvar-ver" aria-label="Which version">${[`<option value="">The dvar Torah itself · המקור</option>`, ...d0.vers.map((v) => `<option value="${esc(v.id)}"${V && V.id === v.id ? " selected" : ""}>“${esc(v.stitle || "A sheet")}” version</option>`)].join("")}</select></label>
-            ${V ? `<button type="button" class="dvar-verdel" title="Delete this version — the sheet shows the dvar Torah itself again">✕ Delete this version</button>` : ""}</div>` : ""}
+          <div class="dvar-vers">${dvVersHTML(d0, V ? V.id : "")}
+            ${V ? `<button type="button" class="dvar-verdel" title="Delete this version — the sheet shows the dvar Torah itself again">✕ Delete this version</button>` : ""}</div>
           ${dvRabbisOf(d).length ? `<div class="dvar-rabbi" dir="auto">${dvRabbisOf(d).map(esc).join(" · ")}</div>` : ""}
           ${oe ? `<div class="dvar-on"><span class="en">On ${esc(oe)}</span><span class="he">על ${esc(oh)}</span></div>` : ""}
           ${dvMef(d).length || (d.on || {}).intro || dvThemes(d).length || dvSf(d).length ? `<div class="dc-tags">${dvSf(d).map((x) => { const [le, lh] = sfLabel(x); return `<a class="dc-tag dc-sf" href="#sheet-auto-sefer-${x.id}">📚 ${esc(le)}${lh !== le ? ` · <span class="he">${esc(lh)}</span>` : ""}</a>`; }).join("")}${[...dvTopics(d), ...dvMethods(d)].map((id) => `<a class="dc-tag dc-th${isTopic(themeOf(id)) ? " dc-tp" : ""}" href="${isTopic(themeOf(id)) ? `#sheet-auto-theme-${id}` : "#divrei-torah"}"${isTopic(themeOf(id)) ? "" : ` data-dtf="th:${id}"`} dir="auto" title="${isTopic(themeOf(id)) ? "Topic · נושא" : "Method · דרך — the divrei Torah that use it"}">${esc(themeOf(id).name)}</a>`).join("")}${dvMef(d).map((id) => { const m = mefOf(id); return m ? `<a class="dc-tag" href="#sheet-auto-mef-${id}">Explains ${esc(m[1])} · <span class="he">${esc(m[2])}</span></a>` : ""; }).join("")}${(d.on || {}).intro ? `<a class="dc-tag" href="#sheet-auto-intro-all">Hakdama · <span class="he">הקדמה</span></a>` : ""}</div>` : ""}
@@ -4409,7 +4451,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       </div>`;
     wireDvarSources($(".dvar", app), d);
     if (!V) refreshSummary(d);
-    { const sel = $(".dvar-ver", app); if (sel) sel.addEventListener("change", () => goNow(`#dvar-${id}${sel.value ? "~" + sel.value : ""}`)); }
+    { const sel = $(".dvar-ver", app); if (sel) sel.addEventListener("change", () => { if (sel.value === "__sheet") { if (!openSrcSheet(d0, d)) sel.value = V ? V.id : ""; return; } goNow(`#dvar-${id}${sel.value ? "~" + sel.value : ""}`); }); }
     { const del = $(".dvar-verdel", app); if (del) del.addEventListener("click", () => {
       if (!confirmInline(del, "Delete it? Tap again")) return;
       d0.vers = (d0.vers || []).filter((v) => v.id !== V.id); if (!d0.vers.length) delete d0.vers; d0.u = Date.now(); saveDivrei();
