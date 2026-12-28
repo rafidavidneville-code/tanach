@@ -3194,3 +3194,8 @@ html:has(body.split-on), html:has(body.split-on) body, html:has(body.pane), body
 .sh-add .sh-pop-l { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
 .sh-add .sh-pop-l button { flex: none; }
 .sh-add-g { display: flex; justify-content: space-between; gap: 8px; flex: none; font-size: .78rem; color: var(--ink-3); border-bottom: 1px solid var(--rule-2); padding: 10px 9px 3px; }
+
+/* the editing bar starts where it stays, so it doesn't slide up as you scroll (28 Dec 2026) */
+.dvar-edit .dvar-top { margin-top: -18px; }
+/* from the Home Screen (no pull to reload there): the page doesn't bounce, so the pinned bars don't move with it */
+@media (display-mode: standalone) { html, body { overscroll-behavior-y: none; } }

@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "0e4bbd90ad63";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "cc67483631a2";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -1601,7 +1601,7 @@
     for (const t of tags) { const [le, lh] = ptagLabel(t); if (le) { en.push(le); he.push(lh); } }
     if (s && (!tags.length || on.c)) {
       const b = book(s);
-      if (on.c && on.v) { en.push(refEn(s, on.c, on.v)); he.push(refHe(s, on.c, on.v)); }
+      if (on.c && on.v) { en.push(refEn(s, on.c, on.v)); he.push(refTag(s, on.c, on.v)); }
       else if (on.c) { en.push(`${b.en} ${on.c}`); he.push(`${b.he} ${plainGem(on.c)}`); }
       else { en.push(b.en); he.push(b.he); }
     }
@@ -1669,10 +1669,12 @@
      opens the split screen") */
   const dvAt = (d) => ((d && d.on) || {}).at || [];
   const atKey = (x) => x.k === "o" ? "o|" + encodeURIComponent(JSON.stringify(oPick(x))) : [x.k, x.s, x.c, x.v, x.cid || "", x.i == null ? "" : x.i, x.part || "", x.partEn || ""].join("|");
+  // (in a dvar Torah's tags, perek and pasuk with a colon: the owner, 28 Dec 2026)
+  const refTag = (s, c, v) => `${book(s).he} ${gematria(c)}${v ? ":" + gematria(v) : ""}`;
   function atLabel(x) {
     if (x.k === "o") return oLoc(x)[1];
     const w = x.part || x.partEn, q = w ? ` · “${w.length > 40 ? w.slice(0, 38) + "…" : w}”` : "";
-    const ref = refHe(x.s, x.c, x.v); if (x.k !== "c") return ref + q;
+    const ref = refTag(x.s, x.c, x.v); if (x.k !== "c") return ref + q;
     const m = commMeta(x.cid); return `${m ? cmHe(m, x.s) : x.cid} · ${ref}${q || (x.t ? ` · ${x.t}` : "")}`;
   }
   const atGoHTML = (x) => `<button type="button" class="at-go" data-atgo="${esc(atKey(x))}" title="Open beside"><bdi dir="rtl">${esc(atLabel(x))}</bdi></button>`;
@@ -3942,6 +3944,24 @@
   }
   /* the sheet as plain HTML to print or export: title, then each thing — a dvar Torah with its title, Rabbis and what
      it's on; pesukim and comments with their reference (Hebrew, as copying writes it) and English if wanted */
+  /* what an export is called (the owner, 28 Dec 2026: "Give exports name of dt or sheet (if source sheet do name
+     followed by Source Sheet)") */
+  function exportName(sh) {
+    if (!sh.from) return sh.title;
+    const t = String(sh.title || "").replace(/\s*—\s*מקורות\s*$/, "").trim();
+    return /source sheet/i.test(t) ? t : `${t} Source Sheet`;
+  }
+  // (printed, or saved as a PDF from the print window, it takes its name from the page's)
+  const fileSafe = (t) => String(t || "").replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 100);
+  let titleWas = null;
+  const titleFor = (name) => { if (titleWas == null) titleWas = document.title; document.title = name; };
+  const titleBack = () => { if (titleWas != null) document.title = titleWas; titleWas = null; };
+  window.addEventListener("beforeprint", () => {
+    if (titleWas != null || !/ — Tanach Reader$/.test(document.title)) return;
+    const sh = current && current.view === "sheet" && sheets.find((x) => x.id === current.id);
+    titleFor(fileSafe(sh ? exportName(sh) : document.title.replace(/ — Tanach Reader$/, "")));
+  });
+  window.addEventListener("afterprint", titleBack);
   function sheetDoc(sh, withEn, eco = false) {
     const h = [`<h1 dir="auto">${esc(sh.title)}</h1>`];
     if (sh.he) h.push(`<p class="sub" dir="rtl">${esc(sh.he)}</p>`);
@@ -3973,8 +3993,8 @@
     }
     const out = richHolder(h.join("\n"));
     out.querySelectorAll(".q").forEach((q) => q.setAttribute("style", eco ? "font-weight:bold" : "color:#9b2c22;font-weight:bold"));
-    if (sheimosOn()) { sheimosDom(out); return { title: sheimosText(sh.title), html: out.innerHTML, eco }; }
-    return { title: sh.title, html: out.innerHTML, eco };
+    if (sheimosOn()) { sheimosDom(out); return { title: sheimosText(exportName(sh)), html: out.innerHTML, eco }; }
+    return { title: exportName(sh), html: out.innerHTML, eco };
   }
   // (the site's colours: accent #7b2d26, gold #a5813b, paper #f6f1e6 / #efe7d6, card #fbf8f1, rules #ddd2bd / #e8dfcc,
   // ink #221b14 / #5a4f43 / #8a7e6f; Rashi script for the meforshim when the site uses it)
@@ -4099,8 +4119,8 @@
     let area = $("#printArea"); if (area) area.remove();
     area = document.createElement("div"); area.id = "printArea";
     area.innerHTML = `<style>${SHEET_CSS}</style><div class="sheet-doc${doc.eco ? " eco" : ""}">${keptHtml(doc.html)}</div>`;
-    document.body.append(area); document.body.classList.add("printing");
-    const done = () => { document.body.classList.remove("printing"); area.remove(); window.removeEventListener("afterprint", done); };
+    document.body.append(area); document.body.classList.add("printing"); titleFor(fileSafe(doc.title) || "sheet");
+    const done = () => { titleBack(); document.body.classList.remove("printing"); area.remove(); window.removeEventListener("afterprint", done); };
     window.addEventListener("afterprint", done);
     window.print();   // (in the tap itself, for Safari; what's set aside for printing is hidden on the screen, so it can wait for afterprint)
   }
