@@ -3692,6 +3692,110 @@
   window.addEventListener("afterprint", shBack);
   // (where "afterprint" never comes: put back at the next touch — the page stays as written)
   window.addEventListener("pointerdown", shBack, true); window.addEventListener("focus", shBack);
+  /* the Names put back (the owner, 28 Dec 2026: "Any Hashem's names that were previously changed should be reverted"):
+     for a week copies were changed too, so what was pasted from them into your divrei Torah, sheets and translations
+     has the substitutes. Put back in anything of yours last written before this: only words with their vowels (so what
+     you typed yourself — ה׳, אלקים — stays), and a ה׳ only where the pasuk it was copied from is found. What it was is
+     kept on this device ("tanach:names-before"). */
+  const SH_CUT = Date.parse("2026-12-30T00:00:00Z");
+  const SH_VOWEL = /[\u05B0-\u05BB\u05C7]/;
+  const SH_TOK = new RegExp(`[\u05D0-\u05EA][\u05D0-\u05EA${SH_MARKS}]*(?:-[\u05D0-\u05EA${SH_MARKS}]+)?[׳']?`, "g");
+  const shFull = (w) => w.replace(/[\u0591-\u05AF\u05BD\u034F\u200D]/g, "");       // (vowels, without the te'amim)
+  const shIsShem = (w) => /^(?:[ובכלמשה][\u0591-\u05C7]*){0,3}ה[׳']$/.test(w);
+  // one word as it was, or null — everything but ה׳
+  function shUnword(w) {
+    if (!SH_VOWEL.test(w)) return null;
+    const sk = shSkel(w);
+    if (/^[ובכלמשה]{0,3}(?:אד-ני|ש-די|צב-אות)$/.test(sk)) return w.replace("-", "");
+    if (/^[ובכלמשה]{0,3}הללוקה$/.test(sk)) return w.replace(/ק(?=[^ק]*$)/, "י");
+    if (/^[ובכלמשה]{0,3}אלו?ק(?:ים|י|יך|יכם|יכן|יהם|יהן|ינו|יו|יה|ייך)?$/.test(sk) && sk !== "אלקום") {
+      const i = w.indexOf("ק"); let out = w.slice(0, i) + "ה" + w.slice(i + 1);
+      if (/אלוק$/.test(sk)) out = out.replace(/ה(?![\u05BC])/, "ה\u05BC");
+      return out;
+    }
+    if (/^[ובכלמה]{0,3}קל$/.test(sk) && /ק[\u0591-\u05AF\u05BD]*\u05B5/.test(w)) return w.replace("ק", "א");
+    if (/^[ובכלמשה]{0,3}קה$/.test(sk) && /ה[\u0591-\u05C7]*\u05BC/.test(w)) return w.replace("ק", "י");
+    return null;
+  }
+  // the changes in a piece of text: [[from, to, with]]
+  async function shUndoEdits(t, verse) {
+    if (!t || !/[\u05D0-\u05EA]/.test(t)) return [];
+    const ws = [...t.matchAll(SH_TOK)].map((m) => ({ a: m.index, was: m[0], w: shUnword(m[0]) || m[0] }));
+    const edits = [];
+    for (let k = 0; k < ws.length; k++) {
+      let w = ws[k].w;
+      if (shIsShem(w)) {
+        const L = ws[k - 1] && SH_VOWEL.test(ws[k - 1].w) ? ws[k - 1].w : "", R = ws[k + 1] && SH_VOWEL.test(ws[k + 1].w) ? ws[k + 1].w : "";
+        if (L || R) w = (await verse(L, w, R)) || w;
+      }
+      if (w !== ws[k].was) edits.push([ws[k].a, ws[k].a + ws[k].was.length, w]);
+    }
+    return edits;
+  }
+  const shApply = (t, edits) => { let out = t; for (const [a, b, r] of edits.slice().reverse()) out = out.slice(0, a) + r + out.slice(b); return out; };
+  const shMove = (o, edits) => { let d = 0; for (const [a, b, r] of edits) { if (b <= o) d += r.length - (b - a); else if (a < o) return a + d + r.length; else break; } return o + d; };
+  // the Name as it stands in the pasuk the words were copied from
+  function shVerses() {
+    let HE = null; const texts = new Map();
+    return async (L, shem, R) => {
+      HE = HE || await fetchJSON("data/search/he.json");
+      const bare = shSkel, pre = bare(shem).slice(0, -2), name = pre + "יהוה";
+      const l = L ? bare(L) : "", r = R ? bare(R) : "";
+      // (both words beside it first — "ויאמר יהוה" alone is in hundreds of pesukim — then either one)
+      const tests = [l && r ? (line) => line.includes(` ${l} ${name} ${r} `) : null,
+        (line) => (l && line.includes(` ${l} ${name} `)) || (r && line.includes(` ${name} ${r} `))].filter(Boolean);
+      const same = (a, b) => a && b && shFull(a) === shFull(b), exact = (a, b) => a && b && a.replace(/[\u034F\u200D]/g, "") === b.replace(/[\u034F\u200D]/g, "");
+      for (const test of tests) {
+        let near = null;
+        for (const [sl, chs] of Object.entries(HE)) for (let c = 0; c < chs.length; c++) for (let v = 0; v < chs[c].length; v++) {
+          if (!test(` ${chs[c][v] || ""} `)) continue;
+          if (!texts.has(sl)) texts.set(sl, await fetchJSON(textUrl(sl)));
+          const words = htmlToText(((texts.get(sl).he[c] || [])[v]) || "").match(SH_TOK) || [];
+          for (let j = 0; j < words.length; j++) {
+            if (bare(words[j]) !== name) continue;
+            // (a vowelled neighbour you have is the pasuk's own — at the end of what was copied there may be only one)
+            if ((!L || exact(L, words[j - 1])) && (!R || exact(R, words[j + 1]))) return words[j];
+            if (!near && (same(L, words[j - 1]) || same(R, words[j + 1]))) near = words[j];
+          }
+        }
+        if (near) return /[\u0591-\u05AE]/.test(L || R) ? near : near.replace(/[\u0591-\u05AF\u05BD]/g, "");
+      }
+      return null;
+    };
+  }
+  async function shRestore() {
+    const groups = { divrei, sheets, mytx: Object.values(myTx), myhe: Object.values(myHe) };
+    const old = (x) => x && typeof x === "object" && (x.u || x.t || 0) < SH_CUT;
+    // (nothing to look for: nothing loaded)
+    const sign = /ה׳|ק[\u0591-\u05C7]|[\u05D0-\u05EA\u05B0-\u05C7]-[\u05D0-\u05EA]/;
+    const verse = shVerses(), KEYS = /^(?:title|text|html|he|en|part|q|words|summary|stitle|x)$/, kept = [];
+    let any = false;
+    const walk = async (o) => {
+      let n = 0;
+      if (Array.isArray(o)) { for (const x of o) if (x && typeof x === "object") n += await walk(x); return n; }
+      // (a text with links into it: the links move with the words)
+      const linked = typeof o.text === "string" && Array.isArray(o.src);
+      for (const [k, v] of Object.entries(o)) {
+        if (v && typeof v === "object") { n += await walk(v); continue; }
+        if (typeof v !== "string" || !KEYS.test(k) || !sign.test(v)) continue;
+        const edits = await shUndoEdits(v, verse); if (!edits.length) continue;
+        if (linked && k === "text") for (const list of [o.src, o.qs]) if (Array.isArray(list)) for (const y of list) { if (y && y.a != null) { y.a = shMove(y.a, edits); y.b = shMove(y.b, edits); } }
+        o[k] = shApply(v, edits); n += edits.length;
+      }
+      return n;
+    };
+    for (const [g, list] of Object.entries(groups)) for (const x of list) {
+      if (!old(x) || !sign.test(JSON.stringify(x))) continue;
+      const was = JSON.stringify(x), n = await walk(x);
+      if (!n) continue;
+      any = true; kept.push({ g, was: JSON.parse(was) });
+      if (x.u) x.u += 1;
+    }
+    if (!any) return false;
+    try { localStorage.setItem("tanach:names-before", JSON.stringify(kept)); } catch {}
+    saveDivrei(); saveSheets(); saveMyTx(); store.set("myhe", myHe);
+    return true;
+  }
   function sheetPasteHtml(doc, tables = true) {
     const root = richHolder(doc.html), out = [];
     const F_EN = "Georgia, 'EB Garamond', 'Times New Roman', serif", F_HE = "'Noto Serif Hebrew', 'Times New Roman', serif", F_RA = "'Noto Rashi Hebrew', 'Noto Serif Hebrew', 'Times New Roman', serif";
@@ -14305,6 +14409,8 @@ ${d.text.slice(0, 16000)}`;
     if (PANE) paneBoot();
     const back = takePlace();
     if (back) { pendingAnchor = { s: back.s, c: back.c, v: back.v, top: back.top, back: true }; suppressOpen = true; restoreSel = back.sel || null; }
+    // (before anything of yours is shown, but never held up by it)
+    if (!PANE) { try { await Promise.race([shRestore(), new Promise((r) => setTimeout(r, 2500))]); } catch (e) { console.error(e); } }
     route();
   }
   boot();
