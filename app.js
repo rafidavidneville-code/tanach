@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "edd52aef063c";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "e9963f5e08ad";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -1667,17 +1667,19 @@
      place beside (the owner, 27 Dec 2026: "Allow adding specific dibbur hamatkils / possukim to a dt … tapping that tag
      opens the split screen") */
   const dvAt = (d) => ((d && d.on) || {}).at || [];
-  const atKey = (x) => [x.k, x.s, x.c, x.v, x.cid || "", x.i == null ? "" : x.i, x.part || "", x.partEn || ""].join("|");
+  const atKey = (x) => x.k === "o" ? "o|" + encodeURIComponent(JSON.stringify(oPick(x))) : [x.k, x.s, x.c, x.v, x.cid || "", x.i == null ? "" : x.i, x.part || "", x.partEn || ""].join("|");
   function atLabel(x) {
+    if (x.k === "o") return oLoc(x)[1];
     const w = x.part || x.partEn, q = w ? ` · “${w.length > 40 ? w.slice(0, 38) + "…" : w}”` : "";
     const ref = refHe(x.s, x.c, x.v); if (x.k !== "c") return ref + q;
     const m = commMeta(x.cid); return `${m ? cmHe(m, x.s) : x.cid} · ${ref}${q || (x.t ? ` · ${x.t}` : "")}`;
   }
   const atGoHTML = (x) => `<button type="button" class="at-go" data-atgo="${esc(atKey(x))}" title="Open beside"><bdi dir="rtl">${esc(atLabel(x))}</bdi></button>`;
-  const atTagsHTML = (d) => dvAt(d).filter((x) => INDEX.books[x.s]).map((x) => `<span class="dc-tag dc-at">${atGoHTML(x)}</span>`).join("");
+  const atTagsHTML = (d) => dvAt(d).filter((x) => x.k === "o" || INDEX.books[x.s]).map((x) => `<span class="dc-tag dc-at">${atGoHTML(x)}</span>`).join("");
   document.addEventListener("click", (e) => {
     const b = e.target.closest && e.target.closest("[data-atgo]"); if (!b) return;
     e.preventDefault(); e.stopPropagation();
+    if (b.dataset.atgo.startsWith("o|")) { closeDvarPopup(); srcPopup(JSON.parse(decodeURIComponent(b.dataset.atgo.slice(2)))); return; }
     const [k, sl, c, v, cid, i] = b.dataset.atgo.split("|"), x = Object.assign({ k, s: sl, c: +c, v: +v }, k === "c" ? { cid, i: +i } : {});
     closeDvarPopup();
     if (current && current.view === "home") { srcPopup(x); return; }      // (never split on Home)
@@ -1695,7 +1697,7 @@
         for (const k of keys) put(k, d);
       }
       const on = d.on || {}; if (on.s && on.c && on.v) put(`p:${on.s}:${on.c}:${on.v}`, d);   // the pasuk it is on
-      for (const x of dvAt(d)) put(x.k === "c" ? `c:${x.cid}:${x.s}:${x.c}:${x.v}:${x.i}` : `p:${x.s}:${x.c}:${x.v}`, d);
+      for (const x of dvAt(d)) if (x.k !== "o") put(x.k === "c" ? `c:${x.cid}:${x.s}:${x.c}:${x.v}:${x.i}` : `p:${x.s}:${x.c}:${x.v}`, d);
     }
     return DT_INDEX;
   }
@@ -2268,7 +2270,7 @@
     for (let k = mentions.length - 1; k >= 0; k--) if (zones.some((z) => mentions[k].a < z.zb && mentions[k].b > z.a)) mentions.splice(k, 1);
     mentions.sort((x, y) => x.a - y.a);
     return {
-      src: out.map((x) => { if (x.k === "d") return { k: "d", id: x.id, a: x.a, b: x.b, m: 1, q: text0.slice(x.a, x.b) };
+      src: out.map((x) => { if (x.k === "o") return Object.assign(oPick(x), { a: x.a, b: x.b, m: 1, q: text0.slice(x.a, x.b) }); if (x.k === "d") return { k: "d", id: x.id, a: x.a, b: x.b, m: 1, q: text0.slice(x.a, x.b) };
         const o = x.k === "i" ? { k: "i", s: x.s, cid: x.cid, key: x.key, parsha: x.parsha || null, c: x.c || null, t: x.t, a: x.a, b: x.b } : x.k === "c" ? { k: "c", s: x.s, c: x.c, v: x.v, cid: x.cid, i: x.i, a: x.a, b: x.b } : { k: "p", s: x.s, c: x.c, v: x.v, a: x.a, b: x.b }; if (x.m) o.m = 1; if (x.k === "p" && x.quote && !x.ref) o.qt = 1; if (x.more) o.more = x.more; o.q = text0.slice(x.a, x.b); return o; }),
       mentions: mentions.map((x) => Object.assign(x, { q: text0.slice(x.a, x.b) })),
       quotes: qspans.filter((x) => !out.some((y) => x.a < y.b && y.a < x.b)).map((x) => ({ a: x.a, b: x.b, q: text0.slice(x.a, x.b) })),
@@ -2388,8 +2390,9 @@
     }
     return out;
   }
-  const srcKey = (x) => (x.k === "d" ? `d:${x.id}` : x.k === "i" ? `i:${x.cid}:${x.s}:${x.key}` : x.k === "c" ? `c:${x.cid}:${x.s}:${x.c}:${x.v}:${x.i}` : `p:${x.s}:${x.c}:${x.v || ""}`);
+  const srcKey = (x) => (x.k === "o" ? `o:${x.sf || x.name}:${x.daf || ""}${x.am || ""}:${x.at || ""}` : x.k === "d" ? `d:${x.id}` : x.k === "i" ? `i:${x.cid}:${x.s}:${x.key}` : x.k === "c" ? `c:${x.cid}:${x.s}:${x.c}:${x.v}:${x.i}` : `p:${x.s}:${x.c}:${x.v || ""}`);
   function srcLabel(x) {
+    if (x.k === "o") return oLoc(x);
     if (x.k === "d") { const d = divrei.find((y) => y.id === x.id), t = d ? dvTitle(d) : "(deleted)"; return [`Dvar Torah: ${t}`, `דבר תורה: ${t}`]; }
     if (x.k === "i") { const m = commMeta(x.cid) || { en: "", he: "" }, t = x.t || ["Introduction", "הקדמה"]; return [`${m.en} · ${t[0]}`, `${m.he} · ${t[1]}`]; }
     const ref = x.v ? [refEn(x.s, x.c, x.v), refHe(x.s, x.c, x.v)] : [`${book(x.s).en} ${x.c}`, `${book(x.s).he} ${plainGem(x.c)}`];
@@ -2451,7 +2454,7 @@
   const bookOrder = () => Object.keys(INDEX.books);
   const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   const isPart = (x) => !!(x && (x.part || x.partEn));
-  const itemKey = (x) => isPart(x) ? `${x.k}:${x.cid || ""}:${x.s}:${x.c}:${x.v}:${x.i || 0}:part:${x.part || ""}:${x.partEn || ""}` : x.k === "dt" ? `dt:${x.id}` : x.k === "p" ? `p:${x.s}:${x.c}:${x.v}:${x.c2 || x.c}:${x.v2 || x.v}` : x.k === "c" ? `c:${x.cid}:${x.s}:${x.c}:${x.v}:${x.i}` : x.k === "i" ? `i:${x.cid}:${x.s}:${x.key}:${x.p}` : `${x.k}:${x.id || ""}`;
+  const itemKey = (x) => x.k === "o" ? `o:${x.sf || x.name || ""}:${x.daf || ""}${x.am || ""}:${x.at || ""}:${x.he || ""}:${x.en || ""}` : isPart(x) ? `${x.k}:${x.cid || ""}:${x.s}:${x.c}:${x.v}:${x.i || 0}:part:${x.part || ""}:${x.partEn || ""}` : x.k === "dt" ? `dt:${x.id}` : x.k === "p" ? `p:${x.s}:${x.c}:${x.v}:${x.c2 || x.c}:${x.v2 || x.v}` : x.k === "c" ? `c:${x.cid}:${x.s}:${x.c}:${x.v}:${x.i}` : x.k === "i" ? `i:${x.cid}:${x.s}:${x.key}:${x.p}` : `${x.k}:${x.id || ""}`;
   const dtItem = (d) => ({ k: "dt", id: d.id });
   /* never the same thing twice on a sheet (the owner, 11 Dec 2026: "ensure things aren't duplicated in the same
      sheet"): a dvar Torah, a comment or a paragraph is there once; pesukim already on it aren't added again, and pesukim
@@ -2659,13 +2662,18 @@
       if (x.k === "c" && INDEX.books[x.s]) out.push({ k: "c", cid: x.cid, s: x.s, c: x.c, v: x.v, i: x.i });
       else if (x.k === "i" && INDEX.books[x.s]) out.push({ k: "i", cid: x.cid, s: x.s, key: x.key, p: x.p || 0 });
       else if (x.k === "p") p(x.s, x.c, x.v);
+      else if (x.k === "o") {                                  // (your own: with no words written for it, the words linked)
+        const y = oPick(x), w = (x.q || "").replace(/[\u2066-\u2069]/g, "").trim();
+        if (!y.he && !y.en && w) y[lineDir(w) === "rtl" ? "he" : "en"] = w;
+        out.push(y);
+      }
       for (const [s2, c2, v2] of x.more || []) p(s2, c2, v2);
     };
     const root = richHolder(linkRich(d.html || plainToRich(d.text), src, d.qs || []));
     try { quoteMarks(root); } catch {}                                   // (words in quotation marks too)
     let last = null;
     for (const el of root.querySelectorAll(".dt-src[data-n], .dt-qt, .qt")) {
-      if (el.matches(".dt-src")) { const n = +el.dataset.n; if (!seen.has(n)) { seen.add(n); add(src[n]); last = null; } continue; }
+      if (el.matches(".dt-src")) { const n = +el.dataset.n; if (!seen.has(n)) { seen.add(n); add(src[n] && Object.assign({}, src[n], { q: el.textContent })); last = null; } continue; }
       if (el.closest(".dt-src") || el.parentElement.closest(".qt, .dt-qt")) continue;
       // (one quotation in several spans — bold inside it — is one)
       if (last) { const r = document.createRange(); r.setStartAfter(last.el); r.setEndBefore(el); if (!r.toString().trim()) { last.item.words += r.toString() + el.textContent; last.el = el; continue; } }
@@ -2788,7 +2796,12 @@
   function sheetItemData(x, withEn = true) {
     if (x.k === "dt") { const d = divrei.find((y) => y.id === x.id); return d ? { kind: "dt", d: dvAsVer(d, x.vk) } : null; }
     if (x.k === "h") return { kind: "h", text: x.text || "" };
-    if (x.k === "n") return { kind: "n", html: x.html || "" };
+    if (x.k === "n") return { kind: "n", html: (x.html || "") + (x.loc && htmlToText(x.html || "") ? `<p dir="rtl" class="src-loc">(${esc(oLoc(x.loc)[1])})</p>` : "") };
+    if (x.k === "o") {
+      const [e, h] = oLoc(x), f = x.sf && sfOf(x.sf), g = f && SF_GROUPS.find((y) => y[0] === f.g), br = (t) => esc(t || "").replace(/\n/g, "<br>");
+      const rows = x.he || x.en ? [{ he: br(x.he), en: withEn || !x.he ? br(x.en) : "" }] : [];
+      return { kind: "o", ref: `(${h})`, refEn: e, badge: g && g[0] !== "u" ? g[2] : "מקור", loc: h, rows };
+    }
     if (isPart(x) && (x.k === "p" || x.k === "c")) {
       // a part of a pasuk or of a comment (the owner, 16 Dec 2026): its words, with the place
       const whole = sheetItemData(Object.assign({}, x, { part: null, partEn: null }), false); if (!whole) return null;
@@ -3087,9 +3100,10 @@
     const itemHTML = (x, i) => {
       const n = sh.items.length;
       const ctl = `<span class="she-ctl"><button type="button" data-act="up" aria-label="Move up"${i ? "" : " disabled"}>↑</button><button type="button" data-act="down" aria-label="Move down"${i < n - 1 ? "" : " disabled"}>↓</button><button type="button" data-act="del" aria-label="Remove">✕</button></span>`;
+      if (x.k === "o") return `<div class="she-it" data-i="${i}"><div class="she-b" dir="rtl">${sheetItemBrief(x)}</div><button type="button" class="she-loc" data-own="edit">✎</button>${ctl}</div>`;
       if (x.k === "h") return `<div class="she-it she-h" data-i="${i}"><input type="text" class="she-hin" value="${esc(x.text || "")}" placeholder="A heading" dir="auto" aria-label="Heading">${ctl}</div>`;
       if (x.k === "n") return `<div class="she-it she-n" data-i="${i}"><div class="she-nw"><div class="she-ntools" role="toolbar" aria-label="Note formatting"><button type="button" data-nc="bold" aria-label="Bold"><b>B</b></button><button type="button" data-nc="italic" aria-label="Italic"><i>I</i></button><button type="button" data-nc="underline" aria-label="Underline"><u>U</u></button><button type="button" data-nq="sel" title="Quote — red and bold; again to take it off (⌘⌥Q)">${iconQuote}</button></div>
-          <div class="she-nin dv-rich" contenteditable="true" dir="auto" data-ph="A note — write anything here" role="textbox" aria-multiline="true" aria-label="Note">${x.html || ""}</div></div>${ctl}</div>`;
+          <div class="she-nin dv-rich" contenteditable="true" dir="auto" data-ph="A note — write anything here" role="textbox" aria-multiline="true" aria-label="Note">${x.html || ""}</div><button type="button" class="she-loc" data-own="loc">${x.loc ? `מקור: <bdi dir="rtl">${esc(oLoc(x.loc)[1])}</bdi> ✎` : "＋ Where it’s from"}</button></div>${ctl}</div>`;
       return `<div class="she-it" data-i="${i}"><div class="she-b"${x.k === "dt" ? "" : ` dir="rtl"`}>${sheetItemBrief(x)}</div>${ctl}</div>`;
     };
     const draw = () => {
@@ -3100,7 +3114,7 @@
             <input type="text" class="sh-sub-in" value="${esc(sh.sub || "")}" placeholder="A line under it (for whom, when…) — if you like" dir="auto" aria-label="A line under the name">
             <div class="she-list">${sh.items.map(itemHTML).join("") || `<p class="empty">Empty — add things below.</p>`}</div>
             <div class="she-add"><span class="tb-l">Add</span>
-              ${sh.from ? `<button type="button" data-add="p">＋ Pesukim</button><button type="button" data-add="c">＋ Meforash</button><button type="button" data-add="n">＋ Note</button>` : `<button type="button" data-add="dt">＋ Dvar Torah</button><button type="button" data-add="p">＋ Pesukim</button><button type="button" data-add="c">＋ Meforash</button><button type="button" data-add="h">＋ Heading</button><button type="button" data-add="n">＋ Note</button>`}</div>
+              ${sh.from ? `<button type="button" data-add="p">＋ Pesukim</button><button type="button" data-add="c">＋ Meforash</button><button type="button" data-add="o">＋ Your own source</button><button type="button" data-add="n">＋ Note</button>` : `<button type="button" data-add="dt">＋ Dvar Torah</button><button type="button" data-add="p">＋ Pesukim</button><button type="button" data-add="c">＋ Meforash</button><button type="button" data-add="o">＋ Your own source</button><button type="button" data-add="h">＋ Heading</button><button type="button" data-add="n">＋ Note</button>`}</div>
             <div class="she-panel" hidden></div>
             <div class="she-sug"></div>
           </div></div>`;
@@ -3133,7 +3147,7 @@
       else if (e.target.matches(".she-hin")) { sh.items[+e.target.closest(".she-it").dataset.i].text = e.target.value; save(); }
     };
     // a note's own buttons keep the words selected in it
-    app.onpointerdown = app.onmousedown = (e) => { if (e.target.closest(".she-ntools")) e.preventDefault(); };
+    app.onpointerdown = app.onmousedown = (e) => { if (e.target.closest(".she-ntools, .she-loc")) e.preventDefault(); };
     app.onclick = (e) => {
       const nb = e.target.closest("[data-nc], [data-nq]");
       if (nb) {
@@ -3146,6 +3160,24 @@
       if (e.target.closest(".sh-done")) { app.oninput = app.onclick = app.onpointerdown = app.onmousedown = null; SHEET_EDIT = null; clearTimeout(saveT); sh.u = Date.now(); saveSheets(sh); renderSheetPage(sh.auto ? { auto: sh.auto, key: sh.key } : { id: sh.id }); return; }
       const sg = e.target.closest("[data-sg]");
       if (sg) { unskip(sg.dataset.sg); if (sheetAdd(sh, { k: "dt", id: sg.dataset.sg }) !== "there") save(); drawList(); drawSug(); toast("Added to the sheet"); return; }
+      // where a note or quotation is from; your own source, written or changed
+      const ownPanel = (title) => {
+        const panel = $(".she-panel", app); panel.hidden = false; panel.onclick = (ev) => { if (ev.target.closest(".she-px")) panel.hidden = true; };
+        panel.innerHTML = `<div class="she-ph">${title}<button type="button" class="she-px" aria-label="Close">×</button></div><div class="own-box"></div>`;
+        setTimeout(() => panel.scrollIntoView({ block: "nearest" }), 0);
+        return $(".own-box", panel);
+      };
+      const ob = e.target.closest("[data-own]");
+      if (ob) {
+        const x = sh.items[+ob.closest(".she-it").dataset.i];
+        if (ob.dataset.own === "edit") ownForm(ownPanel("Your source"), x, "Save", (v) => { const i = sh.items.indexOf(x); if (i >= 0) sh.items[i] = v; save(); draw(); });
+        else {
+          const box = ownPanel("Where it’s from"); box.innerHTML = `<div class="own"><div class="own-loc"></div><button type="button" class="own-ok">Save</button></div>`;
+          const loc = locForm($(".own-loc", box), x.loc);
+          $(".own-ok", box).addEventListener("click", (ev) => { ev.stopPropagation(); const w = loc.get(); if (w) x.loc = w; else delete x.loc; save(); draw(); });
+        }
+        return;
+      }
       const a = e.target.closest("[data-act]");
       if (a) {
         const i = +a.closest(".she-it").dataset.i, act = a.dataset.act;
@@ -3161,6 +3193,10 @@
         return;
       }
       panel.hidden = false;
+      if (k === "o") {
+        ownForm(ownPanel("Your own source"), null, "Add", (v) => { if (sheetAdd(sh, v) === "there") { toast("That is already on the sheet"); return; } save(); panel.hidden = true; drawList(); toast("Added"); });
+        return;
+      }
       if (k === "dt") {
         // the divrei Torah filters — themes, parsha, sefer, festival, meforash, Rabbi, introductions — and the search
         const F = SHEET_DF, all = divrei.slice().sort(byDv);
@@ -3525,7 +3561,7 @@
      the format"): the sheet as HTML whose look is all written into it — each source a table (a tinted reference row, a
      row per pasuk / comment, the red or gold edge), the dvar Torah and notes one-cell tables, explicit right-to-left —
      because pasting into a document keeps inline styles and tables, not a page's classes */
-  /* ── the Names of Hashem that may not be erased, in whatever is printed, exported or copied: each with its usual
+  /* ── the Names of Hashem that may not be erased, in whatever is printed or exported (never on screen or in a copy): each with its usual
      substitute (the owner, 21 Dec 2026: "Remove from all prints and exports the name of hashem that are sheimos and
      replace each one with the appropriate substitute") ──
        יהוה (any vowels) → ה׳ · אלהים, אלהי, אלהיך… and אלוה → אלקים, אלקי, אלקיך… and אלוק · אֵל → קֵל · יָהּ → קָהּ ·
@@ -3595,12 +3631,13 @@
     }
     return [...was];
   }
-  const sheimosHtml = (html) => { if (!html || !/[\u05D0-\u05EA]/.test(html)) return html; const d = document.createElement("div"); d.innerHTML = html; sheimosDom(d); return d.innerHTML; };
-  const forOut = (o) => (o && sheimosOn() ? Object.assign({}, o, { html: sheimosHtml(o.html), plain: sheimosText(o.plain) }) : o);
   /* printing the page itself (⌘P): the Names substituted while it prints, put back after */
   let shPrinted = null;
   window.addEventListener("beforeprint", () => { if (!sheimosOn() || shPrinted) return; try { shPrinted = sheimosDom(document.body, "#printArea"); } catch { shPrinted = null; } });
-  window.addEventListener("afterprint", () => { const w = shPrinted; shPrinted = null; if (w) for (const [x, t] of w) { try { if (x.isConnected) x.data = t; } catch {} } });
+  const shBack = () => { const w = shPrinted; shPrinted = null; if (w) for (const [x, t] of w) { try { if (x.isConnected) x.data = t; } catch {} } };
+  window.addEventListener("afterprint", shBack);
+  // (where "afterprint" never comes: put back at the next touch — the page stays as written)
+  window.addEventListener("pointerdown", shBack, true); window.addEventListener("focus", shBack);
   function sheetPasteHtml(doc, tables = true) {
     const root = richHolder(doc.html), out = [];
     const F_EN = "Georgia, 'EB Garamond', 'Times New Roman', serif", F_HE = "'Noto Serif Hebrew', 'Times New Roman', serif", F_RA = "'Noto Rashi Hebrew', 'Noto Serif Hebrew', 'Times New Roman', serif";
@@ -3710,7 +3747,7 @@
       }
       let s = `<p class="ref" dir="rtl"><span class="badge">${esc(it.badge || "")}</span> ${esc(it.loc || it.ref)}<span class="refen"> · ${esc(it.refEn)}</span></p>`;
       it.rows.forEach((r, k) => { s += `<div class="row${k === it.rows.length - 1 ? " last" : ""}"><p class="he" dir="rtl">${r.n ? `<span class="num">${esc(r.n)}</span> ` : ""}${inlineOnly(r.he)}</p>` + (r.en ? `<p class="en" dir="ltr">${it.kind === "c" ? enLeadHTML(r.en, "drop") : r.en}</p>` : "") + `</div>`; });
-      h.push(`<div class="src-block ${it.kind === "p" ? "pas" : `comm${settings.rashiScript !== false ? " rashi" : ""}`}">${s}</div>`);
+      h.push(`<div class="src-block ${it.kind === "p" || it.kind === "o" ? "pas" : `comm${settings.rashiScript !== false ? " rashi" : ""}`}">${s}</div>`);
     }
     const out = richHolder(h.join("\n"));
     out.querySelectorAll(".q").forEach((q) => q.setAttribute("style", eco ? "font-weight:bold" : "color:#9b2c22;font-weight:bold"));
@@ -3900,21 +3937,21 @@
         const rg = document.createRange(); rg.selectNodeContents(el);
         for (const r of rg.getClientRects()) cuts.add(Math.round(r.bottom - t0) + 1);
       });
-      const cl = [...cuts].filter((y) => y > 0).sort((a, b) => a - b), pages = [];
-      for (let y0 = 0; y0 < total - 2; ) {
+      const cl = [...cuts].filter((y) => y > 0).sort((a, b) => a - b);
+      // each page, drawn by the browser
+      const xml = new XMLSerializer().serializeToString(Object.assign(document.createElement("div"), { innerHTML: `<style>${fonts}\n${SHEET_CSS} .sheet-doc{background:#fff}</style><div class="sheet-doc${doc.eco ? " eco" : ""}">${doc.html}</div>` }));
+      /* each page is drawn a full page deep, then ended between two lines of it: the picture can lay the words out a
+         little differently from the page they were measured on, so the end is found in the picture itself — nothing is
+         sliced, and nothing left off the end (the owner, 28 Dec 2026: "make sure things aren't cut off at the end") */
+      const out = [], S = PDF_S;
+      for (let y0 = 0, i = 0, more = true; more && i < 300; i++) {
+        progress(i + 1);
         let y1 = cl.filter((y) => y > y0 && y <= y0 + CH).pop();
-        if (y1 == null) y1 = Math.min(total, y0 + CH);
+        if (y1 == null) y1 = y0 + CH;
         if (y1 < total) {                               // (no heading left at a page's foot: it goes over with what it heads)
           const k = heads.filter(([a, b]) => a > y0 + CH * .25 && a < y1 && y1 - b < UNDER).pop(); if (k) y1 = k[0];
         }
-        pages.push([y0, y1]); y0 = y1;
-      }
-      // each page, drawn by the browser
-      const xml = new XMLSerializer().serializeToString(Object.assign(document.createElement("div"), { innerHTML: `<style>${fonts}\n${SHEET_CSS} .sheet-doc{background:#fff}</style><div class="sheet-doc${doc.eco ? " eco" : ""}">${doc.html}</div>` }));
-      const out = [];
-      for (let i = 0; i < pages.length; i++) {
-        progress(i + 1, pages.length);
-        const [y0, y1] = pages[i], h = y1 - y0;
+        const h = CH;
         const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${PDF_W * PDF_S}" height="${PDF_H * PDF_S}" viewBox="0 0 ${PDF_W} ${PDF_H}"><foreignObject x="${PDF_M}" y="${PDF_M}" width="${CW}" height="${h}"><div xmlns="http://www.w3.org/1999/xhtml" style="width:${CW}px;height:${h}px;overflow:hidden"><div style="margin-top:${-y0}px;width:${CW}px">${xml}</div></div></foreignObject></svg>`;
         const img = new Image();
         await new Promise((ok, no) => { img.onload = ok; img.onerror = () => no(new Error("page image")); img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg); });
@@ -3923,13 +3960,32 @@
         const c = document.createElement("canvas"); c.width = PDF_W * PDF_S; c.height = PDF_H * PDF_S;
         const x = c.getContext("2d"); x.fillStyle = "#ffffff"; x.fillRect(0, 0, c.width, c.height);
         x.drawImage(img, 0, 0, c.width, c.height);
+        // the rows of the picture with nothing on them (one even colour across, inside the frames' edges)
+        const W = Math.round((CW - 32) * S), H = Math.round(CH * S), top = PDF_M * S;
+        const px = x.getImageData((PDF_M + 16) * S, top, W, H).data;
+        const bare = (r) => { let lo = 255, hi = 0; for (let k = r * W * 4, e = k + W * 4; k < e; k += 4) { const g = px[k + 1]; if (g < lo) lo = g; if (g > hi) hi = g; if (hi - lo > 14) return false; } return true; };
+        const last = y0 + CH >= total;
+        let cut = last ? H : Math.round((y1 - y0) * S);
+        const want = cut;
+        while (cut > H * .4 && !(bare(cut - 1) && bare(cut - 2) && (cut >= H || bare(cut)))) cut--;
+        if (cut <= H * .4) cut = want;                  // (no gap at all — a picture, say: as measured)
+        let below = false; for (let r = cut; r < H && !below; r++) below = !bare(r);
+        more = !last || below;
+        x.fillStyle = "#ffffff"; x.fillRect(0, top + cut, c.width, H - cut + 2 * S);
+        y0 += cut / S;
+        out.push(c);
+      }
+      const jpegs = [];
+      for (let i = 0; i < out.length; i++) {
+        const c = out[i], x = c.getContext("2d");
         x.fillStyle = doc.eco ? "#000000" : "#8a7e6f"; x.font = `${11 * PDF_S}px Georgia, serif`; x.textAlign = "center";
-        x.fillText(`${doc.title} · ${i + 1} / ${pages.length}`, c.width / 2, (PDF_H - PDF_M / 2) * PDF_S);
+        x.fillText(`${doc.title} · ${i + 1} / ${out.length}`, c.width / 2, (PDF_H - PDF_M / 2) * PDF_S);
         const blob = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.9));
         if (!blob) throw new Error("canvas");
-        out.push({ bytes: new Uint8Array(await blob.arrayBuffer()), w: c.width, h: c.height });
+        jpegs.push({ bytes: new Uint8Array(await blob.arrayBuffer()), w: c.width, h: c.height });
+        c.width = c.height = 1;                           // (the memory back)
       }
-      return pdfFromJpegs(out, doc.title);
+      return pdfFromJpegs(jpegs, doc.title);
     } finally { host.remove(); }
   }
   function pdfFromJpegs(pages, title) {
@@ -3963,7 +4019,7 @@
     card.addEventListener("click", (e) => { if (e.target.closest(".sh-pop-x")) close(); });
     const name = (doc.title || sh && sh.title || "sheet").replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 80) || "sheet";
     let pdf;
-    try { pdf = await sheetPdf(doc, (i, n) => { const st = $(".sh-pdf-st", card); if (st) st.textContent = `Making page ${i} of ${n}…`; }); }
+    try { pdf = await sheetPdf(doc, (i) => { const st = $(".sh-pdf-st", card); if (st) st.textContent = `Making page ${i}…`; }); }
     catch (err) { const st = $(".sh-pdf-st", card); if (st) st.textContent = "The PDF couldn't be made here — try “Edit in Word or Google Docs”, then print from there."; return; }
     if (!card.isConnected) return;
     const file = typeof File === "function" ? new File([pdf], name + ".pdf", { type: "application/pdf" }) : null, url = URL.createObjectURL(pdf);
@@ -6174,7 +6230,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       }
       const t = live.text, near = src.filter((x) => x.b <= a && x.v).sort((x, y) => y.b - x.b)[0] || src.find((x) => x.v);
       const TAG = !!pre.tag, pHead = () => (TAG ? "Add a pasuk or a dibbur hamatchil" : `Link “${esc(t.slice(a, b).slice(0, 90))}” to…`);
-      const P = { k: pre.cid ? "c" : pre.k || "p", s: pre.s || (near && near.s) || sef.value || "genesis", c: pre.c || (near && near.c) || numOf($("#dvPerek").value) || 1, v: pre.v || (near && near.v) || numOf($("#dvPasuk").value) || 1, cid: pre.cid || "rashi", i: null, key: null, list: [] };
+      const P = { k: pre.cid ? "c" : pre.k || "p", s: pre.s || (near && near.s) || sef.value || "genesis", c: pre.c || (near && near.c) || numOf($("#dvPerek").value) || 1, v: pre.v || (near && near.v) || numOf($("#dvPasuk").value) || 1, cid: pre.cid || "rashi", i: null, key: null, list: [], o: pre.o || null };
       const commsOf = (s) => COMMENTARIES.filter((cm) => (INDEX.comm[cm.id] || []).includes(s));
       const introsOf = (s) => COMMENTARIES.filter((cm) => cm.introDir && INDEX.intros && (INDEX.intros[cm.id] || []).includes(s));
       let seq = 0;
@@ -6205,16 +6261,26 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
         dvFiltersWire(panel, F, redraw, drawDv);
         let tq = 0; $(".dvp-q", panel).addEventListener("input", (ev) => { F.q = ev.target.value; clearTimeout(tq); tq = setTimeout(redraw, 150); });
       };
-      const chipsHTML = (cms, ics) => `<div class="sp-chips"><button type="button" data-k="p" class="${P.k === "p" ? "on" : ""}">A pasuk <span class="he">פסוק</span></button><button type="button" data-k="c" class="${P.k === "c" ? "on" : ""}" ${cms.length ? "" : "disabled"}>A meforash <span class="he">מפרש</span></button><button type="button" data-k="i" class="${P.k === "i" ? "on" : ""}" ${ics.length ? "" : "disabled"}>An introduction <span class="he">הקדמה</span></button><button type="button" data-k="d" class="${P.k === "d" ? "on" : ""}" title="Another of your divrei Torah">A dvar Torah <span class="he">דבר תורה</span></button></div>`;
+      const chipsHTML = (cms, ics) => `<div class="sp-chips"><button type="button" data-k="p" class="${P.k === "p" ? "on" : ""}">A pasuk <span class="he">פסוק</span></button><button type="button" data-k="c" class="${P.k === "c" ? "on" : ""}" ${cms.length ? "" : "disabled"}>A meforash <span class="he">מפרש</span></button><button type="button" data-k="i" class="${P.k === "i" ? "on" : ""}" ${ics.length ? "" : "disabled"}>An introduction <span class="he">הקדמה</span></button><button type="button" data-k="d" class="${P.k === "d" ? "on" : ""}" title="Another of your divrei Torah">A dvar Torah <span class="he">דבר תורה</span></button><button type="button" data-k="o" class="${P.k === "o" ? "on" : ""}" title="Any other sefer — a daf of Gemara …">Another source <span class="he">מקור אחר</span></button></div>`;
       const drawAll = () => {
         if (P.k === "d") { drawDv(); return; }
+        if (P.k === "o") {
+          const cms = commsOf(P.s), ics = introsOf(P.s);
+          panel.innerHTML = `<div class="dv-pick">
+            <div class="dv-pq dvp-head"><span dir="auto">${TAG ? "Add a source" : `Link “${esc(t.slice(a, b).slice(0, 90))}” to…`}</span><button type="button" class="dvp-x dvp-xx" aria-label="Close">${iconX}</button></div>
+            ${chipsHTML(cms, ics)}<div class="own-box"></div>
+            <div class="dv-btns"><button type="button" class="dvp-x">Cancel</button></div></div>`;
+          if (TAG) $(".sp-chips", panel).classList.add("dvp-tag");
+          ownForm($(".own-box", panel), P.o, TAG ? "Add" : "Link", (v) => { P.o = v; doLink(); }, TAG ? "" : "Leave the words empty to use the words you’re linking.");
+          return;
+        }
         const cms = commsOf(P.s), ics = introsOf(P.s);
         if (P.k === "c" && !cms.some((cm) => cm.id === P.cid)) P.cid = cms[0] ? cms[0].id : "";
         if (P.k === "i" && !ics.some((cm) => cm.id === P.cid)) P.cid = ics[0] ? ics[0].id : "";
         const ms = P.k === "c" ? cms : P.k === "i" ? ics : [];
         panel.innerHTML = `<div class="dv-pick">
             <div class="dv-pq dvp-head"><span dir="auto">${pHead()}</span><button type="button" class="dvp-x dvp-xx" aria-label="Close">${iconX}</button></div>
-            <div class="sp-chips${TAG ? " dvp-tag" : ""}"><button type="button" data-k="p" class="${P.k === "p" ? "on" : ""}">A pasuk <span class="he">פסוק</span></button><button type="button" data-k="c" class="${P.k === "c" ? "on" : ""}" ${cms.length ? "" : "disabled"}>A meforash <span class="he">מפרש</span></button><button type="button" data-k="i" class="${P.k === "i" ? "on" : ""}" ${ics.length ? "" : "disabled"} title="${ics.length ? "A meforash's introduction to the sefer or to a parsha" : "No introductions on this sefer"}">An introduction <span class="he">הקדמה</span></button><button type="button" data-k="d" class="${P.k === "d" ? "on" : ""}" title="Another of your divrei Torah">A dvar Torah <span class="he">דבר תורה</span></button></div>
+            <div class="sp-chips${TAG ? " dvp-tag" : ""}"><button type="button" data-k="p" class="${P.k === "p" ? "on" : ""}">A pasuk <span class="he">פסוק</span></button><button type="button" data-k="c" class="${P.k === "c" ? "on" : ""}" ${cms.length ? "" : "disabled"}>A meforash <span class="he">מפרש</span></button><button type="button" data-k="i" class="${P.k === "i" ? "on" : ""}" ${ics.length ? "" : "disabled"} title="${ics.length ? "A meforash's introduction to the sefer or to a parsha" : "No introductions on this sefer"}">An introduction <span class="he">הקדמה</span></button><button type="button" data-k="d" class="${P.k === "d" ? "on" : ""}" title="Another of your divrei Torah">A dvar Torah <span class="he">דבר תורה</span></button><button type="button" data-k="o" class="${P.k === "o" ? "on" : ""}" title="Any other sefer — a daf of Gemara …">Another source <span class="he">מקור אחר</span></button></div>
             <div class="dv-prow"><select class="dvp-s" aria-label="Sefer">${seferOptions()}</select>${P.k !== "i" ? `<input class="dvp-c" inputmode="text" enterkeyhint="next" value="${P.c || ""}" aria-label="Perek" placeholder="Perek"><input class="dvp-v" inputmode="text" enterkeyhint="done" value="${P.v || ""}" aria-label="Pasuk" placeholder="Pasuk">` : ""}
               ${ms.length ? `<select class="dvp-m" aria-label="Meforash">${ms.map((cm) => `<option value="${cm.id}">${esc(cmHe(cm, P.s))}</option>`).join("")}</select>` : ""}</div>
             <div class="dvp-sugg"></div>
@@ -6465,7 +6531,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       // (a tag: kept with what it's on, not in the text — a comment named by its dibbur hamatchil)
       const addAt = async () => {
         if ($(".dvp-c", panel)) readCV(); if (P.k === "c" && P.i == null) return;
-        const x = P.k === "c" ? { k: "c", s: P.s, c: P.c, v: P.v, cid: P.cid, i: P.i } : { k: "p", s: P.s, c: P.c, v: P.v };
+        const x = P.k === "o" ? oPick(P.o) : P.k === "c" ? { k: "c", s: P.s, c: P.c, v: P.v, cid: P.cid, i: P.i } : { k: "p", s: P.s, c: P.c, v: P.v };
         if (P.part) x.part = P.part; if (P.partEn) x.partEn = P.partEn; P.part = P.partEn = null;
         closePanel();
         if (x.k === "c") {
@@ -6479,6 +6545,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
         if (TAG) { addAt(); return; }
         let x;
         if (P.k === "d") { if (!P.dt) return; x = { k: "d", id: P.dt, a, b, m: 1 }; }
+        else if (P.k === "o") { if (!P.o) return; x = Object.assign({}, P.o, { a, b, m: 1 }); }
         else if (P.k === "i") { const sec = P.list.find((y) => y.key === P.key); if (!sec) return; x = { k: "i", s: P.s, cid: P.cid, key: sec.key, parsha: sec.parsha || null, c: sec.c || null, t: [sec.en || "Introduction", sec.he || "הקדמה"], a, b, m: 1 }; }
         else { if ($(".dvp-c", panel)) readCV(); if (P.k === "c" && P.i == null) return; x = P.k === "c" ? { k: "c", s: P.s, c: P.c, v: P.v, cid: P.cid, i: P.i, a, b, m: 1 } : { k: "p", s: P.s, c: P.c, v: P.v, a, b, m: 1 }; }
         x.q = live.text.slice(a, b);
@@ -6554,7 +6621,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       const sl = getSelection(); let c = null; try { c = caretBox(sl.getRangeAt(0)); } catch {}
       if (!c) return hideChip();
       chipFor = x;
-      openChip.innerHTML = `<button type="button" class="ol-open">↗ <span>${esc(x.k === "d" ? "The dvar Torah" : x.k === "c" ? cmEn(commMeta(x.cid), x.s) : refHe(x.s, x.c, x.v))}</span></button><button type="button" class="ol-edit" title="Link these words to something else (${esc(keyLabel(scKey("chlink")))})">Change</button><button type="button" class="ol-un" title="Take the link off (${esc(keyLabel(scKey("unlink")))})">Unlink</button>`;
+      openChip.innerHTML = `<button type="button" class="ol-open">↗ <span>${esc(x.k === "o" ? srcLabel(x)[1] : x.k === "d" ? "The dvar Torah" : x.k === "c" ? cmEn(commMeta(x.cid), x.s) : refHe(x.s, x.c, x.v))}</span></button><button type="button" class="ol-edit" title="Link these words to something else (${esc(keyLabel(scKey("chlink")))})">Change</button><button type="button" class="ol-un" title="Take the link off (${esc(keyLabel(scKey("unlink")))})">Unlink</button>`;
       $(".ol-open", openChip).title = `Open it (${keyLabel(scKey("openlink"))})`;
       const many = linksInSel(x).length; if (many > 1) $(".ol-un", openChip).textContent = `Unlink all ${many}`;
       openChip.hidden = false;
@@ -6566,7 +6633,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     openChip.addEventListener("click", (e) => {
       const x = chipFor; hideChip(); if (!x) return;
       if (e.target.closest(".ol-un")) { dropLinks(linksInSel(x)); return; }
-      if (e.target.closest(".ol-edit")) { if (document.activeElement === ed) ed.blur(); openPicker(x.a, x.b, x.k === "c" ? { k: "c", cid: x.cid, s: x.s, c: x.c, v: x.v } : x.k === "p" ? { s: x.s, c: x.c, v: x.v } : { k: x.k }); return; }
+      if (e.target.closest(".ol-edit")) { if (document.activeElement === ed) ed.blur(); openPicker(x.a, x.b, x.k === "c" ? { k: "c", cid: x.cid, s: x.s, c: x.c, v: x.v } : x.k === "p" ? { s: x.s, c: x.c, v: x.v } : x.k === "o" ? { k: "o", o: oPick(x) } : { k: x.k }); return; }
       openSrc(x);
     });
     ed.addEventListener("keydown", hideChip); ed.addEventListener("blur", () => setTimeout(() => { if (!openChip.contains(document.activeElement)) hideChip(); }, 150));
@@ -7351,6 +7418,75 @@ ${d.text.slice(0, 16000)}`;
   }
   /* a pasuk, a meforash or an introduction linked in a dvar Torah or a sheet: its words (Hebrew and English) in a popup,
      and from there beside what you're reading (the split pane) or full screen — which comes first is a setting */
+  /* a source of your own (the owner, 28 Dec 2026: "allow adding your own sources and adding the location of them
+     (including dafim of Gemara) also to quotes"): {k:"o", sf (one of the sefarim) or name (as you typed it), daf and am
+     (a masechet) or at (anywhere else in it), he, en} */
+  const oName = (x) => { const f = x.sf && sfOf(x.sf); return f ? [f.en + (f.au ? ` — ${f.au}` : ""), f.he + (f.au ? ` — ${f.au}` : "")] : [x.name || "Source", x.name || "מקור"]; };
+  const oLoc = (x) => {
+    const [e, h] = oName(x);
+    if (x.daf) return [`${e} ${x.daf}${x.am || "a"}`, `${h} ${plainGem(x.daf)}${x.am === "b" ? ":" : "."}`];
+    return x.at ? [`${e} ${x.at}`, `${h} ${x.at}`] : [e, h];
+  };
+  const oPick = (x) => { const o = { k: "o" }; for (const f of ["sf", "name", "daf", "am", "at", "he", "en"]) if (x[f]) o[f] = x[f]; return o; };
+  // where it's from: type a sefer's name (and where in it), or anything else; a masechet gets its daf and amud to choose
+  function locForm(box, init) {
+    const st = Object.assign({ sf: null, at: "", daf: 2, am: "a" }, init || {});
+    box.innerHTML = `<div class="lf"><input type="search" class="lf-q" dir="auto" autocomplete="off" aria-label="Where it is from" placeholder="Where it’s from — ברכות ה. · Berakhot 5a · any sefer">
+      <div class="lf-hits"></div><div class="lf-in"></div><div class="lf-is" aria-live="polite"></div></div>`;
+    const q = $(".lf-q", box), hits = $(".lf-hits", box), inn = $(".lf-in", box), is = $(".lf-is", box);
+    q.value = st.sf ? oName(st)[1] : st.name || "";
+    const gem = () => /^b-/.test(st.sf || "");
+    const get = () => {
+      if (st.sf) return gem() ? { sf: st.sf, daf: st.daf, am: st.am } : st.at ? { sf: st.sf, at: st.at.trim() } : { sf: st.sf };
+      const name = q.value.replace(/\s+/g, " ").trim(); return name ? { name } : null;
+    };
+    const said = () => { const v = get(); is.textContent = v ? oLoc(v)[1] : ""; };
+    const drawIn = () => {
+      if (!st.sf) inn.innerHTML = "";
+      else if (gem()) {
+        inn.innerHTML = `<label>דף <select class="lf-daf">${Array.from({ length: 175 }, (_, i) => `<option value="${i + 2}">${plainGem(i + 2)} (${i + 2})</option>`).join("")}</select></label><label>עמוד <select class="lf-am"><option value="a">א׳ (a)</option><option value="b">ב׳ (b)</option></select></label>`;
+        $(".lf-daf", inn).value = st.daf; $(".lf-am", inn).value = st.am;
+      } else inn.innerHTML = `<input type="text" class="lf-at" dir="auto" placeholder="Where in it — perek, siman, page" value="${esc(st.at || "")}" aria-label="Where in it">`;
+      said();
+    };
+    const setAt = (t) => {
+      t = (t || "").trim(); if (!t) return;
+      let m;
+      if (gem() && (m = /^(\d{1,3})\s*([ab])?$/i.exec(t))) { st.daf = +m[1]; st.am = (m[2] || "a").toLowerCase(); }
+      else if (gem() && (m = /^([א-ת]{1,3}["'׳״]?[א-ת]?)\s*([.:])?$/.exec(t)) && numOf(m[1].replace(/["'׳״]/g, ""))) { st.daf = numOf(m[1].replace(/["'׳״]/g, "")); st.am = m[2] === ":" ? "b" : "a"; }
+      else st.at = t;
+    };
+    q.addEventListener("input", () => {
+      const v = q.value.trim(), r = v ? sfSearch(v, 6) : [], top = r[0];
+      if (top && top.best >= 3.8) { st.sf = top.f.id; st.at = ""; setAt(top.at); }
+      else st.sf = null;
+      hits.innerHTML = r.filter((x) => x.f.id !== st.sf).map((x) => `<button type="button" data-sf="${x.f.id}">${esc(x.f.he)}</button>`).join("");
+      drawIn();
+    });
+    hits.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-sf]"); if (!b) return; e.stopPropagation();
+      st.sf = b.dataset.sf; st.at = ""; q.value = oName(st)[1]; hits.innerHTML = ""; drawIn();
+    });
+    inn.addEventListener("input", (e) => { if (e.target.matches(".lf-at")) { st.at = e.target.value; said(); } });
+    inn.addEventListener("change", (e) => { if (e.target.matches(".lf-daf")) st.daf = +e.target.value; if (e.target.matches(".lf-am")) st.am = e.target.value; said(); });
+    drawIn();
+    return { get, focus: () => q.focus() };
+  }
+  // the place, its words if you like, and the button
+  function ownForm(box, init, okLabel, onOk, hint) {
+    box.innerHTML = `<div class="own"><div class="own-loc"></div>
+      <textarea class="own-he" dir="rtl" rows="3" placeholder="הטקסט בעברית" aria-label="The Hebrew">${esc((init && init.he) || "")}</textarea>
+      <textarea class="own-en" dir="ltr" rows="3" placeholder="English (if you like)" aria-label="The English">${esc((init && init.en) || "")}</textarea>
+      ${hint ? `<p class="pk-hint">${esc(hint)}</p>` : ""}
+      <button type="button" class="own-ok">${esc(okLabel)}</button></div>`;
+    const loc = locForm($(".own-loc", box), init);
+    $(".own-ok", box).addEventListener("click", (e) => {
+      e.stopPropagation();
+      const w = loc.get(); if (!w) { toast("Say where it’s from first"); loc.focus(); return; }
+      onOk(oPick(Object.assign({}, w, { he: $(".own-he", box).value.trim(), en: $(".own-en", box).value.trim() })));
+    });
+    return loc;
+  }
   /* linking or adding a pasuk or a comment: the very pop up it has in Pages — your translation, the Hebrew's layout,
      linking phrases, copying, favourites — with a Link / Add button as well (the owner, 27 Dec 2026). act: {label, part
      (only some of it may be taken), run(null — the whole — or {part} Hebrew words, or {partEn} an English phrase)}.
@@ -7386,7 +7522,7 @@ ${d.text.slice(0, 16000)}`;
   async function srcPopup(x, opts = {}) {
     closeDvarPopup();
     const more = x.k === "p" && x.more && x.more.length ? x.more[x.more.length - 1] : null;
-    const it = x.k === "c" ? { k: "c", cid: x.cid, s: x.s, c: x.c, v: x.v, i: x.i } : x.k === "i" ? { k: "i", cid: x.cid, s: x.s, key: x.key, p: x.p || 0 }
+    const it = x.k === "o" ? oPick(x) : x.k === "c" ? { k: "c", cid: x.cid, s: x.s, c: x.c, v: x.v, i: x.i } : x.k === "i" ? { k: "i", cid: x.cid, s: x.s, key: x.key, p: x.p || 0 }
       : Object.assign({ k: "p", s: x.s, c: x.c, v: x.v || 1 }, more && more[0] === x.s ? { c2: more[1], v2: more[2] } : {});
     const pop = document.createElement("div"); pop.className = "dt-pop src-pop"; pop.setAttribute("role", "dialog"); pop.setAttribute("aria-label", srcLabel(x)[0]);
     pop.innerHTML = `<div class="dtp-card sp-card"><button type="button" class="dtp-x" aria-label="Close">${iconX}</button><p class="dv-note">טוען…</p></div>`;
@@ -7396,10 +7532,10 @@ ${d.text.slice(0, 16000)}`;
       const btn = (k) => k === "split" ? `<button type="button" class="sp-go sp-beside${first === "split" ? " sp-first" : ""}" data-open="split">${iconSplit}<span>Open beside</span></button>` : `<button type="button" class="sp-go sp-full${first === "full" ? " sp-first" : ""}" data-open="full">${iconFull}<span>Full screen</span></button>`;
       $(".sp-card", pop).innerHTML = `<button type="button" class="dtp-x" aria-label="Close">${iconX}</button>
         ${d ? `<div class="sp-head" dir="rtl"><span class="sh-badge">${esc(d.badge || "")}</span><span class="sp-loc">${esc(d.loc || d.ref || "")}</span>${d.refEn ? `<span class="sp-refen" dir="ltr">${esc(d.refEn)}</span>` : ""}</div>
-          <div class="sp-body${it.k !== "p" ? " sp-comm" : ""}">${d.rows.map((r) => `<div class="sp-row">${r.n ? `<span class="sp-n">${esc(r.n)}</span>` : ""}<div class="sp-he" dir="rtl" lang="he">${r.he}</div>${r.en ? `<div class="sp-en" dir="ltr">${r.en}</div>` : ""}</div>`).join("")}</div>`
+          <div class="sp-body${it.k !== "p" ? " sp-comm" : ""}">${(d.rows.length ? d.rows : [{ he: "", en: "No text added — only where it’s from." }]).map((r) => `<div class="sp-row">${r.n ? `<span class="sp-n">${esc(r.n)}</span>` : ""}<div class="sp-he" dir="rtl" lang="he">${r.he}</div>${r.en ? `<div class="sp-en" dir="ltr">${r.en}</div>` : ""}</div>`).join("")}</div>`
         : `<p class="dv-note">${esc(srcLabel(x)[0])} — couldn't be loaded.</p>`}
         ${opts.confirm ? `${opts.part ? `<p class="sp-parthint">To add only some of the words, select them first</p>` : ""}<div class="sp-acts sp-confirm"><button type="button" class="sp-go sp-first sp-ok">${opts.okLabel || "Confirm link"}</button><button type="button" class="sp-go sp-no">Cancel</button></div>`
-          : `<div class="sp-acts">${d ? `<button type="button" class="sp-go sp-copy">${iconCopy}<span>Copy</span></button>` : ""}${first === "split" ? btn("split") + btn("full") : btn("full") + btn("split")}</div>`}
+          : `<div class="sp-acts">${d ? `<button type="button" class="sp-go sp-copy">${iconCopy}<span>Copy</span></button>` : ""}${it.k === "o" ? "" : first === "split" ? btn("split") + btn("full") : btn("full") + btn("split")}</div>`}
 `;   // (which comes first is set in Settings — "Links in divrei Torah and sheets")
     };
     try { await sheetLoad([it]); } catch {}
@@ -7409,7 +7545,7 @@ ${d.text.slice(0, 16000)}`;
        14 Dec 2026: "when tapping on a link opens a pasuk / meforash pop up it should allow you to copy the whole thing").
        What it needs is loaded now, so the copy itself happens inside the tap (iPhone). */
     const cm = it.k === "c" ? commMeta(it.cid) : null;
-    const loads = Promise.allSettled([loadText(it.s), cm ? loadComm(it.cid, it.s) : null, cm && cm.enDir ? loadCommEn(it.cid, it.s) : null, cm && cm.midrash ? fetchJSON(msecUrl(it.s)) : null]);
+    const loads = it.k !== "o" && Promise.allSettled([loadText(it.s), cm ? loadComm(it.cid, it.s) : null, cm && cm.enDir ? loadCommEn(it.cid, it.s) : null, cm && cm.midrash ? fetchJSON(msecUrl(it.s)) : null]);
     const units = () => {
       if (it.k === "c") return [{ kind: "comm", cid: it.cid, s: it.s, c: it.c, v: it.v, i: it.i, heSel: null, enSel: null }];
       if (it.k !== "p") return null;
@@ -12062,7 +12198,6 @@ ${d.text.slice(0, 16000)}`;
   let pendingCopy = null;
   /* Copy synchronously inside the tap (needed on iPhone), falling back to the async clipboard API */
   async function writeClipboard(out) {
-    out = forOut(out);                                  // (the Names of Hashem with their substitutes)
     pendingCopy = out;
     let ok = false;
     try { ok = document.execCommand("copy"); } catch {}
@@ -12136,7 +12271,7 @@ ${d.text.slice(0, 16000)}`;
     const r = selectionInContent(sel); if (!r) return;   // every copy from the text gets its reference
     const blocks = buildBlocks(unitsFromRange(r));
     if (!blocks.length) { if (blocks.enRefused) { e.preventDefault(); toast(PG ? "האנגלית מועתקת רק עם כל הדיבור המתחיל" : "A meforash's English is copied only with the whole comment"); } return; }
-    const out = forOut(formatCopy(blocks));
+    const out = formatCopy(blocks);
     e.clipboardData.setData("text/html", out.html);
     e.clipboardData.setData("text/plain", out.plain);
     e.preventDefault();
@@ -13082,7 +13217,7 @@ ${d.text.slice(0, 16000)}`;
         ${tog("weekday", "Weekday reading (Mon/Thu)")}
         ${tog("haftarah", "Haftarah")}
         ${settings.haftarah ? seg("haftCustom", [["a", "Ashkenazi"], ["s", "Sephardi"]]) : ""}`)}
-      ${sec("Copying", "העתקה", seg("copyFmt", [["both", "Hebrew + English"], ["he", "Hebrew only"]]) + `<p class="set-note">The Names of Hashem in what you print, export or copy —</p>` + seg("sheimos", [["sub", "ה׳ · אלקים"], ["as", "As written"]]))}
+      ${sec("Copying", "העתקה", seg("copyFmt", [["both", "Hebrew + English"], ["he", "Hebrew only"]]) + `<p class="set-note">The Names of Hashem in what you print or export —</p>` + seg("sheimos", [["sub", "ה׳ · אלקים"], ["as", "As written"]]))}
       ${sec("Links in divrei Torah and sheets", "קישורים", `<p class="set-note">A pasuk or meforash linked in a dvar Torah or a sheet opens in a popup; from there it opens —</p>${seg("linkOpen", [["split", "Beside, first"], ["full", "Full screen"]])}`)}
       ${sec("Offline", "ללא חיבור", `<a class="set-link" href="#offline">Download sefarim for offline reading →</a>`)}`;
     // remember only what the reader opens or closes (drawing the panel also fires "toggle")

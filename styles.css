@@ -3162,3 +3162,20 @@ body.home-view.split-tb.split-on #app { padding-bottom: 0 !important; }
 .cmp-actbar button { font: inherit; border: 1px solid var(--rule); border-radius: 999px; background: transparent; color: inherit; padding: 8px 16px; cursor: pointer; }
 .cmp-actbar .cmp-act { background: var(--gold); border-color: var(--gold); color: #fff; font-weight: 600; min-width: 140px; }
 ::highlight(addpick) { background-color: color-mix(in srgb, var(--gold) 45%, transparent); }
+
+/* a source of your own, and where a quotation is from (28 Dec 2026) */
+.own, .lf { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.own textarea, .lf input, .lf select { font: inherit; font-size: 16px; color: inherit; background: var(--card); border: 1px solid var(--rule); border-radius: 10px; padding: 8px 10px; }
+.own textarea { width: 100%; box-sizing: border-box; resize: vertical; }
+.lf-in { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.lf-in .lf-at { flex: 1; min-width: 0; }
+.lf-hits { display: flex; flex-wrap: wrap; gap: 6px; }
+.lf-hits:empty, .lf-in:empty, .lf-is:empty { display: none; }
+.lf-hits button, .she-loc { font: inherit; font-size: .85rem; border: 1px solid var(--rule); border-radius: 999px; background: transparent; color: inherit; padding: 4px 12px; cursor: pointer; }
+.lf-is { font-size: .9rem; color: var(--ink-3); direction: rtl; }
+.own-ok { align-self: center; font: inherit; font-weight: 600; background: var(--gold); color: #fff; border: 0; border-radius: 999px; padding: 9px 28px; cursor: pointer; }
+.she-loc { align-self: flex-start; flex: none; margin-top: 4px; }
+.src-loc { font-size: .9em; color: var(--ink-3); margin: 4px 0 0; }
+/* adding or linking: the pop up as tall as it can be, so less of the text is out of sight */
+.cm-pop:has(.cmp-actbar) .cmp-card { width: min(1040px, 100%); height: min(92dvh, 940px); max-height: none; }
+.cm-pop:has(.cmp-actbar) .cmp-card .cmp-cols { flex: 1 1 auto; min-height: 0; }
