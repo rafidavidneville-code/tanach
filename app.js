@@ -2670,52 +2670,90 @@
      not"): an ordinary sheet, marked with the dvar Torah it is of (`from`) — edited and exported like any other */
   const srcSheetOf = (id) => sheets.find((x) => x.from === id);
   /* … and the words it quotes that aren't one of them (the owner, 27 Dec 2026: "add quoted words") — each a note of its
-     own, in the order of the dvar Torah, edited or taken off like anything on a sheet */
+     own. Everything in the order it comes in the dvar Torah, and nothing twice: quotes and sources already inside
+     another source aren't written again (the owner, 28 Dec 2026: "in the order of they appear in the dt when its
+     created"; "Remove quotes and sources contained in sources to avoid repitition") */
+  // words as they're compared: no nikkud, ו or י; a Name however it's written
+  const srcBare = (t) => String(t).toLowerCase().replace(/[\u05be\-–—]/g, " ").replace(/[\u0591-\u05c7\u200b-\u200f\u2066-\u2069\u034f]/g, "")
+    .split(/\s+/).map((w) => w.replace(/^[^\p{L}]+|[^\p{L}'׳]+$/gu, "")).map((w) => w.replace(/^([ולבכמשד]{0,2})(?:ה['׳]|ד['׳]|יקוק|יהוה)$/, "$1יהוה").replace(/אלק/g, "אלה").replace(/^([ולבכמשד]{0,2})קל$/, "$1אל"))
+    .filter((w) => !/^(וגו['׳]?|וכו['׳]?|וגומר)$/.test(w)).map((w) => w.replace(/[וי]/g, "").replace(/[^\p{L}\p{N}]+/gu, "")).filter(Boolean).join(" ");
   async function dvSourceItems(d) {
     const src = d.src || [], out = [], seen = new Set();
-    const p = (s2, c, v) => { if (INDEX.books[s2] && c && v) out.push({ k: "p", s: s2, c, v }); };
+    let pos = Infinity;                                       // (where in the dvar Torah what's being added comes)
+    const push = (x) => out.push(Object.assign(x, { _at: pos }));
+    const p = (s2, c, v) => { if (INDEX.books[s2] && c && v) push({ k: "p", s: s2, c, v }); };
     const add = (x) => {
-      if (x.k === "c" && INDEX.books[x.s]) out.push({ k: "c", cid: x.cid, s: x.s, c: x.c, v: x.v, i: x.i });
-      else if (x.k === "i" && INDEX.books[x.s]) out.push({ k: "i", cid: x.cid, s: x.s, key: x.key, p: x.p || 0 });
+      if (!x) return;
+      if (x.k === "c" && INDEX.books[x.s]) push({ k: "c", cid: x.cid, s: x.s, c: x.c, v: x.v, i: x.i });
+      else if (x.k === "i" && INDEX.books[x.s]) push({ k: "i", cid: x.cid, s: x.s, key: x.key, p: x.p || 0 });
       else if (x.k === "p") p(x.s, x.c, x.v);
       else if (x.k === "o") {                                  // (your own: with no words written for it, the words linked)
         const y = oPick(x), w = (x.q || "").replace(/[\u2066-\u2069]/g, "").trim();
         if (!y.he && !y.en && w) y[lineDir(w) === "rtl" ? "he" : "en"] = w;
-        out.push(y);
+        push(y);
       }
       for (const [s2, c2, v2] of x.more || []) p(s2, c2, v2);
     };
     const root = richHolder(linkRich(d.html || plainToRich(d.text), src, d.qs || []));
     try { quoteMarks(root); } catch {}                                   // (words in quotation marks too)
+    const all = root.textContent;
+    const posOf = (el) => { const r = document.createRange(); r.setStart(root, 0); r.setStartBefore(root.firstChild); r.setEndBefore(el); return r.toString().length; };
     let last = null;
     for (const el of root.querySelectorAll(".dt-src[data-n], .dt-qt, .qt")) {
-      if (el.matches(".dt-src")) { const n = +el.dataset.n; if (!seen.has(n)) { seen.add(n); add(src[n] && Object.assign({}, src[n], { q: el.textContent })); last = null; } continue; }
+      if (el.matches(".dt-src")) { const n = +el.dataset.n; if (!seen.has(n)) { seen.add(n); pos = posOf(el); add(src[n] && Object.assign({}, src[n], { q: el.textContent })); last = null; } continue; }
       if (el.closest(".dt-src") || el.parentElement.closest(".qt, .dt-qt")) continue;
       // (one quotation in several spans — bold inside it — is one)
       if (last) { const r = document.createRange(); r.setStartAfter(last.el); r.setEndBefore(el); if (!r.toString().trim()) { last.item.words += r.toString() + el.textContent; last.el = el; continue; } }
-      const item = { k: "n", words: el.textContent }; out.push(item); last = { el, item };
+      const item = { k: "n", words: el.textContent }; pos = posOf(el); push(item); last = { el, item: out[out.length - 1] };
     }
-    src.forEach((x, n) => { if (!seen.has(n)) add(x); });
-    for (const x of dvAt(d)) { const n = out.length; add(x); if (isPart(x) && out.length > n) Object.assign(out[n], { part: x.part, partEn: x.partEn }); }
-    // (words already there — inside a pasuk or comment on the sheet — aren't written again)
-    const bare = (t) => String(t).toLowerCase().replace(/[\u0591-\u05c7\u2066-\u2069]/g, "").replace(/[וי]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-    const srcs = out.filter((x) => x.k !== "n");
-    try { await sheetLoad(srcs); } catch {}
-    const have = srcs.map((x) => { const it = sheetItemData(x, true); return it ? ` ${bare(htmlToText(it.rows.map((r) => `${r.he} ${r.en || ""}`).join(" ")))} ` : ""; }).join("|");
-    const done = new Set();
-    return out.filter((x) => {
-      if (x.k !== "n") return true;
-      const w = x.words.replace(/[\u2066-\u2069]/g, "").replace(/\s+/g, " ").trim().replace(/^["“”„]+|["“”„]+$/g, "").trim(), key = bare(w);
-      delete x.words;
-      if (!key || done.has(key) || have.includes(` ${key} `)) return false;
-      done.add(key); x.q = key; x.html = `<p dir="${lineDir(w)}"><span class="qt">${esc(w)}</span></p>`;
-      return true;
+    src.forEach((x, n) => {
+      if (seen.has(n)) return;
+      const w = x.a != null ? (d.text || "").slice(x.a, x.b) : "", i = w ? all.indexOf(w) : -1;
+      pos = i >= 0 ? i : x.a != null ? Math.round(x.a / Math.max(1, (d.text || "").length) * all.length) : Infinity; add(x);
     });
+    for (const x of dvAt(d)) { pos = Infinity; const n = out.length; add(x); if (isPart(x) && out.length > n) Object.assign(out[n], { part: x.part, partEn: x.partEn }); }
+    try { await sheetLoad(out.filter((x) => x.k !== "n")); } catch {}
+    const heOf = (x) => { const it = sheetItemData(x, true); return it ? it.rows.map((r) => htmlToText(r.he || "")).join(" ") : ""; };
+    const enOf = (x) => { const it = sheetItemData(x, true); return it ? it.rows.map((r) => htmlToText(r.en || "")).join(" ") : ""; };
+    const words = [...all.matchAll(/[^\s\u05be\-–—]+/g)].map((m) => ({ w: srcBare(m[0]), i: m.index })).filter((t) => t.w);
+    const srcs = out.filter((x) => x.k !== "n").map((x) => ({ x, he: ` ${srcBare(heOf(x))} `, en: ` ${srcBare(enOf(x))} ` }));
+    // (tagged but not linked: where the dvar Torah first has three of its words, or the English taken from it)
+    for (const o of srcs) {
+      if (o.x._at !== Infinity) continue;
+      for (let i = 0; i + 2 < words.length; i++) if (o.he.includes(` ${words[i].w} ${words[i + 1].w} ${words[i + 2].w} `)) { o.x._at = words[i].i; break; }
+      if (o.x._at === Infinity && o.x.partEn) { const i = all.toLowerCase().indexOf(o.x.partEn.toLowerCase()); if (i >= 0) o.x._at = i; }
+    }
+    const gone = new Set();
+    const into = (x, y) => { gone.add(x); y._at = Math.min(y._at, x._at); };   // (the one that stays comes as early as the one inside it did)
+    // sources inside sources: a part of one that's there whole; a pasuk or comment written out in full inside another
+    const sameRef = (a, b) => a.k === b.k && (a.k === "p" || a.k === "c") && a.s === b.s && a.c === b.c && a.v === b.v && (a.cid || "") === (b.cid || "") && (a.k !== "c" || a.i === b.i);
+    srcs.forEach((o, n) => {
+      const len = o.he.trim().split(" ").length;
+      const host = srcs.find((q, m) => q !== o && !gone.has(q.x) && (
+        (sameRef(o.x, q.x) && (!isPart(q.x) ? isPart(o.x) || m < n : isPart(o.x) && itemKey(o.x) === itemKey(q.x) && m < n))
+        || (!sameRef(o.x, q.x) && o.he.trim() && len >= (isPart(o.x) ? 4 : 2) && q.he.includes(o.he) && (q.he.length > o.he.length || m < n))));
+      if (host) into(o.x, host.x);
+    });
+    // quoted words: inside a source on the sheet, or inside a longer quotation, not written again
+    const notes = out.filter((x) => x.k === "n").map((x) => {
+      const w = x.words.replace(/[\u2066-\u2069]/g, "").replace(/\s+/g, " ").trim().replace(/^["“”„]+|["“”„]+$/g, "").trim();
+      delete x.words;
+      return { x, w, key: srcBare(w), segs: w.split(/\.\.\.|…|וגו['׳]?|וכו['׳]?|וגומר/).map(srcBare).filter(Boolean) };
+    });
+    notes.forEach((o, n) => {
+      if (!o.key) { gone.add(o.x); return; }
+      const inside = (t) => o.segs.length && o.segs.every((g) => t.includes(` ${g} `));
+      const host = srcs.find((q) => !gone.has(q.x) && (inside(q.he) || inside(q.en)))
+        || notes.find((q, m) => q !== o && !gone.has(q.x) && inside(` ${q.key} `) && (q.key.length > o.key.length || m < n));
+      if (host) { into(o.x, host.x); return; }
+      o.x.q = o.key; o.x.html = `<p dir="${lineDir(o.w)}"><span class="qt">${esc(o.w)}</span></p>`;
+    });
+    return out.filter((x) => !gone.has(x)).sort((a, b) => (a._at === b._at ? 0 : a._at - b._at)).map((x) => { delete x._at; return x; });
   }
   // (put on a sheet: how many were new — a quotation once, however often it is asked for)
   function addSrcItems(sh, items) {
     let n = 0;
-    for (const x of items) { if (x.k === "n" && (sh.items || []).some((y) => y.k === "n" && y.q === x.q)) continue; if (sheetAdd(sh, x) !== "there") n++; }
+    for (const x of items) { if (x.k === "n" && (sh.items || []).some((y) => y.k === "n" && (y.q === x.q || (y.html && srcBare(htmlToText(y.html)) === x.q)))) continue; if (sheetAdd(sh, x) !== "there") n++; }
     return n;
   }
   // (under the title, on the dvar Torah and on its source sheet: the dvar Torah, its versions, its source sheet)
