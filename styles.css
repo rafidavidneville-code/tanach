@@ -3185,3 +3185,12 @@ body.home-view.split-tb.split-on #app { padding-bottom: 0 !important; }
 
 /* split screen: neither side drags the other — no rubber-banding, no scroll passed across (28 Dec 2026) */
 html:has(body.split-on), html:has(body.split-on) body, html:has(body.pane), body.pane { overscroll-behavior: none; }
+
+/* add to a sheet: every sheet, with search and filters */
+.sh-pop.sh-add, .sh-pop.sh-add.sheet-bottom { left: 50% !important; right: auto; top: 50% !important; bottom: auto; transform: translate(-50%, -50%); width: min(560px, calc(100vw - 16px)) !important; height: min(720px, 86dvh); max-height: 86dvh; padding: 10px; box-shadow: 0 0 0 100vmax rgba(20, 14, 10, .35), 0 18px 50px rgba(0,0,0,.25); }
+.sh-add > * { flex: none; }
+.sh-add .sh-add-q { font: inherit; font-size: 16px; color: var(--ink); background: var(--paper); border: 1px solid var(--rule); border-radius: 10px; padding: 8px 10px; }
+.sh-add .sp-filters { margin: 8px 0 4px; }
+.sh-add .sh-pop-l { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.sh-add .sh-pop-l button { flex: none; }
+.sh-add-g { display: flex; justify-content: space-between; gap: 8px; flex: none; font-size: .78rem; color: var(--ink-3); border-bottom: 1px solid var(--rule-2); padding: 10px 9px 3px; }

@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "3d6d37783625";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "0e4bbd90ad63";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -2581,6 +2581,29 @@
     Object.keys(DT_F).forEach((x) => (DT_F[x] = "")); DT_F[k] = v;
     if (location.hash === "#divrei-torah") { e.preventDefault(); renderDivreiPage(); }
   }, true);
+  // (whether a sheet fits the search and filters — the Sheets page and the “add to a sheet” popup alike)
+  const sheetMatch = (sh, F) => {
+    const textOf = (sh) => [sh.title, sh.he || "", sh.sub || "", ...(sh.items || []).map((x) => x.k === "h" ? x.text : x.k === "n" ? htmlToText(x.html || "") : ""),
+      ...sheetDts(sh).map((d) => `${dvTitle(d)} ${dvRabbisOf(d).join(" ")} ${rabbisOut(d).join(" ")} ${dvThemes(d).map((id) => themeOf(id).name).join(" ")} ${d.text || ""} ${dvKindWords(d)}`),
+      sh.auto === "haft" ? "haftarah haftarot haftara haftoros הפטרה הפטרות" : "", sh.auto === "intro" ? "hakdama hakdamah hakdamot introduction intro הקדמה הקדמות" : "",
+      (sh.items || []).some((x) => x.k === "i") ? "hakdama hakdamah hakdamot introduction intro הקדמה הקדמות " + (sh.items || []).filter((x) => x.k === "i").map((x) => { const m = commMeta(x.cid); return m ? `${m.en} ${m.he}` : ""; }).join(" ") : ""].join(" ");
+    const match = () => {
+      const ds = sheetDts(sh);
+      /* (the owner, 21 Dec 2026: "when you search for sheets with parsha or topic only show sheets for that topic or
+         parsha"): a parsha — its sheet (its haftarah is on it); a topic — its sheet */
+      if (F.parsha && !fAny(F.parsha, (pt) => sh.auto === "parsha" && sh.key === pt.split(":")[0])) return false;
+      if (F.chag && !fAny(F.chag, (c) => (sh.auto === "chag" && sh.key === c) || ds.some((d) => dvChag(d).includes(c)))) return false;
+      if (F.mef && !fAny(F.mef, (m) => (sh.auto === "mef" && sh.key === m) || ds.some((d) => dvMef(d).includes(m)) || (sh.items || []).some((x) => x.cid === m))) return false;
+      if (F.tp && !fAny(F.tp, (t) => sh.auto === "theme" && sh.key === t)) return false;
+      if (F.haft && !(sh.auto === "haft" || ds.some((d) => dvPtags(d.on).some(ptagH)) || (sh.items || []).some((x) => x.k === "h" && /haftar|הפטר/i.test(x.text || "")))) return false;
+      if ((F.hak || F.intro) && !(sh.auto === "intro" || (sh.items || []).some((x) => x.k === "i") || ds.some(dvHak))) return false;
+      if (F.th && !fAny(F.th, (t) => ds.some((d) => dvThemes(d).includes(t)))) return false;
+      if (F.q) { const t = textOf(sh), he = heNorm(t), en = t.toLowerCase();
+        for (const w of F.q.trim().split(/\s+/)) if (/[א-ת]/.test(w) ? !he.includes(heNorm(w)) : !en.includes(w.toLowerCase())) return false; }
+      return true;
+    };
+    return match();
+  };
   function renderSheetsPage() {
     leavePages(); setPicker(null); divreiReady();
     document.title = "Sheets — Tanach Reader"; sheetsTidy();
@@ -2607,25 +2630,7 @@
       </div>`;
     $$(".sp-filters select", app).forEach((s) => setSelVal(s, F[s.dataset.f] || ""));
     pillFilters($(".sp-filters", app));
-    const textOf = (sh) => [sh.title, sh.he || "", sh.sub || "", ...(sh.items || []).map((x) => x.k === "h" ? x.text : x.k === "n" ? htmlToText(x.html || "") : ""),
-      ...sheetDts(sh).map((d) => `${dvTitle(d)} ${dvRabbisOf(d).join(" ")} ${rabbisOut(d).join(" ")} ${dvThemes(d).map((id) => themeOf(id).name).join(" ")} ${d.text || ""} ${dvKindWords(d)}`),
-      sh.auto === "haft" ? "haftarah haftarot haftara haftoros הפטרה הפטרות" : "", sh.auto === "intro" ? "hakdama hakdamah hakdamot introduction intro הקדמה הקדמות" : "",
-      (sh.items || []).some((x) => x.k === "i") ? "hakdama hakdamah hakdamot introduction intro הקדמה הקדמות " + (sh.items || []).filter((x) => x.k === "i").map((x) => { const m = commMeta(x.cid); return m ? `${m.en} ${m.he}` : ""; }).join(" ") : ""].join(" ");
-    const match = (sh) => {
-      const ds = sheetDts(sh);
-      /* (the owner, 21 Dec 2026: "when you search for sheets with parsha or topic only show sheets for that topic or
-         parsha"): a parsha — its sheet (its haftarah is on it); a topic — its sheet */
-      if (F.parsha && !fAny(F.parsha, (pt) => sh.auto === "parsha" && sh.key === pt.split(":")[0])) return false;
-      if (F.chag && !fAny(F.chag, (c) => (sh.auto === "chag" && sh.key === c) || ds.some((d) => dvChag(d).includes(c)))) return false;
-      if (F.mef && !fAny(F.mef, (m) => (sh.auto === "mef" && sh.key === m) || ds.some((d) => dvMef(d).includes(m)) || (sh.items || []).some((x) => x.cid === m))) return false;
-      if (F.tp && !fAny(F.tp, (t) => sh.auto === "theme" && sh.key === t)) return false;
-      if (F.haft && !(sh.auto === "haft" || ds.some((d) => dvPtags(d.on).some(ptagH)) || (sh.items || []).some((x) => x.k === "h" && /haftar|הפטר/i.test(x.text || "")))) return false;
-      if ((F.hak || F.intro) && !(sh.auto === "intro" || (sh.items || []).some((x) => x.k === "i") || ds.some(dvHak))) return false;
-      if (F.th && !fAny(F.th, (t) => ds.some((d) => dvThemes(d).includes(t)))) return false;
-      if (F.q) { const t = textOf(sh), he = heNorm(t), en = t.toLowerCase();
-        for (const w of F.q.trim().split(/\s+/)) if (/[א-ת]/.test(w) ? !he.includes(heNorm(w)) : !en.includes(w.toLowerCase())) return false; }
-      return true;
-    };
+    const match = (sh) => sheetMatch(sh, F);
     // your sheets as cards; the automatic ones as small bubbles (name, Hebrew, how many divrei Torah)
     const card = (sh) => sh.auto
       ? `<a class="shpill${sh.edited ? " edited" : ""}" href="${sheetHref(sh)}" title="${esc(sh.title)}${sh.he ? ` · ${esc(sh.he)}` : ""}${sh.edited ? " — edited by you" : ""}"><span class="shp-en">${esc(sh.short[0])}</span>${sh.short[1] ? `<span class="shp-he" dir="rtl">${esc(sh.short[1])}</span>` : ""}${sh.edited ? `<span class="shp-ed" aria-label="edited">✎</span>` : ""}<span class="shp-n" aria-label="${sh.n} ${sh.n === 1 ? "dvar" : "divrei"} Torah">${sh.n}</span></a>`
@@ -2774,35 +2779,94 @@
     goNow(`#sheet-${sh.id}`); return true;
   }
   /* ── putting things on a sheet: a small menu of your sheets (the newest first), or a new one ── */
+  /* every sheet there is — yours, the source sheets and all the automatic ones, edited or not — in a popup with the
+     Sheets page's search and filters (the owner, 28 Dec 2026: "From dts you should be able to add to all sheets (use
+     filters and a pop up) not just the edited ones"). Adding to an automatic sheet makes your own version of it, in
+     its place (as editing it does). */
+  const PICK_F = { q: "", kind: "", parsha: "", chag: "", mef: "", th: "", tp: "" };
   function sheetMenu(anchor, items) {
     $$(".sh-pop, .sh-exp-ov").forEach((x) => x.remove());
     sheetsTidy();
+    Object.assign(PICK_F, { q: "" });
+    const F = PICK_F;
+    const newest = (a, b) => (b.u || b.t) - (a.u || a.t);
     const has = (sh) => items.every((x) => sheetHas(sh, x));
-    const list = ownSheets().sort((a, b) => (b.u || b.t) - (a.u || a.t)).concat(sheets.filter((x) => x.auto).sort((a, b) => (b.u || b.t) - (a.u || a.t)));
-    const pop = document.createElement("div"); pop.className = "sh-pop"; pop.setAttribute("role", "dialog"); pop.setAttribute("aria-label", "Add to a sheet");
+    const idOf = (sh) => (sh.auto && !ownSheets().includes(sh) ? `auto:${sh.auto}:${sh.key}` : sh.id);
+    const pop = document.createElement("div"); pop.className = "sh-pop sh-add"; pop.setAttribute("role", "dialog"); pop.setAttribute("aria-label", "Add to a sheet");
     pop.innerHTML = `<div class="sh-pop-h">Add ${items.length > 1 ? `${items.length} things` : "it"} to a sheet <span class="he">הוסף לדף</span><button type="button" class="sh-pop-x" aria-label="Close">×</button></div>
-      <div class="sh-pop-l">${list.map((sh) => `<button type="button" data-sid="${sh.id}"${has(sh) ? ' class="in"' : ""}><span dir="auto">${esc(sh.title)}</span><small>${has(sh) ? "✓ on it" : esc(sheetCount(sh))}${sh.auto ? " · automatic, edited" : ""}</small></button>`).join("") || `<p class="sh-pop-e">No sheets yet.</p>`}</div>
+      <input type="search" class="sh-add-q" value="" placeholder="חיפוש · Search the sheets" autocomplete="off" spellcheck="false" aria-label="Search the sheets" dir="auto">
+      <div class="sp-filters sp-compact sh-add-f">
+        <div class="sp-chips" data-f="kind">${[["", "All", "הכל"], ["own", "Yours", "שלך"], ["auto", "Automatic", "אוטומטיים"], ["edited", "✎ Edited", "ערכתי"]].map(([v, en, he]) => `<button type="button" data-v="${v}" class="${F.kind === v ? "on" : ""}">${en} <span class="he">${he}</span></button>`).join("")}</div>
+        <div class="sp-row sp-wrap">
+          <select data-f="parsha" aria-label="Parsha"><option value="">כל הפרשיות</option>${parshaOptions(null, null, true)}</select>
+          <select data-f="chag" aria-label="Festival or fast"><option value="">כל החגים והתעניות</option>${chagOptions()}</select>
+          <select data-f="mef" aria-label="Meforash explained"><option value="">כל המפרשים</option>${mefOptions()}</select>
+          ${tagsSorted("topic").length ? `<select data-f="tp" aria-label="Topic"><option value="">כל הנושאים</option>${themeOptions(null, "topic")}</select>` : ""}
+          ${tagsSorted("method").length ? `<select data-f="th" aria-label="Method"><option value="">כל הדרכים</option>${themeOptions(null, "method")}</select>` : ""}
+          <button type="button" class="sp-clear">Clear</button>
+        </div>
+      </div>
+      <div class="sh-pop-l"></div>
       <form class="sh-pop-n"><input type="text" placeholder="A new sheet’s name" aria-label="A new sheet’s name" dir="auto" enterkeyhint="done"><button type="submit">＋ New</button></form>`;
     document.body.append(pop);
-    const r = anchor.getBoundingClientRect(), w = Math.min(320, innerWidth - 16);
-    pop.style.width = w + "px";
-    if (innerWidth <= 560) pop.classList.add("sheet-bottom");
-    else { pop.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.right - w)) + "px"; const below = r.bottom + 6; pop.style.top = (below + 320 < innerHeight ? below : Math.max(8, r.top - 326)) + "px"; }
+    $$(".sh-add-f select", pop).forEach((x) => setSelVal(x, F[x.dataset.f] || ""));
+    pillFilters($(".sh-add-f", pop));
+    const autos = autoViews();
+    const row = (sh) => {
+      const on = has(sh), name = sh.auto && sh.short ? sh.short[0] : sh.title, he = sh.auto && sh.short ? sh.short[1] : "";
+      return `<button type="button" data-sid="${esc(idOf(sh))}"${on ? ' class="in"' : ""}><span dir="auto">${esc(name)}${he && he !== name ? ` <span class="he">${esc(he)}</span>` : ""}</span><small>${on ? "✓ on it" : esc(sheetCount(sh))}${sh.auto && sh.edited ? " · edited" : ""}</small></button>`;
+    };
+    const group = (en, he, list) => (list.length ? `<div class="sh-add-g"><span>${esc(en)}</span><span class="he">${esc(he)}</span></div>${list.map(row).join("")}` : "");
+    const draw = () => {
+      const own = F.kind === "auto" || F.kind === "edited" ? [] : ownSheets().sort(newest).filter((x) => sheetMatch(x, F));
+      const src = F.kind === "auto" || F.kind === "edited" ? [] : sheets.filter((x) => x.from).sort(newest).filter((x) => sheetMatch(x, F));
+      const au = F.kind === "own" ? [] : autos.filter((x) => (F.kind !== "edited" || x.edited) && sheetMatch(x, F));
+      let h = group("Your sheets", "הדפים שלך", own) + group("Source sheets", "דפי מקורות", src);
+      for (const b of bookOrder().filter((x) => book(x).section === "torah")) h += group(book(b).en, book(b).he, au.filter((x) => x.auto === "parsha" && x.sefer === b));
+      h += group("Haftarot", "הפטרות", au.filter((x) => x.auto === "haft"));
+      for (const sec of INDEX.sections.filter((x) => x.id !== "torah")) h += group(sec.en, sec.he, au.filter((x) => x.auto === "bk" && x.sec === sec.id));
+      for (const [g, en, he] of CHAG_GROUPS) h += group(en, he, au.filter((x) => x.auto === "chag" && x.cg === g));
+      h += group("Meforshim explained", "ביאורים במפרשים", au.filter((x) => x.auto === "mef"));
+      h += group("Hakdamot", "הקדמות", au.filter((x) => x.auto === "intro"));
+      h += group("Your topics", "נושאים", au.filter((x) => x.auto === "theme" && kindOf(x.key) === "topic"));
+      h += group("Sefarim", "ספרים", au.filter((x) => x.auto === "sefer"));
+      $(".sh-pop-l", pop).innerHTML = h || `<p class="sh-pop-e">Nothing matches.</p>`;
+    };
+    draw();
+    const close = () => { pop.remove(); document.removeEventListener("pointerdown", out, true); };
+    const out = (e) => { if (!pop.isConnected) { document.removeEventListener("pointerdown", out, true); return; } if (!pop.contains(e.target) && e.target !== anchor) { close(); eatClick(); } };
+    setTimeout(() => document.addEventListener("pointerdown", out, true), 0);
     const add = (sh) => {
       const r = items.map((x) => sheetAdd(sh, x)), added = r.filter((x) => x !== "there").length;
       if (added) { sh.u = Date.now(); saveSheets(sh); }
       close();
       toast(!added ? `Already on “${sh.title}”` : r.includes("joined") && !r.includes("added") ? `Joined to the pesukim on “${sh.title}”` : r.includes("there") ? `Added to “${sh.title}” — what was already there wasn't added again` : `Added to “${sh.title}”`);
     };
-    const close = () => { pop.remove(); document.removeEventListener("pointerdown", out, true); };
-    const out = (e) => { if (!pop.contains(e.target) && e.target !== anchor) { close(); eatClick(); } };
-    setTimeout(() => document.addEventListener("pointerdown", out, true), 0);
+    const pick = (sid) => {
+      if (!sid.startsWith("auto:")) { const sh = sheets.find((x) => x.id === sid); if (sh) add(sh); return; }
+      const [, kind, ...rest] = sid.split(":"), key = rest.join(":");
+      const a = autoSheets().find((x) => x.auto === kind && x.key === key); if (!a) return;
+      let sh = autoOverride(a);
+      if (!sh) {
+        if (has(a)) { close(); toast(`Already on “${a.title}”`); return; }
+        const now = Date.now(); sh = { id: newId(), auto: a.auto, key: a.key, title: a.title, he: a.he, items: [], t: now, u: now };
+        for (const y of a.items) sheetAdd(sh, y);
+        sheets.push(sh);
+      }
+      add(sh);
+    };
     pop.addEventListener("click", (e) => {
+      e.stopPropagation();
       if (e.target.closest(".sh-pop-x")) { close(); return; }
-      const b = e.target.closest("[data-sid]"); if (b) add(sheets.find((x) => x.id === b.dataset.sid));
+      const chip = e.target.closest(".sp-chips button");
+      if (chip) { F.kind = chip.dataset.v; $$(".sp-chips button", pop).forEach((x) => x.classList.toggle("on", x === chip)); draw(); return; }
+      if (e.target.closest(".sp-clear")) { Object.keys(F).forEach((k) => (F[k] = "")); $(".sh-add-q", pop).value = ""; $$(".sh-add-f select", pop).forEach((x) => { setSelVal(x, ""); x.dispatchEvent(new Event("change", { bubbles: true })); }); $$(".sp-chips button", pop).forEach((x) => x.classList.toggle("on", !x.dataset.v)); draw(); return; }
+      const b = e.target.closest("[data-sid]"); if (b) pick(b.dataset.sid);
     });
+    let t = 0;
+    $(".sh-add-q", pop).addEventListener("input", (e) => { F.q = e.target.value; clearTimeout(t); t = setTimeout(draw, 150); });
+    pop.addEventListener("change", (e) => { if (e.target.matches("select[data-f]")) { F[e.target.dataset.f] = e.target.value; draw(); } });
     $(".sh-pop-n", pop).addEventListener("submit", (e) => { e.preventDefault(); const name = $(".sh-pop-n input", pop).value.trim() || "New sheet"; const sh = makeSheet(name); add(sh); });
-    const first = $(".sh-pop-l button", pop) || $(".sh-pop-n input", pop); if (first && innerWidth > 560) first.focus();
   }
   /* ── a sheet: read it, edit it (cleanly, in place), print it or export it ── */
   let SHEET_EDIT = null;
