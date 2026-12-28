@@ -3167,10 +3167,13 @@ body.home-view.split-tb.split-on #app { padding-bottom: 0 !important; }
 .own, .lf { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
 .own textarea, .lf input, .lf select { font: inherit; font-size: 16px; color: inherit; background: var(--card); border: 1px solid var(--rule); border-radius: 10px; padding: 8px 10px; }
 .own textarea { width: 100%; box-sizing: border-box; resize: vertical; }
-.lf-in { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
-.lf-in .lf-at { flex: 1; min-width: 0; }
+.lf-row { display: flex; gap: 5px; align-items: stretch; }
+.lf-row .lf-in { display: contents; }
+.lf-row select, .lf-row input { flex: 1 1 0; min-width: 0; width: 0; padding: 8px 5px; text-align: start; }
+.lf-row .lf-sf { flex-grow: 1.5; }
+.lf-new[hidden] { display: none; }
 .lf-hits { display: flex; flex-wrap: wrap; gap: 6px; }
-.lf-hits:empty, .lf-in:empty, .lf-is:empty { display: none; }
+.lf-hits:empty, .lf-is:empty { display: none; }
 .lf-hits button, .she-loc { font: inherit; font-size: .85rem; border: 1px solid var(--rule); border-radius: 999px; background: transparent; color: inherit; padding: 4px 12px; cursor: pointer; }
 .lf-is { font-size: .9rem; color: var(--ink-3); direction: rtl; }
 .own-ok { align-self: center; font: inherit; font-weight: 600; background: var(--gold); color: #fff; border: 0; border-radius: 999px; padding: 9px 28px; cursor: pointer; }

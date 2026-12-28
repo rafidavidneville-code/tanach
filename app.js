@@ -1514,17 +1514,18 @@
   let myRabbis = store.get("rabbis", []);                      // (Rabbis you made in Your tags: {id, name, t})
   const saveMyRabbis = () => store.set("rabbis", myRabbis);
   const saveMySf = () => store.set("sefarim", mySf);
-  const sfOf = (id) => { const x = SEFARIM.find((y) => y[0] === id); if (x) return { id, en: x[1], he: x[2], g: x[3] }; const u = mySf.find((y) => y.id === id); return u ? { id, en: u.en || u.he, he: u.he || u.en, g: "u", au: u.au || "" } : null; };
-  const sfAll = () => SEFARIM.map(([id, en, he, g]) => ({ id, en, he, g })).concat(mySf.map((u) => ({ id: u.id, en: u.en || u.he, he: u.he || u.en, g: "u", au: u.au || "" })));
+  const sfOf = (id) => { const x = SEFARIM.find((y) => y[0] === id); if (x) return { id, en: x[1], he: x[2], g: x[3] }; const u = mySf.find((y) => y.id === id); return u ? { id, en: u.en || u.he, he: u.he || u.en, g: u.g || "u", au: u.au || "" } : null; };
+  const sfAll = () => SEFARIM.map(([id, en, he, g]) => ({ id, en, he, g })).concat(mySf.map((u) => ({ id: u.id, en: u.en || u.he, he: u.he || u.en, g: u.g || "u", au: u.au || "" })));
   const dvSf = (d) => ((d.on || {}).sf || []).map((x) => (typeof x === "string" ? { id: x } : x)).filter((x) => x && sfOf(x.id));
   const sfLabel = (x) => { const f = sfOf(x.id); return f ? [f.en + (x.at ? ` ${x.at}` : "") + (f.au ? ` — ${f.au}` : ""), f.he + (x.at ? ` ${x.at}` : "") + (f.au ? ` — ${f.au}` : "")] : ["", ""]; };
   // a sefer you add yourself: its name as you typed it (Hebrew or English) — the same name again is the same sefer
-  function sfFor(name) {
+  function sfFor(name, g) {
     name = (name || "").replace(/\s+/g, " ").trim(); if (!name) return null;
     const he = HE_CHAR.test(name), key = sfKey(name);
-    const have = sfAll().find((f) => sfKey(f.he) === key || sfKey(f.en) === key); if (have) return have.id;
+    const have = sfAll().find((f) => (!g || g === "u" || f.g === g || f.g === "u") && (sfKey(f.he) === key || sfKey(f.en) === key));
+    if (have) { const u = mySf.find((y) => y.id === have.id); if (u && g && g !== "u" && !u.g) { u.g = g; saveMySf(); } return have.id; }
     const id = "u" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
-    mySf.push({ id, he: he ? name : "", en: he ? "" : name, t: Date.now() }); saveMySf();
+    mySf.push(Object.assign({ id, he: he ? name : "", en: he ? "" : name, t: Date.now() }, g && g !== "u" ? { g } : {})); saveMySf();
     return id;
   }
   // matching what you type: Hebrew without nikkud, geresh or gershayim; English as spelt either way (Berachos / Berakhot)
@@ -3189,7 +3190,7 @@
         else {
           const box = ownPanel("Where it’s from"); box.innerHTML = `<div class="own"><div class="own-loc"></div><button type="button" class="own-ok">Save</button></div>`;
           const loc = locForm($(".own-loc", box), x.loc);
-          $(".own-ok", box).addEventListener("click", (ev) => { ev.stopPropagation(); const w = loc.get(); if (w) x.loc = w; else delete x.loc; save(); draw(); });
+          $(".own-ok", box).addEventListener("click", (ev) => { ev.stopPropagation(); const w = loc.take(); if (w) x.loc = w; else delete x.loc; save(); draw(); });
         }
         return;
       }
@@ -7446,27 +7447,45 @@ ${d.text.slice(0, 16000)}`;
     return x.at ? [`${e} ${x.at}`, `${h} ${x.at}`] : [e, h];
   };
   const oPick = (x) => { const o = { k: "o" }; for (const f of ["sf", "name", "daf", "am", "at", "he", "en"]) if (x[f]) o[f] = x[f]; return o; };
-  // where it's from: type a sefer's name (and where in it), or anything else; a masechet gets its daf and amud to choose
+  /* where it's from (the owner, 28 Dec 2026: "they should be on the same line, everything should be addable from a
+     dropdown or you can add your own source which should then be saved (also as a tag) in whichever category you
+     select"): on one line — the kind, the sefer, then where in it (a masechet: daf and amud); or type it above, and it
+     is found. "＋ חדש" adds your own to the kind chosen: it is a sefer of yours from then on, and a tag like the rest */
   function locForm(box, init) {
-    const st = Object.assign({ sf: null, at: "", daf: 2, am: "a" }, init || {});
-    box.innerHTML = `<div class="lf"><input type="search" class="lf-q" dir="auto" autocomplete="off" aria-label="Where it is from" placeholder="Where it’s from — ברכות ה. · Berakhot 5a · any sefer">
-      <div class="lf-hits"></div><div class="lf-in"></div><div class="lf-is" aria-live="polite"></div></div>`;
-    const q = $(".lf-q", box), hits = $(".lf-hits", box), inn = $(".lf-in", box), is = $(".lf-is", box);
-    q.value = st.sf ? oName(st)[1] : st.name || "";
-    const gem = () => /^b-/.test(st.sf || "");
+    const st = Object.assign({ sf: null, at: "", daf: 2, am: "a", name: "" }, init || {});
+    const had = st.sf && sfOf(st.sf);
+    st.g = had ? had.g : st.name ? "u" : ""; st.add = !had && !!st.name;
+    box.innerHTML = `<div class="lf"><input type="search" class="lf-q" dir="auto" autocomplete="off" aria-label="Search for where it is from" placeholder="חיפוש · Search">
+      <div class="lf-hits"></div><div class="lf-row" dir="rtl"><select class="lf-g" aria-label="Kind of sefer"></select><select class="lf-sf" aria-label="Sefer"></select><span class="lf-in"></span></div>
+      <input type="text" class="lf-new" dir="auto" placeholder="שם המקור · its name" aria-label="Its name" hidden><div class="lf-is" aria-live="polite"></div></div>`;
+    const q = $(".lf-q", box), hits = $(".lf-hits", box), gs = $(".lf-g", box), fs = $(".lf-sf", box), inn = $(".lf-in", box), nw = $(".lf-new", box), is = $(".lf-is", box);
+    const gem = () => (st.sf ? /^b-/.test(st.sf) || mySf.some((u) => u.id === st.sf && u.g === "b") : st.add && st.g === "b");
     const get = () => {
-      if (st.sf) return gem() ? { sf: st.sf, daf: st.daf, am: st.am } : st.at ? { sf: st.sf, at: st.at.trim() } : { sf: st.sf };
-      const name = q.value.replace(/\s+/g, " ").trim(); return name ? { name } : null;
+      const name = st.add ? st.name.replace(/\s+/g, " ").trim() : "";
+      if (!st.sf && !name) return null;
+      const o = st.sf ? { sf: st.sf } : { name };
+      if (gem()) Object.assign(o, { daf: st.daf, am: st.am }); else if (st.at.trim()) o.at = st.at.trim();
+      return o;
     };
     const said = () => { const v = get(); is.textContent = v ? oLoc(v)[1] : ""; };
+    const drawSel = () => {
+      gs.innerHTML = `<option value="">סוג…</option>` + SF_GROUPS.map(([g, , he]) => `<option value="${g}">${esc(he)}</option>`).join("");
+      gs.value = st.g;
+      const list = st.g ? sfAll().filter((f) => f.g === st.g) : [];
+      const short = (he) => (st.g === "b" ? he.replace(/^גמרא /, "") : st.g === "m" ? he.replace(/^משנה /, "") : he);
+      fs.innerHTML = `<option value="">ספר…</option>` + list.map((f) => `<option value="${f.id}">${esc(short(f.he))}</option>`).join("") + `<option value="+">＋ חדש…</option>`;
+      fs.value = st.add ? "+" : st.sf || "";
+      nw.hidden = !st.add; if (nw.value !== st.name) nw.value = st.name;
+    };
     const drawIn = () => {
-      if (!st.sf) inn.innerHTML = "";
+      if (!st.sf && !st.add) inn.innerHTML = "";
       else if (gem()) {
-        inn.innerHTML = `<label>דף <select class="lf-daf">${Array.from({ length: 175 }, (_, i) => `<option value="${i + 2}">${plainGem(i + 2)} (${i + 2})</option>`).join("")}</select></label><label>עמוד <select class="lf-am"><option value="a">א׳ (a)</option><option value="b">ב׳ (b)</option></select></label>`;
+        inn.innerHTML = `<select class="lf-daf" aria-label="Daf">${Array.from({ length: 175 }, (_, i) => `<option value="${i + 2}">דף ${plainGem(i + 2)}</option>`).join("")}</select><select class="lf-am" aria-label="Amud"><option value="a">ע״א</option><option value="b">ע״ב</option></select>`;
         $(".lf-daf", inn).value = st.daf; $(".lf-am", inn).value = st.am;
-      } else inn.innerHTML = `<input type="text" class="lf-at" dir="auto" placeholder="Where in it — perek, siman, page" value="${esc(st.at || "")}" aria-label="Where in it">`;
+      } else inn.innerHTML = `<input type="text" class="lf-at" dir="auto" placeholder="פרק · סימן · דף" value="${esc(st.at || "")}" aria-label="Where in it">`;
       said();
     };
+    const draw = () => { drawSel(); drawIn(); };
     const setAt = (t) => {
       t = (t || "").trim(); if (!t) return;
       let m;
@@ -7474,21 +7493,35 @@ ${d.text.slice(0, 16000)}`;
       else if (gem() && (m = /^([א-ת]{1,3}["'׳״]?[א-ת]?)\s*([.:])?$/.exec(t)) && numOf(m[1].replace(/["'׳״]/g, ""))) { st.daf = numOf(m[1].replace(/["'׳״]/g, "")); st.am = m[2] === ":" ? "b" : "a"; }
       else st.at = t;
     };
+    const choose = (id, at) => { st.picked = false; st.sf = id; st.g = sfOf(id).g; st.add = false; st.name = ""; st.at = ""; setAt(at); };
     q.addEventListener("input", () => {
       const v = q.value.trim(), r = v ? sfSearch(v, 6) : [], top = r[0];
-      if (top && top.best >= 3.8) { st.sf = top.f.id; st.at = ""; setAt(top.at); }
-      else st.sf = null;
+      if (top && top.best >= 3.8) choose(top.f.id, top.at);
+      else { st.sf = null; st.add = !!v; st.name = v; if (!st.picked) st.g = v ? "u" : ""; }
       hits.innerHTML = r.filter((x) => x.f.id !== st.sf).map((x) => `<button type="button" data-sf="${x.f.id}">${esc(x.f.he)}</button>`).join("");
-      drawIn();
+      draw();
     });
     hits.addEventListener("click", (e) => {
       const b = e.target.closest("[data-sf]"); if (!b) return; e.stopPropagation();
-      st.sf = b.dataset.sf; st.at = ""; q.value = oName(st)[1]; hits.innerHTML = ""; drawIn();
+      choose(b.dataset.sf, ""); q.value = ""; hits.innerHTML = ""; draw();
     });
+    gs.addEventListener("change", () => { st.g = gs.value; st.picked = true; st.sf = null; st.at = ""; draw(); });
+    fs.addEventListener("change", () => {
+      const v = fs.value; hits.innerHTML = ""; q.value = "";
+      if (v === "+") { st.sf = null; st.add = true; st.at = ""; draw(); nw.focus(); return; }
+      st.add = false; st.name = ""; st.sf = v || null; st.at = ""; draw();
+    });
+    nw.addEventListener("input", () => { st.name = nw.value; said(); });
     inn.addEventListener("input", (e) => { if (e.target.matches(".lf-at")) { st.at = e.target.value; said(); } });
     inn.addEventListener("change", (e) => { if (e.target.matches(".lf-daf")) st.daf = +e.target.value; if (e.target.matches(".lf-am")) st.am = e.target.value; said(); });
-    drawIn();
-    return { get, focus: () => q.focus() };
+    draw();
+    // taken: one of your own is saved as a sefer of yours, under the kind chosen
+    const take = () => {
+      const v = get(); if (!v || !v.name) return v;
+      const id = sfFor(v.name, st.g); if (!id) return v;
+      delete v.name; return Object.assign({ sf: id }, v);
+    };
+    return { get, take, focus: () => q.focus() };
   }
   // the place, its words if you like, and the button
   function ownForm(box, init, okLabel, onOk, hint) {
@@ -7500,7 +7533,7 @@ ${d.text.slice(0, 16000)}`;
     const loc = locForm($(".own-loc", box), init);
     $(".own-ok", box).addEventListener("click", (e) => {
       e.stopPropagation();
-      const w = loc.get(); if (!w) { toast("Say where it’s from first"); loc.focus(); return; }
+      const w = loc.take(); if (!w) { toast("Say where it’s from first"); loc.focus(); return; }
       onOk(oPick(Object.assign({}, w, { he: $(".own-he", box).value.trim(), en: $(".own-en", box).value.trim() })));
     });
     return loc;
