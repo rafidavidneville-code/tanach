@@ -13909,7 +13909,8 @@ ${d.text.slice(0, 16000)}`;
      the page) slid with it, showing the dvar Torah behind — it is held to what is seen (the owner, 24 Dec 2026) */
   function splitKb() {
     const el = SPLIT.el, vv = window.visualViewport; if (!el || !vv) return;
-    const up = SPLIT.on && !el.hidden && window.innerHeight - vv.height > 120 && vv.scale < 1.05;
+    // (only for typing in the pane itself: scrolling the page beside, keyboard up, leaves the pane be)
+    const up = SPLIT.on && !el.hidden && document.activeElement === SPLIT.frame && window.innerHeight - vv.height > 120 && vv.scale < 1.05;
     const bottom = up ? `${Math.max(0, Math.round(window.innerHeight - vv.offsetTop - vv.height))}px` : "";
     const side = !document.body.classList.contains("split-tb") || el.classList.contains("full");
     const bar = el.classList.contains("full") ? 0 : parseFloat(getComputedStyle(el).getPropertyValue("--topbar-h")) || 0;
@@ -13918,6 +13919,18 @@ ${d.text.slice(0, 16000)}`;
     if (el.style.top !== top) el.style.top = top;
     el.style.maxHeight = up && !side ? `${Math.round(vv.height)}px` : "";
   }
+  /* the pane never moves but by your own finger in it (the owner, 28 Dec 2026: "Sometimes scrolling dt will scroll
+     split screen a little bit, prevent this absolutely"): the iPad's bars coming and going as you scroll the page beside
+     change the pane's height — its words stay exactly where they were */
+  if (PANE) {
+    let w = innerWidth, y = window.scrollY;
+    window.addEventListener("scroll", () => { y = window.scrollY; }, { passive: true });
+    window.addEventListener("resize", () => {
+      if (!PG && innerWidth === w && innerHeight >= 80 && window.scrollY !== y) window.scrollTo({ top: y, behavior: "instant" });
+      w = innerWidth; y = window.scrollY;
+    });
+  }
+  if (!PANE) { window.addEventListener("focus", () => setTimeout(splitKb, 0)); window.addEventListener("blur", () => setTimeout(splitKb, 0)); }
   if (!PANE && window.visualViewport) { window.visualViewport.addEventListener("resize", splitKb); window.visualViewport.addEventListener("scroll", splitKb); }
   function splitHost() {
     if (SPLIT.el) return SPLIT.el;
