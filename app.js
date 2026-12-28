@@ -1976,10 +1976,19 @@
     israel: "yisrael", yisrael: "yisrael", yisroel: "yisrael", pharaoh: "paroh", paroh: "paroh", esau: "esav", esav: "esav", laban: "lavan", lavan: "lavan", rebecca: "rivkah", rivkah: "rivkah",
     rachel: "rachel", leah: "leah", sarah: "sarah", judah: "yehudah", yehudah: "yehudah", noah: "noach", noach: "noach", eve: "chavah", chavah: "chavah", canaan: "kenaan", kenaan: "kenaan" };
   const enQWords = (t) => t.toLowerCase().replace(/<[^>]+>/g, " ").replace(/g-d/g, "gd").replace(/[’']/g, "").replace(/[^a-z]+/g, " ").trim().split(" ").filter(Boolean).map((w) => EN_SAME[w] || w);
+  const STALE = new Error("the words have changed");
   async function findSources(text0, opt = {}) {
     // read with direction marks and soft hyphens as spaces and a maqaf as a dash (the same length: offsets hold)
     const text = text0.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069\u00ad\u00a0]/g, " ").replace(/[\u05be\u2010\u2011]/g, "-");
     const keep = opt.keep || [], rejected = opt.rejected || new Set();
+    // (the looking is done in slices, with a breath between them for your typing — and given up if the words have
+    //  changed meanwhile, as it'll be done again: the owner, 28 Dec 2026: "Quite laggy to type fix")
+    let slice = performance.now();
+    const breathe = async () => {
+      if (performance.now() - slice < 12) return;
+      await new Promise((r) => setTimeout(r, 0)); slice = performance.now();
+      if (opt.stale && opt.stale()) throw STALE;
+    };
     const found = [];                                  // {k: "p"|"c", s, c, v, cid, i, a, b}
     const qspans = [];                                 // a pasuk's words quoted beside its linked reference: red, not linked
     const HE = await fetchJSON("data/search/he.json").catch(() => null);
@@ -2076,7 +2085,7 @@
       const tri = new Map();
       for (let i = 0; i + 2 < T.length; i++) { if (!usable(T[i]) || !usable(T[i + 1]) || !usable(T[i + 2])) continue; const k = `${TS[i]} ${TS[i + 1]} ${TS[i + 2]}`; (tri.get(k) || tri.set(k, []).get(k)).push(i); }
       const cands = [];
-      for (const [s, chs] of Object.entries(HE)) chs.forEach((vs, ci) => vs.forEach((txt, vi) => {
+      for (const [s, chs] of Object.entries(HE)) for (let ci = 0; ci < chs.length; ci++) { await breathe(); chs[ci].forEach((txt, vi) => {
         if (!txt) return;
         const W = txt.split(" "), WS = HS[s][ci][vi];
         for (let j = 0; j + 2 < W.length; j++) {
@@ -2087,7 +2096,7 @@
             cands.push({ s, c: ci + 1, v: vi + 1, i, j, n, W, letters: T.slice(i, i + n).reduce((t, x) => t + x.w.length, 0), whole: n === W.length });
           }
         }
-      }));
+      }); }
       const refSefarim = new Set(found.map((f) => f.s).concat(ctxS ? [ctxS] : [], ctxP.map((p) => p.range[0]))), refPesukim = new Set(found.filter((f) => f.v).flatMap((f) => [`${f.s}:${f.c}:${f.v}`, ...(f.more || []).map(([s, c, v]) => `${s}:${c}:${v}`)]));
       const byStart = new Map();
       for (const x of cands) { if (x.letters < 9) continue; const k = `${x.i}:${x.n}`; (byStart.get(k) || byStart.set(k, []).get(k)).push(x); }
@@ -2124,17 +2133,21 @@
     };
     const inPesukim = (s, c, v, run) => { const q = " " + run.split(" ").map(SKEL).join(" ") + " "; for (let dv = -1; dv <= 1; dv++) if ((" " + pasukSk(s, c, v + dv).join(" ") + " ").includes(q)) return true; return false; };
     const firstAt = (from) => { let lo = 0, hi = T.length; while (lo < hi) { const md = (lo + hi) >> 1; if (T[md].a < from) lo = md + 1; else hi = md; } return lo; };
+    const posOf = new Map();                              // each word of the dvar Torah → where it stands
+    T.forEach((t, i) => { if (usable(t)) (posOf.get(t.w) || posOf.set(t.w, []).get(t.w)).push(i); });
     const quoteIn = (toks, from, to, s, c, v, min) => {
       let best = null;
-      if (!toks.length) return null;
-      const tset = new Set(toks);
-      for (let i = firstAt(from); i < T.length && T[i].a <= to; i++) {
-        if (!usable(T[i]) || taken[i] || !tset.has(T[i].w)) continue;
-        for (let j = 0; j < toks.length; j++) {
-          if (toks[j] !== T[i].w) continue;
+      if (toks.length < min) return null;
+      const lo = firstAt(from);
+      for (let j = 0; j + min <= toks.length; j++) {
+        const at1 = posOf.get(toks[j]); if (!at1) continue;
+        for (const i of at1) {
+          if (i < lo || taken[i]) continue;
+          if (T[i].a > to) break;
           let n = 1; while (i + n < T.length && j + n < toks.length && !taken[i + n] && sameWord(T[i + n].w, toks[j + n])) n++;
-          const letters = T.slice(i, i + n).reduce((t, x) => t + x.w.length, 0);
-          if (n >= min && letters >= 9 && (!best || n > best.n) && !inPesukim(s, c, v, T.slice(i, i + n).map((x) => x.w).join(" "))) best = { i, j, n };
+          if (n < min || (best && (n < best.n || (n === best.n && i >= best.i)))) continue;
+          let letters = 0; for (let t = i; t < i + n; t++) letters += T[t].w.length;
+          if (letters >= 9 && !inPesukim(s, c, v, T.slice(i, i + n).map((x) => x.w).join(" "))) best = { i, j, n };
         }
       }
       return best;
@@ -2144,6 +2157,7 @@
       if (!COMMENTARIES.some((cm) => cm.id === cid)) continue;
       re.lastIndex = 0;
       while ((m = re.exec(text))) {
+        await breathe();
         const at0 = m.index, at1 = at0 + m[0].length;
         if (/[A-Za-z]/.test(m[0]) || !mefWhole(text, at0, at1)) continue;   // (never English; only a whole word — not the רשי in מפרשים)
         const para0 = text.lastIndexOf("\n\n", at0) + 1, para1 = (text.indexOf("\n\n", at0) + 1 || text.length + 1) - 1;
@@ -2172,6 +2186,7 @@
     // quoted comments on the pesukim it speaks of, even unnamed (four or more of the comment's own words)
     for (const p of pes) for (const cm of COMMENTARIES) {
       if (!avail(cm.id, p.s)) continue;
+      await breathe();
       bodyTokens(cm.id, p.s, p.c, p.v).forEach((toks, i) => {
         const q = quoteIn(toks, 0, text.length, p.s, p.c, p.v, 4);
         if (!q) return;
@@ -5710,8 +5725,9 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       if (!live.text.trim()) { src = []; mentions = []; status.textContent = ""; showFound(); return; }
       status.textContent = "Finding the sources…";
       const keep = relocate(src.filter((x) => x.m), live.text);
-      let r; try { r = await findSources(live.text, { keep, rejected, s: sef.value || null, ps: ptags }); } catch (e) { r = { src: keep, mentions: [] }; }
-      if (my !== busy) return;
+      const was = edits;
+      let r; try { r = await findSources(live.text, { keep, rejected, s: sef.value || null, ps: ptags, stale: () => my !== busy || was !== edits || !ed.isConnected }); } catch (e) { if (e === STALE) return; r = { src: keep, mentions: [] }; }
+      if (my !== busy || was !== edits) return;
       live = richText(ed); src = relocate(r.src, live.text); mentions = r.mentions.filter((x) => live.text.slice(x.a, x.b) === x.q); qspans = relocate(r.quotes || [], live.text);
       dirty = false; status.textContent = src.length ? `${new Set(src.map(srcKey)).size} source${new Set(src.map(srcKey)).size === 1 ? "" : "s"} linked` + (mentions.length ? ` · ${mentions.length} to link` : "") : mentions.length ? `${mentions.length} to link` : "No sources found yet";
       showFound();
@@ -5723,15 +5739,15 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     /* after a change: the sources' places, directions and marks put right (at once when the page made the change; a
        moment after the last key while you type — the owner, 13 Dec 2026: "the edit page is very laggy"), sources looked
        for again after a pause, a step for undo, and saved (autoSoon) */
-    let lightT = 0;
+    let lightT = 0, edits = 0;
     const settle = () => {
       clearTimeout(lightT); lightT = 0; if (!ed.isConnected) return;
       fixIsoDirs(ed); upd();
       live = richText(ed); src = relocate(src, live.text); mentions = relocate(mentions, live.text); qspans = relocate(qspans, live.text); paint();
     };
     const fresh = () => { if (lightT) settle(); else live = richText(ed); };
-    const changed = () => { dirty = true; clearTimeout(timer); timer = setTimeout(detect, 1400); settle(); commitSoon(); autoSoon(); };
-    const typed = () => { dirty = true; clearTimeout(timer); timer = setTimeout(detect, 1400); clearTimeout(lightT); lightT = setTimeout(settle, 160); commitSoon(); autoSoon(); };
+    const changed = () => { edits++; dirty = true; clearTimeout(timer); timer = setTimeout(detect, 1400); settle(); commitSoon(); autoSoon(); };
+    const typed = () => { edits++; dirty = true; clearTimeout(timer); timer = setTimeout(detect, 1400); clearTimeout(lightT); lightT = setTimeout(settle, 160); commitSoon(); autoSoon(); };
     /* back and forward (undo / redo): the editor keeps its own history — the browser's can't follow the changes the page
        makes itself (transliterations, a file, lines split) — a step per pause in typing, per button, per paste */
     let hist = [], fut = [], curSnap = null, histT = 0, lastRange = null, toolAt = 0;
@@ -7277,8 +7293,10 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     ed.addEventListener("input", () => {
       const sl = getSelection(); if (!sl.rangeCount) return;
       const b = blockOf(sl.anchorNode); if (!b || b === ed) return;
+      const way = () => `${b.getAttribute("dir")}|${b.getAttribute("data-iso")}|${b.className}`, was = way();
       if (!b.hasAttribute("dir")) b.setAttribute("dir", "auto");
       if (b.getAttribute("dir") === "auto" || b.hasAttribute("data-iso")) setLineDir(b, b.textContent);
+      if (way() === was) return;
       // (the next lines, if they lean on this one: an English line above them, or not any more)
       let n = b.nextElementSibling, k = 0;
       while (n && k++ < 60 && n.tagName === "DIV" && !n.getAttribute("class") && n.hasAttribute("data-iso") && /\S/.test(n.textContent)) { setLineDir(n, n.textContent); n = n.nextElementSibling; }
