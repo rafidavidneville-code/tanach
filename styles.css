@@ -3154,3 +3154,11 @@ body.home-view.split-tb.split-on #app { padding-bottom: 0 !important; }
 .sh-from { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 14px; margin: 0 0 14px; }
 .sh-enl { display: inline-flex; align-items: center; gap: 6px; font-size: .9rem; cursor: pointer; }
 .sh-resrc { border: 0; background: none; font: inherit; font-size: .9rem; color: var(--accent); cursor: pointer; }
+
+/* linking or adding from the pop up (27 Dec 2026) */
+.cmp-actbar { flex: none; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 0 2px; }
+.cmp-acthint { font-size: .78rem; color: var(--ink-3); text-align: center; }
+.cmp-actrow { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.cmp-actbar button { font: inherit; border: 1px solid var(--rule); border-radius: 999px; background: transparent; color: inherit; padding: 8px 16px; cursor: pointer; }
+.cmp-actbar .cmp-act { background: var(--gold); border-color: var(--gold); color: #fff; font-weight: 600; min-width: 140px; }
+::highlight(addpick) { background-color: color-mix(in srgb, var(--gold) 45%, transparent); }
