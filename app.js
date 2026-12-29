@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "6900a9bbfb96";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "7e65f0915e90";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -1730,10 +1730,12 @@
        as a hakdama, or on a meforash's hakdama: one of its sources) */
     if (F.haft && !dvPtags(on).some(ptagH)) return false;
     if (F.src && !srcSheetOf(d.id)) return false;
+    if (F.ver && !dvVers(d).length) return false;             // (the owner, 29 Dec 2026: "Add filter for divrei Torah with alternate versions")
     if ((F.hak || F.intro) && !dvHak(d)) return false;
     return true;
   }
   const dvHak = (d) => !!((d.on || {}).intro || (d.src || []).some((x) => x.k === "i"));
+  const dvVers = (d) => d.vers || [], verName = (v) => `“${v.stitle || "A sheet"}” version`;
   // (words that find them by searching too)
   function dvKindWords(d) {
     const on = d.on || {}, w = [];
@@ -1741,6 +1743,7 @@
     if (hs.length) w.push("haftarah haftarot haftara haftoros הפטרה הפטרות", ...hs.map((t) => { const p = ptagP(t); return p ? `הפטרת ${p.he} haftarah of ${p.en}` : ""; }));
     const is = (d.src || []).filter((x) => x.k === "i");
     if (is.length || on.intro) w.push("hakdama hakdamah hakdamot introduction intro הקדמה הקדמות", ...is.map((x) => { const m = commMeta(x.cid); return m ? `${m.en} ${m.he}` : ""; }));
+    if (dvVers(d).length) w.push("version versions נוסח נוסחאות", ...dvVers(d).map((v) => v.stitle || ""));
     return w.join(" ");
   }
   // (dropdowns are in Hebrew where there is Hebrew — the owner, 11 Dec 2026: "if there's a choice between Hebrew and
@@ -3087,7 +3090,7 @@
   // (under the title, on the dvar Torah and on its source sheet: the dvar Torah, its versions, its source sheet)
   function dvVersHTML(d0, on) {
     const sh = srcSheetOf(d0.id), opt = (v, t) => `<option value="${esc(v)}"${on === v ? " selected" : ""}>${esc(t)}</option>`;
-    return `<label><span class="dvv-l">Version <span class="he">נוסח</span></span><select class="dvar-ver" aria-label="Which version">${opt("", "המקור · The dvar Torah itself")}${(d0.vers || []).map((v) => opt(v.id, `“${v.stitle || "A sheet"}” version`)).join("")}${opt("__sheet", sh ? "דף מקורות · Source sheet" : "＋ דף מקורות · Make a source sheet")}</select></label>`;
+    return `<label><span class="dvv-l">Version <span class="he">נוסח</span></span><select class="dvar-ver" aria-label="Which version">${opt("", "המקור · The dvar Torah itself")}${(d0.vers || []).map((v) => opt(v.id, verName(v))).join("")}${opt("__sheet", sh ? "דף מקורות · Source sheet" : "＋ דף מקורות · Make a source sheet")}</select></label>`;
   }
   async function openSrcSheet(d0, d) {
     let sh = srcSheetOf(d0.id);
@@ -3193,8 +3196,8 @@
   }
   /* ── a sheet: read it, edit it (cleanly, in place), print it or export it ── */
   let SHEET_EDIT = null;
-  const SHEET_DF = { q: "", sec: "", sefer: "", sf: "", parsha: "", c: "", v: "", rabbi: "", th: "", chag: "", mef: "", intro: "", haft: "", hak: "" };
-  const LINK_DF = { q: "", sec: "", sefer: "", sf: "", parsha: "", c: "", v: "", rabbi: "", th: "", chag: "", mef: "", intro: "", haft: "", hak: "" };   // (linking to a dvar Torah)   // (the filters of "＋ Dvar Torah", kept while you're here)
+  const SHEET_DF = { q: "", sec: "", sefer: "", sf: "", parsha: "", c: "", v: "", rabbi: "", th: "", chag: "", mef: "", intro: "", haft: "", hak: "", ver: "" };
+  const LINK_DF = { q: "", sec: "", sefer: "", sf: "", parsha: "", c: "", v: "", rabbi: "", th: "", chag: "", mef: "", intro: "", haft: "", hak: "", ver: "" };   // (linking to a dvar Torah)   // (the filters of "＋ Dvar Torah", kept while you're here)
   // a pasuk's or a comment's HTML kept to bold, italic and underline (no footnotes, links or classes)
   function inlineOnly(h) {
     const t = richHolder(h || "");
@@ -4853,33 +4856,34 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     if (!root.dataset.pills) { root.dataset.pills = "1"; root.addEventListener("change", sync); }
     sync();
   }
-  const DT_F = { q: "", sec: "", sefer: "", sf: "", parsha: "", c: "", v: "", rabbi: "", th: "", tp: "", chag: "", mef: "", intro: "", haft: "", hak: "" };
+  const DT_F = { q: "", sec: "", sefer: "", sf: "", parsha: "", c: "", v: "", rabbi: "", th: "", tp: "", chag: "", mef: "", intro: "", haft: "", hak: "", ver: "" };
   /* the Divrei Torah page and its Sheets beside it (#divrei-torah, #sheets) */
   const dtSub = (on) => `<nav class="dt-sub" aria-label="Divrei Torah and sheets"><a href="#divrei-torah" class="${on === "dt" ? "on" : ""}">Divrei Torah <span class="he">דברי תורה</span></a><a href="#sheets" class="${on === "sh" ? "on" : ""}">Sheets <span class="he">דפי מקורות</span></a></nav>`;
   // a dvar Torah's card (with ＋ to put it on a sheet)
-  function dvCardHTML(d, srcSh) {
-    const [oe, oh] = onLabel(d.on), n = new Set((d.src || []).map(srcKey)).size;
+  // (vers: with its other versions under it, each to open)
+  function dvCardHTML(d, srcSh, vers) {
+    const [oe, oh] = onLabel(d.on), n = new Set((d.src || []).map(srcKey)).size, vs = dvVers(d);
     const tags = [...dvTopics(d).map((id) => `<span class="dc-tag dc-th dc-tp" dir="auto">${esc(themeOf(id).name)}</span>`), ...dvMethods(d).map((id) => `<span class="dc-tag dc-th" dir="auto">${esc(themeOf(id).name)}</span>`), ...dvMef(d).map((id) => { const m = mefOf(id); return m ? `<span class="dc-tag">${esc(m[1])} · <span class="he">${esc(m[2])}</span></span>` : ""; }), (d.on || {}).intro ? `<span class="dc-tag">Hakdama · <span class="he">הקדמה</span></span>` : "", atTagsHTML(d)].join("");
     const sum = d.summary && d.summary.text ? d.summary.text : (d.text || "").slice(0, 260);
-    return `<div class="dcard-w"><a class="dcard" href="${srcSh && srcSh.id ? `#sheet-${srcSh.id}` : `#dvar-${d.id}`}">
+    return `<div class="dcard-w${vers && vs.length ? " dc-wv" : ""}"><a class="dcard" href="${srcSh && srcSh.id ? `#sheet-${srcSh.id}` : `#dvar-${d.id}`}">
         <div class="dc-title" dir="auto">${esc(dvTitle(d))}</div>
         ${dvRabbisOf(d).length || oe ? `<div class="dc-on">${dvRabbisOf(d).map((r) => `<span class="dc-rabbi" dir="auto">${esc(r)}</span>`).join("")}${oe ? `<span class="en">${esc(oe)}</span><span class="he">${esc(oh)}</span>` : ""}</div>` : ""}
         ${tags ? `<div class="dc-tags">${tags}</div>` : ""}
-        <div class="dc-date">${esc(dvarDate(d.u || d.t))} · ${n} source${n === 1 ? "" : "s"}</div>
+        <div class="dc-date">${esc(dvarDate(d.u || d.t))} · ${n} source${n === 1 ? "" : "s"}${vs.length ? ` · ${vs.length} other version${vs.length === 1 ? "" : "s"}` : ""}</div>
         ${d.summary && d.summary.text ? `<div class="dc-text" dir="${lineDir(sum)}">${esc(sum)}</div>` : `<div class="dc-text dv-prev">${dvPreviewHTML(d, 240)}</div>`}
-      </a><button type="button" class="dc-add" data-sheet-dt="${d.id}" aria-label="Add “${esc(dvTitle(d))}” to a sheet" title="Add to a sheet">＋</button></div>`;
+      </a>${vers && vs.length ? `<div class="dc-vers">${vs.map((v) => `<a href="#dvar-${d.id}~${v.id}" dir="auto">${esc(verName(v))}</a>`).join("")}</div>` : ""}<button type="button" class="dc-add" data-sheet-dt="${d.id}" aria-label="Add “${esc(dvTitle(d))}” to a sheet" title="Add to a sheet">＋</button></div>`;
   }
   const dvRabbis = () => [...new Set(divrei.flatMap((d) => dvRabbisOf(d).map((r) => r.trim())).concat(myRabbis.map((x) => x.name)).filter(Boolean))].sort((a, b) => (a === YOU) - (b === YOU) || a.localeCompare(b));
   /* the divrei Torah filters — the Divrei Torah page's, and a sheet's "＋ Dvar Torah" (the owner, 12 Dec 2026: "when
      adding divrei Torah to sheet include regular divrei Torah search stuff eg tags") */
   function dvFiltersHTML(F, all, nums = true, srcTog = false) {
-    const nSrc = srcTog ? all.filter((d) => srcSheetOf(d.id)).length : 0;
+    const nSrc = srcTog ? all.filter((d) => srcSheetOf(d.id)).length : 0, nVer = all.filter((d) => dvVers(d).length).length;
     const cnt = (fn) => (x) => all.filter((d) => fn(d, x)).length, rabbis = dvRabbis(), nHaft = all.filter((d) => dvPtags(d.on).some(ptagH)).length, nHak = all.filter(dvHak).length, nSf = all.filter((d) => dvSf(d).length).length;
     const sfo = nSf ? sfOptions(cnt((d, id) => dvSf(d).some((x) => x.id === id))) : "";
     const ropts = `<option value="">כל הרבנים</option>` + rabbis.map((v) => `<option value="${esc(v)}">${esc(v)} (${all.filter((d) => dvRabbisOf(d).includes(v)).length})</option>`).join("");
     const topts = themeOptions(cnt((d, id) => dvThemes(d).includes(id)), "method"), popts = themeOptions(cnt((d, id) => dvThemes(d).includes(id)), "topic");
     return `<div class="sp-filters sp-compact" data-multi>
-          <div class="sp-chips" data-f="sec">${[["", "All"], ...INDEX.sections.map((s) => [s.id, s.en, s.he])].map(([v, en, he]) => `<button type="button" data-v="${v}" class="${F.sec === v ? "on" : ""}">${esc(en)}${he ? ` <span class="he">${esc(he)}</span>` : ""}</button>`).join("")}${nSf ? `<button type="button" data-v="sf" class="${F.sec === "sf" ? "on" : ""}" title="On a sefer beyond Tanach — Gemara, Mishnah, Midrash, Rambam …">Beyond Tanach <span class="he">ספרים נוספים</span> <small>${nSf}</small></button>` : ""}<button type="button" class="sp-tog${F.haft ? " on" : ""}" data-tog="haft" aria-pressed="${!!F.haft}" title="On a haftarah">Haftarot <span class="he">הפטרות</span>${nHaft ? ` <small>${nHaft}</small>` : ""}</button><button type="button" class="sp-tog${F.hak ? " on" : ""}" data-tog="hak" aria-pressed="${!!F.hak}" title="A hakdama — to a parsha or a sefer, or on a meforash's introduction (hakdama)">Hakdamot <span class="he">הקדמות</span>${nHak ? ` <small>${nHak}</small>` : ""}</button>${srcTog ? `<button type="button" class="sp-tog${F.src ? " on" : ""}" data-tog="src" aria-pressed="${!!F.src}" title="The divrei Torah with a source sheet — opens the source sheet">Source sheets <span class="he">דפי מקורות</span>${nSrc ? ` <small>${nSrc}</small>` : ""}</button>` : ""}</div>
+          <div class="sp-chips" data-f="sec">${[["", "All"], ...INDEX.sections.map((s) => [s.id, s.en, s.he])].map(([v, en, he]) => `<button type="button" data-v="${v}" class="${F.sec === v ? "on" : ""}">${esc(en)}${he ? ` <span class="he">${esc(he)}</span>` : ""}</button>`).join("")}${nSf ? `<button type="button" data-v="sf" class="${F.sec === "sf" ? "on" : ""}" title="On a sefer beyond Tanach — Gemara, Mishnah, Midrash, Rambam …">Beyond Tanach <span class="he">ספרים נוספים</span> <small>${nSf}</small></button>` : ""}<button type="button" class="sp-tog${F.haft ? " on" : ""}" data-tog="haft" aria-pressed="${!!F.haft}" title="On a haftarah">Haftarot <span class="he">הפטרות</span>${nHaft ? ` <small>${nHaft}</small>` : ""}</button><button type="button" class="sp-tog${F.hak ? " on" : ""}" data-tog="hak" aria-pressed="${!!F.hak}" title="A hakdama — to a parsha or a sefer, or on a meforash's introduction (hakdama)">Hakdamot <span class="he">הקדמות</span>${nHak ? ` <small>${nHak}</small>` : ""}</button>${srcTog ? `<button type="button" class="sp-tog${F.src ? " on" : ""}" data-tog="src" aria-pressed="${!!F.src}" title="The divrei Torah with a source sheet — opens the source sheet">Source sheets <span class="he">דפי מקורות</span>${nSrc ? ` <small>${nSrc}</small>` : ""}</button>` : ""}${srcTog || nVer || F.ver ? `<button type="button" class="sp-tog${F.ver ? " on" : ""}" data-tog="ver" aria-pressed="${!!F.ver}" title="The divrei Torah you have another version of, made for a sheet">Other versions <span class="he">נוסחאות</span>${nVer ? ` <small>${nVer}</small>` : ""}</button>` : ""}</div>
           <div class="sp-row sp-wrap">
             ${popts ? `<select data-f="tp" aria-label="Topic"><option value="">כל הנושאים</option>${popts}</select>` : ""}
             ${topts ? `<select data-f="th" aria-label="Method"><option value="">כל הדרכים</option>${topts}</select>` : ""}
@@ -5101,11 +5105,11 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       </div>`;
     const match = (d) => onMatches(d, F) && dvTextMatch(d, F.q);
     const draw = () => {
-      const hits = all.filter(match), res = $("#dtResults");
+      const hits = all.filter(match), res = $("#dtResults"); if (!res) return;
       if (!all.length) { res.innerHTML = `<p class="empty">No divrei Torah yet. Paste one in with “Add a dvar Torah” — the pesukim and meforshim it quotes are found and linked.</p>`; return; }
-      if (!hits.length) { res.innerHTML = `<p class="empty">${F.src && !all.some((d) => srcSheetOf(d.id)) ? "No source sheets yet — open a dvar Torah and choose “Make a source sheet” in the dropdown under its title." : "Nothing matches."}</p>`; return; }
+      if (!hits.length) { res.innerHTML = `<p class="empty">${F.src && !all.some((d) => srcSheetOf(d.id)) ? "No source sheets yet — open a dvar Torah and choose “Make a source sheet” in the dropdown under its title." : F.ver && !all.some((d) => dvVers(d).length) ? "None has another version yet — on a sheet, tap the words of a dvar Torah and untick “Change the dvar Torah itself too”: that sheet then has a version of its own." : "Nothing matches."}</p>`; return; }
       const how = settings.dtSort || "edited";
-      res.innerHTML = `<div class="sp-count">${hits.length} of ${all.length}${sortSel(DT_SORTS, how)}</div><div class="dcards">` + dvSorted(hits, how).map((d) => dvCardHTML(d, F.src ? srcSheetOf(d.id) : null)).join("") + `</div>`;
+      res.innerHTML = `<div class="sp-count">${hits.length} of ${all.length}${sortSel(DT_SORTS, how)}</div><div class="dcards">` + dvSorted(hits, how).map((d) => dvCardHTML(d, F.src ? srcSheetOf(d.id) : null, !!F.ver)).join("") + `</div>`;
     };
     draw();
     let t = 0;
@@ -9242,19 +9246,20 @@ ${d.text.slice(0, 16000)}`;
           ${dts.length ? `<div class="hcs">${dts.map(hubDv).join("")}</div>` : `<p class="empty">No divrei Torah yet. Paste one in, and its sources are found and linked.</p>`}
         </section>
         <section class="hub-sec">
-          ${hubHead("Dictionary", "מילון", "#dictionary", "", `<button type="button" class="hub-add">＋ New</button>`)}
-          <div id="hubDict"></div>
-        </section>
-        <section class="hub-sec">
           ${hubHead("Favourites", "מועדפים", "#favourites", favourites.length)}
           <div id="hubFav" class="hub-wait"></div>
+        </section>
+        <section class="hub-sec">
+          ${hubHead("Dictionary", "מילון", "#dictionary", "", `<button type="button" class="hub-add">＋ New</button>`)}
+          <div id="hubDict"></div>
         </section>
         <section class="hub-sec">
           ${hubHead("Bookmarks", "סימניות", "", 0)}
           <div id="hubBm"></div>
         </section>
       </div>`;
-    // (the owner, 29 Dec 2026: "Remove source sheets from homescreen and replace with dictionary": the sheets are beside the divrei Torah)
+    // (the owner, 29 Dec 2026: "Remove source sheets from homescreen and replace with dictionary": the sheets are beside the divrei Torah;
+    // "Put favourites before dictionary")
     { const dict = wireDict($("#hubDict"), { home: true }); $("button.hub-add", app).addEventListener("click", () => dict.openNew()); }
     hubFavourites(); hubBookmarks($("#hubBm"), true);
     window.scrollTo(0, 0);
@@ -13965,7 +13970,7 @@ ${d.text.slice(0, 16000)}`;
     const nPairs = Object.values(myPairs || {}).reduce((t, l) => t + (Array.isArray(l) ? l.length : 0), 0);
     const rows = [[iconStar, "Favourites", "מועדפים", favourites.length, "#favourites"], [iconBookmark, "Bookmarks", "סימניות", bookmarks.length + store.get("gembm", []).length, "#"],
       [iconScrollDoc, "Divrei Torah", "דברי תורה", divrei.length, "#divrei-torah"], [iconScrollDoc, "Sheets", "דפי מקורות", sheets.filter((x) => !x.from).length, "#sheets"], [iconScrollDoc, "Themes for divrei Torah", "נושאים", themes.length, "#divrei-torah"], [iconPen, "Your translations", "התרגומים שלי", Object.keys(myTx || {}).length, ""], [iconBook, "Stages of Gemara", "שלבי הגמרא", GEM_N, "#gemara"],
-      [iconLinkP, "Linked phrases", "ביטויים מקושרים", nPairs, ""], [iconPen, "Your Hebrew layouts", "עיצוב העברית", Object.keys(myHe || {}).length, ""], [iconBook, "My dictionary", "המילון שלי", Object.keys(myTl || {}).length, "#dictionary"], [iconSliders, "Settings", "הגדרות", "", ""]];
+      [iconLinkP, "Linked phrases", "ביטויים מקושרים", nPairs, ""], [iconPen, "Your Hebrew layouts", "עיצוב העברית", Object.keys(myHe || {}).length, ""], [iconBook, "My dictionary", "המילון שלי", Object.values(myTl || {}).filter((x) => x && x.he && !x.off).length, "#dictionary"], [iconSliders, "Settings", "הגדרות", "", ""]];
     return `<ul class="acct-kept">${rows.map(([ic, en, he, n, href]) => `<li>${href ? `<a href="${href}">` : "<span>"}${ic}<span class="en">${en}</span><span class="he">${he}</span>${n !== "" ? `<small>${n}</small>` : ""}${href ? "</a>" : "</span>"}</li>`).join("")}</ul>`;
   }
   /* ── My dictionary (the owner, 13 Dec 2026: "This dictionary should be visible from a button my dictionary on
@@ -13973,7 +13978,7 @@ ${d.text.slice(0, 16000)}`;
      English letters and the Hebrew they're written in (myTl, synced) — add, change, delete; and the automatic
      dictionary (the hand-made list of names and terms, the names of Tanach in every spelling, and the spellings made
      from the vowelled Tanach) to search, where a word's Hebrew can be changed (it becomes yours) or a word kept in
-     English letters (off: never changed). The same in the editor's sheet (📖 Dictionary). ── */
+     English letters (off: never changed, and not listed). The same in the editor's sheet (📖 Dictionary). ── */
   function renderDictPage() {
     leavePages(); setPicker(null);
     document.title = "My dictionary — דברי תורה";
@@ -14022,7 +14027,9 @@ ${d.text.slice(0, 16000)}`;
      next to them to say they are mine and allow to filter for them"): one card for each Hebrew word — yours and the
      automatic dictionary's together, yours tagged "mine", with a filter for them — in a grid. A card opens with every
      spelling that becomes that word: its Hebrew to change (for all of them), another spelling to add, and each spelling
-     to respell, take off, or keep in English. */
+     to respell, take off, or keep in English — which is remembered (off) and no more shown here (the owner, 29 Dec 2026:
+     "Remove things that are kept in English from dictionary it should just be stored in memory"); added again as a new
+     term or a spelling, it has a Hebrew again. */
   let DICT_REV = null;                       // the automatic dictionary by its Hebrew: he → [{lat, kind}] (made once)
   function dictRev(T) {
     if (DICT_REV && DICT_REV.T === T) return DICT_REV.m;
@@ -14051,7 +14058,7 @@ ${d.text.slice(0, 16000)}`;
       </div>`;
     const $r = (sel) => root.querySelector(sel);
     const cap = (w) => w.replace(/(^|\s)([a-z])/g, (x, a, b) => a + b.toUpperCase());
-    const mineE = () => Object.entries(myTl || {}).filter(([k, x]) => x && k && (x.he || x.off));
+    const mineE = () => Object.entries(myTl || {}).filter(([k, x]) => x && k && x.he && !x.off);
     const matchQ = (lat, he) => { if (!q) return true; if (HE_CHAR.test(q)) return (he || "").includes(q); const l = q.toLowerCase(); return lat.toLowerCase().includes(l) || tlKey(lat).startsWith(tlKey(q) || "\u0000"); };
     // (what the automatic dictionary makes of a spelling, with nothing of yours)
     const autoOf = (key) => { if (!T) return ""; const h = T.man && T.man.get(key); if (h) return h.he; const e = T.exm && T.exm.get(key); if (e) return e.he; const g = (T.gen || {})[key]; return g ? g.replace(/^[*!]/, "").split("|")[0] : ""; };
@@ -14062,17 +14069,17 @@ ${d.text.slice(0, 16000)}`;
       for (const [k, x] of Object.entries(mine)) { if (!x || x.off || x.he !== he) continue; const o = out.get(k); if (o) { o.mine = true; o.lat = x.lat; } else out.set(k, { key: k, lat: x.lat, kind: null, mine: true, auto: false, was: autoOf(k) }); }
       return [...out.values()];
     };
-    // the cards: [{id, he, off, lats, mine, kind}] — yours and the automatic dictionary's, grouped by their Hebrew
+    // the cards: [{id, he, lats, mine, kind}] — yours and the automatic dictionary's, grouped by their Hebrew
     const groups = () => {
       const G = new Map(), order = [];
       const push = (lat, he, key, kind, mine) => {
-        const off = !he, id = off ? "~" + key : he; let g = G.get(id);
-        if (!g) { g = { id, he, off, key, lats: [], keys: new Set(), mine: false, kind: null }; G.set(id, g); order.push(g); }
+        let g = G.get(he); if (!he) return;
+        if (!g) { g = { id: he, he, key, lats: [], keys: new Set(), mine: false, kind: null }; G.set(he, g); order.push(g); }
         if (!g.keys.has(key)) { g.keys.add(key); g.lats.push(lat); }
         if (mine) g.mine = true; if (kind && !g.kind) g.kind = kind;
       };
       const items = [];
-      for (const [k, x] of mineE()) if (matchQ(x.lat, x.he)) items.push({ lat: x.lat, he: x.off ? "" : x.he, key: k, mine: true });
+      for (const [k, x] of mineE()) if (matchQ(x.lat, x.he)) items.push({ lat: x.lat, he: x.he, key: k, mine: true });
       let more = false;
       if (T) {
         const r = dictAuto(T, q, lim); more = r.more;
@@ -14084,14 +14091,14 @@ ${d.text.slice(0, 16000)}`;
     };
     const kindTag = (k) => (k && DICT_KIND[k] ? `<span class="dv-tag">${esc(DICT_KIND[k])}</span>` : "");
     const mineTag = `<span class="dv-tag dict-mine-tag">mine</span>`;
-    const cardOf = (g, all, tags) => `<button type="button" class="dict-card${g.mine ? " is-mine" : ""}${g.off ? " is-off" : ""}" data-g="${esc(g.id)}">
-            <span class="dict-c-he" dir="rtl" lang="he">${g.off ? esc(g.lats[0]) : esc(g.he)}</span>
-            <span class="dict-c-lats" dir="ltr">${g.off ? `<i class="dict-keep">kept in English letters</i>` : all.slice(0, 3).map(esc).join(" · ") + (all.length > 3 ? ` <small>+${all.length - 3}</small>` : "")}</span>
+    const cardOf = (g, all, tags) => `<button type="button" class="dict-card${g.mine ? " is-mine" : ""}" data-g="${esc(g.id)}">
+            <span class="dict-c-he" dir="rtl" lang="he">${esc(g.he)}</span>
+            <span class="dict-c-lats" dir="ltr">${all.slice(0, 3).map(esc).join(" · ") + (all.length > 3 ? ` <small>+${all.length - 3}</small>` : "")}</span>
             ${tags ? `<span class="dict-c-tags">${tags}</span>` : ""}</button>`;
     const drawGrid = () => {
       const n = mineE().length, box = $r(".dict-grid"); if (!box) return;
       if (home && !q) {
-        const G = new Map(); for (const [k, x] of mineE().sort((a, b) => (b[1].t || 0) - (a[1].t || 0))) { const id = x.off ? "~" + k : x.he, g = G.get(id); if (g) g.lats.push(x.lat); else G.set(id, { id, he: x.off ? "" : x.he, off: !!x.off, lats: [x.lat], mine: true }); }
+        const G = new Map(); for (const [k, x] of mineE().sort((a, b) => (b[1].t || 0) - (a[1].t || 0))) { const g = G.get(x.he); if (g) g.lats.push(x.lat); else G.set(x.he, { id: x.he, he: x.he, lats: [x.lat], mine: true }); }
         const l = [...G.values()]; box.innerHTML = l.length ? l.slice(0, 12).map((g) => cardOf(g, g.lats, "")).join("") + (l.length > 12 ? `<a class="dict-all" href="#dictionary">All ${l.length} <span class="he">הכל</span> ›</a>` : "") : `<p class="empty">Words you add go here — the Hebrew for what you write in English letters.</p>`;
         return;
       }
@@ -14100,7 +14107,7 @@ ${d.text.slice(0, 16000)}`;
       const { list, more } = groups();
       const newCard = `<button type="button" class="dict-card dict-new"><span class="dict-c-he" dir="rtl">＋ מונח חדש</span><span class="dict-c-lats" dir="ltr">${q && !HE_CHAR.test(q) ? `Add “${esc(q)}” as a new term` : q ? `Add ${esc(q)} as a new term` : "A new term — its Hebrew and every spelling"}</span></button>`;
       box.innerHTML = newCard + (list.length ? list.map((g) => {
-        const all = g.off ? g.lats : [...new Set([...g.lats, ...versionsOf(g.he).map((v) => v.lat)])];
+        const all = [...new Set([...g.lats, ...versionsOf(g.he).map((v) => v.lat)])];
         return cardOf(g, all, (g.mine ? mineTag : "") + kindTag(g.kind));
       }).join("") + (more ? `<button type="button" class="dict-more">Show more</button>` : "")
         : `<p class="dv-note">${onlyMine ? (n ? "None of yours match." : "None of yours yet — add a new term, or use ⇄ Replace or ✎ in a dvar Torah.") : q ? "Nothing in the dictionary matches — add it as a new term." : ""}</p>`);
@@ -14118,9 +14125,9 @@ ${d.text.slice(0, 16000)}`;
     /* a whole new term (the owner, 22 Dec 2026: "Add ability to add entire new terms to dictionary"): its Hebrew — a
        word or a phrase — and every spelling of it in English letters at once; a spelling the dictionary already gives
        something else is shown with what it gives now, and is changed to this */
-    const nowOf = (key) => { const x = (myTl || {})[key]; if (x) return x.off ? "kept in English" : x.he; return autoOf(key); };
+    const nowOf = (key) => { const x = (myTl || {})[key]; if (x) return x.off ? "" : x.he; return autoOf(key); };
     const splitLats = (v) => v.split(/[,;\n/]+/).map((x) => x.replace(/\s+/g, " ").trim()).filter((x) => tlKey(x));
-    const chipsOf = (g) => { const he = g.he.trim(); return g.lats.map((lat, i) => { const now = nowOf(tlKey(lat)); return `<span class="dxp-chip" data-i="${i}"><span dir="ltr">${esc(lat)}</span>${now && now !== he ? `<small>now <bdi dir="${HE_CHAR.test(now) ? "rtl" : "ltr"}">${esc(now)}</bdi></small>` : ""}<button type="button" class="dxp-chipx" aria-label="Take off ${esc(lat)}">${iconX}</button></span>`; }).join(""); };
+    const chipsOf = (g) => { const he = g.he.trim(); return g.lats.map((lat, i) => { const now = nowOf(tlKey(lat)); return `<span class="dxp-chip" data-i="${i}"><span dir="ltr">${esc(lat)}</span>${now && now !== he ? `<small>now <bdi dir="rtl">${esc(now)}</bdi></small>` : ""}<button type="button" class="dxp-chipx" aria-label="Take off ${esc(lat)}">${iconX}</button></span>`; }).join(""); };
     const drawNew = (card) => {
       const g = pop.g, he = g.he.trim(), heOk = HE_CHAR.test(he), have = heOk ? versionsOf(he) : [];
       const chips = chipsOf(g);
@@ -14146,15 +14153,6 @@ ${d.text.slice(0, 16000)}`;
       if (!pop) return;
       const g = pop.g, card = pop.querySelector(".dict-pop");
       if (g.isNew) { drawNew(card); newOk(); return; }
-      if (g.off) {
-        const x = (myTl || {})[g.key];
-        if (!x || !x.off) { closePop(); return; }
-        card.innerHTML = `<div class="dxp-h"><span class="dxp-t" dir="ltr">${esc(x.lat)}</span><button type="button" class="dxp-x" aria-label="Close">${iconX}</button></div>
-          <div class="dxp-b"><p class="dv-note">Kept in English letters — Transliterations never change it.</p>
-            <div class="dxp-sec"><div class="dxp-l">Give it a Hebrew <span class="he">בעברית</span></div><div class="dxp-herow"><input type="text" class="dxp-hein" dir="rtl" lang="he" placeholder="עברית" aria-label="Its Hebrew" autocomplete="off" spellcheck="false" enterkeyhint="done"><button type="button" class="dxp-hes">Save</button></div></div>
-            <div class="dxp-acts"><button type="button" class="dxp-on">Let it change again</button></div></div>`;
-        return;
-      }
       const vs = versionsOf(g.he);
       if (!vs.length) { closePop(); return; }
       const row = (v) => respell === v.key
@@ -14176,7 +14174,7 @@ ${d.text.slice(0, 16000)}`;
     const openPop = (g) => {
       closePop();
       pop = document.createElement("div"); pop.className = "dict-ov"; pop.g = g;
-      pop.innerHTML = `<div class="dict-pop" role="dialog" aria-modal="true" aria-label="${esc(g.isNew ? "New term" : g.off ? g.lats[0] : g.he)}"></div>`;
+      pop.innerHTML = `<div class="dict-pop" role="dialog" aria-modal="true" aria-label="${esc(g.isNew ? "New term" : g.he)}"></div>`;
       document.body.append(pop); drawPop(); document.addEventListener("keydown", escPop, true);
       requestAnimationFrame(() => { if (pop) pop.classList.add("on"); });
       pop.addEventListener("pointerdown", (e) => { if (e.target === pop) { e.preventDefault(); closePop(); } });
@@ -14186,7 +14184,7 @@ ${d.text.slice(0, 16000)}`;
           if (e.target.matches(".dxp-nhe")) { pop.g.he = e.target.value; clearTimeout(pop.tq); pop.tq = setTimeout(() => { if (!pop || !pop.g.isNew) return; const he = pop.g.he.trim(), n = HE_CHAR.test(he) ? versionsOf(he) : [], p0 = pop.querySelector(".dxp-have"), ch = pop.querySelector(".dxp-chips"); if (ch) ch.innerHTML = chipsOf(pop.g); if (p0) p0.innerHTML = n.length ? `<b><bdi dir="rtl">${esc(he)}</bdi></b> is in the dictionary already, with ${n.length} spelling${n.length === 1 ? "" : "s"} (${n.slice(0, 4).map((v) => esc(v.lat)).join(", ")}${n.length > 4 ? "…" : ""}) — these are added to it. <button type="button" class="dxp-open">Open it</button>` : "A word or a phrase."; }, 250); }
           newOk(); return;
         }
-        if (e.target.matches(".dxp-hein")) { const b = pop.querySelector(".dxp-hes"); if (b) b.disabled = !HE_CHAR.test(e.target.value) || (!g.off && e.target.value.trim() === g.he); }
+        if (e.target.matches(".dxp-hein")) { const b = pop.querySelector(".dxp-hes"); if (b) b.disabled = !HE_CHAR.test(e.target.value) || e.target.value.trim() === g.he; }
       });
       pop.addEventListener("keydown", (e) => {
         if (e.key !== "Enter") return;
@@ -14195,7 +14193,7 @@ ${d.text.slice(0, 16000)}`;
         const b = e.target.matches(".dxp-hein") ? ".dxp-hes" : e.target.matches(".dxp-addin") ? ".dxp-addb" : e.target.matches(".dxp-relat") ? ".dxp-resave" : null;
         if (b) { e.preventDefault(); const el = pop.querySelector(b); if (el && !el.disabled) el.click(); }
       });
-      const i = pop.querySelector(g.isNew ? (g.he ? ".dxp-nlat" : ".dxp-nhe") : g.off ? ".dxp-hein" : ".dxp-x"); if (i && (g.off || g.isNew)) i.focus(); else { const c = pop.querySelector(".dict-pop"); c.tabIndex = -1; c.focus({ preventScroll: true }); }
+      const i = g.isNew && pop.querySelector(g.he ? ".dxp-nlat" : ".dxp-nhe"); if (i) i.focus(); else { const c = pop.querySelector(".dict-pop"); c.tabIndex = -1; c.focus({ preventScroll: true }); }
     };
     const popClick = (e) => {
       const g = pop && pop.g; if (!g) return;
@@ -14204,7 +14202,7 @@ ${d.text.slice(0, 16000)}`;
         if (e.target.closest(".dxp-ncancel")) { closePop(); return; }
         if (e.target.closest(".dxp-nadd")) { newAddLat(); return; }
         const cx = e.target.closest(".dxp-chipx"); if (cx) { g.lats.splice(+cx.closest(".dxp-chip").dataset.i, 1); drawPop(); return; }
-        if (e.target.closest(".dxp-open")) { const he = g.he.trim(); closePop(); openPop({ id: he, he, off: false, lats: [] }); return; }
+        if (e.target.closest(".dxp-open")) { const he = g.he.trim(); closePop(); openPop({ id: he, he, lats: [] }); return; }
         if (e.target.closest(".dxp-nsave")) {
           const inp = pop.querySelector(".dxp-nlat"); for (const lat of splitLats(inp ? inp.value : "")) if (!g.lats.some((x) => tlKey(x) === tlKey(lat))) g.lats.push(lat);
           const he = g.he.replace(/\s+/g, " ").trim();
@@ -14213,20 +14211,16 @@ ${d.text.slice(0, 16000)}`;
           let changed = 0;
           for (const lat of g.lats) { const key = tlKey(lat), now = nowOf(key); if (now && now !== he) changed++; if (autoOf(key) === he && !(myTl || {})[key]) continue; put(key, { lat, he, cap: capOf(lat) }); }
           toast(`Added ${he} — ${g.lats.length} spelling${g.lats.length === 1 ? "" : "s"}${changed ? ` (${changed} changed from what ${changed === 1 ? "it was" : "they were"})` : ""}`);
-          closePop(); drawGrid(); openPop({ id: he, he, off: false, lats: [] }); return;
+          closePop(); drawGrid(); openPop({ id: he, he, lats: [] }); return;
         }
         return;
       }
-      if (e.target.closest(".dxp-on")) { put(g.key, null); toast("The automatic dictionary will change it again"); closePop(); drawGrid(); return; }
       if (e.target.closest(".dxp-hes")) {
         const he = pop.querySelector(".dxp-hein").value.replace(/\s+/g, " ").trim(); if (!HE_CHAR.test(he)) { toast("Type its Hebrew"); return; }
-        if (g.off) { const x = myTl[g.key]; put(g.key, { lat: x.lat, he, cap: capOf(x.lat) }); toast(`“${x.lat}” → ${he}`); }
-        else {
-          const vs = versionsOf(g.he);
-          for (const v of vs) { if (autoOf(v.key) === he) put(v.key, null); else put(v.key, { lat: v.lat, he, cap: capOf(v.lat) || !!(myTl[v.key] && myTl[v.key].cap) }); }
-          toast(vs.length > 1 ? `All ${vs.length} spellings are now ${he}` : `Now ${he}`);
-        }
-        pop.g = { id: he, he, off: false, key: g.key, lats: [] }; drawPop(); drawGrid(); return;
+        const vs = versionsOf(g.he);
+        for (const v of vs) { if (autoOf(v.key) === he) put(v.key, null); else put(v.key, { lat: v.lat, he, cap: capOf(v.lat) || !!(myTl[v.key] && myTl[v.key].cap) }); }
+        toast(vs.length > 1 ? `All ${vs.length} spellings are now ${he}` : `Now ${he}`);
+        pop.g = { id: he, he, key: g.key, lats: [] }; drawPop(); drawGrid(); return;
       }
       if (e.target.closest(".dxp-addb")) {
         const inp = pop.querySelector(".dxp-addin"), lat = inp.value.replace(/\s+/g, " ").trim(), key = tlKey(lat);
@@ -14234,7 +14228,7 @@ ${d.text.slice(0, 16000)}`;
         if (versionsOf(g.he).some((v) => v.key === key)) { toast(`“${lat}” is ${g.he} already`); inp.select(); return; }
         const had = myTl[key];
         if (autoOf(key) === g.he && had) put(key, null); else put(key, { lat, he: g.he, cap: capOf(lat) });
-        toast(had ? `“${lat}” is now ${g.he} (it was ${had.he || "kept in English"})` : `“${lat}” → ${g.he}`);
+        toast(had && had.he ? `“${lat}” is now ${g.he} (it was ${had.he})` : `“${lat}” → ${g.he}`);
         drawPop(); drawGrid(); const i2 = pop && pop.querySelector(".dxp-addin"); if (i2) i2.focus(); return;
       }
       const vr = e.target.closest(".dxp-v"), key = vr && vr.dataset.key; if (!vr) return;
@@ -14248,7 +14242,11 @@ ${d.text.slice(0, 16000)}`;
         respell = null; drawPop(); drawGrid(); toast("Saved"); return;
       }
       if (e.target.closest(".dxp-del") || e.target.closest(".dxp-undo")) { const x = myTl[key]; put(key, null); drawPop(); drawGrid(); toast(e.target.closest(".dxp-undo") ? `Back to the automatic Hebrew — ${autoOf(key) || ""}` : x ? `“${x.lat}” taken off` : "Taken off"); return; }
-      if (e.target.closest(".dxp-off")) { const v = versionsOf(g.he).find((y) => y.key === key); put(key, { lat: v ? v.lat : key, he: "", off: 1 }); drawPop(); drawGrid(); toast(`“${v ? v.lat : key}” stays in English letters`); }
+      if (e.target.closest(".dxp-off")) {
+        const v = versionsOf(g.he).find((y) => y.key === key), had = myTl[key]; put(key, { lat: v ? v.lat : key, he: "", off: 1 }); drawPop(); drawGrid();
+        // (it's out of the dictionary now: back only from here, or added as a new term)
+        toast(`“${v ? v.lat : key}” stays in English letters`, { label: "Undo", run: () => { $("#toast").classList.remove("show"); put(key, had || null); if (!root.isConnected) return; if (!pop) openPop({ id: g.he, he: g.he, lats: [] }); else drawPop(); drawGrid(); } });
+      }
     };
     const openNew = () => { const qq = q.trim(); openPop({ isNew: true, he: HE_CHAR.test(qq) ? qq : "", lats: qq && !HE_CHAR.test(qq) ? splitLats(qq) : [] }); };
     root.addEventListener("click", (e) => {
@@ -14258,9 +14256,7 @@ ${d.text.slice(0, 16000)}`;
       if (f) { onlyMine = f.dataset.f === "mine"; $$(".dict-filt [data-f]", root).forEach((b) => b.classList.toggle("on", b === f)); drawGrid(); return; }
       const c = e.target.closest(".dict-card");
       if (c) {
-        const id = c.dataset.g, off = id[0] === "~";
-        const g = off ? { id, off: true, key: id.slice(1), he: "", lats: [((myTl || {})[id.slice(1)] || {}).lat || id.slice(1)] } : { id, he: id, off: false, lats: [] };
-        openPop(g); if (home && !T) loadT().catch(() => {});
+        const id = c.dataset.g; openPop({ id, he: id, lats: [] }); if (home && !T) loadT().catch(() => {});
       }
     });
     root.addEventListener("keydown", (e) => {

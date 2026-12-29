@@ -808,7 +808,8 @@ sup.endFootnote { color: var(--ink-3); font-size: .62em; font-family: var(--f-ui
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
-.toast.has-act { pointer-events: auto; display: flex; align-items: center; gap: 12px; padding-right: 8px; }
+.toast.show.has-act { pointer-events: auto; }        /* (gone, it no longer catches a tap where it was) */
+.toast.has-act { display: flex; align-items: center; gap: 12px; padding-right: 8px; }
 .toast .toast-act { border: 0; border-radius: 999px; background: var(--paper); color: var(--ink); font: inherit; font-weight: 600; padding: 4px 12px; cursor: pointer; }
 body.panel-open-mobile .toast { bottom: calc(min(64vh, 580px) + 16px); }
 
@@ -1713,6 +1714,12 @@ div.cmp-ta { height: auto; resize: none; width: auto; }
 .dc-add, .fc-sheet { position: absolute; top: 8px; inset-inline-end: 8px; width: 30px; height: 30px; border-radius: 999px; border: 1px solid var(--rule); background: var(--card); color: var(--accent); font: inherit; font-size: 1.05rem; line-height: 1; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
 .dc-add:hover, .fc-sheet:hover, .dc-add:focus-visible, .fc-sheet:focus-visible { border-color: var(--gold); background: color-mix(in srgb, var(--gold) 12%, var(--card)); }
 .fc-sheet { position: static; width: 26px; height: 26px; font-size: .95rem; margin-inline-start: auto; flex: none; }
+/* (with its other versions under it: one box around the card and them) */
+.dc-wv { display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--rule); border-radius: 12px; background: var(--card); } .dc-wv:has(.dcard:hover) { border-color: var(--gold); }
+.dc-wv .dcard { flex: 1 1 auto; height: auto; border: 0; background: none; }
+.dc-vers { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 14px 12px; }
+.dc-vers a { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 4px 12px 5px; border: 1px solid var(--rule); border-radius: 999px; background: var(--paper); color: var(--accent); font-size: .86rem; text-decoration: none; }
+.dc-vers a:hover, .dc-vers a:focus-visible { border-color: var(--gold); }
 .dc-tags { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 2px; }
 .dc-tag { font-size: .74rem; padding: 1px 8px; border-radius: 999px; background: color-mix(in srgb, #3f7fbf 12%, transparent); color: var(--ink-2); text-decoration: none; }
 a.dc-tag:hover { color: var(--accent); }
@@ -2108,7 +2115,6 @@ a.dc-tag:hover { color: var(--accent); }
 .dict-lat-t { color: var(--ink); }
 .dict-he-t { font-family: var(--f-he); font-size: 1.1rem; color: var(--ink); }
 .dict-alts { font-size: .82rem; color: var(--ink-3); }
-.dict-keep { font-family: var(--f-en); font-size: .85rem; color: var(--ink-3); }
 .dict-row .dv-tag { font-size: .72rem; }
 .dict-yours { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 40%, transparent); }
 .dict-btns { margin-inline-start: auto; display: inline-flex; gap: 4px; }
@@ -3072,7 +3078,6 @@ html:has(.dv-pick-ov), html:has(.dv-pick-ov) body { overflow: hidden; overscroll
 .dict-card:hover, .dict-card:focus-visible { border-color: var(--accent); background: color-mix(in srgb, var(--gold) 8%, var(--card)); outline: none; }
 .dict-card.is-mine { border-color: color-mix(in srgb, var(--accent) 45%, var(--rule)); }
 .dict-c-he { font-family: var(--f-he); font-size: 1.22rem; font-weight: 700; line-height: 1.3; text-align: right; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dict-card.is-off .dict-c-he { font-family: var(--f-en); font-size: 1.02rem; text-align: left; }
 .dict-c-lats { font-size: .86rem; color: var(--ink-2); text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dict-c-lats small { color: var(--ink-3); font-size: .78rem; }
 .dict-c-tags { display: flex; flex-wrap: wrap; gap: 4px; min-height: 0; }
@@ -3102,8 +3107,8 @@ html:has(.dict-ov), html:has(.dict-ov) body { overflow: hidden; overscroll-behav
 .dxp-herow, .dxp-add { display: flex; gap: 6px; align-items: center; }
 .dxp-herow input, .dxp-add input, .dxp-relat { flex: 1 1 auto; min-width: 0; font: inherit; font-size: 16px; padding: 7px 12px; border: 1px solid var(--rule); border-radius: 10px; background: var(--paper); color: var(--ink); caret-color: var(--accent); }
 .dxp-hein { font-family: var(--f-he) !important; font-size: 1.15rem !important; }
-.dxp-hes, .dxp-addb, .dxp-resave, .dxp-recancel, .dxp-on { flex: none; padding: 7px 16px; border-radius: 999px; border: 1px solid var(--accent); background: var(--accent); color: #fff; font: inherit; font-size: .9rem; cursor: pointer; }
-.dxp-addb, .dxp-recancel, .dxp-on { background: var(--card); color: var(--accent); }
+.dxp-hes, .dxp-addb, .dxp-resave, .dxp-recancel { flex: none; padding: 7px 16px; border-radius: 999px; border: 1px solid var(--accent); background: var(--accent); color: #fff; font: inherit; font-size: .9rem; cursor: pointer; }
+.dxp-addb, .dxp-recancel { background: var(--card); color: var(--accent); }
 .dxp-hes:disabled { opacity: .45; cursor: default; }
 .dxp-vs { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px; }
 .dxp-v { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-width: 0; border: 1px solid var(--rule-2); border-radius: 10px; padding: 6px 6px 6px 10px; font-size: .95rem; }
@@ -3320,6 +3325,9 @@ body[data-view="daf"] #findOpen { display: none; }
 .dict-all { display: flex; align-items: center; justify-content: center; gap: 6px; border-radius: 12px; color: var(--accent); font-size: .92rem; text-decoration: none; min-height: 58px; } .dict-all:hover { text-decoration: underline; }
 @media (max-width: 600px) { .dict-home .dict-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .hub-wait { min-height: 110px; }
+/* (what is under the favourites comes with them, in its place, not before them and then down the page; a second and a half at most) */
+.hub-sec:has(.hub-wait) ~ .hub-sec { visibility: hidden; animation: hub-in 0s linear 1.5s forwards; }
+@keyframes hub-in { to { visibility: visible; } }
 .hub .empty { margin: 2px 0; }
 /* one kind of card for all of it */
 .hcs { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 310px), 1fr)); align-items: stretch; }
