@@ -1,4 +1,4 @@
-# Tanach Reader — תנ״ך
+# Sourcey
 
 The whole Tanach with Hebrew (vowels and cantillation), English, Rashi, Ibn Ezra, Ramban, Rashbam and more meforshim; aliyot, haftarot, parsha and seder breaks; a scroll layout and a Mikraot Gedolot–style Pages layout.
 

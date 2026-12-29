@@ -87,8 +87,7 @@ button { font: inherit; color: inherit; }
 }
 body { padding-top: var(--topbar-h); }
 .brand { display: flex; align-items: baseline; gap: 8px; text-decoration: none; flex-shrink: 0; }
-.brand-he { font-family: var(--f-he-display); font-weight: 900; font-size: 1.5rem; color: var(--accent); line-height: 1; }
-.brand-en { font-family: var(--f-en); font-size: 1.1rem; }
+.brand-n { font-family: var(--f-en); font-weight: 600; font-size: 1.46rem; letter-spacing: -.01em; color: var(--accent); line-height: 1; }
 .nav-center { margin: 0 auto; display: flex; align-items: center; gap: 6px; min-width: 0; }
 .nav-aliyah {
   display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0;
@@ -105,7 +104,6 @@ body { padding-top: var(--topbar-h); }
 .icon-btn:hover { background: var(--paper-2); color: var(--ink); }
 .icon-btn.active { color: var(--paper); background: var(--accent); }
 @media (max-width: 560px) {
-  .brand-en { display: none; }
   .topbar { gap: 6px; padding: 0 8px; }
   .icon-btn { width: 34px; }
   .nav-aliyah { padding: 6px 8px; }
@@ -848,7 +846,6 @@ body.rashi-all .rdrop-head { padding-top: 8px; }
 /* ═════════ Pages layout ═════════ */
 body.pages-mode { overflow: hidden; height: 100vh; height: 100dvh; overscroll-behavior: none; }
 body.pages-mode .site-footer { display: none; }
-body.pages-mode .brand-en { display: none; }
 .pager {
   position: fixed; left: 0; right: 0; bottom: 0; top: calc(var(--topbar-h) + var(--bar-h));
   display: flex; flex-direction: column; background: var(--paper);
@@ -990,7 +987,6 @@ body.pages-mode .back-pill { display: none; }
 @media (max-width: 1000px) { .tl-pasuk .tl-w { display: none; } }
 .tl-sel select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 16px; direction: rtl; -webkit-appearance: none; appearance: none; }
 /* with the lists on, the English name beside the logo gives way on tablets, so the perek picker keeps its room */
-@media (max-width: 1000px) { body.has-lists .brand-en { display: none; } }
 /* narrower screens: the lists get a slim second line of the top bar (from 800px: at 768 the perek was cut short) */
 @media (max-width: 800px) {
   body.has-lists { --topbar-h: 92px; }
@@ -1017,7 +1013,7 @@ body.pages-mode .back-pill { display: none; }
 @media (max-width: 380px) {
   .nav-aliyah svg { display: none; }
   .nav-aliyah { padding: 6px 7px; }
-  .brand-he { font-size: 1.3rem; }
+  .brand-n { font-size: 1.24rem; }
 }
 
 /* changing view: a sheet in the page colour fades over the page and away (veilTo in app.js) */
@@ -1071,21 +1067,20 @@ body.pages-mode .back-pill { display: none; }
 @media (max-width: 560px) { .off-books { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); } .off-bar-in { gap: 10px; } .off-sum { font-size: .84rem; } }
 
 /* this week's parsha */
-.week-slot { display: flex; flex-direction: column; gap: 8px; }
-.wk-card { display: grid; grid-template-columns: 1fr auto; gap: 4px 16px; align-items: baseline; padding: 14px 18px; border: 1px solid color-mix(in srgb, var(--gold) 45%, var(--rule)); border-radius: 14px; text-decoration: none; color: inherit;
+.week-slot { display: flex; flex-direction: column; }
+/* one box: the parsha, what goes with it (its haftarah), and today's aliyah at the foot */
+.wk-box { flex: 1; display: flex; flex-direction: column; box-sizing: border-box; overflow: hidden; border: 1px solid color-mix(in srgb, var(--gold) 45%, var(--rule)); border-radius: 14px;
   background: linear-gradient(135deg, color-mix(in srgb, var(--gold) 12%, var(--card, var(--paper))), var(--card, var(--paper))); box-shadow: 0 1px 2px rgba(60, 40, 10, .06); transition: border-color .15s, box-shadow .15s; }
-a.wk-card:hover { border-color: var(--gold); box-shadow: 0 2px 8px rgba(60, 40, 10, .1); }
+.wk-box:hover { border-color: var(--gold); box-shadow: 0 2px 8px rgba(60, 40, 10, .1); }
+.wk-card { flex: 1; display: grid; grid-template-columns: 1fr auto; gap: 4px 16px; align-items: baseline; align-content: start; padding: 14px 18px 12px; text-decoration: none; color: inherit; }
 .wk-name { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
 .wk-name .he { order: 2; font-family: var(--f-he-display, var(--f-he)); font-weight: 700; font-size: 1.6rem; color: var(--accent); }
 .wk-name .en { order: 1; font-family: var(--f-en); font-size: 1.15rem; }
 .wk-when { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 12px; color: var(--ink-2); font-size: .9rem; flex-wrap: wrap; }
 .wk-when .he { font-size: 1rem; }
 .wk-range { grid-column: 1 / -1; color: var(--ink-3); font-size: .82rem; }
-.wk-box { display: flex; flex-direction: column; }
-.wk-card.has-today { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 .wk-today { display: flex; justify-content: space-between; align-items: center; gap: 6px 16px; flex-wrap: wrap; padding: 11px 18px; text-decoration: none; color: inherit;
-  border: 1px solid color-mix(in srgb, var(--gold) 45%, var(--rule)); border-top: none; background: color-mix(in srgb, var(--gold) 13%, var(--card, var(--paper))); }
-.wk-today:last-child { border-radius: 0 0 14px 14px; }
+  border-top: 1px solid color-mix(in srgb, var(--gold) 45%, var(--rule)); background: color-mix(in srgb, var(--gold) 13%, var(--card, var(--paper))); }
 .wk-today + .wk-today { border-top: 1px dashed color-mix(in srgb, var(--gold) 40%, var(--rule)); }
 .wk-today:hover { background: color-mix(in srgb, var(--gold) 22%, var(--card, var(--paper))); }
 .wk-t-en { font-family: var(--f-en); font-size: 1rem; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
@@ -1095,7 +1090,8 @@ a.wk-card:hover { border-color: var(--gold); box-shadow: 0 2px 8px rgba(60, 40, 
 .wk-t-he { font-size: 1.15rem; margin-left: auto; }
 .wk-t-he b { color: var(--accent); }
 .wk-t-he::after { content: " ‹"; color: var(--ink-3); }
-.wk-links { display: flex; flex-wrap: wrap; gap: 8px; }
+.wk-links { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 18px 13px; }
+@media (max-width: 480px) { .wk-t-lbl { display: none; } }
 .wk-links .chip { border: 1px solid var(--rule); background: var(--card, var(--paper)); color: var(--ink-2); border-radius: 999px; padding: 5px 12px; font-size: .86rem; text-decoration: none; }
 .wk-links .chip:hover { border-color: var(--accent); color: var(--accent); }
 
@@ -1439,7 +1435,7 @@ html.dv-sheet-on, html.dv-sheet-on body { overscroll-behavior-y: none; }
 .back-pill .bp-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .back-pill .bp-s { display: none; }
 .back-pill:hover { border-color: var(--gold); }
-body.has-back .brand .brand-en, body.has-back .brand .heb-date { display: none; }
+body.has-back .brand .heb-date { display: none; }
 @media (max-width: 560px) { .back-pill { margin-left: 6px; padding: 5px 10px 5px 8px; } .back-pill .bp-t { display: none; } .back-pill .bp-s { display: inline; } }
 
 /* ── a comment's translation: the popup from its dibbur hamatchil (Pages) ── */
@@ -3245,7 +3241,6 @@ body.copy-mode .sh-todt { display: none; }
 .site-tabs a.at { direction: rtl; gap: 6px; } .site-tabs a.at .pl { display: inline; } .site-tabs a:is(.at, .ch)::after { content: "▾"; font-size: .66rem; opacity: .75; align-self: center; } .site-tabs a.ch { gap: 5px; }
 @media (max-width: 999px) { body:not(.home-view) .site-tabs .en { display: none; } }
 @media (min-width: 701px) and (max-width: 999px) { body:not(.home-view):not([data-view="chapter"]):not([data-view="parsha"]):not([data-view="daf"]):not(.split-on) .site-tabs .en { display: inline; } }
-@media (max-width: 700px) { .topbar .brand .brand-en { display: none; } }
 .pk-sw { margin-inline-start: auto; border: 1px solid var(--rule); border-radius: 999px; background: var(--card); color: var(--accent); padding: 4px 14px 5px; font-size: 1rem; font-weight: 600; cursor: pointer; white-space: nowrap; text-decoration: none; }
 .pk-sw:hover { border-color: var(--accent); }
 .pk-sw + .icon-btn, .pk-sw[hidden] + .pk-sw[hidden] + .icon-btn { margin-inline-start: 4px; }
@@ -3258,7 +3253,6 @@ body.copy-mode .sh-todt { display: none; }
 body:is([data-view="chapter"], [data-view="parsha"], [data-view="daf"]) .site-tabs .en { display: none; }
 body:is([data-view="chapter"], [data-view="parsha"]) .site-tabs a { padding: 6px 13px 7px; }
 body.pages-mode .site-tabs a:not(.on) { display: none; }
-@media (max-width: 1299px) { body:is([data-view="chapter"], [data-view="parsha"]):not(.pages-mode) .brand-en { display: none; } }
 @media (max-width: 1159px) { body:is([data-view="chapter"], [data-view="parsha"]):not(.pages-mode) .brand .heb-date { display: none; } }
 @media (max-width: 1060px) { body:is([data-view="chapter"], [data-view="parsha"]):not(.pages-mode) .tl-pasuk .tl-w { display: none; } }
 @media (min-width: 801px) and (max-width: 1159px) { body:is([data-view="chapter"], [data-view="parsha"]) :is(.tl-sel, .nav-aliyah) { padding-left: 8px; padding-right: 9px; } body:is([data-view="chapter"], [data-view="parsha"]) .site-tabs a { padding-left: 10px; padding-right: 10px; } }
@@ -3283,7 +3277,12 @@ body[data-view="daf"] #findOpen { display: none; }
 .hub-head a { text-decoration: none; color: inherit; } .hub-head a:hover { color: var(--accent); }
 .hub-head h2 small { font-family: var(--f-ui); font-size: .8rem; color: var(--ink-3); margin-inline-start: 5px; }
 .hub-head > .he { font-size: 1.28rem; }
-.hub-head .hub-add { font-size: .92rem; color: var(--accent); white-space: nowrap; }
+.hub-head .hub-add { font-size: .92rem; color: var(--accent); white-space: nowrap; } button.hub-add { border: 0; background: none; padding: 4px 2px; margin: -4px 0; font-family: inherit; cursor: pointer; }
+/* the dictionary on the home page: a search of all of it, and the words you added last */
+.dict-home { gap: 10px; } .dict-home .dict-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 176px), 1fr)); } .dict-home .dict-grid > .empty { grid-column: 1 / -1; margin: 2px 0 0; }
+.dict-home .dict-card.is-mine { border-color: var(--rule); } .dict-home .dict-card:hover, .dict-home .dict-card:focus-visible { border-color: var(--gold); }
+.dict-all { display: flex; align-items: center; justify-content: center; gap: 6px; border-radius: 12px; color: var(--accent); font-size: .92rem; text-decoration: none; min-height: 58px; } .dict-all:hover { text-decoration: underline; }
+@media (max-width: 600px) { .dict-home .dict-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .hub-wait { min-height: 110px; }
 .hub .empty { margin: 2px 0; }
 /* one kind of card for all of it */
@@ -3305,9 +3304,10 @@ body[data-view="daf"] #findOpen { display: none; }
 @media (max-width: 600px) { .home { padding-left: 14px; padding-right: 14px; } .hub-sec { margin-top: 24px; } .hcs { gap: 9px; } .hcs-s { grid-template-columns: repeat(2, minmax(0, 1fr)); } .hcs-s .hc { padding: 9px 12px 10px; } .hcs-s .hc-t { font-size: .98rem; } .hub .fcard, .hub .gem-fav { min-height: 0; } }
 /* ═════════ The Tanach's page ═════════ */
 .tan-home { padding-top: 12px; } .tan-home .section { margin-top: 22px; }
-.tan-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 0 26px; align-items: stretch; } .tan-two .section { margin-top: 4px; display: flex; flex-direction: column; } .tan-two .week-slot, .tan-two .pcards { flex: 1; align-content: stretch; }
+/* (the week's parsha and Continue reading: two boxes of one size, beside each other or one under the other — the owner, 29 Dec 2026) */
+.tan-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); grid-auto-rows: 1fr; gap: 18px 26px; align-items: stretch; } .tan-two .section { margin-top: 4px; display: flex; flex-direction: column; } .tan-two .week-slot, .tan-two .pcards { flex: 1; align-content: stretch; }
 .tan-home .section-head { padding-bottom: 5px; margin-bottom: 10px; } .tan-home .section-head h2 { font-size: 1.2rem; } .tan-home .section-head .he { font-size: 1.26rem; }
-.tan-two .pcard { height: 100%; box-sizing: border-box; } .tan-two .pc-he, .tan-two .pc-en { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.tan-two .pcard { height: 100%; box-sizing: border-box; border-radius: 14px; padding: 13px 18px 14px; } .tan-two .pc-he, .tan-two .pc-en { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 .tan-off { margin: 30px 0 0; text-align: center; font-size: .9rem; } .tan-off a { color: var(--ink-3); } .tan-off a:hover { color: var(--accent); }
 
 /* ═════════ The Gemara's page ═════════ */
@@ -3353,6 +3353,7 @@ body.gem-open .gem { padding-bottom: calc(300px + env(safe-area-inset-bottom)); 
 .daf-page { border: 1px solid var(--rule); border-radius: 6px; background: var(--card); padding: 12px clamp(10px, 2.2vw, 26px) 22px; box-shadow: var(--shadow); }
 .daf-head { display: grid; grid-template-columns: 1fr 1.2fr 1fr auto; align-items: baseline; gap: 10px; direction: rtl; padding: 0 2px 7px; margin-bottom: 12px; border-bottom: 1px solid var(--ink-3); font-size: 1.06rem; font-weight: 600; }
 .daf-head span:nth-child(2) { text-align: center; } .daf-head span:nth-child(3) { text-align: left; } .daf-head .dh-n { font-size: 1.3rem; color: var(--accent); min-width: 2.2em; text-align: left; }
+.gem .daf-page { touch-action: pan-x pan-y; }            /* (a pinch makes the daf itself larger: gemara.js, pinch()) */
 .daf-scroll { overflow: visible; }
 .daf-scroll.wide { overflow-x: auto; overflow-y: hidden; direction: ltr; -webkit-overflow-scrolling: touch; }
 .gem-daf .daf-fit { margin: 0 auto; }
@@ -3381,6 +3382,8 @@ body.gem-moving .gem-selbar { pointer-events: none; opacity: .25; } .gem-selbar 
 .daf-head, .gem-tabs { -webkit-user-select: none; user-select: none; }
 .gem-daf .dt-g { font-size: var(--f); line-height: var(--lg); }
 .gem-daf .dt-r, .gem-daf .dt-t { font-size: var(--fs); line-height: var(--ls); }
+.gem-daf .daf[data-on="g"] .dt-g::before, .gem-daf .daf[data-on="r"] .dt-r::before, .gem-daf .daf[data-on="t"] .dt-t::before { content: ""; display: inline-block; width: 0; height: calc(var(--ls) + var(--up, 0px)); vertical-align: bottom; }
+.gem-daf .daf[data-on="g"] .dt-g::before { height: calc(var(--lg) + var(--up, 0px)); }
 .gem-daf .sp { display: block; pointer-events: none; }
 .gem-daf .dt-t .gc .dh::first-letter { font-size: 1em; }
 /* as text */
@@ -3403,15 +3406,16 @@ body.pane:not(.pane-full) .gem { padding-top: 8px; }
 .gem-tabs button[aria-selected="true"] { background: var(--accent); color: var(--paper); }
 .gem-text .daf-page[data-tab="g"] .dl:not(.dl-g), .gem-text .daf-page[data-tab="r"] .dl:not(.dl-r), .gem-text .daf-page[data-tab="t"] .dl:not(.dl-t) { display: none; }
 /* the stages */
-.dt .st, .dt .gc[data-k] { cursor: pointer; }
-.dt .gap { cursor: pointer; }
+/* (over the words the cursor is a line, as over any text to be highlighted — the owner, 29 Dec 2026) */
+.dt, .dt :is(.gc, .st, .gap, .dhw, .dh, big, b, i) { cursor: text; }
 /* what's lit is a band of one height along the line, the large first word of a perek with the rest */
 .dt :is(.st, .gap, .dhw), .dt .gc { --hl: transparent; --ul: transparent; background-image: linear-gradient(var(--ul), var(--ul)), linear-gradient(var(--hl), var(--hl)); background-repeat: no-repeat; background-size: 100% 2px, 100% 100%; background-position: 0 100%, 0 0; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .dt-g big :is(.st, .gap, .dhw) { background-size: 100% 2px, 100% 75.8%; background-position: 0 94.3%, 0 76%; }
 .gem.colors .dt .st.ty { --hl: color-mix(in srgb, var(--c) 13%, transparent); --ul: color-mix(in srgb, var(--c) 60%, transparent); }
-.gem.colors .dt .st:not(.ty) { --ul: color-mix(in srgb, var(--ink-3) 40%, transparent); }
-/* Sefaria's pieces: a small mark where each begins (it takes no room, so nothing moves and no line breaks by it) */
-.dt .sfm { position: relative; } .dt .sfm::before { content: ""; position: absolute; right: -.17em; top: 46%; width: 1.6px; height: .6em; border-radius: 1px; background: color-mix(in srgb, var(--gold) 80%, transparent); pointer-events: none; }
+.gem.colors .dt .st:not(.ty):not(.un) { --ul: color-mix(in srgb, var(--ink-3) 40%, transparent); }
+/* (the line where a stage ends: it stands on the letters' own baseline, whatever the font, and takes no room in the line) */
+.dt .sfe { white-space: nowrap; }
+.gem.lines .dt .sfe::after { content: ""; display: inline-block; width: 2px; height: 1.12em; vertical-align: -.22em; margin-right: .12em; margin-left: calc(-.12em - 2px); border-radius: 1px; background: color-mix(in srgb, var(--ink) 80%, transparent); pointer-events: none; }
 .dt .on-piece, .gem.colors .dt .st.on-piece { --hl: color-mix(in srgb, var(--c, var(--gold)) 34%, transparent); }
 .dt .dhw { --hl: color-mix(in srgb, var(--gold) 38%, transparent); }
 .dt .gc.rel .dh { background: color-mix(in srgb, var(--gold) 30%, transparent); border-radius: 2px; }
@@ -3420,6 +3424,7 @@ body.pane:not(.pane-full) .gem { padding-top: 8px; }
 .gem-nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: grid; grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr); align-items: center; gap: 8px; padding: 6px 14px calc(6px + env(safe-area-inset-bottom)); background: var(--paper); border-top: 1px solid var(--rule); }
 .gn-b, .gn-c { display: inline-flex; align-items: baseline; gap: 7px; border: 1px solid var(--rule); border-radius: 999px; background: var(--card); padding: 6px 18px 7px; text-decoration: none; color: var(--accent); font-size: 1.05rem; min-width: 86px; justify-content: center; white-space: nowrap; }
 .gn-b .he { font-size: 1.12rem; } .gn-b.off { opacity: .35; pointer-events: none; }
+.gn-b.st-go { background: var(--accent); border-color: var(--accent); color: var(--paper); }
 .gn-m { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
 .gn-r { display: inline-flex; justify-self: end; } .gn-copy.on { background: var(--accent) !important; color: var(--paper) !important; } body.pane:not(.pane-full) .gn-copy { display: none; }
 /* copy mode: what's in the copy so far, over the page */
@@ -3430,6 +3435,7 @@ body.pane:not(.pane-full) .gem { padding-top: 8px; }
 .cb-b { flex: none; border: 1px solid var(--rule); border-radius: 999px; background: var(--card); color: var(--accent); padding: 5px 13px; font-size: .86rem; cursor: pointer; }
 body.gem-gather .toast { top: calc(var(--topbar-h) + 62px) !important; } body.gem-gather .gem-tabs { top: calc(var(--topbar-h) + 52px); } body.pane.gem-gather:not(.pane-full) .gem-tabs { top: 6px; }
 .gn-i { flex: none; display: grid; place-items: center; width: 44px; height: 40px; border: 0; border-radius: 10px; background: none; color: var(--ink-2); cursor: pointer; } .gn-i:hover, .gn-i[aria-expanded="true"] { background: var(--paper-2); color: var(--accent); }
+.gn-dt { position: relative; margin: 0; color: var(--gold); } .gn-dt svg { width: 19px; height: 19px; } .gn-dt span { position: absolute; top: 3px; right: 5px; font: 600 .66rem/1 var(--f-ui); color: var(--accent); }
 .gt-bm svg { display: block; width: 19px; height: 19px; } .gt-bm.on { color: var(--accent); } .gt-bm.on svg path { fill: currentColor; }
 /* how the page looks */
 .gem-view { position: fixed; inset: 0; z-index: 38; }
@@ -3440,10 +3446,8 @@ body.gem-gather .toast { top: calc(var(--topbar-h) + 62px) !important; } body.ge
 .gv-all { display: block; width: 100%; margin-top: 6px; padding: 9px 0 3px; border: 0; border-top: 1px solid var(--rule-2); background: none; color: var(--accent); font: inherit; font-size: .88rem; text-align: left; cursor: pointer; }
 .gn-c { color: var(--ink); font-size: 1.16rem; font-weight: 600; cursor: pointer; min-width: 130px; } .gn-c i { font-style: normal; font-size: .7em; color: var(--ink-3); }
 /* the strip: the translation of what was tapped */
-.gem-strip { position: fixed; left: 8px; right: 8px; margin: 0 auto; max-width: 880px; bottom: calc(60px + env(safe-area-inset-bottom)); z-index: 35; display: grid; grid-template-columns: 50px minmax(0, 1fr) 50px; border: 1px solid var(--rule); border-top: 3px solid var(--c); border-radius: 14px; background: var(--card); box-shadow: var(--shadow); overflow: hidden; }
-.gs-step { border: 0; background: none; color: var(--accent); font-size: 2.4rem; line-height: 1; cursor: pointer; padding: 0 0 6px; }
-.gs-step:hover:not(:disabled) { background: var(--paper-2); } .gs-step:disabled { opacity: .22; cursor: default; }
-.gs-body { padding: 8px 2px 11px; min-width: 0; max-height: min(42vh, 380px); overflow-y: auto; overscroll-behavior: contain; }
+.gem-strip { position: fixed; left: 8px; right: 8px; margin: 0 auto; max-width: 880px; bottom: calc(60px + env(safe-area-inset-bottom)); z-index: 35; border: 1px solid var(--rule); border-top: 3px solid var(--c); border-radius: 14px; background: var(--card); box-shadow: var(--shadow); overflow: hidden; }
+.gs-body { padding: 8px 14px 11px; min-width: 0; max-height: min(42vh, 380px); overflow-y: auto; overscroll-behavior: contain; }
 .gs-top { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 8px; }
 .gs-type { display: inline-flex; align-items: baseline; gap: 6px; border: 0; border-radius: 999px; padding: 2px 12px 3px; background: color-mix(in srgb, var(--c) 18%, transparent); color: color-mix(in srgb, var(--c) 72%, var(--ink)); cursor: pointer; }
 .gs-type .he { font-size: 1.04rem; font-weight: 600; } .gs-type small { font-size: .74rem; } .gs-type.none { background: var(--paper-2); color: var(--ink-3); }
@@ -3458,7 +3462,7 @@ body.gem-gather .toast { top: calc(var(--topbar-h) + 62px) !important; } body.ge
 .gs-none.off { cursor: default; text-decoration: none; color: var(--ink-3); }
 .ge-src { display: block; margin: -2px 0 6px; font-size: .8rem; color: var(--ink-3); } .ge-more { display: block; margin: -2px 0 7px; border: 0; background: none; padding: 0; color: var(--accent); font-size: .86rem; cursor: pointer; } .gem-ed.dirty .ge-link { display: none; }
 .gs-none { margin-top: 6px; border: 0; background: none; padding: 0; color: var(--accent); font-size: .93rem; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
-@media (max-width: 560px) { .gem-strip { grid-template-columns: 36px minmax(0, 1fr) 36px; } .gs-step { font-size: 2rem; } .gs-tools button { width: 31px; } .gem { padding-left: 8px; padding-right: 8px; } .gn-c { min-width: 110px; } .gem-nav { gap: 2px; padding-left: 6px; padding-right: 6px; } .gn-m { gap: 6px; } .gn-b { min-width: 0; padding-left: 12px; padding-right: 12px; gap: 5px; } .gn-c { padding-left: 13px; padding-right: 13px; font-size: 1.08rem; } .gn-i { width: 40px; } }
+@media (max-width: 560px) { .gs-tools button { width: 31px; } .gem { padding-left: 8px; padding-right: 8px; } .gn-c { min-width: 110px; } .gem-nav { gap: 2px; padding-left: 6px; padding-right: 6px; } .gn-m { gap: 6px; } .gn-b { min-width: 0; padding-left: 12px; padding-right: 12px; gap: 5px; } .gn-c { padding-left: 13px; padding-right: 13px; font-size: 1.08rem; } .gn-i { width: 40px; } }
 @media (max-width: 400px) { .gn-b { padding-left: 9px; padding-right: 9px; } .gn-c { min-width: 96px; padding-left: 10px; padding-right: 10px; gap: 4px; font-size: 1.02rem; } .gn-i { width: 36px; } }
 /* the words highlighted */
 .gem-selbar { position: fixed; left: 8px; right: 8px; margin: 0 auto; width: fit-content; bottom: calc(60px + env(safe-area-inset-bottom)); z-index: 36; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; padding: 8px; border: 1px solid var(--rule); border-radius: 16px; background: var(--card); box-shadow: var(--shadow); -webkit-user-select: none; user-select: none; }
@@ -3470,7 +3474,8 @@ body.gem-gather .toast { top: calc(var(--topbar-h) + 62px) !important; } body.ge
 body.gem-sel .gem-strip { display: none; }
 /* making a stage */
 .gem-ed.kb { place-items: start center; padding-top: 6px; }
-.gem-ed { position: fixed; inset: 0; z-index: 90; background: rgba(30, 20, 10, .42); display: grid; place-items: center; padding: 14px; overflow-y: auto; }
+@media (pointer: coarse) { body.gem-editing { overflow: hidden; } }
+.gem-ed { position: fixed; inset: 0; overscroll-behavior: contain; z-index: 90; background: rgba(30, 20, 10, .42); display: grid; place-items: center; padding: 14px; overflow-y: auto; }
 .gem-ty-ov { z-index: 95; }
 .ge-card { width: min(680px, 100%); max-height: calc(100dvh - 28px); overflow-y: auto; border-radius: 18px; background: var(--card); box-shadow: var(--shadow); padding: 14px 18px 16px; }
 .ge-head { display: flex; align-items: baseline; gap: 10px; } .ge-head b { font-size: 1.08rem; } .ge-head .he { color: var(--accent); font-size: 1.08rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

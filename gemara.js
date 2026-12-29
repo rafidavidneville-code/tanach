@@ -18,7 +18,7 @@
 (() => {
   "use strict";
   window.TanachGemara = (A) => {
-    const { $, $$, esc, settings, saveSettings, toast, plainGem, store, writeClipboard, htmlToText, sheetMenu, confirmInline, PANE } = A;
+    const { $, $$, esc, settings, saveSettings, toast, plainGem, store, writeClipboard, htmlToText, confirmInline, PANE } = A;
     const app = () => $("#app");
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -57,7 +57,7 @@
     const perekOf = (m, d) => { const n = num(d); let p = M(m).per[0]; for (const x of M(m).per) if (num(x[3]) < n || (num(x[3]) === n && x[5] === 0)) p = x; return p; };
 
     /* ───────── what is yours: settings ───────── */
-    const DEF = { nikud: true, punct: true, en: true, expl: true, sef: false, colors: true, rashi: true, link: true };
+    const DEF = { nikud: true, punct: true, en: true, expl: true, lines: true, colors: true, rashi: true, link: true };
     const G = () => (settings.gem && typeof settings.gem === "object" ? settings.gem : (settings.gem = {}));
     const opt = (k) => (G()[k] === undefined ? DEF[k] : G()[k]);
     const setOpt = (k, v) => { settings.gem = Object.assign({}, G(), { [k]: v }); saveSettings(); };
@@ -68,7 +68,7 @@
     const dev = (() => { try { return JSON.parse(localStorage.getItem(DEVK) || "{}"); } catch { return {}; } })();
     const setDev = (k, v) => { dev[k] = v; try { localStorage.setItem(DEVK, JSON.stringify(dev)); } catch {} };
     const viewOf = () => dev.view || (((app() && app().clientWidth) || innerWidth) < 600 ? "text" : "daf");
-    const sizeOf = () => dev.size || 1;
+    const sizeOf = () => (viewOf() === "text" ? dev.size : dev.zoom) || 1;            // (of the letters in the text view, of the whole page in the other: pinch())
     const TYPES0 = [
       ["mishnah", "משנה", "Mishnah", "#7b2d26"], ["statement", "מימרא", "Statement", "#3f6f9f"], ["question", "שאלה", "Question", "#c06a1b"],
       ["answer", "תשובה", "Answer", "#3d7d5a"], ["challenge", "קושיא", "Challenge", "#b8383d"], ["resolution", "תירוץ", "Resolution", "#24808a"],
@@ -178,7 +178,7 @@
     /* all of Shas on one screen (the owner, 29 Dec 2026: "To much space with Gemara Home Screen"): where you were and the daf
        of the day, your bookmarks, and the sedarim side by side */
     async function renderHome(r) {
-      document.title = "Gemara — Tanach Reader"; A.setPicker(null);
+      document.title = "Gemara — Sourcey"; A.setPicker(null);
       app().innerHTML = `<div class="home gem-home"><div class="loading">טוען…</div></div>`;
       try { await index(); } catch { app().innerHTML = `<div class="home gem-home"><p class="empty">The Gemara couldn’t be loaded — check the connection and try again.</p></div>`; return; }
       if (A.current().view !== "gemara") return;
@@ -300,10 +300,11 @@
       const l = []; for (const k of keys) l.push(...Object.values((await chunk(k)).items));
       if (!cur || cur.m !== m || cur.d !== d) return;
       cur.keys = keys; cur.stages = l.filter((s) => !s.pu && s.ps.some((p) => p.d === d)); cur.pu = {}; for (const s of l) if (s.pu && s.d === d) cur.pu[s.b] = s.e;
-      if (cur.sf || !opt("sef")) await sefFill();
+      if (cur.sf) await sefFill();
     }
+    // Sefaria's stages and translation, always there (the owner, 29 Dec 2026: "Remove toggle for sefaria translation it should always be on")
     async function sefFill() {
-      const c = cur; if (!c) return; if (!opt("sef")) { c.sf = null; c.sfen = {}; return; }
+      const c = cur; if (!c) return;
       let sf = null; try { sf = await enData(c.m, c.d); } catch { return; }
       const o = {}; for (const st of c.stages) if (st.sf && !st.en) o[st.id] = await enStage(st).catch(() => "");
       if (cur === c) { c.sf = sf; c.sfen = o; }
@@ -312,7 +313,7 @@
     const sefIn = (S, sf, a, b) => S.map(([x, y], i) => { const n = Math.min(y, b) - Math.max(x, a); return n > 0 && sf[i] && (n * 2 >= y - x || n * 2 > b - a) ? sf[i] : ""; }).filter(Boolean).join(" ");
     // a stage's translation: yours, or Sefaria's
     async function enStage(st) {
-      if (st.en || !st.sf || !opt("sef")) return st.en || ""; const out = [];
+      if (st.en || !st.sf) return st.en || ""; const out = [];
       for (const p of st.ps) if (p.l === "g") out.push(sefIn(segsOf(await amudData(st.m, p.d)), await enData(st.m, p.d), p.a, p.b));
       return out.filter(Boolean).join(" ");
     }
@@ -326,8 +327,8 @@
       const now = A.current(); if (now.view !== "daf" || now.m !== r.m || now.d !== r.d) return;
       cur = { m: r.m, d: r.d, data, segs: segsOf(data), sf: null, sfen: {}, keys: [], stages: [], pu: {}, pieces: {}, act: null, tab: (A.keptTab && A.keptTab()) || "" };
       await loadStages(); if (!cur || cur.d !== r.d) return;
-      const me = cur, sfp = opt("sef") ? sefFill() : null; let late = false;
-      if (sfp) { await Promise.race([sfp, sleep(260)]); if (cur !== me) return; if (!cur.sf) { late = true; sfp.then(() => { if (cur === me && cur.sf) paint(); }); } }
+      const me = cur, sfp = sefFill(); let late = false;
+      await Promise.race([sfp, sleep(260)]); if (cur !== me) return; if (!cur.sf) { late = true; sfp.then(() => { if (cur === me && cur.sf) paint(); }); }
       document.title = `${nameHe(r.m, r.d)} — גמרא`;
       A.setLabel(`<span class="he">${esc(nameHe(r.m, r.d))}</span>`);
       if (A.shown) A.shown(r.m, r.d);
@@ -337,19 +338,21 @@
       if (r.at || pend) (late ? Promise.race([sfp, sleep(2500)]) : Promise.resolve()).then(() => sleep(60)).then(() => {
         if (!cur || cur.d !== r.d) return;
         if (pend) { const s = seq(pend.lane); if (s.length) act(pend.dir > 0 ? s[0] : s[s.length - 1], true); }
-        else { const st = cur.stages.find((x) => x.id === r.at.toLowerCase()); const p = st && Object.values(cur.pieces).flat().find((x) => x.st === st); if (p) act(p, true); else if (/^[rt]\d+$/.test(r.at) && cur.pieces[r.at]) act(cur.pieces[r.at][0], true); }
+        else { const st = cur.stages.find((x) => x.id === r.at.toLowerCase()); const p = st && Object.values(cur.pieces).flat().find((x) => x.st === st); if (p) act(p, true); else if (/^[rt]\d+$/.test(r.at) && cur.pieces[r.at]) act(cur.pieces[r.at][0], true); else if (/^[rt]$/.test(r.at)) { if (viewOf() === "text") tab(r.at); } else { const w = /^w(\d+)x(\d+)$/.exec(r.at); if (w) spot(+w[1], +w[2]); } }
       });
       if (drafted()) setTimeout(() => { if (cur && cur.d === r.d) redraft(); }, 120);
       // the next amud ready
-      const n = num(r.d) + 1; if (has(r.m, n)) { amudData(r.m, amud(n)).catch(() => {}); if (opt("sef")) enData(r.m, amud(n)).catch(() => {}); }
+      const n = num(r.d) + 1; if (has(r.m, n)) { amudData(r.m, amud(n)).catch(() => {}); enData(r.m, amud(n)).catch(() => {}); }
     }
     const AA = `<svg viewBox="0 0 26 20" width="25" height="19" aria-hidden="true"><path d="M2 17L7.6 3h1L14.2 17M4 12.4h8.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M23.6 9.6V17M23.6 13.3a3.2 3.7 0 1 1-6.4 0 3.2 3.7 0 0 1 6.4 0z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`;
+    // the divrei Torah that bring something of this amud (as beside a pasuk): a scroll — tap for them
+    const dvarsHere = () => { const l = (A.dvarsOn && A.dvarsOn(cur.m, cur.d)) || []; return l.length ? `<button type="button" class="gn-i gn-dt pg-dt" data-dts="${l.join(",")}" title="${l.length === 1 ? "A dvar Torah brings" : l.length + " divrei Torah bring"} this amud" aria-label="Divrei Torah on this amud">${A.icons.scroll}${l.length > 1 ? `<span>${l.length}</span>` : ""}</button>` : ""; };
     const marked = () => bookmarks().some((x) => x.m === cur.m && x.d === cur.d);
     function draw() {
       const { m, d, data } = cur, v = viewOf(), a = /a$/.test(d), p = perekOf(m, d), n = num(d);
       const lane = (k, he) => { let src = ""; const list = data[k]; return `<div class="dt dt-${k}" lang="he">${list.map((x, i) => { const s = x[3] || ""; const lab = k === "r" && s !== src && (i || s) ? `<span class="gsrc">${SRC[s] || "רש״י"}</span> ` : ""; src = s; return `${lab}<span class="gc" data-l="${k}${i}" data-n="${x[0]}"></span>`; }).join(" ")}${list.length ? "" : v === "text" ? `<p class="empty he">אין ${he} בעמוד זה</p>` : ""}</div>`; };
       const rName = data.r.length && data.r.every((x) => x[3]) ? SRC[data.r[0][3]] : "רש״י";
-      app().innerHTML = `<div class="gem gem-${v}${opt("rashi") ? "" : " rashi-off"}${opt("colors") ? " colors" : ""}" data-m="${m}" data-d="${d}">
+      app().innerHTML = `<div class="gem gem-${v}${opt("rashi") ? "" : " rashi-off"}${opt("colors") ? " colors" : ""}${opt("lines") ? " lines" : ""}" data-m="${m}" data-d="${d}">
         ${v === "text" ? `<div class="gem-tabs" role="tablist">${[["g", "גמרא"], ["r", rName], ["t", "תוספות"]].map(([k, h]) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${k === (cur.tab || "g")}">${h}</button>`).join("")}</div>` : ""}
         <div class="daf-page${a ? " am-a" : " am-b"}" data-tab="${cur.tab || "g"}">
           <div class="daf-head he"><span>${esc(p[1])}</span><span>פרק ${ORD[p[0] - 1] || plainGem(p[0])}</span><span>${esc(M(m).he)}</span><span class="dh-n">${plainGem(parseInt(d, 10))}${a ? "" : " ע״ב"}</span></div>
@@ -360,8 +363,8 @@
           </div></div></div>
         </div>
         <nav class="gem-nav" aria-label="Amudim"><button type="button" class="gn-i" data-view aria-haspopup="dialog" aria-expanded="${!!$("#gemView")}" aria-label="How the page looks" title="How the page looks — nikud, punctuation, English, layout, size">${AA}</button>
-          <span class="gn-m"><a class="gn-b${has(m, n + 1) ? "" : " off"}" ${has(m, n + 1) ? `href="${hash(m, amud(n + 1))}"` : ""} title="Next amud">‹ <span class="he">${has(m, n + 1) ? dafHe(amud(n + 1)) : "הבא"}</span></a><button type="button" class="gn-c he" data-pick title="Choose a daf">${esc(nameHe(m, d))} <i>▾</i></button><a class="gn-b${has(m, n - 1) ? "" : " off"}" ${has(m, n - 1) ? `href="${hash(m, amud(n - 1))}"` : ""} title="Previous amud"><span class="he">${has(m, n - 1) ? dafHe(amud(n - 1)) : "הקודם"}</span> ›</a></span>
-          <span class="gn-r"><button type="button" class="gn-i gn-copy${gather ? " on" : ""}" data-cp aria-pressed="${!!gather}" aria-label="Copy mode" title="Copy mode — copy one thing after another, and paste them together">${A.icons.copy}</button><button type="button" class="gn-i gt-bm${marked() ? " on" : ""}" data-bm aria-pressed="${marked()}" aria-label="Bookmark" title="Bookmark this amud">${A.icons.bookmark}</button></span></nav>
+          <span class="gn-m"><a class="gn-b${has(m, n + 1) ? "" : " off"}" ${has(m, n + 1) ? `href="${hash(m, amud(n + 1))}"` : ""} title="Next amud" data-turn="1">‹ <span class="he">${has(m, n + 1) ? dafHe(amud(n + 1)) : "הבא"}</span></a><button type="button" class="gn-c he" data-pick title="Choose a daf">${esc(nameHe(m, d))} <i>▾</i></button><a class="gn-b${has(m, n - 1) ? "" : " off"}" ${has(m, n - 1) ? `href="${hash(m, amud(n - 1))}"` : ""} title="Previous amud" data-turn="-1"><span class="he">${has(m, n - 1) ? dafHe(amud(n - 1)) : "הקודם"}</span> ›</a></span>
+          <span class="gn-r">${dvarsHere()}<button type="button" class="gn-i gn-copy${gather ? " on" : ""}" data-cp aria-pressed="${!!gather}" aria-label="Copy mode" title="Copy mode — copy one thing after another, and paste them together">${A.icons.copy}</button><button type="button" class="gn-i gt-bm${marked() ? " on" : ""}" data-bm aria-pressed="${marked()}" aria-label="Bookmark" title="Bookmark this amud">${A.icons.bookmark}</button></span></nav>
       </div>`;
       const root = $(".gem");
       root.style.setProperty("--gz", sizeOf()); snug(root);
@@ -428,9 +431,12 @@
       ps.forEach((p, i) => { p.i = i; p.key = `${l}.${i}`; });
       if (ps.length === 1 && ps[0].whole) { el.dataset.k = ps[0].key; el.removeAttribute("style"); return; }
       delete el.dataset.k;
-      for (const p of ps.slice().reverse()) { const t = p.st && typeOf(p.st.ty); wrap(el, p.a, p.b, p.st ? `st${t ? " ty" : ""}` : "gap", Object.assign({ "data-k": p.key }, t ? { style: `--c:${t.c}` } : {})); }
-      // (where one of Sefaria's begins: a small mark before its first word)
-      if (l === "g" && cur.sf) for (const p of ps.slice().reverse()) if (p.sf !== undefined && p.a) wrap(el, p.a, wholeWords(letters(el), p.a, p.a + 1)[1], "sfm", {}, true);
+      for (const p of ps.slice().reverse()) { const t = p.st && typeOf(p.st.ty); wrap(el, p.a, p.b, p.st ? `st${t ? " ty" : p.st.un && l === "g" ? " un" : ""}` : "gap", Object.assign({ "data-k": p.key }, t ? { style: `--c:${t.c}` } : {})); }
+      /* where a stage ends: a line after its last word, on the line of the words — so at the end of a line, and at the end of
+         the amud, never at the start of the next (the owner, 29 Dec 2026: "they should be on the lines and taller and also
+         darker and toggleable, if the stage ends at the end of the line the mark should be at the end of the line not the
+         start of the new, same rule for end of an ammud"). None where it goes on on the next amud, nor after a Rashi */
+      for (const p of ps.slice().reverse()) if ((l === "g" || p.i < ps.length - 1) && !(p.st && p.b >= n && p.k < p.st.ps.length - 1)) wrap(el, p.b - 1, p.b, "sfe", {});
     }
     function paint() {
       if (!cur || !$(".gem .daf")) return;
@@ -447,11 +453,12 @@
       const box = $(".daf-scroll", root), fitEl = $(".daf-fit", root);
       delete daf.dataset.on; cur.geo = null; $$(".dt", daf).forEach((x) => x.removeAttribute("style"));
       if (!root.classList.contains("gem-daf")) { daf.removeAttribute("style"); fitEl.removeAttribute("style"); box.classList.remove("wide"); return; }
-      const mid0 = box.scrollWidth > box.clientWidth + 2 ? (box.scrollLeft + box.clientWidth / 2) / box.scrollWidth : 0.5, avail = box.clientWidth, z = sizeOf(), W0 = 700, W = Math.max(avail, z > 1 && avail < W0 ? Math.min(W0, avail * z) : avail < 560 ? W0 : avail);
-      const fit = avail < 560 ? Math.min(1, (avail * Math.max(1, z)) / W0) : 1, w = avail < 560 ? W0 : W;
-      const f = Math.max(14.5, Math.min(21, w / 43)) * (avail < 560 ? 1 : z), fs = f * 0.76, lg = Math.round(f * (opt("nikud") ? 1.62 : 1.45)), ls = Math.round(fs * 1.5);
+      const mid0 = box.scrollWidth > box.clientWidth + 2 ? (box.scrollLeft + box.clientWidth / 2) / box.scrollWidth : 0.5, avail = box.clientWidth, z = sizeOf(), W0 = 700, small = avail < 560;
+      // (larger or smaller by a pinch: the whole page, its lines as they were — on a phone laid out at one width and scaled)
+      const fit = small ? (avail * z) / W0 : 1, w = small ? W0 : Math.round(avail * z);
+      const f = Math.max(14.5, Math.min(21, (small ? W0 : avail) / 43)) * (small ? 1 : z), fs = f * 0.76, lg = Math.round(f * (opt("nikud") ? 1.62 : 1.45)), ls = Math.round(fs * 1.5);
       const gap = Math.round(w * 0.022), side = Math.round(w * 0.245);
-      daf.style.cssText = `width:${w}px;--f:${f}px;--fs:${fs}px;--lg:${lg}px;--ls:${ls}px;` + (fit < 1 ? `transform:scale(${fit});transform-origin:0 0;` : "");
+      daf.style.cssText = `width:${w}px;--f:${f}px;--fs:${fs}px;--lg:${lg}px;--ls:${ls}px;` + (fit !== 1 ? `transform:scale(${fit});transform-origin:0 0;` : "");
       const right = $(".daf-page", root).classList.contains("am-a") ? "r" : "t";        // (Rashi is always on the inside of the page)
       const lay = (k) => { const el = $(`.dl-${k}`, daf); return { el, k, tp: $(".tp", el), md: $(".md", el), nd: $(".nd", el), dt: $(".dt", el), has: cur.data[k].length > 0, side: k === right ? "left" : "right" }; };
       const R = lay("r"), T = lay("t"), Gm = $(".dl-g", daf), gt = $(".dt", Gm), INF = 60000;
@@ -479,7 +486,7 @@
       // (what keeps a room free is no longer than the page itself)
       for (const dl of $$(".dl", daf)) { let left = h; const g0 = dl === Gm; for (const x of $$(".sp", dl)) { const n = Math.min(parseFloat(x.style.height) || 0, Math.max(0, left)); x.style.height = n + "px"; if (!g0 || x.classList.contains("tp")) left -= n; } }
       // (on a phone the whole page is made smaller; larger than the screen, it is moved sideways — its middle kept in the middle)
-      fitEl.style.cssText = fit < 1 || w > avail ? `width:${Math.round(w * fit)}px;height:${Math.ceil(h * fit) + 2}px;` : "";
+      fitEl.style.cssText = fit !== 1 || w !== avail ? `width:${Math.round(w * fit)}px;height:${Math.ceil(h * fit) + 2}px;` : "";
       const wide = w * fit > avail + 2; box.classList.toggle("wide", wide); if (wide) box.scrollLeft = mid0 * box.scrollWidth - box.clientWidth / 2;
     }
     /* the three texts lie one over another, each kept to its own part of the page. The one under the finger is given the
@@ -506,7 +513,48 @@
       const was = daf.dataset.on && $(`.dt-${daf.dataset.on}`, daf); if (was) was.style.cssText = daf.dataset.on === "g" ? `padding-top:${q.top}px` : "";
       if (!k) { delete daf.dataset.on; return; } daf.dataset.on = k;
       const b = daf.getBoundingClientRect(), gem = $(".gem").getBoundingClientRect(), z = b.width / q.w || 1, sp = (n) => Math.max(0, Math.floor(n / z)), l = sp(b.left), r = sp(document.documentElement.clientWidth - b.right), t = sp(b.top - gem.top), f = sp(gem.bottom - b.bottom);
-      $(`.dt-${k}`, daf).style.cssText = `margin:${-t}px ${-r}px 0 ${-l}px;padding:${(k === "g" ? q.top : 0) + t}px ${r}px 0 ${l}px;min-height:${b.height / z + t + f}px;box-sizing:border-box;`;
+      // (its first line reaches a little higher than its letters — --up, styles.css: a finger over the top line is still on it, where
+      // Safari would take it for the very beginning)
+      const pt = (k === "g" ? q.top : 0) + t, up = Math.min(14, pt);
+      $(`.dt-${k}`, daf).style.cssText = `--up:${up}px;margin:${-t}px ${-r}px 0 ${-l}px;padding:${pt - up}px ${r}px 0 ${l}px;min-height:${b.height / z + t + f}px;box-sizing:border-box;`;
+    }
+    /* highlighting with a mouse or a trackpad is done here, not left to the browser (the owner, 29 Dec 2026: "Highlighting the
+       top line of the Gemara is near impossible", "Same with highlighting any part of rashi and Tosfos"): whole words, from
+       the one it's pressed on to the one nearest the pointer, always in the text it began in — over the top of its first
+       line it is still that line, past the end of a line still its last word. (Safari takes a pointer a hair above the
+       first line for the very beginning, and one between two texts for either.) */
+    let drag = null, lastPT = "";
+    // its words on the page, line by line
+    function wordsAt(el) {
+      let s = ""; const at = [], out = [], r = document.createRange(); for (const x of letters(el).list) for (let i = 0; i < x.t.data.length; i++) { s += x.t.data[i]; at.push([x.t, i]); }
+      let ln = null; const lines = [];
+      for (const m of s.matchAll(/[^\s]+/g)) {
+        if (!/[א-ת]/.test(m[0])) continue; const a = at[m.index], b = at[m.index + m[0].length - 1]; r.setStart(a[0], a[1]); r.setEnd(b[0], b[1] + 1); let q = r.getBoundingClientRect(); if (!q.width) continue;
+        if (ln && q.height > ln.h * 1.8) q = [...r.getClientRects()].find((x) => x.width > 1) || q; const mid = (q.top + q.bottom) / 2 + scrollY, w = { a, b, i: out.length, l: q.left + scrollX, r: q.right + scrollX }; out.push(w);
+        if (!ln || Math.abs(mid - ln.mid) > ln.h * .45) { ln = { mid, h: q.height, w: [] }; lines.push(ln); } ln.w.push(w);
+      }
+      return { words: out, lines };
+    }
+    function wordNear(box, x, y) {
+      const X = x + scrollX, Y = y + scrollY; let ln = null; for (const q of box.lines) if (!ln || Math.abs(q.mid - Y) < Math.abs(ln.mid - Y)) ln = q; if (!ln) return null;
+      let best = null, d = Infinity; for (const w of ln.w) { const e = X < w.l ? w.l - X : X > w.r ? X - w.r : 0; if (e < d) { d = e; best = w; } } return best;
+    }
+    function dragTo(x, y) {
+      const w = wordNear(drag.box, x, y); if (!w) return; const a = drag.from, fwd = w.i >= a.i, s = getSelection(); drag.want = fwd ? [a.a[0], a.a[1], w.b[0], w.b[1] + 1] : [a.b[0], a.b[1] + 1, w.a[0], w.a[1]];
+      if (!holds(s)) s.setBaseAndExtent(...drag.want);
+    }
+    const holds = (s) => { const v = drag && drag.want; return !!v && s.anchorNode === v[0] && s.anchorOffset === v[1] && s.focusNode === v[2] && s.focusOffset === v[3]; };
+    document.addEventListener("pointerdown", (e) => { lastPT = e.pointerType; }, true);
+    function press(e) {
+      if (lastPT !== "mouse" || e.button || e.detail > 1 || !cur || e.target.closest("a, button, input, .daf-head")) return; const page = $(".gem .daf-page"); if (!page) return;
+      const k = viewOf() === "text" ? cur.tab || "g" : laneAt(e.clientX, e.clientY), el = k && $(`.gem .dt-${k}`); if (!el) return;
+      const box = wordsAt(el), from = wordNear(box, e.clientX, e.clientY), s = getSelection(); if (!from) return; e.preventDefault(); if (document.activeElement && document.activeElement !== document.body && document.activeElement.blur) document.activeElement.blur();
+      if (s && !s.isCollapsed) s.removeAllRanges();
+      drag = { k, box, from, x: e.clientX, y: e.clientY, on: false, want: null }; let raf = 0;
+      const roll = () => { raf = 0; if (!drag || !drag.on) return; const top = A.barBottom() + 6, nav = $(".gem-nav"), bot = (nav ? nav.getBoundingClientRect().top : innerHeight) - 6, d = drag.y < top ? drag.y - top : drag.y > bot ? drag.y - bot : 0; if (!d) return; window.scrollBy(0, Math.max(-16, Math.min(16, d / 3))); dragTo(drag.x, drag.y); raf = requestAnimationFrame(roll); };
+      const move = (m) => { if (!drag) return; if (!(m.buttons & 1)) { up(); return; } drag.x = m.clientX; drag.y = m.clientY; if (!drag.on && Math.abs(m.clientX - e.clientX) + Math.abs(m.clientY - e.clientY) < 5) return; drag.on = true; m.preventDefault(); dragTo(m.clientX, m.clientY); if (!raf) raf = requestAnimationFrame(roll); };
+      const up = () => { window.removeEventListener("mousemove", move, true); window.removeEventListener("mouseup", up, true); cancelAnimationFrame(raf); if (!drag) return; if (!drag.on) { drag = null; return; } const me = drag; setTimeout(() => { if (drag === me) drag = null; }, 160); };       // (a moment longer: iPadOS may still put its own there)
+      window.addEventListener("mousemove", move, true); window.addEventListener("mouseup", up, true);
     }
     // laid out again when the room for it changes (the screen turned, the split screen opened or its bar moved)
     let ro = null, roT = 0;
@@ -531,6 +579,7 @@
       const daf = $(".daf-page", root);
       daf.addEventListener("pointermove", (e) => { if (e.pointerType !== "touch" && !e.buttons) hold(e.clientX, e.clientY); }, { passive: true });
       for (const ev of ["pointerdown", "touchstart"]) daf.addEventListener(ev, (e) => { const q = e.touches ? e.touches[0] : e; if (q && (e.touches ? e.touches.length === 1 : e.pointerType === "touch")) hold(q.clientX, q.clientY); }, { passive: true, capture: true });
+      daf.addEventListener("mousedown", press); pinch(root);
       daf.addEventListener("click", (e) => {
         if (e.target.closest("a, button")) return;
         const s = getSelection(); if (s && !s.isCollapsed) return;
@@ -538,6 +587,7 @@
         act(p);
       });
       root.addEventListener("click", (e) => {
+        const go = e.target.closest(".gn-b"); if (go && cur.act && !e.metaKey && !e.ctrlKey) { e.preventDefault(); step(+go.dataset.turn); return; }
         const b = e.target.closest("button"); if (!b || !root.contains(b)) return;
         if (b.hasAttribute("data-view")) { viewPanel(); return; }
         if (b.hasAttribute("data-cp") || b.hasAttribute("data-cbc") || b.hasAttribute("data-cbx")) { gatherTap(b); return; }
@@ -554,6 +604,30 @@
         turn(dx > 0 ? 1 : -1);
       }, { passive: true });
     }
+    /* larger and smaller by a pinch (the owner, 29 Dec 2026: "Instead of zoom buttons, remove them and allow regular zooming and
+       shrinking by pinch and sideways scroll when required"): two fingers on the page, or a pinch on a trackpad. The page
+       grows under the fingers and is laid out at that size when they're lifted, the same words where they were; wider than
+       the screen, it scrolls sideways. In the text view the letters grow */
+    function pinch(root) {
+      const page = $(".daf-page", root); let q = null, T = 0, two = false;
+      const fitEl = () => $(".daf-fit", root), lim = () => (viewOf() === "text" ? [.7, 2.4] : [.5, 3.2]);
+      const begin = (x, y) => { const b = fitEl().getBoundingClientRect(); q = { z: sizeOf(), s: 1, x, y, fx: (x - b.left) / b.width, fy: (y - b.top) / b.height }; const s = getSelection(); if (s && !s.isCollapsed) s.removeAllRanges(); fitEl().style.transformOrigin = `${x - b.left}px ${y - b.top}px`; };
+      const at = (s, x, y) => { if (!q) return; const [lo, hi] = lim(); q.s = Math.max(lo / q.z, Math.min(hi / q.z, s)); q.dx = x == null ? 0 : x - q.x; q.dy = y == null ? 0 : y - q.y; fitEl().style.transform = `translate(${q.dx}px,${q.dy}px) scale(${q.s})`; };
+      const end = () => {
+        if (!q) return; const me = q; q = null; let z = me.z * me.s; if (Math.abs(z - 1) < .05) z = 1; const el = fitEl(); if (!el) return; el.style.transform = ""; el.style.transformOrigin = "";
+        setDev(viewOf() === "text" ? "size" : "zoom", Math.round(z * 100) / 100); root.style.setProperty("--gz", sizeOf()); layout();
+        const b = el.getBoundingClientRect(), box = $(".daf-scroll", root); box.scrollLeft += b.left + me.fx * b.width - me.x - (me.dx || 0); window.scrollBy(0, b.top + me.fy * b.height - me.y - (me.dy || 0));
+      };
+      const mid = (t) => [(t[0].clientX + t[1].clientX) / 2, (t[0].clientY + t[1].clientY) / 2, Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY)]; let d0 = 1;
+      page.addEventListener("touchstart", (e) => { if (e.touches.length !== 2) return; two = true; const [x, y, d] = mid(e.touches); d0 = d || 1; begin(x, y); }, { passive: true });
+      page.addEventListener("touchmove", (e) => { if (!two || e.touches.length !== 2) return; if (e.cancelable) e.preventDefault(); const [x, y, d] = mid(e.touches); at(d / d0, x, y); }, { passive: false });
+      for (const ev of ["touchend", "touchcancel"]) page.addEventListener(ev, (e) => { if (two && e.touches.length < 2) { two = false; end(); } }, { passive: true });
+      // (Safari on a Mac: gesture events; the others: the wheel with ctrl)
+      page.addEventListener("gesturestart", (e) => { e.preventDefault(); if (!two) begin(e.clientX, e.clientY); });
+      page.addEventListener("gesturechange", (e) => { e.preventDefault(); if (!two) at(e.scale); });
+      page.addEventListener("gestureend", (e) => { e.preventDefault(); if (!two) end(); });
+      page.addEventListener("wheel", (e) => { if (!e.ctrlKey) return; e.preventDefault(); if (!q) begin(e.clientX, e.clientY); at(q.s * Math.exp(-e.deltaY * (e.deltaMode ? .05 : .008))); clearTimeout(T); T = setTimeout(end, 180); }, { passive: false });
+    }
     const turn = (dir, pend) => { const n = num(cur.d) + dir; if (!has(cur.m, n)) return false; if (pend) cur.pend = { lane: pend, dir }; location.hash = hash(cur.m, amud(n)); return true; };
     function tab(k) { cur.tab = k; const pg = $(".daf-page"); if (pg) pg.dataset.tab = k; $$(".gem-tabs button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === k))); }
     /* how the page looks, in one place: a button in the bar under the page opens it (the owner, 29 Dec 2026: "in general
@@ -562,8 +636,8 @@
     const viewHTML = () => {
       const v = viewOf(), z = sizeOf(), sw = (k, he, en, on) => `<label class="toggle"><span><span class="he">${he}</span><small>${en}</small></span><input type="checkbox" data-o="${k}"${on ? " checked" : ""}></label>`;
       return `<div class="gv-card" role="dialog" aria-label="How the page looks">
-        <div class="gv-row"><span class="gv-seg" role="group" aria-label="Layout"><button type="button" data-v="daf" class="${v === "daf" ? "on" : ""}">צורת הדף</button><button type="button" data-v="text" class="${v === "text" ? "on" : ""}">טקסט</button></span><span class="gv-seg" role="group" aria-label="Size"><button type="button" data-z="-1" aria-label="Smaller"${z <= 0.8 ? " disabled" : ""}>א−</button><button type="button" data-z="1" aria-label="Larger"${z >= 1.9 ? " disabled" : ""}>א+</button></span></div>
-        ${sw("nikud", "ניקוד", "Nikud", opt("nikud"))}${sw("punct", "פיסוק", "Punctuation", pMode() === "all")}${pMode() === "all" ? "" : sw("mine", "רק שלי", "Only what I put in", pMode() === "mine").replace('class="toggle"', 'class="toggle sub"')}${sw("en", "תרגום", "English", opt("en"))}${opt("en") ? sw("expl", "ביאור", "Explanation", opt("expl")).replace('class="toggle"', 'class="toggle sub"') : ""}${sw("sef", "ספריא", "Its stages and translation", opt("sef"))}${sw("colors", "צבעי השלבים", "Stages in colour", opt("colors"))}
+        <div class="gv-row"><span class="gv-seg" role="group" aria-label="Layout"><button type="button" data-v="daf" class="${v === "daf" ? "on" : ""}">צורת הדף</button><button type="button" data-v="text" class="${v === "text" ? "on" : ""}">טקסט</button></span></div>
+        ${sw("nikud", "ניקוד", "Nikud", opt("nikud"))}${sw("punct", "פיסוק", "Punctuation", pMode() === "all")}${pMode() === "all" ? "" : sw("mine", "רק שלי", "Only what I put in", pMode() === "mine").replace('class="toggle"', 'class="toggle sub"')}${sw("en", "תרגום", "English", opt("en"))}${opt("en") ? sw("expl", "ביאור", "Explanation", opt("expl")).replace('class="toggle"', 'class="toggle sub"') : ""}${sw("lines", "קווים בין השלבים", "Lines between stages", opt("lines"))}${sw("colors", "צבעי השלבים", "Stages in colour", opt("colors"))}
         <button type="button" class="gv-all" data-gset>Kinds of stage, and all the Gemara settings ›</button></div>`;
     };
     function viewPanel() {
@@ -579,21 +653,31 @@
         if (e.target === el) { closeView(); return; }
         const b = e.target.closest("button"); if (!b) return;
         if (b.dataset.v) { const y = $(".daf-page"); setDev("view", b.dataset.v); cur.tab = "g"; draw(); if (y) window.scrollTo(0, 0); el.innerHTML = viewHTML(); }
-        else if (b.dataset.z) { setDev("size", Math.round(Math.max(0.8, Math.min(1.9, sizeOf() + b.dataset.z * 0.1)) * 10) / 10); $(".gem").style.setProperty("--gz", sizeOf()); layout(); el.innerHTML = viewHTML(); }
         else if (b.hasAttribute("data-gset")) { closeView(); A.openSettings("gemara"); }
       });
     }
     // a setting changed: the words again, or only how they look
     function redraw(k) {
       if (!cur || !$(".gem")) return; const y = scrollY, a = cur.act;
-      if (k === "colors" || k === "en" || k === "expl") { $(".gem").classList.toggle("colors", !!opt("colors")); if (a) act(a); return; }
-      if (k === "sef") { const c = cur; if (opt("sef")) toast("Sefaria's stages — tap the Gemara for its translation"); sefFill().then(() => { if (cur !== c) return; if (opt("sef") && !c.sf) toast("Sefaria's translation couldn't be loaded — check the connection"); c.act = null; closeStrip(); paint(); }); return; }
+      if (k === "colors" || k === "lines" || k === "en" || k === "expl") { $(".gem").classList.toggle("colors", !!opt("colors")); $(".gem").classList.toggle("lines", !!opt("lines")); if (a) act(a); return; }
       draw(); window.scrollTo(0, y); if (a) { const p = (cur.pieces[a.l] || []).find((x) => x.a === a.a); if (p) act(p); }
     }
     const seq = (lane) => { const k = lane[0]; return k === "g" ? cur.pieces.g || [] : cur.data[k].flatMap((_, i) => cur.pieces[k + i] || []); };
 
-    /* ───────── the strip under the page: your translation of the piece tapped, ‹ the next and the one before › ───────── */
-    function closeStrip() { const s = $("#gemStrip"); if (s) s.remove(); if (cur) cur.act = null; $$(".gem .on-piece").forEach((x) => x.classList.remove("on-piece")); $$(".gem .rel").forEach((x) => x.classList.remove("rel")); unlight(); document.body.classList.remove("gem-open"); }
+    /* ───────── the strip under the page: your translation of the piece tapped ───────── */
+    /* the arrows at the foot (the owner, 29 Dec 2026: "When you have a stage clicked on (even if its not defined) arrows should
+       take you to the next/ previous stage, otherwise; amud"): with a piece tapped — a stage, what's between stages, a
+       Rashi, a Tosfos — the next one and the one before, and past the last of them on to the next amud; otherwise the
+       amudim. The arrow keys do the same. */
+    function feet() {
+      const p = cur && cur.act, s = p ? seq(p.l) : [], i = p ? s.indexOf(p) : -1, n = cur ? num(cur.d) : 0; if (!cur) return;
+      $$(".gem .gn-b").forEach((b) => {
+        const dir = +b.dataset.turn, st = !!(p && s[i + dir]), am = has(cur.m, n + dir), t = $(".he", b);
+        b.classList.toggle("off", !st && !am); b.classList.toggle("st-go", st); t.textContent = st ? (p.l === "g" ? "שלב" : p.l[0] === "t" ? "תוס׳" : "רש״י") : am ? dafHe(amud(n + dir)) : dir > 0 ? "הבא" : "הקודם";
+        const what = p && p.l !== "g" ? (p.l[0] === "t" ? "Tosfos" : "Rashi") : "stage"; b.title = st ? (dir > 0 ? `Next ${what}` : `Previous ${what}`) : dir > 0 ? "Next amud" : "Previous amud"; b.setAttribute("aria-label", b.title);
+      });
+    }
+    function closeStrip() { const s = $("#gemStrip"); if (s) s.remove(); if (cur) { cur.act = null; feet(); } $$(".gem .on-piece").forEach((x) => x.classList.remove("on-piece")); $$(".gem .rel").forEach((x) => x.classList.remove("rel")); unlight(); document.body.classList.remove("gem-open"); }
     const heOf = (p) => {                                   // the words of a piece on this amud
       const L = letters(laneEl(p.l)), s = atStart(L, p.a), e = atEnd(L, p.b); if (!s || !e) return "";
       const r = document.createRange(); r.setStart(s.t, s.o); r.setEnd(e.t, e.o); return r.toString().replace(/\s+/g, " ").trim();
@@ -767,18 +851,16 @@
       rel.forEach((l) => { const x = laneEl(l); if (x) x.classList.add("rel"); });
       let bar = $("#gemStrip"); if (!bar) { bar = document.createElement("div"); bar.id = "gemStrip"; bar.className = "gem-strip"; bar.setAttribute("aria-live", "polite"); document.body.append(bar); bar.addEventListener("click", stripTap); }
       document.body.classList.add("gem-open");
-      const s = seq(p.l), i = s.indexOf(p), en = enOf(p), n = num(cur.d);
+      const en = enOf(p), n = num(cur.d);
       const more = st && st.ps.length > 1 ? st.ps.filter((x) => x.d !== cur.d).map((x) => `<a class="gs-over he" href="${hash(cur.m, x.d)}-${st.id}">${num(x.d) > n ? "ממשיך ב" : "מתחיל ב"}דף ${dafHe(x.d)}</a>`).join("") : "";
       const grp = (k, nm) => { const l = rel.filter((x) => x[0] === k); return l.length ? `<button type="button" class="gs-relb he" data-rel="${l[0]}">${nm}${l.length > 1 ? ` ${l.length}` : ""}</button>` : ""; };
-      const canGo = (dir) => !!s[i + dir] || has(cur.m, n + dir);
       bar.style.setProperty("--c", t ? t.c : "var(--gold)");
-      bar.innerHTML = `<button type="button" class="gs-step" data-step="1" aria-label="The next stage"${canGo(1) ? "" : " disabled"}>‹</button>
-        <div class="gs-body">
-          <div class="gs-top"><button type="button" class="gs-type${t ? "" : " none"}" data-do="edit" title="${t ? "Change it" : "Choose what it is"}">${t ? typeName(t) : `<span class="he">${p.l === "g" ? "שלב" : laneName(p.l)}</span>`}</button>${p.l !== "g" && t ? `<span class="gs-lane he">${laneName(p.l)}</span>` : ""}${more}${grp("r", "רש״י")}${grp("t", "תוספות")}
-            <span class="gs-tools"><button type="button" data-do="fav" class="${st && st.fav ? "on" : ""}" aria-pressed="${!!(st && st.fav)}" aria-label="Favourite" title="Favourite">${STAR(st && st.fav)}</button><button type="button" data-do="copy" aria-label="Copy" title="Copy">${A.icons.copy}</button><button type="button" data-do="sheet" aria-label="Add to a sheet" title="Add to a sheet">＋</button><button type="button" data-do="edit" aria-label="Edit" title="Edit">✎</button><button type="button" data-do="x" aria-label="Close" title="Close">✕</button></span></div>
+      bar.innerHTML = `<div class="gs-body">
+          <div class="gs-top"><button type="button" class="gs-type${t ? "" : " none"}" data-do="edit" title="${t ? "Change it" : "Choose what it is"}">${t ? typeName(t) : `<span class="he">${p.l === "g" ? "שלב" : laneName(p.l)}</span>`}</button>${p.l !== "g" && t ? `<span class="gs-lane he">${laneName(p.l)}</span>` : ""}${more}${divided(p.l) ? `<button type="button" class="gs-relb" data-do="one" title="Take its stages away: one big stage again, with all its translations">↺ <span class="he">שלב אחד</span></button>` : ""}${grp("r", "רש״י")}${grp("t", "תוספות")}
+            <span class="gs-tools"><button type="button" data-do="fav" class="${st && st.fav ? "on" : ""}" aria-pressed="${!!(st && st.fav)}" aria-label="Favourite" title="Favourite">${STAR(st && st.fav)}</button><button type="button" data-do="copy" aria-label="Copy" title="Copy">${A.icons.copy}</button><button type="button" data-do="edit" aria-label="Edit" title="Edit">✎</button><button type="button" data-do="x" aria-label="Close" title="Close">✕</button></span></div>
           ${opt("en") ? (en ? `<div class="gs-en" dir="auto">${en}${isSef(p) ? ` <span class="gs-src">Sefaria</span>` : ""}</div>` : rawEn(p) ? `<p class="gs-none off">Only an explanation here</p>` : `<button type="button" class="gs-none" data-do="edit">＋ Write a translation</button>`) : ""}
-        </div>
-        <button type="button" class="gs-step" data-step="-1" aria-label="The stage before"${canGo(-1) ? "" : " disabled"}>›</button>`;
+        </div>`;
+      feet();
       if (p.l !== "g") refsIn(heOf(p), cur.m).then((l) => {
         if (!l.length || !cur || cur.act !== p || !bar.isConnected || $(".gs-refs", bar)) return;
         const row = document.createElement("div"); row.className = "gs-refs he"; row.dir = "rtl"; row.innerHTML = l.map((x, i) => `<button type="button" data-ref="${i}" title="Open it beside">${esc(x.he)}</button>`).join(""); bar._refs = l;
@@ -786,6 +868,12 @@
       }).catch(() => {});
       if (bring) bringIn(els);
       else requestAnimationFrame(() => bringIn(els, true));
+    }
+    // the words a dvar Torah brings, when the daf is opened from it: lit up, until something is tapped
+    function spot(a, b) {
+      const el = laneEl("g"); if (!el) return; unlight(); wrap(el, a, b, "dhw", {}, true); if (viewOf() === "text") tab("g");
+      const x = $(".gem .dhw"); if (!x) return; const r = x.getBoundingClientRect(), box = $(".daf-scroll.wide"); if (box) box.scrollLeft += r.left + r.width / 2 - box.getBoundingClientRect().left - box.clientWidth / 2;
+      window.scrollTo({ top: Math.max(0, scrollY + r.top - A.barBottom() - Math.min(150, innerHeight * .2)), behavior: "auto" });
     }
     // the piece in sight, above the strip
     function bringIn(els, soft) {
@@ -802,16 +890,15 @@
     }
     async function stripTap(e) {
       const p = cur && cur.act; if (!p) return;
-      const s = e.target.closest("[data-step]"); if (s) { step(+s.dataset.step); return; }
       const rl = e.target.closest("[data-rel]"); if (rl) { const q = (cur.pieces[rl.dataset.rel] || [])[0]; if (q) act(q, true); return; }
       const rf = e.target.closest("[data-ref]"); if (rf) { A.openRef($("#gemStrip")._refs[+rf.dataset.ref]); return; }
       const b = e.target.closest("[data-do]"); if (!b) return;
       const k = b.dataset.do;
       if (k === "x") closeStrip();
+      else if (k === "one") await unstage([{ l: p.l, a: 0, b: 1e9 }]);
       else if (k === "edit") editor(p);
       else if (k === "fav") { const st = p.st ? Object.assign({}, p.st) : blank(p); if (st.fav) delete st.fav; else st.fav = Date.now(); await write([st]); await loadStages(); paint(); if (cur.act == null) { const q = (cur.pieces[p.l] || []).find((x) => x.a === p.a); if (q) act(q); } toast(st.fav ? "Added to favourites" : "Taken out of favourites"); }
       else if (k === "copy") copyPieces([p], opt("en") ? "stages" : "he");
-      else if (k === "sheet") sheetMenu(b, [await asSource([p])]);
     }
     const blank = (p) => Object.assign({ id: newId(), m: cur.m, ty: "", en: "", ps: [{ d: cur.d, l: p.l, a: p.a, b: p.b }], t: Date.now() }, p.sf !== undefined ? { sf: 1 } : {});
     document.addEventListener("keydown", (e) => {
@@ -861,7 +948,7 @@
       const n = num(cur.d) - 1; if (!has(cur.m, n)) return null; const m = cur.m, d = amud(n), data = await amudData(m, d), segs = segsOf(data), ks = [chunkKey(m, d)];
       if ((n - num(M(m).from)) % IDX.per === 0 && n > num(M(m).from)) ks.push(chunkKey(m, amud(n - 1)));
       const stages = []; for (const k of ks) stages.push(...Object.values((await chunk(k)).items).filter((s) => !s.pu && s.ps.some((p) => p.d === d)));
-      const sf = opt("sef") ? await enData(m, d).catch(() => null) : null, ps = data.g.length ? cutUp({ stages, d, segs, sf }, "g", segs[segs.length - 1][1]) : [], p = ps[ps.length - 1];
+      const sf = await enData(m, d).catch(() => null), ps = data.g.length ? cutUp({ stages, d, segs, sf }, "g", segs[segs.length - 1][1]) : [], p = ps[ps.length - 1];
       return p ? Object.assign({}, p, { d, en: p.sf !== undefined ? sf[p.sf] : undefined }) : null;
     }
     async function pieceBefore(q) {
@@ -879,22 +966,26 @@
       document.body.classList.add("gem-sel");
       // (copied three ways when it ends where a stage ends; otherwise only its Hebrew — the owner, 29 Dec 2026)
       const ic = gather ? "＋" : A.icons.copy;
-      b.innerHTML = `${one ? `<button type="button" class="main" data-s="tr"><span class="he">תרגום / שלב</span><small>${many > 1 ? `Join ${many} stages` : "Translation · make stage"}</small></button>` : ""}${prev ? `<button type="button" data-s="link"><span class="he">המשך השלב הקודם</span><small>Link to stage before</small></button>` : ""}
+      const un = parts.some(canUn), all1 = parts.some((q) => divided(q.l) && touched(q).length < cur.pieces[q.l].length);
+      b.innerHTML = `${one ? `<button type="button" class="main" data-s="tr"><span class="he">תרגום / שלב</span><small>${many > 1 ? `Join ${many} stages` : "Translation · make stage"}</small></button>` : ""}${prev ? `<button type="button" data-s="link"><span class="he">המשך השלב הקודם</span><small>Link to stage before</small></button>` : ""}${un ? `<button type="button" data-s="un" title="Take the stages here away: one block, with all their translations"><span class="he">בטל שלבים</span><small>Unstage</small></button>` : ""}${all1 ? `<button type="button" data-s="un1" title="The whole of it one stage again"><span class="he">שלב אחד</span><small>One stage</small></button>` : ""}
         ${end ? `<span class="gsb-c" role="group" aria-label="Copy"><span class="gsb-l">${ic}</span><button type="button" data-s="blocks">Hebrew, then English</button><button type="button" data-s="stages">Stage by stage</button><button type="button" data-s="he">Hebrew only</button></span>` : `<button type="button" data-s="he">${ic} <small>Copy the Hebrew</small></button>`}
-        ${whole.length ? `<button type="button" data-s="fav" aria-label="Favourite" title="Favourite">${STAR(whole.every((p) => p.st && p.st.fav))}</button>` : ""}<button type="button" data-s="sheet" title="Add to a sheet">＋ <small>Sheet</small></button>`;
+        ${whole.length ? `<button type="button" data-s="fav" aria-label="Favourite" title="Favourite">${STAR(whole.every((p) => p.st && p.st.fav))}</button>` : ""}`;
     }
     /* what's highlighted stays in the text it began in (the owner, 29 Dec 2026: "if you miss a bit it highlights the entire
        page which obviously should never happen"): if an end of it lands anywhere else, it goes back to where it last was;
        and while words are highlighted the bars over the page let the finger through (styles.css, .gem-hl) */
-    let good = null, moveT = 0;
+    let good = null, moveT = 0, pressed = false;           // (pressed: a finger or a button is down — the text under it keeps the page till it's up)
+    for (const ev of ["pointerdown", "touchstart"]) document.addEventListener(ev, () => { pressed = true; }, { passive: true, capture: true });
+    for (const ev of ["pointerup", "touchend", "touchcancel"]) document.addEventListener(ev, () => { pressed = false; }, { passive: true, capture: true });
     const dtOf = (n) => { const x = n && (n.nodeType === 3 ? n.parentElement : n); return x && x.closest ? x.closest(".gem .dt") : null; };
     document.addEventListener("selectionchange", () => {
       if (!cur || !$(".gem .daf")) return; clearTimeout(selT);
-      const s = getSelection(), on = s && !s.isCollapsed && s.anchorNode, a = on && dtOf(s.anchorNode), f = on && dtOf(s.focusNode);
+      const s = getSelection(); if (drag && drag.on && drag.want && s && !holds(s) && drag.want[0].isConnected && (drag.n = (drag.n || 0) + 1) < 400) { s.setBaseAndExtent(...drag.want); return; }
+      const on = s && !s.isCollapsed && s.anchorNode, a = on && dtOf(s.anchorNode), f = on && dtOf(s.focusNode);
       if (on && a && a === f) { good = [a, s.anchorNode, s.anchorOffset, s.focusNode, s.focusOffset]; reach(a.classList.contains("dt-g") ? "g" : a.classList.contains("dt-r") ? "r" : "t"); }
       else if (on && (a || f) && good && good[0].isConnected && good[1].isConnected && good[3].isConnected) { s.setBaseAndExtent(good[1], good[2], good[3], good[4]); return; }
       const live = !!(on && a);
-      document.body.classList.toggle("gem-hl", live); clearTimeout(moveT); document.body.classList.toggle("gem-moving", live); if (live) moveT = setTimeout(() => document.body.classList.remove("gem-moving"), 260); else { good = null; reach(""); }
+      document.body.classList.toggle("gem-hl", live); clearTimeout(moveT); document.body.classList.toggle("gem-moving", live); if (live) moveT = setTimeout(() => document.body.classList.remove("gem-moving"), 260); else { good = null; if (!pressed) reach(""); }
       selT = setTimeout(() => { const b = $("#gemSel"); if (live) selBar(); else if (b && Date.now() - (b._down || 0) > 700 && !$(".gem-ed")) closeSel(); }, live ? 220 : 260);
     });
     async function selTap(e) {
@@ -902,10 +993,11 @@
       const done = () => { getSelection().removeAllRanges(); closeSel(); };
       if (k === "tr") { done(); editor(null, parts[0]); }
       else if (k === "link" && prev) { done(); await link(prev, parts[0]); }
+      else if (k === "un") { done(); await unstage(parts); }
+      else if (k === "un1") { done(); await unstage(parts.filter((q) => divided(q.l)).map((q) => ({ l: q.l, a: 0, b: 1e9 }))); }
       else if (k === "he") { await copyWords(parts); done(); }
       else if ((k === "stages" || k === "blocks") && end) { await copyPieces(ps, k); done(); }
       else if (k === "fav") { const on = whole.every((p) => p.st && p.st.fav), l = [...new Map(whole.map((p) => { const st = p.st ? Object.assign({}, p.st) : blank(p); if (on) delete st.fav; else st.fav = st.fav || Date.now(); return [st.id, st]; })).values()]; done(); await write(l); await loadStages(); paint(); toast(on ? "Taken out of favourites" : l.length > 1 ? `${l.length} stages added to favourites` : "Added to favourites"); }
-      else if (k === "sheet") { const x = await asSource(ps.length ? ps : parts.map((p) => Object.assign({ st: null }, p))); sheetMenu(b, [x]); }
     }
 
     /* ───────── copying: the Hebrew and then the English, stage by stage, or the Hebrew only ───────── */
@@ -959,31 +1051,34 @@
       const x = wordsOut(parts); let out = x; if (gather) { addTo(x); out = allGathered(); }
       e.clipboardData.setData("text/html", out.html); e.clipboardData.setData("text/plain", out.plain); e.preventDefault(); toast(gather ? (gather.length > 1 ? `${gather.length} things copied — they paste together` : "Copied — copy something else, and both will paste") : "Copied");
     });
-    // as a source on a sheet: the daf, its words and your English
-    async function asSource(ps) {
-      const he = [], en = []; const seen = new Set(); for (const p of ps) { if (p.st) { if (seen.has(p.st.id)) continue; seen.add(p.st.id); } he.push(p.part ? heOf(p) : await heFull(p)); const e = enOf(p); if (e && !p.part) en.push(htmlToText(e)); }
-      const l = ps[0].l, o = { k: "o", sf: `b-${cur.m}`, daf: parseInt(cur.d, 10), am: cur.d.slice(-1), he: (l === "g" ? "" : laneName(l) + ": ") + he.join(" ") }; if (en.length) o.en = en.join(" "); return o;
-    }
 
     /* ───────── making and changing a stage ───────── */
     const overlap = (p, q) => p.l === q.l && p.a < q.b && q.a < p.b;
-    // room for the words of a new stage: what other stages have of them goes to it (one cut in the middle goes on after it as another of its kind)
-    function makeRoom(part, not) {
-      const puts = [], dels = [];
-      for (const s0 of cur.stages) {
-        if ((not && not.has(s0.id)) || !s0.ps.some((p) => p.d === cur.d && overlap(p, part))) continue;
-        const st = Object.assign({}, s0, { ps: [] }), extra = [];
-        for (const p of s0.ps) {
-          if (p.d !== cur.d || !overlap(p, part)) { st.ps.push(p); continue; }
-          const L = p.a < part.a ? Object.assign({}, p, { b: part.a }) : null, R = p.b > part.b ? Object.assign({}, p, { a: part.b }) : null;
-          if (L) st.ps.push(L); if (R) { if (L) extra.push(R); else st.ps.push(R); }
-        }
-        if (st.ps.length) { if (homeOf(st) !== homeOf(s0)) dels.push(s0); puts.push(st); } else dels.push(s0);
-        for (const p of extra) puts.push({ id: newId(), m: cur.m, ty: s0.ty, en: "", ps: [p], t: Date.now() });
-      }
-      return { puts, dels };
-    }
+    // (a stage made over others takes their place — the owner, 29 Dec 2026: "should delete all stages that are included in the
+    // highlight (even if only part) and replace (only the highlighted words)": every one it touches goes, whole)
+    const under = (part, not) => cur.stages.filter((s) => (!not || !not.has(s.id)) && s.ps.some((p) => p.d === cur.d && overlap(p, part)));
     // written, with a way back
+    /* unstaging (the owner, 29 Dec 2026: "When you highlight a section of text there should be an upstage button that removes all
+       stages of the text in it- if only part of a stage is highlighted, that stage should still be removed; this should
+       compact all translation and explanation into one block"): every stage the words touch, whole, is one block with no
+       kind, all their translations in it one after another. "…also an option by meforshim to remove all staging and
+       revert it back to one big stage": a Rashi or a Tosfos that was divided is one again, as it came */
+    const touched = (q) => (cur.pieces[q.l] || []).filter((p) => p.a < q.b && q.a < p.b);
+    const canUn = (q) => { const on = touched(q); return on.length > 1 || !!(on[0] && on[0].st && on[0].st.ty); };
+    const divided = (l) => l !== "g" && (cur.pieces[l] || []).length > 1;
+    async function unstage(parts) {
+      const puts = [], gone = []; let open = null, n = 0;
+      for (const q of parts) {
+        const on = touched(q); if (!canUn(q)) continue; const { o, sts } = await asOne(on), here = { d: cur.d, l: q.l, a: on[0].a, b: on[on.length - 1].b }; n += on.length; gone.push(...sts);
+        const block = Object.assign({ id: newId(), m: cur.m, t: Date.now() }, o, { ty: "", un: 1, ps: fuse([here, ...sts.flatMap((s) => s.ps)]) });
+        if (!o.en && q.l === "g") block.sf = 1;                       // (with nothing of yours in it: Sefaria's translation of all of it)
+        if (!o.en && q.l !== "g" && !o.fav && on.length === cur.pieces[q.l].length) continue;      // (a whole Rashi with nothing written is one stage by itself)
+        puts.push(block); if (!open) open = block.id;
+      }
+      if (!puts.length && !gone.length) return; const at = parts[0];
+      await commit(puts, gone, n > 1 ? "One block now" : "Unstaged", open, gone);
+      if (!open && at.l !== "g") { const p = (cur.pieces[at.l] || [])[0]; if (p) act(p); }
+    }
     async function commit(puts, dels, msg, open, old = []) {
       const ids = new Set([...puts, ...dels].map((x) => x.id)), before = cur.stages.concat(old.filter((x) => !cur.stages.some((y) => y.id === x.id))).filter((x) => ids.has(x.id)).map((x) => JSON.parse(JSON.stringify(x))), fresh = puts.filter((x) => !before.some((y) => y.id === x.id));
       const where = [cur.m, cur.d];
@@ -1009,8 +1104,8 @@
       const t = take([q]), whole = t.ps.filter((p) => !p.part && !(prev.st && p.st && p.st.id === prev.st.id)), a = Math.min(q.a, ...whole.map((p) => p.a)), b = Math.max(t.end || !t.ps.length ? q.b : 0, t.end ? t.ps[t.ps.length - 1].b : q.b);
       const { o, sts } = await asOne([prev, ...whole]), here = { d: cur.d, l: "g", a, b };
       const ps = fuse([...(prev.st ? prev.st.ps : [{ d: prev.d || cur.d, l: "g", a: prev.a, b: prev.b }]), here, ...whole.flatMap((p) => (p.st ? p.st.ps : []))]);
-      const st = Object.assign({ id: prev.st ? prev.st.id : newId(), m: cur.m, t: prev.st ? prev.st.t : Date.now() }, o, { ps }), room = makeRoom(here, new Set(sts.map((x) => x.id)));
-      await commit([st, ...room.puts], [...room.dels, ...sts.filter((x) => x.id !== st.id)], ps.some((p) => p.d !== cur.d) ? `One stage now, from ${dafHe(ps[0].d)} to ${dafHe(ps[ps.length - 1].d)}` : "One stage now", st.id, sts);
+      const st = Object.assign({ id: prev.st ? prev.st.id : newId(), m: cur.m, t: prev.st ? prev.st.t : Date.now() }, o, { ps }), gone = under(here, new Set(sts.map((x) => x.id)));
+      await commit([st], [...gone, ...sts].filter((x) => x.id !== st.id), ps.some((p) => p.d !== cur.d) ? `One stage now, from ${dafHe(ps[0].d)} to ${dafHe(ps[ps.length - 1].d)}` : "One stage now", st.id, [...sts, ...gone]);
     }
     /* the popup: the words, your translation — the literal in bold, the explanation in grey between — and what kind of
        stage it is. Tapping the kind saves it. */
@@ -1121,18 +1216,20 @@
       const inside = part ? (cur.pieces[q.l] || []).filter((x) => (x.st || x.sf !== undefined) && x.a >= q.a && x.b <= q.b) : p && !st && p.sf !== undefined ? [p] : [];      // (stages wholly in the words highlighted are joined into this one)
       const ins = [...new Map(inside.filter((x) => x.st).map((x) => [x.st.id, x.st])).values()], uniq = inside.filter((x, i) => !x.st || inside.findIndex((y) => y.st && y.st.id === x.st.id) === i);
       let ty = st ? st.ty : ins.length === 1 ? ins[0].ty : "", en = p && !part ? rawEn(p) : uniq.map(rawEn).filter(Boolean).join(" ");
+      // (stages the words take only part of: they'll go when this one is saved; their translation is there for the asking)
+      const cutSt = part ? under(q, new Set(ins.map((x) => x.id))) : [], had = cutSt.map((x) => x.en).filter(Boolean).join(" ");
       const start = tidy(en), sefs = (st ? isSef(p) : uniq.length && uniq.every(isSef)) ? start : null, more = !en && q.l === "g" && cur.sf ? sefIn(cur.segs, cur.sf, q.a, q.b) : "", ov = document.createElement("div"); ov.className = "gem-ed"; ov.setAttribute("role", "dialog"); ov.setAttribute("aria-modal", "true"); ov.setAttribute("aria-label", st ? "Edit the stage" : "A new stage");
       ov.innerHTML = `<div class="ge-card">
         <div class="ge-head"><b>${st || (p && (p.whole || p.sf !== undefined)) ? "Translation" : inside.length > 1 ? "Join into one stage" : "New stage"}</b><span class="he">${esc(q.l === "g" ? nameHe(cur.m, cur.d) : refOf(q.l))}</span><button type="button" class="ge-x" aria-label="Close">✕</button></div>
         <div class="ge-he he" dir="rtl" lang="he"></div>
         <div class="ge-pu"><span class="ge-pu-h">Tap the Hebrew to change its punctuation</span><span class="ge-pu-k" dir="rtl">${[",", ".", ":", ";", "?", "!", "—", "״", "(", ")"].map((c) => `<button type="button" data-pu="${c}">${c}</button>`).join("")}</span><button type="button" class="ge-pu-r" hidden>↺ As it was</button></div>
-        <div class="ge-modes" role="group" aria-label="What you are writing"><button type="button" data-mode="l"><b>Literal</b><span class="he">מילולי</span></button><button type="button" data-mode="x"><span class="x">Explanation</span><span class="he">ביאור</span></button></div>${sefs ? `<span class="ge-src">Sefaria — change it, and it's yours</span>` : more ? `<button type="button" class="ge-more">＋ Sefaria's here</button>` : ""}
+        <div class="ge-modes" role="group" aria-label="What you are writing"><button type="button" data-mode="l"><b>Literal</b><span class="he">מילולי</span></button><button type="button" data-mode="x"><span class="x">Explanation</span><span class="he">ביאור</span></button></div>${sefs ? `<span class="ge-src">Sefaria — change it, and it's yours</span>` : had ? `<button type="button" class="ge-more">＋ What you had here</button>` : more ? `<button type="button" class="ge-more">＋ Sefaria's here</button>` : ""}
         <div class="ge-in" contenteditable="true" dir="auto" role="textbox" aria-multiline="true" aria-label="Your translation" data-ph="Write the literal words first. Then put the cursor between them, tap Explanation, and fill in."></div>
         <div class="ge-tl"><span>Kind of stage <span class="he">סוג השלב</span></span><button type="button" class="ge-types">✎ Edit kinds</button></div>
         <div class="ge-ty">${typeChips(ty)}</div>
         <div class="ge-foot">${st ? `<button type="button" class="ge-del">${st.ps.length > 1 ? "Remove the stage" : "Remove"}</button>${st.ps.some((x) => x.d !== cur.d) ? `<button type="button" class="ge-unlink">Unlink from the other daf</button>` : ""}` : ""}${p && !part && p.l === "g" ? `<button type="button" class="ge-link" hidden>Link to the stage before</button>` : ""}<button type="button" class="ge-save${st || (p && !part) ? " chg" : ""}">${st || (p && !part) ? "Save" : "Save without a kind"}</button></div>
       </div>`;
-      document.body.append(ov); document.body.classList.add("gem-editing"); aboveKeys(ov);
+      document.body.append(ov); document.body.classList.add("gem-editing"); aboveKeys(ov); still(ov);
       const inp = $(".ge-in", ov); inp.innerHTML = left || en || "";
       // (changed: the words themselves are different — just putting the cursor in the box, which Safari counts, isn't)
       const changed = () => tidy(inp.innerHTML) !== start, mark = () => ov.classList.toggle("dirty", changed());
@@ -1170,15 +1267,15 @@
         if (st) { const s = Object.assign({}, st, { ty: kind }); delete s.sf; await commit([Object.assign(s, own)], [], "Saved", st.id); return; }
         if (p && p.whole && !html && !kind) return;
         // (joined with one that runs over a daf: the whole of it)
-        const s = Object.assign({ id: newId(), m: cur.m, ty: kind, t: now }, own, { ps: fuse([{ d: cur.d, l: q.l, a: q.a, b: q.b }, ...ins.flatMap((x) => x.ps)]) }), fav = Math.max(0, ...ins.map((x) => x.fav || 0)); if (fav) s.fav = fav;
-        const room = makeRoom(q, new Set(ins.map((x) => x.id))); await commit([s, ...room.puts], [...room.dels, ...ins], inside.length > 1 ? "Joined into one stage" : p && !part ? "Saved" : "Stage made", s.id, ins);
+        const s = Object.assign({ id: newId(), m: cur.m, ty: kind, t: now }, own, { ps: fuse([{ d: cur.d, l: q.l, a: q.a, b: q.b }, ...(cutSt.length ? [] : ins.flatMap((x) => x.ps))]) }), fav = Math.max(0, ...ins.map((x) => x.fav || 0)); if (fav) s.fav = fav;
+        const gone = under(q, new Set(ins.map((x) => x.id))); await commit([s], [...gone, ...ins], cutSt.length ? `Stage made, in place of ${gone.length + ins.length === 1 ? "the one that was there" : `the ${gone.length + ins.length} that were there`}` : inside.length > 1 ? "Joined into one stage" : p && !part ? "Saved" : "Stage made", s.id, [...ins, ...gone]);
       };
       ov.addEventListener("click", async (e) => {
         if (e.target === ov || e.target.closest(".ge-x")) { if (changed() && !confirmInline($(".ge-x", ov), "Close without saving?")) return; clearTimeout(dT); draft(null); closeEditor(); return; }
         const c = e.target.closest("[data-ty]"); if (c) { save(c.dataset.ty === ty && st ? "" : c.dataset.ty); return; }
         if (e.target.closest(".ge-save")) { save(ty); return; }
         if (e.target.closest(".ge-link") && before) { clearTimeout(dT); draft(null); closeEditor(); await link(before, q); return; }
-        if (e.target.closest(".ge-more")) { inp.innerHTML = (empty() ? "" : inp.innerHTML + " ") + more; e.target.closest(".ge-more").remove(); inp.classList.remove("is-empty"); mark(); jot(); inp.focus(); return; }
+        if (e.target.closest(".ge-more")) { inp.innerHTML = (empty() ? "" : inp.innerHTML + " ") + (had || more); e.target.closest(".ge-more").remove(); inp.classList.remove("is-empty"); mark(); jot(); inp.focus(); return; }
         if (e.target.closest(".ge-types")) { typesPanel(() => { $(".ge-ty", ov).innerHTML = typeChips(ty); }); return; }
         const del = e.target.closest(".ge-del"); if (del && confirmInline(del, "Tap again to remove")) { clearTimeout(dT); draft(null); closeEditor(); await commit([], [st], "Stage removed"); return; }
         if (e.target.closest(".ge-unlink")) { closeEditor(); const rest = Object.assign({}, st, { ps: st.ps.filter((x) => x.d !== cur.d) }); await commit([rest], homeOf(rest) !== homeOf(st) ? [st] : [], "Unlinked"); }
@@ -1197,7 +1294,20 @@
       const fit = () => { if (!ov.isConnected) { v.removeEventListener("resize", fit); v.removeEventListener("scroll", fit); return; } const kb = innerHeight - v.height > 120; ov.style.top = v.offsetTop + "px"; ov.style.bottom = "auto"; ov.style.height = v.height + "px"; ov.classList.toggle("kb", kb); };
       v.addEventListener("resize", fit); v.addEventListener("scroll", fit); fit();
     }
-    function closeEditor() { $$(".gem-ed").forEach((x) => { if (x._pu) x._pu.save(); x.remove(); }); if (HLP) CSS.highlights.delete("heedit"); document.body.classList.remove("gem-editing"); }
+    /* nothing behind the pop up moves while it's open (the owner, 29 Dec 2026: "When stage pop up is open in Gemara you shouldn’t
+       be able to scroll what’s behind"): a drag or the wheel moves only what can itself scroll in the pop up — the text
+       box included — and if the keyboard pushed the page, it's put back where it was */
+    function still(ov) {
+      const x0 = scrollX, y0 = scrollY; let t0 = null, T = 0;
+      const can = (t, dx, dy) => { const v = Math.abs(dy) >= Math.abs(dx); for (let el = t && t.nodeType === 1 ? t : t && t.parentElement; el && ov.contains(el); el = el.parentElement) { const cs = getComputedStyle(el); if (/auto|scroll/.test(v ? cs.overflowY : cs.overflowX) && (v ? (dy < 0 ? el.scrollTop + el.clientHeight < el.scrollHeight - 1 : el.scrollTop > 0) : el.scrollWidth - el.clientWidth > 1)) return true; } return false; };
+      const down = (e) => { t0 = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY, t: e.target, ok: null } : null; };
+      const move = (e) => { if (!e.cancelable) return; if (!t0) { e.preventDefault(); return; } const dx = e.touches[0].clientX - t0.x, dy = e.touches[0].clientY - t0.y; if (t0.ok == null && Math.abs(dx) + Math.abs(dy) > 2) t0.ok = can(t0.t, dx, dy); if (!t0.ok) e.preventDefault(); };
+      const wheel = (e) => { if (!e.ctrlKey && !can(e.target, -e.deltaX, -e.deltaY)) e.preventDefault(); };
+      const put = () => { if (!ov.isConnected) { window.removeEventListener("scroll", back); return; } if (Math.abs(scrollY - y0) > 1 || Math.abs(scrollX - x0) > 1) window.scrollTo(x0, y0); }; function back() { clearTimeout(T); T = setTimeout(put, 140); }
+      ov.addEventListener("touchstart", down, { passive: true }); ov.addEventListener("touchmove", move, { passive: false }); ov.addEventListener("wheel", wheel, { passive: false }); window.addEventListener("scroll", back, { passive: true });
+      ov._still = () => { window.removeEventListener("scroll", back); clearTimeout(T); put(); };
+    }
+    function closeEditor() { $$(".gem-ed").forEach((x) => x._still && x._still()); $$(".gem-ed").forEach((x) => { if (x._pu) x._pu.save(); x.remove(); }); if (HLP) CSS.highlights.delete("heedit"); document.body.classList.remove("gem-editing"); }
     const typeChips = (on) => types().map((t) => `<button type="button" class="ge-chip${t.id === on ? " on" : ""}" data-ty="${esc(t.id)}" style="--c:${esc(t.c)}"><i></i>${typeName(t)}</button>`).join("");
     // what was typed or pasted → <b>literal</b> explanation <br>
     function tidy(html) {
@@ -1235,13 +1345,13 @@
     function typesPanel(changed) {
       const ov = document.createElement("div"); ov.className = "gem-ed gem-ty-ov"; ov.setAttribute("role", "dialog"); ov.setAttribute("aria-label", "Kinds of stage");
       ov.innerHTML = `<div class="ge-card"><div class="ge-head"><b>Kinds of stage</b><span class="he">סוגי שלבים</span><button type="button" class="ge-x" aria-label="Close">✕</button></div><div class="gy"></div></div>`;
-      document.body.append(ov); aboveKeys(ov); typesWire($(".gy", ov), changed);
+      document.body.append(ov); aboveKeys(ov); still(ov); typesWire($(".gy", ov), changed);
       ov.addEventListener("click", (e) => { if (e.target === ov || e.target.closest(".ge-x")) { e.stopPropagation(); ov.remove(); } });
       ov.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); ov.remove(); } });
     }
 
     /* ───────── Settings › Gemara ───────── */
-    const SETS = [["nikud", "Nikud <span class=\"he\">ניקוד</span>"], ["rashi", "Rashi script <span class=\"he\">כתב רש״י</span>"], ["en", "English translations <span class=\"he\">תרגום</span>"], ["expl", "The explanation in them <span class=\"he\">ביאור</span>"], ["sef", "Sefaria's stages and translation <span class=\"he\">ספריא</span>"], ["colors", "Stages in colour <span class=\"he\">צבעים</span>"], ["link", "Light up the Rashi and Tosfos on a stage"]];
+    const SETS = [["nikud", "Nikud <span class=\"he\">ניקוד</span>"], ["rashi", "Rashi script <span class=\"he\">כתב רש״י</span>"], ["en", "English translations <span class=\"he\">תרגום</span>"], ["expl", "The explanation in them <span class=\"he\">ביאור</span>"], ["lines", "Lines between the stages <span class=\"he\">קווים</span>"], ["colors", "Stages in colour <span class=\"he\">צבעים</span>"], ["link", "Light up the Rashi and Tosfos on a stage"]];
     const pSeg = () => `<div class="row gem-pseg"><span>Punctuation <span class="he">פיסוק</span></span><div class="seg" role="radiogroup" aria-label="Punctuation">${[["all", "All"], ["mine", "Only mine"], ["none", "None"]].map(([v, l]) => `<button type="button" role="radio" data-gemp="${v}" aria-checked="${pMode() === v}" class="${pMode() === v ? "on" : ""}">${l}</button>`).join("")}</div></div>`;
     const settingsHTML = () => `${SETS.map(([k, l], i) => `<label class="toggle"><span>${l}</span><input type="checkbox" data-gem="${k}"${opt(k) ? " checked" : ""}></label>${i === 1 ? pSeg() : ""}`).join("")}
       <p class="set-note">The kinds of stage — change a name or a colour, add your own, put them in your order. The stages you made follow.</p><div class="gy"></div>`;
@@ -1271,12 +1381,238 @@
     const favCard = (x) => `<div class="gem-fav" style="--c:${x.t ? x.t.c : "var(--gold)"}"><a href="${x.href}"><span class="gf-top"><span class="he">${esc((x.lane ? x.lane + " · " : "") + x.ref)}</span>${x.t ? `<span class="gf-ty">${typeName(x.t)}</span>` : ""}</span><span class="gf-he he">${esc(x.he)}</span>${x.en ? `<span class="gf-en" dir="auto">${x.en}</span>` : ""}</a><button type="button" data-gunfav="${x.st.id}" aria-label="Take out of favourites" title="Take out of favourites">${STAR(true)}</button></div>`;
     async function unfav(id) { const st = (await allStages()).find((x) => x.id === id); if (!st) return; const y = Object.assign({}, st); delete y.fav; await write([y]); if (cur) await loadStages(); }
 
+    /* ───────── what a dvar Torah brings from here: the words, and finding them ───────── */
+    // the words a source stands for: a piece of the Gemara (letters w of it), a whole Rashi or Tosfos → { he, en };
+    // all: the whole amud, or all its Rashi or Tosfos → { rows: [{ he, en }] }
+    async function words(m, d, ln, w, all) {
+      await index(); const data = await amudData(m, d), pu = await puOf(m, d), li = /^([rt])(\d+)$/.exec(ln || "");
+      if (li) {
+        const x = data[li[1]][+li[2]]; if (!x) return null; const st = await mine(m, d, ln, 0, 1e9);
+        return { he: show(commHTML(x), true, pu[ln]).replace(/<b class="dh">/, "<b>"), en: st ? literal(await enStage(st)) : "" };
+      }
+      if (/^[rt]$/.test(ln || "")) return all ? { rows: data[ln].map((x, i) => ({ he: show(commHTML(x), true, pu[ln + i]).replace(/<b class="dh">/, "<b>"), en: "" })) } : { he: "", en: "" };
+      if (!w && !all) return { he: "", en: "" };
+      const el = document.createElement("div"); el.innerHTML = laneOf(data, pu, "g"); const L = letters(el);
+      const cut = (a, b) => { const s = atStart(L, a), e = atEnd(L, Math.min(b, L.n)); if (!s || !e) return ""; const r = document.createRange(); r.setStart(s.t, s.o); while (r.startOffset && /["״“(\[]/.test(s.t.data[r.startOffset - 1])) r.setStart(s.t, r.startOffset - 1); r.setEnd(e.t, e.o); return esc(r.toString().replace(/\s+/g, " ").trim()); };
+      if (all) { const S = segsOf(data), sf = await enData(m, d).catch(() => null); return { rows: S.map((g) => ({ he: cut(g[0], g[1]), en: sf ? literal(sefIn(S, sf, g[0], g[1])) : "" })).filter((x) => x.he) }; }
+      const a = w[0], b = Math.min(w[1], L.n), he = cut(a, b); if (!he) return { he: "", en: "" };
+      const st = await mine(m, d, "g", a, b), sf = st ? null : await enData(m, d).catch(() => null);
+      return { he, en: st ? literal(await enStage(st)) : sf ? literal(sefIn(segsOf(data), sf, a, b)) : "" };
+    }
+    // a stage of yours, with a translation, over (most of) these words
+    async function mine(m, d, l, a, b) {
+      const ks = [chunkKey(m, d)]; if ((num(d) - num(M(m).from)) % IDX.per === 0 && num(d) > num(M(m).from)) ks.push(chunkKey(m, amud(num(d) - 1)));
+      let best = null; for (const k of ks) for (const st of Object.values((await chunk(k)).items)) if (!st.pu && st.en) for (const p of st.ps) if (p.d === d && p.l === l) { const n = Math.min(p.b, b) - Math.max(p.a, a); if (n > 0 && (l !== "g" || n >= (b - a) * 0.7) && (!best || n > best.n)) best = { st, n }; }
+      return best && best.st;
+    }
+    /* finding: the dapim named (refs: {m, d, am, a, b, ln, dh}) and the Hebrew brought without a place of its own (phrases:
+       {a, b, t}) → { links: the refs, each with the very Rashi or Tosfos (ln "r3") or the words (w) it means, and the words
+       brought that name no place; quotes: the words brought beside a daf they are on } */
+    const LOOK = new Map();
+    async function look(m, d) {                              // an amud's words, to look in: each lane one list, with whose each word is
+      const k = m + d; if (LOOK.has(k)) return LOOK.get(k);
+      const data = await amudData(m, d), o = { data, segs: segsOf(data), g: [], r: [], t: [] }; let n = 0;
+      data.g.forEach((h, s) => { const w = wordsOf(h, n); n = w.n; w.forEach((x) => { x.s = s; o.g.push(x); }); });
+      for (const l of ["r", "t"]) data[l].forEach((x, s) => { const w = wordsOf(commHTML(x)); w.forEach((y) => { y.s = s; o[l].push(y); }); });
+      if (LOOK.size > 40) LOOK.delete(LOOK.keys().next().value); LOOK.set(k, o); return o;
+    }
+    const say = (t) => wordsOf(t).filter((x) => x.w);
+    // the words D in a lane: → { q, s0, s1 (the first and last piece or comment they are in), a, b (letters, in the Gemara) }
+    function inLane(D, W, lane, only) {
+      if (only != null) W = W.filter((x) => x.s === only); if (D.length < 2 || !W.length) return null;
+      // (enough of its words are there at all, before looking closely)
+      const have = new Set(W.map((x) => skel(x.w))); let hit = 0; for (const x of D) if (have.has(skel(x.w)) || (x.w.length > 2 && have.has(skel(x.w.slice(1)))) || x.ab) hit++; if (hit < Math.min(3, D.length) || hit < D.length * .5) return null;
+      let base = 0, last = -1; const U = W.map((x) => { if (lane !== "g" && x.s !== last) { base += 1e5; last = x.s; } return lane === "g" ? x : Object.assign({}, x, { a: x.a + base, b: x.b + base }); });
+      const r = matchDH(D, U, () => 0); if (!r) return null; const a = r.parts[0][0], b = r.parts[r.parts.length - 1][1], on = U.filter((x) => x.a >= a && x.b <= b); if (!on.length) return null;
+      return { q: r.q, s0: on[0].s, s1: on[on.length - 1].s, a, b, n: on.length };
+    }
+    // a run of three words or more that is in both, however the rest goes (what's written in a Hebrew dvar Torah in the Gemara's own words)
+    function runIn(D, W) {
+      const at = new Map(); W.forEach((y, j) => { const k = skel(y.w); if (k) (at.get(k) || at.set(k, []).get(k)).push(j); }); let best = null;
+      const ok = (x, y) => skel(x.w) === skel(y.w) || sim(x, y) >= .75;
+      for (let i = 0; i + 2 < D.length; i++) for (const j of at.get(skel(D[i].w)) || []) {
+        let a = i, b = j, hit = 0, let1 = 0, miss = 0, ea = i, eb = j;
+        while (a < D.length && b < W.length) {
+          if (ok(D[a], W[b])) { hit++; let1 += D[a].w.length; ea = a; eb = b; a++; b++; miss = 0; continue; }
+          if (miss) break; miss = 1;
+          if (a + 1 < D.length && ok(D[a + 1], W[b])) a++; else if (b + 1 < W.length && ok(D[a], W[b + 1])) b++; else if (a + 1 < D.length && b + 1 < W.length && ok(D[a + 1], W[b + 1])) { a++; b++; } else break;
+        }
+        if (hit >= 3 && let1 >= 11 && (!best || let1 > best.let1)) best = { let1, hit, i, j, ea, eb };
+      }
+      return best;
+    }
+    // a dibbur hamatchil written in English letters ("kafah aleihem"), by its consonants
+    const enSk = (t) => t.toLowerCase().replace(/tz|ts/g, "z").replace(/sh|s/g, "t").replace(/ch|kh|ck|q|c/g, "k").replace(/th/g, "t").replace(/ph|f/g, "p").replace(/v|w/g, "b").replace(/j/g, "g").replace(/[^a-z]/g, "").replace(/[aeiouhy]/g, "").replace(/(.)\1+/g, "$1");
+    const HSK = { ב: "b", ג: "g", ד: "d", ז: "z", ח: "k", ט: "t", כ: "k", ך: "k", ל: "l", מ: "m", ם: "m", נ: "n", ן: "n", ס: "t", פ: "p", ף: "p", צ: "z", ץ: "z", ק: "k", ר: "r", ש: "t", ת: "t" };
+    const heSk = (t) => { let o = ""; const s = plain(t).replace(MARKS, ""); for (let i = 0; i < s.length; i++) { const c = s[i]; if (c === "ו" && (i === 0 || !isL(s[i - 1])) && isL(s[i + 1] || "")) o += "b"; else o += HSK[c] || ""; } return o.replace(/(.)\1+/g, "$1"); };
+    const dhShort = (x) => { const t = plain(x[1] || x[2]).replace(MARKS, "").replace(/\s+/g, " ").replace(/[.:,]+$/, "").trim().split(" "); return t.slice(0, 5).join(" "); };
+    /* what's said in English around a daf, in Sefaria's English of it: the piece (or two, or three) that says it — only when
+       it's plain (its telling words are there, and nowhere else on the amud as many) */
+    const EN_ALIAS = { hashem: "god lord holy blessed", hkbh: "god lord holy blessed", moshe: "moses", avraham: "abraham", yitzchak: "isaac", yaakov: "jacob", yosef: "joseph", aharon: "aaron", dovid: "david", david: "david", shlomo: "solomon", yehoshua: "joshua", esav: "esau", bilaam: "balaam", balak: "balak", pharaoh: "pharaoh", paroh: "pharaoh", mitzrayim: "egypt", mitzraim: "egypt", yisrael: "israel", yisroel: "israel jewish", bnei: "children", klal: "jewish people", jews: "jewish israel", shabbos: "shabbat", mitzvos: "mitzvot", mitzvah: "mitzva", mitzvot: "mitzvot", yetzer: "inclination", hara: "evil", tov: "good", beis: "house", bais: "house", hamikdash: "temple", mikdash: "temple", kohen: "priest", kohanim: "priests", kohein: "priest", levi: "levite", talmid: "student scholar", talmidim: "students", chacham: "scholar sage", chachamim: "sages rabbis", chazal: "sages", rabbanan: "sages rabbis", olam: "world", haba: "come", tefillah: "prayer", tefilah: "prayer", davening: "prayer pray", daven: "pray", davened: "prayed", teshuvah: "repentance repent penitents", tzedakah: "charity", goy: "gentile", goyim: "gentiles nations", nochri: "gentile", ger: "convert gentile", brachah: "blessing", bracha: "blessing", brachos: "blessings", luchos: "tablets", har: "mountain", sinai: "sinai", malach: "angel", malachim: "angels", malachei: "angels", neshamah: "soul", tzaddik: "righteous", tzaddikim: "righteous", rasha: "wicked", reshaim: "wicked", aveirah: "sin transgression", aveiros: "sins transgressions", yissurin: "suffering afflictions", yissurim: "suffering afflictions", limud: "study", learning: "study", learn: "study", learned: "study studied", simcha: "joy", emes: "truth", sheker: "falsehood", din: "judgment law", beinoni: "middling", mashiach: "messiah", geulah: "redemption", galus: "exile", korban: "offering", korbanos: "offerings", mizbeach: "altar", shechinah: "divine presence", shechina: "divine presence", bas: "daughter", ben: "son", eishes: "wife", wife: "wife", barrel: "tub", held: "overturned", father: "father", respect: "honor", kavod: "honor dignity", friend: "friend another fellow colleague", friends: "friends colleagues", whole: "entire whole", teshuva: "repentance repent penitents", baalei: "penitents", baal: "master", yevanim: "greeks", greeks: "greeks", heichal: "sanctuary", gadol: "high great", gehinnom: "gehenna", gehinom: "gehenna", yerushalayim: "jerusalem", jerusalem: "jerusalem", tefillin: "phylacteries", tzitzis: "fringes", sukkah: "sukka", megillah: "megilla", matzah: "matza", chametz: "leaven leavened", esrog: "etrog", challah: "halla", shechitah: "slaughter", eved: "slave", eidim: "witnesses", eid: "witness", medrash: "study hall", talmidei: "scholars", mikvah: "bath", tamei: "impure", tahor: "pure", tumah: "impurity", taharah: "purity purification", nes: "miracle", nissim: "miracles", pesach: "passover paschal", shavuos: "shavuot", succos: "sukkot", sukkos: "sukkot", chanukah: "hanukkah", mordechai: "mordecai", achashverosh: "ahasuerus", eliyahu: "elijah", shmuel: "samuel shmuel", shaul: "saul", yirmiyahu: "jeremiah", yeshaya: "isaiah", yeshayahu: "isaiah", yechezkel: "ezekiel", iyov: "job", nevuchadnetzar: "nebuchadnezzar", rivkah: "rebecca", rivka: "rebecca", rochel: "rachel", lavan: "laban", yishmael: "ishmael yishmael", noach: "noah", chava: "eve", chavah: "eve", kayin: "cain", hevel: "abel", chanah: "hannah", chana: "hannah", yehuda: "judah yehuda", yehudah: "judah yehuda", reuven: "reuben", shimon: "shimon simeon", binyamin: "benjamin", efraim: "ephraim", moav: "moab", bavel: "babylonia babylon", midbar: "wilderness desert", mabul: "flood", dor: "generation", mon: "manna", eigel: "calf", egel: "calf", mishkan: "tabernacle", aron: "ark", menorah: "candelabrum", ketores: "incense", anavah: "humility humble", anava: "humility humble", gaavah: "arrogance arrogant haughty", gaava: "arrogance arrogant haughty", kaas: "anger angry", anger: "anger angry", lashon: "malicious speech slander", loshon: "malicious speech slander", chesed: "kindness", rachamim: "mercy", emunah: "faith", bitachon: "trust", yirah: "fear", yiras: "fear", yirat: "fear", shamayim: "heaven", ahavah: "love", ahavas: "love", sinah: "hatred", sinas: "hatred", sinat: "hatred", chinam: "baseless wanton", baseless: "baseless wanton", shalom: "peace", sholom: "peace", zivug: "match", shidduch: "match", mazal: "constellation", parnassah: "livelihood sustenance food", parnasah: "livelihood sustenance food", livelihood: "livelihood sustenance", chochmah: "wisdom", daas: "knowledge", zechus: "merit", zchus: "merit", schar: "reward", onesh: "punishment", techiyas: "resurrection", maasim: "deeds actions", deeds: "deeds actions", actions: "actions deeds", neviim: "prophets", navi: "prophet", kodesh: "holy", hakodashim: "holies", avinu: "forefather patriarch", rebbi: "yehuda hanasi", rabbeim: "teachers", rebbeim: "teachers", livyasan: "leviathan", leviathan: "leviathan", lulav: "lulav", sefer: "book scroll", seforim: "books scrolls", klaf: "parchment", sofer: "scribe", shul: "synagogue", aliyah: "ascend", tochachah: "rebuke", tochacha: "rebuke", rebuke: "rebuke admonish", simchah: "joy", joy: "joy", happiness: "joy", sadness: "sadness sorrow sad", atzvus: "sadness sorrow", honest: "faithfully honest", honestly: "faithfully", business: "business transactions", fixed: "designated fixed", judgment: "judgment", heaven: "heaven heavenly", heavenly: "heaven divine", kol: "voice", youth: "youth lad", boy: "child lad youth", lad: "lad youth", young: "youth young", jug: "cruse jug", flask: "cruse", candle: "lamp", candles: "lamps lights", lights: "lights lamps", defiled: "defiled impure", meal: "feast meal", feast: "feast meal", baby: "child infant fetus embryo baby", womb: "womb", marry: "marry married wed", kill: "kill killed", murder: "murder kill", sea: "sea", splitting: "splitting", king: "king", smaller: "diminish", shrink: "diminish", moon: "moon", thirsty: "thirst", poor: "poor pauper", rich: "wealthy rich", wealthy: "wealthy rich", grave: "grave burial", graves: "graves burial", cemetery: "cemetery", door: "entrance door", tent: "tent tents", test: "test trial", nisayon: "trial", nisyonos: "trials", purify: "purify pure", baruch: "blessed", shem: "name", milah: "circumcision", bris: "circumcision covenant", avodah: "service", avodas: "service", zara: "idol", zarah: "idol", idols: "idols idol", ayin: "eye", chazan: "leader", tzibbur: "congregation community", tzibur: "congregation community", rosh: "head", lev: "heart", guf: "body", nefesh: "soul", pikuach: "saving", melachah: "labor", melacha: "labor", melachos: "labors", shofar: "shofar", dayan: "judge", dayanim: "judges", mamon: "money", ganav: "thief", gezel: "robbery", teachers: "teachers", rebbe: "teacher", disciples: "students", arrogant: "arrogant haughty", humble: "humble humility", argue: "disagreed dispute", argued: "disagreed dispute quarreling", fight: "quarrel", tzadikim: "righteous", tzadik: "righteous", righteous: "righteous", hakadosh: "god lord holy blessed", god: "god lord holy blessed", lord: "god lord holy blessed" };
+    const EN_LITTLE = new Set("the and of to in a that he his for with it was is on as not they be all i my you your their them unto upon which from by this were are have had who will shall but so at an or there then when me him her we us our says said say saying gemara gemora talmud rabbi rav rabbis rashi tosfos if one would could should also only even what how why does did do has been being than into out up down very more most other each every some any no these those its it's between about after before because while where while says states teaches explains tells discusses writes brings there's here daf page perek mishna mishnah therefore according asks answers question means meaning like just can may might must therefore".split(" "));
+    const stem = (w) => (w.length > 4 ? w.replace(/(?:ing|edly|ed|ly|es|s|'s)$/, "") : w.replace(/s$/, "")).replace(/(.)\1$/, "$1").replace(/e$/, "").replace(/i$/, "y");
+    const enBag = (t, alias) => { const o = new Set(); for (const w of (String(t).replace(/<[^>]*>/g, " ").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").match(/[a-z][a-z'’]+/g) || [])) { const x = w.replace(/[’']s?$/, "").replace(/[’']/g, ""); if (alias && EN_ALIAS[x]) for (const y of EN_ALIAS[x].split(" ")) o.add(stem(y)); if (EN_LITTLE.has(x) || x.length < 3) continue; o.add(stem(x)); } return o; };
+    // (a dvar Torah's words: each with what the translation may have for it)
+    const enAsk = (t) => { const o = new Map(); for (const w of (String(t).replace(/<[^>]*>/g, " ").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").match(/[a-z][a-z'’]+/g) || [])) { const x = w.replace(/[’']s?$/, "").replace(/[’']/g, ""); if ((EN_LITTLE.has(x) || x.length < 3) && !EN_ALIAS[x]) continue; const l = [...new Set([x, ...(EN_ALIAS[x] || "").split(" ")].filter((y) => y && !EN_LITTLE.has(y)).map(stem))], k = l.slice().sort().join(" "); if (l.length && !o.has(k)) o.set(k, l); } return [...o.values()]; };
+    function enPlace(near, around, sf, segs, dbg) {
+      const N = sf.length; if (!N) return null; const B = sf.map((h) => enBag(h)), lit = sf.map((h) => enBag((String(h).match(/<b>[\s\S]*?<\/b>/g) || []).join(" "))), df = new Map(); B.forEach((s) => s.forEach((w) => df.set(w, (df.get(w) || 0) + 1)));
+      const idf = (w) => Math.log((N + 2) / ((df.get(w) || 0) + .6)), q1 = enAsk(near), had = new Set(q1.flat()), q2 = enAsk(around).filter((l) => !l.some((w) => had.has(w)));
+      // (what a word is worth: by the commonest of the words it may stand for that's on the amud; one that isn't there at all, three)
+      const worth = (l) => Math.min(3, ...l.filter((w) => df.has(w)).map(idf)), all = q1.reduce((n, l) => n + worth(l), 0);
+      const avg = B.reduce((n, s) => n + s.size, 0) / N || 1;
+      const val = (S, L) => { let v = 0, n = 0, got = 0; for (const [q, k] of [[q1, 1], [q2, .4]]) for (const l of q) { let x = 0, top = 0; for (const w of l) if (S.has(w)) { const y = idf(w) * (L.has(w) ? 1 : .72); if (y > x) { x = y; top = idf(w); } } if (!x) continue; v += x * k; if (k === 1) got += Math.min(worth(l), top); if (k === 1 || top > 1.6) n++; } return [v / (S.size > avg ? .72 + .28 * S.size / avg : 1), n, got]; };
+      const c = []; for (let i = 0; i < N; i++) { const S = new Set(), L = new Set(); for (let k = 0; k < 3 && i + k < N; k++) { if (!sf[i + k]) break; B[i + k].forEach((w) => S.add(w)); lit[i + k].forEach((w) => L.add(w)); const [v, n, got] = val(S, L); c.push({ i, j: i + k, v: v - k * 1.2, n, cov: all ? got / all : 0 }); } }
+      c.sort((x, y) => y.v - x.v); const b = c[0]; if (!b) return null; const o = c.find((x) => x.j < b.i - 2 || x.i > b.j + 2) || { v: 0 }, r = b.v / Math.max(.01, o.v);
+      const ok = b.n >= 2 && b.v >= (b.cov >= .6 && r >= 1.8 ? 2.2 : 3) && (b.cov >= .5 ? r >= 1.12 : b.cov >= .33 ? (r >= 1.22 && b.v >= 4) || r >= 2.2 : b.cov >= .25 && ((r >= 1.7 && b.v >= 7.5) || (r >= 2 && b.v >= 4.4)));
+      return dbg || ok ? { i: b.i, j: b.j, v: b.v, o: o.v, n: b.n, cov: b.cov, no: !ok } : null;
+    }
+    /* ── three words at a time: how a quotation that doesn't say where it's from is looked up in all of Shas
+       (data/gemara/find, tools/build_gemfind.js — which reads this very piece of code) ── */
+    const SHORT = { אר: "אמר רבי", ר: "רבי", תר: "תנו רבנן", אל: "אמר ליה", הקבה: "הקדוש ברוך הוא", הקדבה: "הקדוש ברוך הוא", עי: "על ידי", קש: "קריאת שמע", תח: "תלמיד חכם", תלמידי_חכמים: "", עהז: "עולם הזה", עהב: "עולם הבא", עוהז: "עולם הזה", עוהב: "עולם הבא", בהמק: "בית המקדש", ביהמק: "בית המקדש", ביהכנ: "בית הכנסת", בהכנ: "בית הכנסת", ביהמד: "בית המדרש", בהמד: "בית המדרש", בש: "בית שמאי", אעפ: "אף על פי", אעג: "אף על גב", מט: "מאי טעמא", עז: "עבודה זרה", כג: "כהן גדול", יוהכ: "יום הכפורים", יוהכפ: "יום הכפורים", ארי: "אמר רבי יוחנן", ארא: "אמר רבי אלעזר", עאכו: "על אחת כמה וכמה", אא: "אם אמרת", אי: "אי נמי", גש: "גזירה שוה", קו: "קל וחומר", תל: "תלמוד לומר", שנא: "שנאמר" };
+    const longOf = (x) => { if (!x.ab) return [x.w]; const w = x.w, y = SHORT[w]; if (y) return y.split(" "); if (w.length > 2 && /^[והשדבלכמ]/.test(w) && SHORT[w.slice(1)]) { const z = SHORT[w.slice(1)].split(" "); return [w[0] + z[0], ...z.slice(1)]; } return [w]; };
+    const fnv = (t) => { let h = 2166136261; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } h ^= h >>> 15; h = Math.imul(h, 2246822519); return (h ^ (h >>> 13)) >>> 0; };
+    // the hashes of its runs of three words; pick: of every two of them the lesser (so any four words that are there share one)
+    function runsOf(t) {
+      const W = wordsOf(t).flatMap(longOf).map(skel).filter(Boolean), H = []; for (let i = 0; i + 2 < W.length; i++) H.push(fnv(W[i] + " " + W[i + 1] + " " + W[i + 2]));
+      const pick = new Set(); for (let i = 0; i < Math.max(1, H.length - 1) && H.length; i++) pick.add(Math.min(...H.slice(i, i + 2))); return { all: H.length, pick, H };
+    }
+    // the places of three words
+    const SHARD = new Map();
+    const shard = (s) => {
+      if (!SHARD.has(s)) { SHARD.set(s, fetch(`data/gemara/find/${s.toString(16).padStart(3, "0")}.bin`).then((r) => { if (!r.ok) throw new Error(r.status + " find"); return r.arrayBuffer(); }).then((b) => new DataView(b)).catch((e) => { SHARD.delete(s); throw e; })); if (SHARD.size > 90) SHARD.delete(SHARD.keys().next().value); }
+      return SHARD.get(s);
+    };
+    let AMS = null;                                          // (the amudim of Shas in one row, as the index counts them)
+    const amAt = (n) => { if (!AMS) { AMS = []; let k = 0; for (const m of IDX.sedarim.flatMap((x) => x.m)) { const a = num(M(m).from), z = num(M(m).to); AMS.push([k, m, a]); k += z - a + 1; } } let i = AMS.length - 1; while (i > 0 && AMS[i][0] > n) i--; return { m: AMS[i][1], d: amud(AMS[i][2] + n - AMS[i][0]) }; };
+    // the pieces and comments that have the runs of these words, the most of them first → [{ m, d, l, i, n }], many: how many have as many
+    const WH = new Map();
+    async function whence(t) {
+      if (WH.has(t)) return WH.get(t); const { H } = runsOf(t), hs = [...new Set(H)], votes = new Map(), some = hs.length > 9 ? hs.filter((_, i) => Math.floor(i * 9 / hs.length) !== Math.floor((i - 1) * 9 / hs.length)) : hs;
+      await Promise.all(some.map(async (h) => {
+        const v = await shard(h >>> 23), N = v.byteLength / 5, k = (h >>> 7) & 0xffff; let lo = 0, hi = N; while (lo < hi) { const c = (lo + hi) >> 1; if (v.getUint16(c * 5) < k) lo = c + 1; else hi = c; }
+        for (; lo < N && v.getUint16(lo * 5) === k; lo++) { const p = (v.getUint8(lo * 5 + 2) << 16) | v.getUint16(lo * 5 + 3); votes.set(p, (votes.get(p) || 0) + 1); }
+      }));
+      const l = [...votes].sort((x, y) => y[1] - x[1] || x[0] - y[0]), out = l.slice(0, 16).map(([p, n]) => Object.assign(amAt(p >> 9), { l: "grt"[(p >> 7) & 3], i: p & 127, n })); out.many = l.filter((x) => x[1] === l[0][1]).length;
+      WH.set(t, out); if (WH.size > 300) WH.delete(WH.keys().next().value); return out;
+    }
+    // words with no place given: where they are from — if it's plain (in one place, in two or three, or on a daf it speaks of).
+    // p.run: the words that follow "אמרו חז״ל" — how many of them are the quotation isn't known
+    async function fromAll(p, links) {
+      const n = p.D.reduce((n, x) => n + x.w.length, 0); if (p.D.length < 4 || n < 13 || (!p.q && !p.run && p.D.length < 5 && n < 17)) return null;
+      const c = await whence(p.t); if (!c.length || (p.run && c[0].n < 2)) return null;
+      const near = (x) => (links.some((y) => y.m === x.m && y.d === x.d) ? 2 : links.some((y) => y.m === x.m) ? 1 : 0), ok = [], seen = new Set();
+      const l = c.filter((x) => x.n * 2 >= c[0].n).sort((x, y) => (y.n - x.n) || near(y) - near(x) || "grt".indexOf(x.l) - "grt".indexOf(y.l)); if (c.many > 10 && !near(l[0])) return null;
+      for (const x of l) {
+        const k = x.m + x.d + x.l + (x.l === "g" ? "" : x.i); if (seen.has(k)) continue; seen.add(k); if (seen.size > 6) break;
+        const K = await look(x.m, x.d); let r = null, q = 0;
+        if (p.run) { r = runIn(p.D, x.l === "g" ? K.g : K[x.l].filter((y) => y.s === x.i)); if (r && r.hit >= 4 && r.let1 >= 15) { q = r.let1 / 100; r.s0 = K[x.l === "g" ? "g" : x.l][0] && (x.l === "g" ? K.g[r.j].s : x.i); r.s1 = x.l === "g" ? K.g[r.eb].s : x.i; } }
+        else { r = inLane(p.D, K[x.l], x.l, x.l === "g" ? null : x.i); q = r && r.q >= .86 ? r.q : 0; }
+        if (q) ok.push(Object.assign({}, x, { r, K, q, near: near(x) }));
+      }
+      if (!ok.length) return null; const top = Math.max(...ok.map((x) => x.q)), best = ok.filter((x) => x.q >= top - .06).sort((x, y) => (y.near > 1) - (x.near > 1) || (y.l === "g") - (x.l === "g") || y.near - x.near || "grt".indexOf(x.l) - "grt".indexOf(y.l) || y.q - x.q);
+      return best[0].near || best.filter((x) => x.l === best[0].l).length <= 3 ? best[0] : null;
+    }
+    async function fromText(text, refs, phrases, breathe) {
+      await index(); const links = refs.map((x) => Object.assign({}, x)), quotes = [], P = phrases.map((p) => Object.assign({ D: say(p.t) }, p)); const rest = breathe || (async () => {});
+      const sides = (x) => { const o = amud(num(x.d) ^ 1), l = [x.d]; if (!x.am) l.push(o); else l.push(o); for (const k of [1, 2, -1, -2]) { const y = num(x.d) + k; if (has(x.m, y) && !l.includes(amud(y))) l.push(amud(y)); } return l.filter((d) => has(x.m, num(d))); };
+      const lanes = (x) => (x.ln === "r" || x.ln === "b" ? ["r"] : x.ln === "t" ? ["t"] : x.ln === "rt" ? ["r", "t"] : ["g", "r", "t"]);
+      const para = (x) => [text.lastIndexOf("\n\n", x.a) + 1, (() => { const e = text.indexOf("\n\n", x.b); return e < 0 ? text.length : e; })()];
+      const setComm = (x, d, l, i, data) => { const c = data[l][i]; x.d = d; x.ln = l + i; x.dhe = dhShort(c); if (c[3]) x.by = c[3]; };
+      const used = [], toks = (a, b) => [...text.slice(a, b).matchAll(WORD)].map((m) => { const t = m[0].replace(MARKS, ""); return { w: t.replace(/[^א-ת]/g, ""), ab: /["״'׳]/.test(t), q: /["״]/.test(t), i: a + m.index, e: a + m.index + m[0].length }; });
+      // 1. a dibbur hamatchil named
+      for (const x of links) {
+        if (!x.dh) continue; await rest(); const he = /[א-ת]/.test(x.dh), D = he ? say(x.dh) : null, E = he ? "" : enSk(x.dh); let best = null;
+        for (const d of sides(x).slice(0, 2)) for (const l of lanes(x).filter((l) => l !== "g")) {
+          const { data } = await look(x.m, d);
+          data[l].forEach((c, i) => {
+            if (x.ln === "b" ? c[3] !== "rashbam" : x.ln === "r" && c[3] === "rashbam") return; let q = 0; const head = c[1] ? c[1] : String(c[2]).replace(/<[^>]*>/g, "").split(/\s+/).slice(0, 8).join(" ");
+            if (D) { const W = say(head), n = Math.min(D.length, W.length); let k = 0; for (let z = 0; z < n; z++) { const v = sim(D[z], W[z]); if (!v) break; k += v; } q = n ? k / Math.min(D.length, Math.max(n, 1)) : 0; if (q < .75) { const m2 = W.length > 1 && matchDH(D, W, () => 0); if (m2 && m2.q >= .8) q = Math.max(q, m2.q * .92); } }
+            else { const h = heSk(head); if (E.length >= 2 && (h.startsWith(E) || (E.length > 3 && h.startsWith(E.slice(0, 4))))) q = h.startsWith(E) ? .9 : .76; }
+            if (q >= .75 && (!best || q > best.q + (best.d !== d ? .08 : 0.001))) best = { q, d, l, i, data };
+          });
+        }
+        if (best) { setComm(x, best.d, best.l, best.i, best.data); x.sure = true; }
+      }
+      // 1½. copied from a daf, its place in brackets after it — "… (שבת פח.)" — word for word, however long, a stage at a time
+      // with the English between: what's in it isn't linked by itself (as in a comment that's copied)
+      const zones = [], isH = (c) => c >= "\u05d0" && c <= "\u05ea";
+      for (let i = 0; i < links.length; i++) {
+        const x = links[i]; if (!/^\s*[(\[]/.test(text.slice(x.a, x.b)) && !/^[א-ת״"'׳]+\s*[(\[]/.test(text.slice(x.a, x.b))) continue;
+                const back = (e) => { const p = [], c = []; let k = e; for (; k >= 0 && text[k] !== "\n" && p.length < 4000; k--) if (isH(text[k])) { p.push(k); c.push(text[k]); } return { p: p.reverse(), s: c.reverse().join(""), k }; };
+        const B = back(x.a - 1); if (B.s.length < 14) continue; await rest(); const li = /^([rt])(\d+)$/.exec(x.ln || ""), tail = B.s.slice(-14); let best = null;
+        for (const d of li ? [x.d] : [...new Set([x.d, ...sides(x).slice(0, 2)])]) {
+          const K = await look(x.m, d); if (!K.ls) K.ls = { g: K.data.g.join(" ").replace(/<[^>]*>/g, "").replace(/[^א-ת]/g, ""), r: K.data.r.map((c) => ((c[1] || "") + " " + (c[2] || "")).replace(/<[^>]*>/g, "").replace(/[^א-ת]/g, "")), t: K.data.t.map((c) => ((c[1] || "") + " " + (c[2] || "")).replace(/<[^>]*>/g, "").replace(/[^א-ת]/g, "")) };
+          for (const l of li ? [li[1]] : lanes(x)) (l === "g" ? [K.ls.g] : K.ls[l]).forEach((S, c) => {
+            if (li && c !== +li[2]) return; for (let z = S.indexOf(tail); z >= 0; z = S.indexOf(tail, z + 1)) { let k = 0; while (z - k > 0 && k < B.s.length - 14 && S[z - k - 1] === B.s[B.s.length - 15 - k]) k++; if (!best || k + 14 > best.n) best = { n: k + 14, z0: z - k, z1: z + 14, l, c, d, K, S }; }
+          });
+          if (best && best.n > 30) break;
+        }
+        if (!best || best.n < 18) continue; const { l, d, K, S } = best; let a = B.p[B.p.length - best.n], w0 = best.z0; const w1 = best.z1;
+        // (from the start of a word)
+        const inWord = (i) => { while (i > 0 && /[\u0591-\u05c7]/.test(text[i - 1])) i--; return i > 0 && isH(text[i - 1]); };
+        for (let k = B.p.length - best.n; k < B.p.length - 1 && inWord(a); k++) { a = B.p[k + 1]; w0++; }
+        const put = (a, b) => { quotes.push({ a, b }); used.push([a, b]); if (b - a > 30) zones.push({ a, b }); };
+        put(a, B.p[B.p.length - 1] + 1);
+        // (the stages before it, copied with it)
+        if (l === "g" && best.n >= B.s.length) for (let e = B.k - 1, n = 0; e > 0 && n < 24; n++) {
+          while (e > 0 && /\s/.test(text[e])) e--; const Y = back(e), line = text.slice(Y.k + 1, e + 1); if ((line.match(/[A-Za-z]/g) || []).length > Y.s.length) { e = Y.k - 1; continue; }
+          const z = Y.s.length > 7 ? S.lastIndexOf(Y.s, w0) : -1; if (z < 0 || w0 - z > 2500) break; put(Y.p[0], Y.p[Y.p.length - 1] + 1); w0 = z; e = Y.k - 1;
+        }
+        if (l === "g") { const s0 = K.segs.findIndex((g) => g[1] > w0), s1 = K.segs.findIndex((g) => g[1] >= w1); x.d = d; x.w = [K.segs[Math.max(0, s0)][0], K.segs[s1 < 0 ? K.segs.length - 1 : s1][1]]; } else setComm(x, d, l, best.c, K.data);
+        for (const p of P) if (used.some((u) => p.a < u[1] && u[0] < p.b)) p.done = true;
+      }
+      // 2. the words brought, on the dapim named by them
+      for (const p of P) {
+        if (p.D.length < 2 || p.run || p.done) continue; await rest();
+        const near = links.map((x, i) => ({ x, i, d: x.b <= p.a ? p.a - x.b : x.a >= p.b ? x.a - p.b : 0 })).filter(({ x, d }) => { const [a, b] = para(x); return (p.a >= a && p.b <= b) || (d < 700 && !/\n\n[\s\S]*\n\n/.test(text.slice(Math.min(p.b, x.b), Math.max(p.a, x.a)))); }).sort((u, v) => u.d - v.d).slice(0, 4);
+        let hit = null;
+        for (const { x } of near) {
+          const li = /^([rt])(\d+)$/.exec(x.ln || ""), ds = li ? [x.d] : sides(x); 
+          for (const d of ds) {
+            const K = await look(x.m, d);
+            for (const l of li ? [li[1]] : lanes(x)) { const r = inLane(p.D, K[l], l, li ? +li[2] : null); if (r && r.q >= (p.q ? .72 : .8) && (!hit || r.q > hit.r.q + .1)) hit = { x, d, l, r, K }; if (hit && hit.r.q > .93) break; }
+            await rest(); if (hit && hit.x === x) break;
+          }
+          if (hit) break;
+        }
+        if (!hit) continue; const { x, d, l, r, K } = hit; p.done = true; quotes.push({ a: p.a, b: p.b }); used.push([p.a, p.b]);
+        if (l === "g") { if (/^[rt]/.test(x.ln || "")) continue; const w = [K.segs[r.s0][0], K.segs[r.s1][1]]; if (!x.w || x.d !== d) { if (!x.w) { x.d = d; x.w = w; x.wd = p.a <= x.a ? x.a - p.b : p.a - x.b; } } else if (w[0] <= x.w[1] + 400 && w[1] >= x.w[0] - 400) x.w = [Math.min(x.w[0], w[0]), Math.max(x.w[1], w[1])]; }
+        else if (!/\d/.test(x.ln || "") && (x.ln || !x.w)) setComm(x, d, l, r.s0, K.data);
+      }
+      // 3. said in its own words (Hebrew), or in English
+      for (let i = 0; i < links.length; i++) {
+        const x = links[i]; if (x.w || /\d/.test(x.ln || "")) continue; await rest();
+        const [p0, p1] = para(x), a = Math.max(p0, i && links[i - 1].a >= p0 ? links[i - 1].b : p0, x.a - 600), b = Math.min(p1, i + 1 < links.length ? links[i + 1].a : p1, x.b + 500), before = text.slice(a, x.a), after = text.slice(x.b, b), all = before + " " + after;
+        const heb = (all.match(/[א-ת]/g) || []).length, lat = (all.match(/[A-Za-z]/g) || []).length;
+        if (heb > 14) {
+          const D = toks(Math.max(a, x.a - 420), x.a).concat(toks(x.b, Math.min(b, x.b + 320))).filter((t) => !used.some((u) => t.i < u[1] && u[0] < t.e)); let best = null;
+          for (const d of sides(x).slice(0, x.am ? 3 : 4)) { const K = await look(x.m, d); for (const l of x.ln ? lanes(x) : ["g"]) { const r = runIn(D, K[l]); if (r && (!best || r.let1 > best.r.let1 * 1.25)) best = { r, d, l, K }; } if (best && best.d === x.d) break; }
+          if (best) { const { r, d, l, K } = best, s0 = K[l][r.j].s, s1 = K[l][r.eb].s, q0 = D[r.i].i, q1 = D[r.ea].e; used.push([q0, q1]); if (r.hit >= 4 && r.hit >= (r.ea - r.i + 1) * .8 && !(q0 < x.a && q1 > x.b)) quotes.push({ a: q0, b: q1 }); if (l === "g") { x.d = d; x.w = [K.segs[s0][0], K.segs[s1][1]]; } else setComm(x, d, l, s0, K.data); continue; }
+        }
+        if (lat > 34 && !x.ln) {
+          // (the sentence it's in, and what comes before and after it)
+          const s0 = before.search(/[^.!?]*$/), pre = before.slice(s0), e = after.search(/[.!?](?:\s|$)/), post = e < 0 ? after : after.slice(0, e + 1), tight = (pre + " " + post).trim(), more = tight.length < 90 ? before.slice(0, s0).split(/(?<=[.!?])\s+/).slice(-2).join(" ") + " " + (e < 0 ? "" : after.slice(e + 1).split(/(?<=[.!?])\s+/).slice(0, 2).join(" ")) : before.slice(0, s0).split(/(?<=[.!?])\s+/).slice(-1).join(" ") + " " + (e < 0 ? "" : after.slice(e + 1).split(/(?<=[.!?])\s+/).slice(0, 1).join(" "));
+          let best = null; for (const d of x.am ? [x.d] : sides(x).slice(0, 2)) { const K = await look(x.m, d), sf = await enData(x.m, d).catch(() => []); const r = enPlace(tight, more, sf, K.segs); if (r && (!best || r.v > best.r.v)) best = { r, d, K }; }
+          if (best) { x.d = best.d; x.w = [best.K.segs[best.r.i][0], best.K.segs[best.r.j][1]]; x.en = true; }
+        }
+      }
+      for (let i = links.length - 1; i >= 0; i--) if (links[i].soft && !/\d/.test(links[i].ln || "")) links.splice(i, 1);
+      for (const x of links) { if (/^(?:rt|b)$/.test(x.ln || "")) x.ln = x.ln === "b" ? "r" : ""; delete x.sure; delete x.wd; }
+      // 4. words that name no place: looked up in all of Shas
+      let n = 0, part = false;
+      for (const p of P) {
+        if (p.done || n >= 40 || used.some((u) => p.a < u[1] && u[0] < p.b)) continue; await rest(); n++; if (p.run) p.D = toks(p.a, p.b).filter((t) => t.w); let y = null; try { y = await fromAll(p, links); } catch { part = true; break; }        // (no connection: left as they are)
+        if (!y) continue; const x = { m: y.m, d: y.d, a: p.run ? p.D[y.r.i].i : p.a, b: p.run ? p.D[y.r.ea].e : p.b, qt: true }; used.push([x.a, x.b]); if (y.l === "g") x.w = [y.K.segs[y.r.s0][0], y.K.segs[y.r.s1][1]]; else setComm(x, y.d, y.l, y.i, y.K.data); links.push(x); p.done = true;
+      }
+      return { links, quotes, zones, part };
+    }
+
     return {
-      renderHome, renderDaf, openPick, index, sync, settingsHTML, settingsWire, favourites, favCard, unfav, allStages, bookmarks, lastDaf, nameHe, nameEn, hash, has: (m, d) => !!IDX && has(m, num(d)), yomi,
-      gather: gatherMode, sef: () => opt("sef"),
+      renderHome, renderDaf, openPick, words, fromText, index, sync, settingsHTML, settingsWire, favourites, favCard, unfav, allStages, bookmarks, lastDaf, nameHe, nameEn, hash, has: (m, d) => !!IDX && has(m, num(d)), yomi,
+      gather: gatherMode,
       leave() { document.body.classList.remove("gem-hl", "gem-moving", "gem-gather"); closeStrip(); closeSel(); closeEditor(); closeView(); cur = null; }, cur: () => cur, title: () => (cur ? nameHe(cur.m, cur.d) : ""),
       settingsChanged() { if (cur && $(".gem .daf")) { const y = scrollY; draw(); window.scrollTo(0, y); } },
-      types, _: { layout, letters, readSel, editor, act, tidy, seq, dapimIn, take, link, pieceBefore, literal, enOf, get gather() { return gather; } },
+      types, _: { layout, reach, letters, readSel, editor, act, tidy, seq, dapimIn, take, link, pieceBefore, literal, enOf, fromText, words, whence, inLane, look, matchDH, wordsOf, enPlace, get gather() { return gather; } },
     };
   };
 })();

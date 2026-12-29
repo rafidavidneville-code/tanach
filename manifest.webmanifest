@@ -1,7 +1,7 @@
 {
-  "name": "Tanach Reader",
-  "short_name": "תנ״ך",
-  "description": "The whole Tanach — Hebrew with vowels and cantillation, English, Rashi and Ramban.",
+  "name": "Sourcey",
+  "short_name": "Sourcey",
+  "description": "Tanach with its meforshim, Gemara with Rashi and Tosfos, and your divrei Torah and source sheets.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

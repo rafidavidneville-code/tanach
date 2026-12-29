@@ -1,4 +1,4 @@
-/* Tanach Reader — offline support and quick returns.
+/* Sourcey — offline support and quick returns.
    The site itself (page, script, styles, index): from the network when it answers within 3 seconds — so an
    update is there at once — else the saved copy (offline, or a slow line); icons and the rest: the saved copy,
    refreshed in the background.
@@ -30,7 +30,7 @@ self.addEventListener("fetch", (e) => {
     if (!url.pathname.startsWith(BASE)) return;
     if (url.searchParams.has("dl")) return;                 // a download in progress: straight to the network
     const rel = url.pathname.slice(BASE.length);
-    if (/^data\/search\/.+\.json$/.test(rel)) { e.respondWith(fromSearch(req)); return; }
+    if (/^data\/search\/.+\.json$|^data\/gemara\/find\//.test(rel)) { e.respondWith(fromSearch(req)); return; }
     if ((/^data\/.+\.json$/.test(rel) && !SHELL_FILES.includes(rel)) || /^data\/gemara\/img\//.test(rel)) { e.respondWith(fromData(req)); return; }
     if (req.mode === "navigate" || SHELL_FILES.includes(rel)) e.respondWith(fromShell(req, rel));
     return;
