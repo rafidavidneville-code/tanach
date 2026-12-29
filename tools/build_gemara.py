@@ -3,14 +3,17 @@
 Raw files: Sefaria's export (storage.googleapis.com/sefaria-export), in $GEMARA_RAW (default /home/claude/raw/gemara):
   files/Seder */<Masechet>/Hebrew/William Davidson Edition - Vocalized Aramaic.json   (Koren–Steinsaltz, nikud by Dicta; CC-BY-NC)
   files/Rishonim on Talmud/{Rashi,Tosafot,Rashbam,Mefaresh on Tamid}/…/Hebrew/merged.json   (Vilna edition; public domain)
+  files/Seder */<Masechet>/English/William Davidson Edition - English.json             (Koren–Steinsaltz; CC-BY-NC)
   schemas/<Masechet>.json                                                               (the perakim)
 
 Out:  index.json              {sedarim: [{id, en, he, m: [slug]}], m: {slug: {en, he, from, to, per: [[n, he, en, "2a", "13a", seg]]}}}
       <slug>/<k>.json         ten amudim each: {"2a": {g: [segment], r: [[segment, dibbur hamatchil, words, source?]], t: [[…]]}}
+      <slug>/en/<k>.json      the same ten in English, segment by segment: {"2a": ["<b>literal</b> explanation", …]}
       img/<slug>-<hash>.<ext> the drawings in Rashi
 A comment's number in its lane (r / t) and the letters of a lane are what your stages are kept by: rebuilding must not
-reorder the comments."""
-import base64, glob, hashlib, json, os, re, shutil
+reorder the comments.
+`python3 tools/build_gemara.py en` builds the English alone."""
+import base64, glob, hashlib, json, os, re, shutil, sys
 
 RAW = os.environ.get("GEMARA_RAW", "/home/claude/raw/gemara")
 OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data/gemara")
@@ -73,6 +76,31 @@ def lane(t, i, src=None):
     return out
 
 
+def eng(h):
+    """<b> what the words say, plain what explains them, <i> a Hebrew word in English letters"""
+    h = re.sub(r"<(/?)strong>", r"<\1b>", h or "")
+    h = re.sub(r"[\u200d\u200e\t\n\xa0]+", " ", h)
+    h = re.sub(r"<(?!/?(?:b|i|br)\s*/?>)[^>]+>", "", h)
+    h = re.sub(r"(?:\s*<br\s*/?>\s*)+", "<br>", h)
+    h = re.sub(r"</b>(\s*)<b>", r"\1", h); h = re.sub(r"</i>(\s*)<i>", r"\1", h); h = re.sub(r"<([bi])>(\s*)</\1>", r"\2", h)
+    return re.sub(r"^(?:<br>)+|(?:<br>)+$", "", re.sub(r" {2,}", " ", h).strip()).strip()
+
+
+def english():
+    n = size = 0
+    for _, _, _, ms in SEDARIM:
+        for t in ms:
+            s = slug(t); E = load(f"{RAW}/files/Seder */{t}/English/William Davidson Edition - English.json")["text"]
+            shutil.rmtree(f"{OUT}/{s}/en", ignore_errors=True); os.makedirs(f"{OUT}/{s}/en")
+            for f in sorted(glob.glob(f"{OUT}/{s}/*.json")):
+                H = json.load(open(f, encoding="utf-8")); d = {}
+                for a, v in H.items():
+                    i = (int(a[:-1]) - 1) * 2 + (a[-1] == "b"); e = E[i] if i < len(E) else []
+                    d[a] = [eng(e[j]) if j < len(e) else "" for j in range(len(v["g"]))]
+                p = f"{OUT}/{s}/en/{os.path.basename(f)}"; json.dump(d, open(p, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":")); n += 1; size += os.path.getsize(p)
+    print(n, "files of English,", round(size / 1e6, 1), "MB")
+
+
 def main():
     global CUR
     shutil.rmtree(OUT, ignore_errors=True); os.makedirs(OUT + "/img")
@@ -104,4 +132,6 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:] != ["en"]:
+        main()
+    english()

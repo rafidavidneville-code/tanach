@@ -31,11 +31,7 @@
   <button class="pg-back" id="pgBack" type="button" aria-label="Back to the sefer" title="Back to the sefer (Esc)"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M12.5 4.5L7 10l5.5 5.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>חזרה</span></button>
   </div>
   <div class="nav-center">
-    <nav class="site-tabs" id="siteTabs" aria-label="Tanach and Gemara"><a href="#tanach" data-t="tanach"><span class="he">תנ״ך</span><span class="en">Tanach</span></a><a href="#gemara" data-t="gemara"><span class="he">גמרא</span><span class="en">Gemara</span></a></nav>
-    <button class="nav-picker" id="pickerBtn" type="button" aria-haspopup="dialog">
-    <span id="pickerLabel">Choose a sefer</span>
-    <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><path d="M5 7l5 6 5-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-    </button>
+    <nav class="site-tabs" id="siteTabs" aria-label="Tanach and Gemara"><a href="#tanach" data-t="tanach"><span class="he">תנ״ך</span><span class="en">Tanach</span><span class="pl"></span></a><a href="#gemara" data-t="gemara"><span class="he">גמרא</span><span class="en">Gemara</span><span class="pl"></span></a></nav>
     <button class="nav-aliyah" id="aliyahBtn" type="button" aria-haspopup="dialog" title="Jump to an aliyah" hidden>
       <span id="aliyahLabel" class="he">עליה</span>
       <svg viewBox="0 0 20 20" width="12" height="12" aria-hidden="true"><path d="M5 7l5 6 5-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -115,7 +111,7 @@
     <div><span class="lbl">English</span> JPS Tanakh, 1985 (Sefaria, CC-BY-NC)</div>
     <div><span class="lbl">Commentary</span> Rashi, Ibn Ezra, Ramban, Rashbam, Rabbeinu Bachya, Sforno, Kli Yakar, Or HaChaim, Beit HaLevi (Sefaria); Malbim on the Torah (Wikisource; Vilna 1891–92) and on Nach — Biur HaMilot and Biur HaInyan (Wikisource; On Your Way), with English where Sefaria has it (Mike Feuer, Jerusalem Anthology; Betzalel Avraham Feinstein, 2026; J. I. Pfeffer, Malbim's Job, Ktav 2003; Matan) — and Gur Aryeh — the Maharal on Rashi (Machon Yerushalayim), with English in part (Sefaria Community Translation, CC0; Metsudah, CC-BY); Midrash — Midrash Rabbah on the Torah and the five Megillot (Hebrew: Torat Emet; English: The Sefaria Midrash Rabbah, 2022, CC-BY), Midrash Tehillim (Hebrew: On Your Way; English: Sefaria Community Translation, Mike Feuer), Midrash Mishlei (Hebrew: ed. Buber; English in part), Midrash Shmuel (Krakow 1893; Hebrew only) — placed on the pesukim by Sefaria's links</div>
     <div><span class="lbl">Aliyot</span> Hebcal leyning data (BSD)</div>
-    <div><span class="lbl">Gemara</span> William Davidson Edition — Koren Noé Talmud, nikud by Dicta (Sefaria, CC-BY-NC); Rashi, Tosfos, Rashbam and the Mefaresh — Vilna edition (Sefaria, public domain)</div>
+    <div><span class="lbl">Gemara</span> William Davidson Edition — Koren Noé Talmud, nikud by Dicta, and its English with the commentary of Rabbi Adin Even-Israel Steinsaltz (Sefaria, CC-BY-NC); Rashi, Tosfos, Rashbam and the Mefaresh — Vilna edition (Sefaria, public domain)</div>
     <div><span class="lbl">Rashi in English</span> Metsudah (Torah, Nevi'im Rishonim, Megillot); Judaica Press, trans. A. J. Rosenberg (rest of Nach) — via Sefaria</div>
     <div><span class="lbl">Sefarim Chitzonim</span> Makabim I and II — Hebrew: Isaac Seckel Fränkel, Ketuvim Acharonim, 1830 (public domain); English: Makabim I — Brenton's Septuagint, Wikisource edition (CC-BY-SA; names adapted), Makabim II — Brenton's Septuagint, 1851 (public domain), fitted to Fränkel's verses, and the Sefaria Community Translation (CC0) — via Sefaria and eBible</div>
     <div><span class="lbl">Meforshim in English</span> Ramban — Chavel; Rashbam, Rabbeinu Bachya, Sforno and Or HaChaim — Eliyahu Munk (CC-BY); Kli Yakar — Sefaria Community Translation (CC0), Metsudah (CC-BY), Mike Feuer (CC-BY), in part; Ibn Ezra — H. Norman Strickman and Arthur M. Silver (Torah, CC-BY-NC), M. Friedländer, 1873 (Yeshayahu, public domain), Jay F. Shachter (CC-BY), and in part Sefaria Community Translation (CC0), Metsudah (CC-BY), Mike Feuer (CC-BY) — via Sefaria. Rabbeinu Bachya on Bereshit (and a few Sforno comments): translated by Claude (AI).</div>
@@ -130,7 +126,7 @@
         <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M12 4l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </button>
       <h2 id="pickerTitle">Choose a sefer</h2>
-      <button type="button" class="pk-sw he" id="pickerGem">גמרא ›</button>
+      <a class="pk-sw he" id="pickerPage" href="#tanach" title="The Tanach page — this week, the parshiot, where you were">עמוד התנ״ך ›</a><button type="button" class="pk-sw he" id="pickerGem">גמרא ›</button>
       <button class="icon-btn" data-close type="button" aria-label="Close">✕</button>
     </div>
     <div class="dialog-body" id="pickerBody"></div>

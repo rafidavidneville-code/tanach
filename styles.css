@@ -97,14 +97,6 @@ body { padding-top: var(--topbar-h); }
 }
 .nav-aliyah .he { font-size: 1rem; color: var(--gold); font-weight: 700; }
 .nav-aliyah:hover { border-color: var(--gold); }
-.nav-picker {
-  display: inline-flex; align-items: center; gap: 8px;
-  border: 1px solid var(--rule); background: var(--card);
-  padding: 7px 14px; border-radius: 999px; cursor: pointer; font-weight: 500;
-  max-width: 46vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-.nav-picker:hover { border-color: var(--ink-3); }
-.nav-picker .he { font-size: 1.05rem; }
 .topbar-actions { display: flex; gap: 2px; flex-shrink: 0; }
 .icon-btn {
   display: inline-grid; place-items: center; width: 38px; height: 38px; border-radius: 10px;
@@ -116,7 +108,6 @@ body { padding-top: var(--topbar-h); }
   .brand-en { display: none; }
   .topbar { gap: 6px; padding: 0 8px; }
   .icon-btn { width: 34px; }
-  .nav-picker { padding: 6px 10px; max-width: 38vw; }
   .nav-aliyah { padding: 6px 8px; }
   .nav-center { gap: 4px; }
 }
@@ -260,9 +251,6 @@ body.pages-mode .copybar-inner { direction: rtl; padding: 0 12px; }
 .saved-group + .saved-group { margin-top: 14px; }
 .saved-label { padding: 0 2px 6px; }
 .saved-label .en small { font-size: .66rem; letter-spacing: 0; color: var(--ink-3); margin-inline-start: 6px; }
-.saved-more { display: block; margin: 8px auto 0; border: 1px solid var(--rule); background: var(--card); color: var(--ink-2);
-  border-radius: 999px; padding: 4px 14px; font: inherit; font-size: .82rem; cursor: pointer; }
-.saved-more:hover { border-color: var(--gold); color: var(--accent); }
 .pc-he .mam-spi-pe, .pc-he .mam-spi-samekh, .pc-he .mam-kq-trivial { display: none; }
 .pc-he .mam-kq-k { color: var(--ink-3); font-size: .85em; }.pc-he small, .pc-he b { font-size: .7em; font-weight: inherit; color: var(--ink-3); }
 
@@ -997,7 +985,7 @@ body.pages-mode .back-pill { display: none; }
 /* the pasuk list sits beside the perek picker (on wide screens the lists are laid out with the other top-bar buttons) */
 @media (min-width: 801px) {
   .top-lists { display: contents; }
-  .nav-picker { order: 1; } .tl-pasuk { order: 2; } .nav-aliyah { order: 3; } .top-parsha { order: 4; } #parshaSelWrap { order: 5; } #sederSelWrap { order: 6; }
+  .site-tabs { order: 1; } .tl-pasuk { order: 2; } .nav-aliyah { order: 3; } .top-parsha { order: 4; } #parshaSelWrap { order: 5; } #sederSelWrap { order: 6; }
 }
 @media (max-width: 1000px) { .tl-pasuk .tl-w { display: none; } }
 .tl-sel select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 16px; direction: rtl; -webkit-appearance: none; appearance: none; }
@@ -1023,14 +1011,11 @@ body.pages-mode .back-pill { display: none; }
 /* Scroll / Pages switch in the top bar */
 @media (max-width: 400px) {
   .topbar .icon-btn { width: 30px; }
-  .nav-picker { max-width: 34vw; padding: 6px 8px; }
   .nav-aliyah { padding: 6px 7px; }
 }
 /* very narrow phones: slimmer picker and aliyah buttons so the sefer name never clips */
 @media (max-width: 380px) {
-  .nav-picker svg, .nav-aliyah svg { display: none; }
-  .nav-picker { padding: 6px 8px; max-width: none; }
-  .nav-picker .he { font-size: .95rem; }
+  .nav-aliyah svg { display: none; }
   .nav-aliyah { padding: 6px 7px; }
   .brand-he { font-size: 1.3rem; }
 }
@@ -3247,106 +3232,116 @@ body.copy-mode .sh-todt { display: none; }
 .haft-whos.s { color: var(--gold); }
 .tl-pasuk.hak .tl-w { display: none; }
 
-/* ═════════ Tanach | Gemara in the top bar (29 Dec 2026) ═════════ */
+/* ═════════ The bubble in the top bar: תנ״ך | גמרא (29 Dec 2026) ═════════
+   (reading, the side you're in names the place — .at — and opens its perakim or its dapim) */
 .site-tabs { display: inline-flex; align-items: stretch; border: 1px solid var(--rule); border-radius: 999px; background: var(--card); overflow: hidden; flex: none; }
 .site-tabs a { display: inline-flex; align-items: baseline; gap: 7px; padding: 7px 18px 8px; text-decoration: none; color: var(--ink-2); white-space: nowrap; }
 .site-tabs a + a { border-left: 1px solid var(--rule); }
 .site-tabs .he { font-size: 1.12rem; font-weight: 600; line-height: 1.15; }
 .site-tabs .en { font-size: .84rem; }
 .site-tabs a:hover { color: var(--accent); }
-.site-tabs a.on { background: var(--accent); color: var(--paper); }
-/* (on a dvar Torah, a sheet … "Choose a sefer" stays beside them — it opens in the split screen; on a phone that's in ⋯) */
-body.home-view:not(.pane) #pickerBtn { display: none; }
+.site-tabs a.on, .site-tabs a.on:hover { background: var(--accent); color: var(--paper); }
+.site-tabs .pl, .site-tabs a.at > .he, .site-tabs a.at > .en { display: none; }
+.site-tabs a.at { direction: rtl; gap: 6px; } .site-tabs a.at .pl { display: inline; } .site-tabs a:is(.at, .ch)::after { content: "▾"; font-size: .66rem; opacity: .75; align-self: center; } .site-tabs a.ch { gap: 5px; }
 @media (max-width: 999px) { body:not(.home-view) .site-tabs .en { display: none; } }
-@media (max-width: 800px) { body:not([data-view="chapter"]):not([data-view="parsha"]):not([data-view="daf"]) #pickerBtn { display: none; } }
-@media (min-width: 701px) and (max-width: 800px) { body:not(.home-view) .site-tabs .en { display: inline; } }
+@media (min-width: 701px) and (max-width: 999px) { body:not(.home-view):not([data-view="chapter"]):not([data-view="parsha"]):not([data-view="daf"]):not(.split-on) .site-tabs .en { display: inline; } }
 @media (max-width: 700px) { .topbar .brand .brand-en { display: none; } }
-@media (max-width: 640px) { body[data-view="daf"] .brand .heb-date { display: none; } }
-.pk-sw { margin-inline-start: auto; border: 1px solid var(--rule); border-radius: 999px; background: var(--card); color: var(--accent); padding: 4px 14px 5px; font-size: 1rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.pk-sw { margin-inline-start: auto; border: 1px solid var(--rule); border-radius: 999px; background: var(--card); color: var(--accent); padding: 4px 14px 5px; font-size: 1rem; font-weight: 600; cursor: pointer; white-space: nowrap; text-decoration: none; }
 .pk-sw:hover { border-color: var(--accent); }
-.pk-sw + .icon-btn { margin-inline-start: 4px; }
+.pk-sw + .icon-btn, .pk-sw[hidden] + .pk-sw[hidden] + .icon-btn { margin-inline-start: 4px; }
+.pk-sw:not([hidden]) ~ .icon-btn { margin-inline-start: 4px; }
+.pk-quick { display: flex; flex-wrap: wrap; gap: 6px; direction: rtl; margin-bottom: 12px; } .pk-quick:empty { display: none; }
+.pk-q { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px 5px; border: 1px solid var(--rule); border-radius: 999px; background: var(--card); color: var(--accent); text-decoration: none; font-size: 1.02rem; font-weight: 600; white-space: nowrap; }
+.pk-q small { color: var(--ink-3); font-weight: 400; font-size: .84rem; } .pk-q svg { width: 13px; height: 13px; color: var(--gold); } .pk-q:hover { border-color: var(--accent); }
 @media (max-width: 560px) { .site-tabs a { padding: 7px 13px 8px; } .site-tabs .en { display: none; } .site-tabs .he { font-size: 1.16rem; } }
-/* while reading, the bar has the sefer's own dropdowns too: as it narrows, the site's name and the date give way to the
-   tabs; on a tablet held upright and on a phone only the other one is there (גמרא), beside or under the logo */
-body:is([data-view="chapter"], [data-view="parsha"]):is(.pages-mode, .split-on) .site-tabs { display: none; }
-body:is([data-view="chapter"], [data-view="parsha"]) .site-tabs .en, body[data-view="daf"] .site-tabs .en { display: none; }
+/* while reading, the bar has the sefer's own dropdowns too: as it narrows, the site's name and the date give way */
+body:is([data-view="chapter"], [data-view="parsha"], [data-view="daf"]) .site-tabs .en { display: none; }
 body:is([data-view="chapter"], [data-view="parsha"]) .site-tabs a { padding: 6px 13px 7px; }
-@media (max-width: 1299px) { body:is([data-view="chapter"], [data-view="parsha"]):not(.pages-mode):not(.split-on) .brand-en { display: none; } }
-@media (max-width: 1159px) { body:is([data-view="chapter"], [data-view="parsha"]):not(.pages-mode):not(.split-on) .brand .heb-date { display: none; } }
-@media (max-width: 1060px) { body:is([data-view="chapter"], [data-view="parsha"]):not(.pages-mode):not(.split-on) .tl-pasuk .tl-w { display: none; } }
-@media (max-width: 1060px) {
-  body:is([data-view="chapter"], [data-view="parsha"]) .site-tabs a.on { display: none; }
-  body:is([data-view="chapter"], [data-view="parsha"]) .site-tabs a { border: 0; padding: 4px 11px 5px; color: var(--accent); }
+body.pages-mode .site-tabs a:not(.on) { display: none; }
+@media (max-width: 1299px) { body:is([data-view="chapter"], [data-view="parsha"]):not(.pages-mode) .brand-en { display: none; } }
+@media (max-width: 1159px) { body:is([data-view="chapter"], [data-view="parsha"]):not(.pages-mode) .brand .heb-date { display: none; } }
+@media (max-width: 1060px) { body:is([data-view="chapter"], [data-view="parsha"]):not(.pages-mode) .tl-pasuk .tl-w { display: none; } }
+@media (min-width: 801px) and (max-width: 1159px) { body:is([data-view="chapter"], [data-view="parsha"]) :is(.tl-sel, .nav-aliyah) { padding-left: 8px; padding-right: 9px; } body:is([data-view="chapter"], [data-view="parsha"]) .site-tabs a { padding-left: 10px; padding-right: 10px; } }
+@media (max-width: 420px) { .site-tabs a.at { padding: 7px 10px 8px; } .site-tabs a:not(.at) { padding: 7px 11px 8px; } body:is([data-view="chapter"], [data-view="parsha"]) .site-tabs a { padding: 6px 9px 7px; } }
+@media (max-width: 480px) { .site-tabs.long a.at::after { display: none; } .site-tabs.long .he { font-size: .98rem; } .site-tabs.long a { padding-left: 8px; padding-right: 8px; } }
+/* (on a phone the date gives way on a daf, and the aliyah goes down to the second line, beside the lists) */
+@media (max-width: 640px) { body[data-view="daf"] .brand .heb-date { display: none; } }
+@media (max-width: 560px) {
+  body.has-lists .nav-aliyah { position: absolute; left: 8px; bottom: 6px; padding: 3px 9px; }
+  body.has-lists .nav-center:has(#aliyahBtn:not([hidden])) .top-lists { left: 88px; right: 4px; gap: 5px; }
 }
-@media (max-width: 800px) {
-  body.has-lists:is([data-view="chapter"], [data-view="parsha"]) .site-tabs { position: absolute; left: 8px; bottom: 6px; }
-  body.has-lists:is([data-view="chapter"], [data-view="parsha"]) .site-tabs a { padding: 2px 9px 3px; }
-  body.has-lists:is([data-view="chapter"], [data-view="parsha"]) .site-tabs .he { font-size: 1rem; }
-}
-@media (max-width: 480px) { body.has-lists:is([data-view="chapter"], [data-view="parsha"]):not(.pages-mode):not(.split-on) .top-lists { left: 60px; right: 4px; } }
-@media (min-width: 801px) and (max-width: 1159px) { body:is([data-view="chapter"], [data-view="parsha"]) :is(.tl-sel, .nav-aliyah) { padding-left: 8px; padding-right: 9px; } body:is([data-view="chapter"], [data-view="parsha"]) .nav-picker { padding-left: 10px; padding-right: 10px; gap: 5px; } }
-@media (max-width: 560px) { body[data-view="daf"] .brand .heb-date { display: none; } }
-@media (max-width: 420px) { body[data-view="daf"] .site-tabs a { padding: 7px 9px 8px; } }
-body.pane .site-tabs { display: none !important; }
+@media (max-width: 380px) { body:is([data-view="chapter"], [data-view="parsha"]) .site-tabs .he { font-size: 1rem; } body:is([data-view="chapter"], [data-view="parsha"]) .site-tabs a.at::after { display: none; } }
 body[data-view="daf"] #copyModeBtn, body[data-view="gemara"] #copyModeBtn, body[data-view="home"] #copyModeBtn, body[data-view="tanach"] #copyModeBtn { display: none; }
 body[data-view="daf"] #findOpen { display: none; }
 .more-menu .mm-t b.he { display: inline-grid; place-items: center; width: 18px; font-size: 1.05rem; color: var(--gold); }
 
 /* ═════════ Home ═════════ */
-.hub { max-width: 1180px; }
-.hub-hero { padding: 30px 0 4px; }
-.hub-doors { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; max-width: 860px; margin: 0 auto; }
-.hub-door { display: grid; justify-items: center; gap: 3px; padding: 26px 18px 22px; border: 1px solid var(--rule); border-radius: 18px; background: linear-gradient(180deg, var(--card), color-mix(in srgb, var(--paper-2) 60%, var(--card))); text-decoration: none; transition: border-color .15s, transform .15s; }
-.hub-door:hover { border-color: var(--gold); }
-.hub-door b { font-size: clamp(2.5rem, 7vw, 3.9rem); line-height: 1.05; font-weight: 700; color: var(--accent); }
-.hub-door span { font-family: var(--f-en); font-size: 1.22rem; letter-spacing: .04em; color: var(--ink); }
-.hub-door small { color: var(--ink-3); font-size: .86rem; text-align: center; }
-.hub-cont { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 12px; margin-top: 16px; }
-.hub-cont a { display: inline-flex; align-items: baseline; gap: 8px; padding: 6px 16px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--gold) 45%, var(--rule)); color: var(--ink-2); text-decoration: none; font-size: .9rem; }
-.hub-cont a .he { font-size: 1.1rem; color: var(--accent); font-weight: 600; }
-.hub-cont a:hover { border-color: var(--accent); }
-.hub-sec { margin-top: 44px; }
-.hub-head { gap: 12px; }
-.hub-head h2 { flex: 1; font-size: 1.5rem; }
-.hub-head h2 a { text-decoration: none; }
-.hub-head h2 a:hover { color: var(--accent); }
-.hub-head h2 small { font-family: var(--f-ui); font-size: .86rem; color: var(--ink-3); margin-inline-start: 4px; }
-.hub-head .he { font-size: 1.55rem; }
-.hub-add { font-size: .88rem; color: var(--accent); text-decoration: none; padding: 4px 12px; border: 1px solid var(--rule); border-radius: 999px; background: var(--card); white-space: nowrap; }
-.hub-add:hover { border-color: var(--accent); }
-.hub .dcards, .hub .fcards, .hub .shcards { gap: 16px; margin-top: 16px; }
-.hub .pcards { gap: 14px; }
-.hub-all { display: inline-block; margin-top: 14px; color: var(--accent); text-decoration: none; font-size: .92rem; }
-.hub-all:hover { text-decoration: underline; text-underline-offset: 3px; }
-.hub-wait { min-height: 120px; }
-@media (max-width: 600px) { .hub-doors { gap: 10px; } .hub-door { padding: 18px 8px 15px; border-radius: 14px; } .hub-door small { font-size: .76rem; } .hub-sec { margin-top: 34px; } .hub-head h2 { font-size: 1.28rem; } .hub-head .he { font-size: 1.35rem; } }
+.hub { max-width: 1180px; padding-top: 14px; }
+.hub-sec { margin-top: 30px; } .hub-sec:first-child { margin-top: 6px; }
+.section-head.hub-head { gap: 14px; padding-bottom: 5px; margin-bottom: 12px; }
+.hub-head h2 { flex: 1; font-size: 1.24rem; }
+.hub-head a { text-decoration: none; color: inherit; } .hub-head a:hover { color: var(--accent); }
+.hub-head h2 small { font-family: var(--f-ui); font-size: .8rem; color: var(--ink-3); margin-inline-start: 5px; }
+.hub-head > .he { font-size: 1.28rem; }
+.hub-head .hub-add { font-size: .92rem; color: var(--accent); white-space: nowrap; }
+.hub-wait { min-height: 110px; }
+.hub .empty { margin: 2px 0; }
+/* one kind of card for all of it */
+.hcs { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 310px), 1fr)); align-items: stretch; }
+.hcs-s, .hcs-b { grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 10px; }
+.hc, .hub .gem-fav { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 11px 14px 12px; border: 1px solid var(--rule); border-radius: 12px; background: var(--card); color: var(--ink); text-decoration: none; cursor: pointer; }
+.hc:hover, .hc:focus-visible { border-color: var(--gold); outline: none; }
+.hc-t { font-weight: 500; font-size: 1.04rem; color: var(--accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hc-m { display: flex; align-items: baseline; gap: 12px; color: var(--ink-3); font-size: .8rem; min-width: 0; } .hc-m .he { font-size: .95rem; color: var(--ink-2); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .hc-m > span:last-child { margin-inline-start: auto; white-space: nowrap; }
+.hc-p { margin-top: 4px; font-family: var(--f-en); font-size: .98rem; line-height: 1.42; color: var(--ink-2); height: 2.84em; overflow: hidden; } .hc-p > * { display: block; margin: 0 !important; font-size: 1em; font-weight: inherit; } .hc-p b, .hc-p strong { font-weight: inherit; }
+.hc-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; direction: rtl; } .hc-h b { font-size: 1.04rem; font-weight: 600; color: var(--accent); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hc .fc-he { font-size: 1.14rem; line-height: 1.6; -webkit-line-clamp: 2; } .hc .fc-en { margin-top: 1px; font-size: .95rem; line-height: 1.42; -webkit-line-clamp: 2; }
+.hub .gem-fav { border-right-width: 1px; padding: 0; } .hub .gem-fav a { padding: 11px 14px 12px; gap: 3px; } .hub .gf-top { padding-left: 26px; } .hub .gf-top > .he { font-size: 1.04rem; } .hub .gf-he { font-size: 1.14rem; line-height: 1.6; -webkit-line-clamp: 2; } .hub .gf-en { font-size: .95rem; line-height: 1.42; -webkit-line-clamp: 2; }
+.hc-b { display: flex; align-items: center; min-width: 0; border: 1px solid var(--rule); border-radius: 10px; background: var(--card); direction: rtl; }
+.hc-b a { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 9px; padding: 7px 13px 8px 2px; text-decoration: none; white-space: nowrap; overflow: hidden; }
+.hc-b b { color: var(--accent); font-weight: 600; font-size: 1.02rem; } .hc-bw { color: var(--ink-3); font-size: .98rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.hc-b button { flex: none; border: 0; background: none; color: var(--ink-3); opacity: .6; cursor: pointer; padding: 8px 6px 8px 11px; line-height: 0; } .hc-b button:hover { opacity: 1; color: var(--accent); } .hc-b button svg { width: 12px; height: 12px; }
+.hc-b:hover { border-color: var(--gold); }
+@media (max-width: 600px) { .home { padding-left: 14px; padding-right: 14px; } .hub-sec { margin-top: 24px; } .hcs { gap: 9px; } .hcs-s { grid-template-columns: repeat(2, minmax(0, 1fr)); } .hcs-s .hc { padding: 9px 12px 10px; } .hcs-s .hc-t { font-size: .98rem; } .hub .fcard, .hub .gem-fav { min-height: 0; } }
+/* ═════════ The Tanach's page ═════════ */
+.tan-home { padding-top: 12px; } .tan-home .section { margin-top: 22px; }
+.tan-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 0 26px; align-items: stretch; } .tan-two .section { margin-top: 4px; display: flex; flex-direction: column; } .tan-two .week-slot, .tan-two .pcards { flex: 1; align-content: stretch; }
+.tan-home .section-head { padding-bottom: 5px; margin-bottom: 10px; } .tan-home .section-head h2 { font-size: 1.2rem; } .tan-home .section-head .he { font-size: 1.26rem; }
+.tan-two .pcard { height: 100%; box-sizing: border-box; } .tan-two .pc-he, .tan-two .pc-en { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.tan-off { margin: 30px 0 0; text-align: center; font-size: .9rem; } .tan-off a { color: var(--ink-3); } .tan-off a:hover { color: var(--accent); }
 
 /* ═════════ The Gemara's page ═════════ */
-.gem-ms { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 0 26px; margin-top: 6px; }
-.gem-ms .lrow { padding-top: 9px; padding-bottom: 9px; }
-.gem-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 0 24px; }
-.gem-card { display: grid; gap: 4px; text-decoration: none; }
-.gem-card .pc-top { display: flex; justify-content: space-between; align-items: baseline; }
-.gem-card .pc-top .en { font-size: .95rem; font-weight: 600; color: var(--accent); }
-.gem-card .pc-top .he { font-size: 1.6rem; font-weight: 700; color: var(--accent); }
-.gem-card-p { font-size: 1.06rem; color: var(--ink-2); }
-.gem-bms { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.gem-home { padding-top: 16px; }
+.gh-top { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.gh-card { display: flex; align-items: baseline; gap: 4px 12px; padding: 8px 16px 9px; border: 1px solid var(--rule); border-radius: 12px; background: var(--card); text-decoration: none; min-width: 0; } .gh-card:hover { border-color: var(--gold); }
+.gh-card small { color: var(--ink-3); font-size: .84rem; white-space: nowrap; } .gh-card .en { font-family: var(--f-en); color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .gh-card .he { margin-left: auto; font-size: 1.3rem; font-weight: 700; color: var(--accent); white-space: nowrap; }
+.gh-bms { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-top: 11px; direction: rtl; } .gh-bms > svg { color: var(--gold); flex: none; margin-left: 2px; }
 .gem-bm { display: inline-flex; align-items: center; border: 1px solid var(--rule); border-radius: 999px; background: var(--card); }
-.gem-bm a { display: inline-flex; gap: 8px; align-items: baseline; padding: 6px 15px; text-decoration: none; font-size: .88rem; }
-.gem-bm a .he { font-size: 1.1rem; color: var(--accent); font-weight: 600; }
-.gem-bm button { border: 0; background: none; color: var(--ink-3); cursor: pointer; padding: 6px 12px 6px 4px; }
+.gem-bm a { padding: 3px 13px 4px 4px; text-decoration: none; } .gem-bm a .he { font-size: 1.04rem; color: var(--accent); font-weight: 600; }
+.gem-bm button { border: 0; background: none; color: var(--ink-3); cursor: pointer; padding: 5px 4px 5px 11px; font-size: .74rem; }
+.gh-shas { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 30px; direction: rtl; margin-top: 20px; align-items: start; }
+.gh-sed + .gh-sed { margin-top: 15px; }
+.gh-sed h2 { display: flex; justify-content: space-between; align-items: baseline; margin: 0 0 3px; padding: 0 7px 4px; border-bottom: 1px solid var(--rule); font-weight: 400; } .gh-sed h2 .he { font-size: 1.2rem; font-weight: 700; color: var(--accent); } .gh-sed h2 small { font-family: var(--f-en); font-size: .95rem; color: var(--ink-3); }
+.gh-m { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; width: 100%; padding: 5px 7px 6px; border: 0; border-radius: 8px; background: none; cursor: pointer; } .gh-m .he { font-size: 1.16rem; white-space: nowrap; } .gh-m .en { font-family: var(--f-en); font-size: .95rem; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gh-m:hover { background: var(--paper-2); } .gh-m:hover .he { color: var(--accent); }
+@media (max-width: 900px) { .gh-shas { gap: 0 18px; } .gh-m .en { font-size: .86rem; } .gh-sed h2 { padding: 0 4px 4px; } .gh-m { padding: 5px 4px 6px; } }
+@media (max-width: 700px) { .gh-shas { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 22px; } .gh-m { padding: 6px 4px 7px; } .gh-m .he { font-size: 1.12rem; } .gh-m .en { font-size: .8rem; } .gh-top { gap: 9px; } .gh-card { flex-wrap: wrap; padding: 7px 12px 8px; } .gh-card .en { display: none; } .gh-card .he { font-size: 1.16rem; } }
 /* the popup of dapim */
 .gem-picker { width: min(760px, 100%); }
-.gp-sed { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px 24px; }
-.gp-perek { margin-bottom: 18px; }
-.gp-perek h3 { display: flex; justify-content: space-between; align-items: baseline; margin: 0 0 8px; padding-bottom: 5px; border-bottom: 1px solid var(--rule); font-weight: 600; direction: rtl; }
-.gp-perek h3 .he { font-size: 1.16rem; color: var(--accent); }
-.gp-perek h3 small { color: var(--ink-3); font-weight: 400; font-size: .8rem; direction: ltr; }
-.gp-dapim { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 7px; }
-.gp-daf { display: grid; grid-template-columns: 1.25fr 1fr 1fr; align-items: stretch; border: 1px solid var(--rule); border-radius: 10px; overflow: hidden; background: var(--card); text-align: center; font-family: var(--f-he-display); }
-.gp-daf b { display: grid; place-items: center; background: var(--paper-2); font-size: 1.06rem; font-weight: 700; padding: 0 3px; }
-.gp-daf a, .gp-daf i { display: grid; place-items: center; min-height: 38px; text-decoration: none; font-size: 1.05rem; color: var(--ink-2); border-right: 1px solid var(--rule-2); position: relative; }
-.gp-daf i { background: color-mix(in srgb, var(--paper-2) 45%, transparent); }
+.picker .dialog-head h2 small { font-family: var(--f-ui); font-weight: 400; font-size: .82rem; color: var(--ink-3); margin-inline-start: 6px; }
+/* (the owner, 29 Dec 2026: "this can be compacted a lot on the Gemara side": all of Shas at once, a line or two a seder; a
+   masechet's dapim with each perek's name beside them) */
+.gp-row { display: grid; grid-template-columns: 4.1rem minmax(0, 1fr); align-items: baseline; padding: 6px 0; border-top: 1px solid var(--rule-2); } .gp-row:first-child { border-top: 0; padding-top: 0; }
+.gp-row > b { color: var(--gold); font-size: 1rem; font-weight: 700; } .gp-row > div { display: flex; flex-wrap: wrap; gap: 0 2px; margin: 0 -7px; }
+.gp-m { border: 0; border-radius: 8px; background: none; color: var(--ink); font: inherit; font-size: 1.16rem; padding: 6px 10px 7px; cursor: pointer; white-space: nowrap; } .gp-m:hover { background: var(--paper-2); color: var(--accent); } .gp-m.current { background: var(--accent); color: var(--paper); }
+.gp-perek { display: grid; grid-template-columns: 8.6rem minmax(0, 1fr); gap: 0 10px; align-items: start; padding: 7px 0; border-top: 1px solid var(--rule-2); } .gp-perek:first-child { border-top: 0; padding-top: 0; }
+.gp-perek h3 { margin: 0; padding-top: 5px; font-size: 1rem; font-weight: 600; line-height: 1.25; color: var(--accent); } .gp-perek h3 b { display: inline-block; min-width: 1.35em; color: var(--gold); }
+.gp-dapim { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 5px; }
+.gp-daf { display: grid; grid-template-columns: 1.35fr 1fr; align-items: stretch; border: 1px solid var(--rule); border-radius: 8px; overflow: hidden; background: var(--card); text-align: center; font-family: var(--f-he-display); }
+.gp-daf a, .gp-daf i { display: grid; place-items: center; min-height: 33px; text-decoration: none; font-style: normal; font-size: .95rem; color: var(--ink-3); position: relative; }
+.gp-daf :first-child { font-size: 1.04rem; font-weight: 700; color: var(--ink); background: var(--paper-2); }
+@media (max-width: 560px) { .gp-row { display: block; padding: 3px 0; } .gp-row > b { display: inline-block; font-size: .92rem; margin-inline-end: 5px; } .gp-row > div { display: inline; margin: 0; } .gp-m { padding: 6px 7px 7px; font-size: 1.12rem; } .gp-perek { grid-template-columns: 1fr; gap: 5px; } .gp-perek h3 { padding: 0; } }
+.gp-daf i, .gp-daf i:first-child { color: color-mix(in srgb, var(--ink-3) 45%, transparent); font-weight: 400; }
 .gp-daf a:hover { background: var(--hl); color: var(--accent); }
 .gp-daf a.current { background: var(--accent); color: var(--paper); }
 .gp-daf a.done::after, .gp-dot { content: ""; position: absolute; bottom: 4px; left: 50%; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: var(--gold); }
@@ -3355,16 +3350,6 @@ body[data-view="daf"] #findOpen { display: none; }
 /* ═════════ An amud ═════════ */
 .gem { max-width: 1060px; margin: 0 auto; padding: 8px 14px calc(92px + env(safe-area-inset-bottom)); }
 body.gem-open .gem { padding-bottom: calc(300px + env(safe-area-inset-bottom)); }
-.gem-tools { display: flex; align-items: center; gap: 7px; justify-content: center; margin: 2px 0 10px; flex-wrap: wrap; }
-.gt, .gt-seg { border: 1px solid var(--rule); border-radius: 999px; background: var(--card); color: var(--ink-3); cursor: pointer; }
-.gt { display: inline-flex; align-items: baseline; gap: 5px; padding: 5px 13px 6px; }
-.gt .he { font-size: 1.02rem; } .gt small { font-size: .74rem; }
-.gt.on { border-color: var(--gold); color: var(--ink); background: color-mix(in srgb, var(--gold) 16%, var(--card)); }
-.gt-bm { padding: 8px 10px; } .gt-bm svg { display: block; } .gt-bm.on svg path { fill: currentColor; } .gt-bm.on { color: var(--accent); }
-.gt-seg { display: inline-flex; overflow: hidden; }
-.gt-seg button { border: 0; background: none; padding: 5px 13px 6px; font-family: var(--f-he-display); font-size: 1rem; color: var(--ink-3); cursor: pointer; }
-.gt-seg button + button { border-left: 1px solid var(--rule); }
-.gt-seg button.on { background: var(--paper-2); color: var(--ink); }
 .daf-page { border: 1px solid var(--rule); border-radius: 6px; background: var(--card); padding: 12px clamp(10px, 2.2vw, 26px) 22px; box-shadow: var(--shadow); }
 .daf-head { display: grid; grid-template-columns: 1fr 1.2fr 1fr auto; align-items: baseline; gap: 10px; direction: rtl; padding: 0 2px 7px; margin-bottom: 12px; border-bottom: 1px solid var(--ink-3); font-size: 1.06rem; font-weight: 600; }
 .daf-head span:nth-child(2) { text-align: center; } .daf-head span:nth-child(3) { text-align: left; } .daf-head .dh-n { font-size: 1.3rem; color: var(--accent); min-width: 2.2em; text-align: left; }
@@ -3387,6 +3372,13 @@ body.gem-open .gem { padding-bottom: calc(300px + env(safe-area-inset-bottom)); 
 .gem-daf .dl { position: absolute; top: 0; left: 0; right: 0; pointer-events: none; }
 .gem-daf .dt { text-align-last: right; }
 .gem-daf .dt > *, .gem-daf .dt .gc, .gem-daf .dt .gs { pointer-events: auto; }
+/* (the text under the finger has the whole page to be highlighted by: hold() in gemara.js) */
+.gem-daf .daf[data-on] .dt, .gem-daf .daf[data-on] .dt * { pointer-events: none; }
+.gem-daf .daf[data-on="g"] .dt-g, .gem-daf .daf[data-on="g"] .dt-g *, .gem-daf .daf[data-on="r"] .dt-r, .gem-daf .daf[data-on="r"] .dt-r *, .gem-daf .daf[data-on="t"] .dt-t, .gem-daf .daf[data-on="t"] .dt-t * { pointer-events: auto; }
+.gem-daf .daf[data-on="g"] .dt:not(.dt-g), .gem-daf .daf[data-on="r"] .dt:not(.dt-r), .gem-daf .daf[data-on="t"] .dt:not(.dt-t) { -webkit-user-select: none; user-select: none; }
+@media (pointer: coarse) { body.gem-hl :is(.topbar, .gem-nav, .gem-tabs, .gem-strip) { pointer-events: none; } }
+body.gem-moving .gem-selbar { pointer-events: none; opacity: .25; } .gem-selbar { transition: opacity .12s; }
+.daf-head, .gem-tabs { -webkit-user-select: none; user-select: none; }
 .gem-daf .dt-g { font-size: var(--f); line-height: var(--lg); }
 .gem-daf .dt-r, .gem-daf .dt-t { font-size: var(--fs); line-height: var(--ls); }
 .gem-daf .sp { display: block; pointer-events: none; }
@@ -3398,6 +3390,14 @@ body.gem-open .gem { padding-bottom: calc(300px + env(safe-area-inset-bottom)); 
 .gem-text .dt-r, .gem-text .dt-t { font-size: calc(1.14rem * var(--gz, 1)); line-height: 1.85; }
 .gem-text .dt .gc { display: block; padding: 7px 0; border-bottom: 1px solid var(--rule-2); }
 .gem-tabs { display: flex; justify-content: center; direction: rtl; margin: 0 auto 10px; border: 1px solid var(--rule); border-radius: 999px; overflow: hidden; background: var(--card); max-width: 420px; position: sticky; top: calc(var(--topbar-h) + 6px); z-index: 5; box-shadow: 0 2px 10px rgba(60,40,20,.08); }
+/* (in the split screen they are in its bar, where the masechet and the daf would be — those are in the bar at the foot) */
+body.pane:not(.pane-full) .gem-tabs { position: fixed; z-index: 31; top: 6px; left: 8px; right: 126px; margin: 0; max-width: 330px; box-shadow: none; }
+body.pane:not(.pane-full) .gem-tabs button { padding: 5px 6px 6px; font-size: 1.02rem; }
+body.pane:not(.pane-full):has(.gem-tabs) .pane-sels { visibility: hidden; }
+.pane-tabs { display: none; } body.pane.own-tabs:not(.pane-full) .pane-tabs { display: inline-flex; } .pane-tabs a { padding: 5px 11px 6px !important; } .pane-tabs .he { font-size: 1.02rem !important; }
+body.pane.own-tabs:not(.pane-full) .gem-tabs { left: 146px; max-width: 270px; }
+@media (max-width: 430px) { .pane-tabs a { padding: 5px 8px 6px !important; } .pane-tabs .he { font-size: .96rem !important; } body.pane[data-view="daf"] .pane-tabs { order: -2; } .pane-tabs a.ch::after { display: none; } body.pane.own-tabs:not(.pane-full) .gem-tabs { left: 106px; right: 118px; } body.pane.own-tabs:not(.pane-full) .gem-tabs button { font-size: .92rem; padding: 6px 2px 7px; } }
+body.pane:not(.pane-full) .gem { padding-top: 8px; }
 .gem-tabs button { flex: 1; border: 0; background: none; padding: 7px 6px 8px; font-family: var(--f-he-display); font-size: 1.1rem; color: var(--ink-2); cursor: pointer; }
 .gem-tabs button + button { border-right: 1px solid var(--rule); }
 .gem-tabs button[aria-selected="true"] { background: var(--accent); color: var(--paper); }
@@ -3405,17 +3405,39 @@ body.gem-open .gem { padding-bottom: calc(300px + env(safe-area-inset-bottom)); 
 /* the stages */
 .dt .st, .dt .gc[data-k] { cursor: pointer; }
 .dt .gap { cursor: pointer; }
-.gem.colors .dt .st.ty { background: color-mix(in srgb, var(--c) 13%, transparent); box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--c) 60%, transparent); }
-.gem.colors .dt .st:not(.ty) { box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--ink-3) 55%, transparent); }
-.dt .st, .dt .gap, .dt .gc { -webkit-box-decoration-break: clone; box-decoration-break: clone; border-radius: 2px; }
-.dt .on-piece, .gem.colors .dt .st.on-piece { background: color-mix(in srgb, var(--c, var(--gold)) 34%, transparent); }
+/* what's lit is a band of one height along the line, the large first word of a perek with the rest */
+.dt :is(.st, .gap, .dhw), .dt .gc { --hl: transparent; --ul: transparent; background-image: linear-gradient(var(--ul), var(--ul)), linear-gradient(var(--hl), var(--hl)); background-repeat: no-repeat; background-size: 100% 2px, 100% 100%; background-position: 0 100%, 0 0; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.dt-g big :is(.st, .gap, .dhw) { background-size: 100% 2px, 100% 75.8%; background-position: 0 94.3%, 0 76%; }
+.gem.colors .dt .st.ty { --hl: color-mix(in srgb, var(--c) 13%, transparent); --ul: color-mix(in srgb, var(--c) 60%, transparent); }
+.gem.colors .dt .st:not(.ty) { --ul: color-mix(in srgb, var(--ink-3) 40%, transparent); }
+/* Sefaria's pieces: a small mark where each begins (it takes no room, so nothing moves and no line breaks by it) */
+.dt .sfm { position: relative; } .dt .sfm::before { content: ""; position: absolute; right: -.17em; top: 46%; width: 1.6px; height: .6em; border-radius: 1px; background: color-mix(in srgb, var(--gold) 80%, transparent); pointer-events: none; }
+.dt .on-piece, .gem.colors .dt .st.on-piece { --hl: color-mix(in srgb, var(--c, var(--gold)) 34%, transparent); }
+.dt .dhw { --hl: color-mix(in srgb, var(--gold) 38%, transparent); }
 .dt .gc.rel .dh { background: color-mix(in srgb, var(--gold) 30%, transparent); border-radius: 2px; }
-::highlight(gemrel) { background-color: color-mix(in srgb, var(--gold) 32%, transparent); }
 .gem .dt ::selection { background: color-mix(in srgb, var(--accent) 26%, transparent); }
 /* ‹ the next amud … the one before › */
-.gem-nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: flex; justify-content: center; align-items: center; gap: 12px; padding: 7px 12px calc(7px + env(safe-area-inset-bottom)); background: var(--paper); border-top: 1px solid var(--rule); }
+.gem-nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: grid; grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr); align-items: center; gap: 8px; padding: 6px 14px calc(6px + env(safe-area-inset-bottom)); background: var(--paper); border-top: 1px solid var(--rule); }
 .gn-b, .gn-c { display: inline-flex; align-items: baseline; gap: 7px; border: 1px solid var(--rule); border-radius: 999px; background: var(--card); padding: 6px 18px 7px; text-decoration: none; color: var(--accent); font-size: 1.05rem; min-width: 86px; justify-content: center; white-space: nowrap; }
 .gn-b .he { font-size: 1.12rem; } .gn-b.off { opacity: .35; pointer-events: none; }
+.gn-m { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
+.gn-r { display: inline-flex; justify-self: end; } .gn-copy.on { background: var(--accent) !important; color: var(--paper) !important; } body.pane:not(.pane-full) .gn-copy { display: none; }
+/* copy mode: what's in the copy so far, over the page */
+.gem-cb { position: sticky; top: var(--topbar-h); z-index: 6; display: flex; align-items: center; gap: 8px; margin: -8px -4px 8px; padding: 6px 8px; background: var(--paper); border-bottom: 1px solid var(--rule); }
+.gem-cb > b { flex: none; display: inline-flex; align-items: center; gap: 6px; color: var(--accent); font-size: .92rem; font-weight: 600; } .gem-cb > b svg { width: 17px; height: 17px; }
+.cb-l { flex: 1; min-width: 0; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; } .cb-l::-webkit-scrollbar { display: none; } .cb-h { color: var(--ink-3); font-size: .86rem; align-self: center; }
+.cb-i { flex: none; display: inline-flex; align-items: center; gap: 4px; max-width: 220px; border: 1px solid var(--rule); border-radius: 999px; background: var(--card); padding: 2px 12px 3px 4px; font-size: .98rem; } .cb-i > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .cb-i button { border: 0; background: none; color: var(--ink-3); cursor: pointer; padding: 3px 6px; font-size: .78rem; }
+.cb-b { flex: none; border: 1px solid var(--rule); border-radius: 999px; background: var(--card); color: var(--accent); padding: 5px 13px; font-size: .86rem; cursor: pointer; }
+body.gem-gather .toast { top: calc(var(--topbar-h) + 62px) !important; } body.gem-gather .gem-tabs { top: calc(var(--topbar-h) + 52px); } body.pane.gem-gather:not(.pane-full) .gem-tabs { top: 6px; }
+.gn-i { flex: none; display: grid; place-items: center; width: 44px; height: 40px; border: 0; border-radius: 10px; background: none; color: var(--ink-2); cursor: pointer; } .gn-i:hover, .gn-i[aria-expanded="true"] { background: var(--paper-2); color: var(--accent); }
+.gt-bm svg { display: block; width: 19px; height: 19px; } .gt-bm.on { color: var(--accent); } .gt-bm.on svg path { fill: currentColor; }
+/* how the page looks */
+.gem-view { position: fixed; inset: 0; z-index: 38; }
+.gv-card { position: absolute; left: 10px; bottom: calc(60px + env(safe-area-inset-bottom)); width: min(330px, calc(100vw - 20px)); box-sizing: border-box; padding: 12px 16px 10px; border: 1px solid var(--rule); border-radius: 16px; background: var(--card); box-shadow: 0 10px 34px rgba(50, 30, 10, .22); }
+.gv-row { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 7px; }
+.gv-seg { display: inline-flex; border: 1px solid var(--rule); border-radius: 10px; overflow: hidden; } .gv-seg button { border: 0; background: var(--paper); padding: 6px 13px 7px; font-family: var(--f-he-display); font-size: 1.04rem; color: var(--ink-2); cursor: pointer; } .gv-seg button + button { border-left: 1px solid var(--rule); } .gv-seg button.on { background: var(--accent); color: var(--paper); } .gv-seg button:disabled { opacity: .35; }
+.gv-card .toggle { padding: 6px 0; } .gv-card .toggle > span { display: inline-flex; align-items: baseline; gap: 8px; } .gv-card .toggle .he { font-size: 1.1rem; } .gv-card .toggle small { color: var(--ink-3); font-size: .84rem; } .gv-card .toggle.sub { padding-inline-start: 16px; }
+.gv-all { display: block; width: 100%; margin-top: 6px; padding: 9px 0 3px; border: 0; border-top: 1px solid var(--rule-2); background: none; color: var(--accent); font: inherit; font-size: .88rem; text-align: left; cursor: pointer; }
 .gn-c { color: var(--ink); font-size: 1.16rem; font-weight: 600; cursor: pointer; min-width: 130px; } .gn-c i { font-style: normal; font-size: .7em; color: var(--ink-3); }
 /* the strip: the translation of what was tapped */
 .gem-strip { position: fixed; left: 8px; right: 8px; margin: 0 auto; max-width: 880px; bottom: calc(60px + env(safe-area-inset-bottom)); z-index: 35; display: grid; grid-template-columns: 50px minmax(0, 1fr) 50px; border: 1px solid var(--rule); border-top: 3px solid var(--c); border-radius: 14px; background: var(--card); box-shadow: var(--shadow); overflow: hidden; }
@@ -3432,9 +3454,12 @@ body.gem-open .gem { padding-bottom: calc(300px + env(safe-area-inset-bottom)); 
 .gs-tools button:hover { background: var(--paper-2); color: var(--accent); } .gs-tools button.on { color: var(--gold); }
 .gs-en { margin-top: 6px; font-family: var(--f-en); font-size: calc(var(--en-size) * 1.07); line-height: 1.5; color: var(--ink-3); }
 .gs-en b, .gf-en b { color: var(--ink); font-weight: 600; }
+.gs-src { margin-inline-start: 4px; font-family: var(--f-ui); font-size: .68em; letter-spacing: .02em; color: color-mix(in srgb, var(--gold) 85%, var(--ink-3)); white-space: nowrap; }
+.gs-none.off { cursor: default; text-decoration: none; color: var(--ink-3); }
+.ge-src { display: block; margin: -2px 0 6px; font-size: .8rem; color: var(--ink-3); } .ge-more { display: block; margin: -2px 0 7px; border: 0; background: none; padding: 0; color: var(--accent); font-size: .86rem; cursor: pointer; } .gem-ed.dirty .ge-link { display: none; }
 .gs-none { margin-top: 6px; border: 0; background: none; padding: 0; color: var(--accent); font-size: .93rem; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
-@media (max-width: 560px) { .gem-strip { grid-template-columns: 36px minmax(0, 1fr) 36px; } .gs-step { font-size: 2rem; } .gs-tools button { width: 31px; } .gem { padding-left: 8px; padding-right: 8px; } .gn-c { min-width: 110px; } .gem-nav { gap: 8px; padding-left: 8px; padding-right: 8px; } }
-@media (max-width: 400px) { .gn-b, .gn-c { padding-left: 12px; padding-right: 12px; min-width: 72px; gap: 5px; } }
+@media (max-width: 560px) { .gem-strip { grid-template-columns: 36px minmax(0, 1fr) 36px; } .gs-step { font-size: 2rem; } .gs-tools button { width: 31px; } .gem { padding-left: 8px; padding-right: 8px; } .gn-c { min-width: 110px; } .gem-nav { gap: 2px; padding-left: 6px; padding-right: 6px; } .gn-m { gap: 6px; } .gn-b { min-width: 0; padding-left: 12px; padding-right: 12px; gap: 5px; } .gn-c { padding-left: 13px; padding-right: 13px; font-size: 1.08rem; } .gn-i { width: 40px; } }
+@media (max-width: 400px) { .gn-b { padding-left: 9px; padding-right: 9px; } .gn-c { min-width: 96px; padding-left: 10px; padding-right: 10px; gap: 4px; font-size: 1.02rem; } .gn-i { width: 36px; } }
 /* the words highlighted */
 .gem-selbar { position: fixed; left: 8px; right: 8px; margin: 0 auto; width: fit-content; bottom: calc(60px + env(safe-area-inset-bottom)); z-index: 36; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; padding: 8px; border: 1px solid var(--rule); border-radius: 16px; background: var(--card); box-shadow: var(--shadow); -webkit-user-select: none; user-select: none; }
 .gem-selbar button { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--rule); border-radius: 11px; background: var(--paper); padding: 7px 13px; cursor: pointer; color: var(--ink); font-size: .88rem; min-height: 40px; }
@@ -3450,7 +3475,14 @@ body.gem-sel .gem-strip { display: none; }
 .ge-card { width: min(680px, 100%); max-height: calc(100dvh - 28px); overflow-y: auto; border-radius: 18px; background: var(--card); box-shadow: var(--shadow); padding: 14px 18px 16px; }
 .ge-head { display: flex; align-items: baseline; gap: 10px; } .ge-head b { font-size: 1.08rem; } .ge-head .he { color: var(--accent); font-size: 1.08rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ge-x { margin-inline-start: auto; border: 0; background: none; font-size: 1rem; color: var(--ink-3); cursor: pointer; padding: 6px; white-space: nowrap; }
-.ge-he { margin: 8px 0 12px; padding: 10px 14px; border-radius: 12px; background: var(--paper-2); font-family: "Frank Ruhl Libre", "Tanach Hebrew", serif; font-size: 1.28rem; line-height: 1.75; max-height: 9.4em; overflow-y: auto; text-align: justify; }
+.ge-he { margin: 8px 0 10px; padding: 10px 14px; border-radius: 12px; background: var(--paper-2); font-family: "Frank Ruhl Libre", "Tanach Hebrew", serif; font-size: 1.28rem; line-height: 1.75; max-height: 9.4em; overflow-y: auto; text-align: justify; }
+.ge-he { outline: none; cursor: text; } .ge-he:focus { box-shadow: 0 0 0 1.5px var(--gold); max-height: 34vh; }
+.ge-pu { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; margin: -5px 0 11px; min-height: 22px; font-size: .84rem; color: var(--ink-3); }
+.ge-pu-k { display: none; gap: 5px; } .ge-pu-k button { min-width: 34px; height: 34px; border: 1px solid var(--rule); border-radius: 9px; background: var(--paper); color: var(--ink); font-family: "Frank Ruhl Libre", "Tanach Hebrew", serif; font-size: 1.15rem; line-height: 1; cursor: pointer; }
+.gem-ed.pu-on .ge-pu-k { display: inline-flex; } .gem-ed.pu-on .ge-pu-h { display: none; }
+@media (max-width: 460px) { .ge-pu-k { width: 100%; gap: 4px; } .ge-pu-k button { flex: 1 1 0; min-width: 0; padding: 0; } }
+.ge-pu-r { margin-inline-start: auto; border: 0; background: none; color: var(--accent); font: inherit; cursor: pointer; padding: 4px 2px; }
+.gem-ed:not(.dirty) .ge-save.chg { display: none; }
 .ge-modes { display: inline-flex; border: 1px solid var(--rule); border-radius: 11px; overflow: hidden; margin-bottom: 7px; }
 .ge-modes button { border: 0; background: var(--paper); padding: 7px 16px; cursor: pointer; display: inline-flex; gap: 8px; align-items: baseline; color: var(--ink-3); } .ge-modes button + button { border-left: 1px solid var(--rule); }
 .ge-modes button.on { background: color-mix(in srgb, var(--gold) 26%, var(--card)); color: var(--ink); box-shadow: inset 0 -2px 0 var(--gold); }
@@ -3480,21 +3512,20 @@ body.gem-sel .gem-strip { display: none; }
 .gf-he { font-family: "Frank Ruhl Libre", "Tanach Hebrew", serif; font-size: 1.2rem; line-height: 1.75; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 .gf-en { font-family: var(--f-en); font-size: 1.02rem; line-height: 1.45; color: var(--ink-3); display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
 .gem-fav button { position: absolute; top: 9px; left: 8px; border: 0; background: none; color: var(--gold); cursor: pointer; padding: 5px; }
-@media print { .gem-tools, .gem-nav, .gem-strip, .gem-selbar, .gem-tabs { display: none !important; } .daf-page { border: 0; box-shadow: none; } }
+@media print { .gem-view, .gem-nav, .gem-strip, .gem-selbar, .gem-tabs { display: none !important; } .daf-page { border: 0; box-shadow: none; } }
 body[data-view="daf"] .site-footer { display: none; }
-/* (the bar goes by the page's own room, not the screen's: it can be half of it, beside the Tanach) */
-.gem.snug .gt small { display: none; } .gem.snug .gem-tools { gap: 5px; } .gem.snug :is(.gt, .gt-seg button) { padding-left: 10px; padding-right: 10px; }
-.gem.tight .gt-w { display: none; } .gem.tight .gem-tools { gap: 4px; flex-wrap: nowrap; justify-content: space-between; } .gem.tight :is(.gt, .gt-seg) { flex: none; } .gem.tight :is(.gt, .gt-seg button) { padding-left: 8px; padding-right: 8px; } .gem.tight :is(.gt .he, .gt-seg button) { font-size: .95rem; } .gem.tight .gt-bm { padding: 7px 7px; } .gem.tight .gem-tabs { max-width: none; }
-.gem.tighter .gem-tools { gap: 3px; } .gem.tighter :is(.gt, .gt-seg button) { padding-left: 6px; padding-right: 6px; } .gem.tighter :is(.gt .he, .gt-seg button) { font-size: .88rem; }
+.gem.tight .gem-tabs { max-width: none; }
 body[data-view="daf"] .toast { bottom: auto; top: calc(var(--topbar-h) + 14px); }
 #setGem .set-note, #setGem .gy { grid-column: 1 / -1; }
 #setGem .gy-row { grid-template-columns: 38px minmax(0, 1fr) minmax(0, 1.2fr) 34px 34px 40px; }
 /* (beside the Tanach in the split screen: these keep to the Gemara's side) */
 body.split-on:not(.split-tb):not(.split-full) .gem-nav { right: var(--split-w); }
 body.split-on:not(.split-tb):not(.split-full) :is(.gem-strip, .gem-selbar) { right: calc(var(--split-w) + 8px); }
+body.split-on.split-tb:not(.split-full) .gv-card { bottom: auto; top: calc(var(--topbar-h) + 8px); }
 body.split-on.split-tb:not(.split-full) .gem-nav { bottom: var(--split-h); padding-bottom: 7px; }
 body.split-on.split-tb:not(.split-full) :is(.gem-strip, .gem-selbar) { bottom: calc(var(--split-h) + 58px); }
-@media (max-width: 480px) { .nav-picker.long { padding-left: 8px; padding-right: 8px; } .nav-picker.long svg { display: none; } .nav-picker.long .he { font-size: .95rem; } }
+
 /* the places a Rashi or a Tosfos names in brackets, to open beside */
 .gs-refs { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; max-height: 5.2em; overflow-y: auto; }
 .gs-refs button { border: 0; border-bottom: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); background: none; color: var(--accent); font-family: var(--f-he-display); font-size: 1rem; padding: 1px 3px; margin-inline-end: 8px; cursor: pointer; }
+.gem-pseg { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 3px 0; } .gem-pseg .seg button { padding: 5px 11px; font-size: .84rem; }

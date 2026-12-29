@@ -28,8 +28,8 @@ A static site: open `index.html` through any web server. All data is in `data/`;
 - Sedarim: MAM-parsed (CC-BY-SA)
 
 ## Gemara
-`gemara.js` (loaded when it's first wanted) and `data/gemara` (made by `tools/build_gemara.py` from Sefaria's export): the 37 masechtot by sedarim and perakim, ten amudim to a file, laid out as the daf or as plain text. The stages and translations are the reader's own: kept in the browser (IndexedDB) and, signed in, in the account.
-- Gemara: William Davidson Edition — vocalized and punctuated Aramaic, Koren Noé Talmud (CC-BY-NC), via Sefaria
+`gemara.js` (loaded when it's first wanted) and `data/gemara` (made by `tools/build_gemara.py` from Sefaria's export): the 37 masechtot by sedarim and perakim, ten amudim to a file, laid out as the daf or as plain text. The stages and translations are the reader's own: kept in the browser (IndexedDB) and, signed in, in the account. With "Sefaria's stages and translation" turned on (off to begin with), what the reader hasn't divided is divided as Sefaria does, with its English — what the words say in bold, the explanation in grey — from `data/gemara/<masechet>/en`, which is loaded only then. In the top bar, תנ״ך | גמרא goes to where you were reading in each (beside a dvar Torah or a sheet, in the split screen).
+- Gemara: William Davidson Edition — vocalized and punctuated Aramaic, and the English with the commentary of Rabbi Adin Even-Israel Steinsaltz, Koren Noé Talmud (CC-BY-NC), via Sefaria
 - Rashi (Rashbam on Bava Batra from 29a, the Mefaresh on Tamid) and Tosfos: Vilna Edition, via Sefaria (public domain)
 - Daf Yomi: worked out on the site (checked against Hebcal)
 
