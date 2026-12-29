@@ -10,7 +10,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # the repo r
 files = {}
 for d, _, fs in os.walk(f"{ROOT}/data"):
     for f in sorted(fs):
-        if not f.endswith(".json") or f == "manifest.json":
+        if not (f.endswith(".json") or "/gemara/img" in d) or f == "manifest.json":
             continue
         p = os.path.join(d, f)
         rel = os.path.relpath(p, ROOT)
@@ -26,7 +26,7 @@ print(f"manifest: {len(files)} files, {sum(s for s, _ in files.values()) / 1e6:.
 import re as _re
 def _site_v():
     h = hashlib.sha1()
-    for f in ("index.html", "styles.css", "app.js", "sw.js"):
+    for f in ("index.html", "styles.css", "app.js", "gemara.js", "sw.js"):
         b = open(f"{ROOT}/{f}", "rb").read()
         if f == "app.js": b = _re.sub(rb'const SITE_V = "[^"]*";', b'const SITE_V = "";', b)
         h.update(b)

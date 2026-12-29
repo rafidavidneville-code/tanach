@@ -6,8 +6,8 @@
    Other data the reader has opened lately: kept too (the last 60 files), served at once and refreshed in the
    background.
    Fonts: kept once fetched. */
-const SHELL = "tanach-shell-v10", DATA = "tanach-data", RECENT = "tanach-recent", FONTS = "tanach-fonts", SEARCH = "tanach-search";
-const SHELL_FILES = ["./", "index.html", "app.js", "styles.css", "favicon.svg", "apple-touch-icon.png", "icon-192.png", "icon-512.png", "manifest.webmanifest", "data/index.json", "data/manifest.json", "data/lex.json", "data/shabbat-il.json", "fonts/tanach-hebrew.woff2"];
+const SHELL = "tanach-shell-v11", DATA = "tanach-data", RECENT = "tanach-recent", FONTS = "tanach-fonts", SEARCH = "tanach-search";
+const SHELL_FILES = ["./", "index.html", "app.js", "gemara.js", "styles.css", "favicon.svg", "apple-touch-icon.png", "icon-192.png", "icon-512.png", "manifest.webmanifest", "data/index.json", "data/manifest.json", "data/lex.json", "data/shabbat-il.json", "data/gemara/index.json", "fonts/tanach-hebrew.woff2"];
 const BASE = new URL("./", self.location).pathname;
 
 self.addEventListener("install", (e) => {
@@ -31,7 +31,7 @@ self.addEventListener("fetch", (e) => {
     if (url.searchParams.has("dl")) return;                 // a download in progress: straight to the network
     const rel = url.pathname.slice(BASE.length);
     if (/^data\/search\/.+\.json$/.test(rel)) { e.respondWith(fromSearch(req)); return; }
-    if (/^data\/.+\.json$/.test(rel) && !SHELL_FILES.includes(rel)) { e.respondWith(fromData(req)); return; }
+    if ((/^data\/.+\.json$/.test(rel) && !SHELL_FILES.includes(rel)) || /^data\/gemara\/img\//.test(rel)) { e.respondWith(fromData(req)); return; }
     if (req.mode === "navigate" || SHELL_FILES.includes(rel)) e.respondWith(fromShell(req, rel));
     return;
   }
@@ -98,7 +98,7 @@ async function fromShell(req, rel) {
   net.catch(() => {});
   return cached;                                  // at once; the fresh copy is kept for next time
 }
-const SIGNAL = /\/(app\.js|styles\.css|index\.html|)$/;
+const SIGNAL = /\/(app\.js|gemara\.js|styles\.css|index\.html|)$/;
 async function changed(a, b) {
   const ea = a.headers.get("etag"), eb = b.headers.get("etag");
   if (ea && eb) return ea !== eb;
