@@ -1,4 +1,4 @@
-/* Sourcey — offline support and quick returns.
+/* דברי תורה (Divrei Torah) — offline support and quick returns.
    The site itself (page, script, styles, index): from the network when it answers within 3 seconds — so an
    update is there at once — else the saved copy (offline, or a slow line); icons and the rest: the saved copy,
    refreshed in the background.

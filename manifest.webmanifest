@@ -1,6 +1,6 @@
 {
-  "name": "Sourcey",
-  "short_name": "Sourcey",
+  "name": "דברי תורה",
+  "short_name": "דברי תורה",
   "description": "Tanach with its meforshim, Gemara with Rashi and Tosfos, and your divrei Torah and source sheets.",
   "start_url": "./",
   "scope": "./",
