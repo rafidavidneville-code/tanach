@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "b6dd98ae4c9b";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "0330be86fab1";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -486,7 +486,7 @@
         GEM = window.TanachGemara({
           $, $$, esc, settings, saveSettings, toast, plainGem, store, writeClipboard, htmlToText, sheetMenu, confirmInline, PANE, openDialog, closeAllDialogs, openSettings, setPicker, openPicker,
           current: () => current || {}, today: () => hebCivil(),
-          setLabel: (h) => { const l = $("#pickerLabel"); l.innerHTML = h; l.dataset.html = h; $("#pickerBtn").classList.toggle("long", l.textContent.length > 14); }, shown: (m, d) => { if (PANE) paneDaf(m, d); },
+          setLabel: (h) => { const l = $("#pickerLabel"); l.innerHTML = h; l.dataset.html = h; $("#pickerBtn").classList.toggle("long", l.textContent.length > 14); }, shown: (m, d) => { if (PANE) paneDaf(m, d); }, keptTab: () => { const t = KEPT && KEPT.hash === location.hash ? KEPT.tab : ""; if (KEPT) KEPT.tab = ""; return t; },
           barBottom: () => { const b = $(".topbar"); return b ? b.getBoundingClientRect().bottom : 0; },
           icons: { copy: iconCopy, bookmark: iconBookmark, search: iconSearch,
             settings: `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="16" cy="7" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="10" cy="17" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>` },
@@ -12103,6 +12103,26 @@ ${d.text.slice(0, 16000)}`;
   }
   /* Pages: the exact page (the item and the first block on it), kept for this tab — so a reload when you come back to
      the site, or the back button, opens that very page */
+  /* every other page — Home, a dvar Torah, the favourites, a daf … — keeps how far down it you were, for when an iPad
+     has let go of the site while you were away and draws it again */
+  let KEPT = null;
+  function saveOther() {
+    if (PANE || !current || !INDEX || current.view === "chapter" || current.view === "parsha") return;
+    try { sessionStorage.setItem(SS + "other", JSON.stringify({ hash: location.hash, y: Math.round(window.scrollY), tab: current.view === "daf" && GEM && GEM.cur() ? GEM.cur().tab || "" : "" })); } catch {}
+  }
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") saveOther(); });
+  window.addEventListener("pagehide", saveOther);
+  function takeOther() {
+    if (PANE) return null; let p = null; try { p = JSON.parse(sessionStorage.getItem(SS + "other") || "null"); } catch {}
+    return p && p.hash === location.hash && !/^(chapter|parsha)$/.test(parseRoute(location.hash).view) ? p : null;
+  }
+  // (what comes in late — the favourites, the pictures — makes the page longer: put back again, until you touch it)
+  function holdAt({ y, hash }) {
+    let moved = !y; const ev = ["touchstart", "wheel", "keydown", "mousedown"], mine = () => { moved = true; };
+    ev.forEach((e) => window.addEventListener(e, mine, { capture: true, passive: true }));
+    for (const t of [80, 300, 700, 1300, 2200, 3200]) setTimeout(() => { if (!moved && location.hash === hash && Math.abs(window.scrollY - y) > 2) window.scrollTo(0, y); }, t);
+    setTimeout(() => { KEPT = null; ev.forEach((e) => window.removeEventListener(e, mine, { capture: true })); }, 3400);
+  }
   let pendingPgSpot = null;
   function savePgPlace() {
     if (!PG || !$(".pager")) return;
@@ -15098,7 +15118,8 @@ ${d.text.slice(0, 16000)}`;
     if (back) { pendingAnchor = { s: back.s, c: back.c, v: back.v, top: back.top, back: true }; suppressOpen = true; restoreSel = back.sel || null; }
     // (before anything of yours is shown, but never held up by it)
     if (!PANE) { try { await Promise.race([shRestore(), new Promise((r) => setTimeout(r, 2500))]); } catch (e) { console.error(e); } }
-    route();
+    KEPT = takeOther(); if (KEPT) backY = KEPT.y;
+    route(); if (KEPT) holdAt(KEPT);
   }
   boot();
 })();

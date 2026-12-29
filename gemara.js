@@ -261,7 +261,7 @@
       try { await index(); if (!M(r.m) || !has(r.m, num(r.d))) { app0.innerHTML = `<div class="gem"><p class="empty">There is no such daf.</p></div>`; return; } data = await amudData(r.m, r.d); }
       catch { app0.innerHTML = `<div class="gem"><p class="empty">This daf couldn’t be loaded — check the connection and try again.</p></div>`; return; }
       const now = A.current(); if (now.view !== "daf" || now.m !== r.m || now.d !== r.d) return;
-      cur = { m: r.m, d: r.d, data, keys: [], stages: [], pieces: {}, act: null };
+      cur = { m: r.m, d: r.d, data, keys: [], stages: [], pieces: {}, act: null, tab: (A.keptTab && A.keptTab()) || "" };
       await loadStages(); if (!cur || cur.d !== r.d) return;
       document.title = `${nameHe(r.m, r.d)} — גמרא`;
       A.setLabel(`<span class="he">${esc(nameHe(r.m, r.d))}</span>`);
@@ -274,6 +274,7 @@
         if (pend) { const s = seq(pend.lane); if (s.length) act(pend.dir > 0 ? s[0] : s[s.length - 1], true); }
         else { const st = cur.stages.find((x) => x.id === r.at.toLowerCase()); const p = st && Object.values(cur.pieces).flat().find((x) => x.st === st); if (p) act(p, true); else if (/^[rt]\d+$/.test(r.at) && cur.pieces[r.at]) act(cur.pieces[r.at][0], true); }
       }, 60);
+      if (drafted()) setTimeout(() => { if (cur && cur.d === r.d) redraft(); }, 120);
       // the next amud ready
       const n = num(r.d) + 1; if (has(r.m, n)) amudData(r.m, amud(n)).catch(() => {});
     }
@@ -465,6 +466,8 @@
       const L = letters(laneEl(p.l)), s = atStart(L, p.a), e = atEnd(L, p.b); if (!s || !e) return "";
       const r = document.createRange(); r.setStart(s.t, s.o); r.setEnd(e.t, e.o); return r.toString().replace(/\s+/g, " ").trim();
     };
+    // (the words of its parts on other amudim, there before Copy is tapped: an iPad copies only within the tap)
+    const ready = (l) => l.forEach((p) => p.st && p.st.ps.length > 1 && p.st.ps.forEach((x) => { if (x.d !== cur.d) amudData(p.st.m, x.d).catch(() => {}); }));
     async function heFull(p) { return !p.st || p.st.ps.length < 2 ? heOf(p) : heParts(p.st); }      // …and of its parts on other amudim
     async function heParts(st) {
       const out = []; for (const x of st.ps) {
@@ -519,7 +522,7 @@
     function act(p, bring) {
       if (!cur) return; closeSel();
       $$(".gem .on-piece").forEach((x) => x.classList.remove("on-piece")); $$(".gem .rel").forEach((x) => x.classList.remove("rel"));
-      cur.act = p; const st = p.st, t = st && typeOf(st.ty);
+      cur.act = p; const st = p.st, t = st && typeOf(st.ty); ready([p]);
       if (viewOf() === "text" && (cur.tab || "g") !== p.l[0]) tab(p.l[0]);
       const els = p.whole ? [laneEl(p.l)] : $$(`.gem [data-k="${p.key}"]`); els.forEach((x) => { x.classList.add("on-piece"); x.style.setProperty("--c", t ? t.c : "var(--gold)"); });
       const rel = opt("link") ? relOf(p) : [];
@@ -611,7 +614,7 @@
       const parts = readSel(); if (!parts) { closeSel(); return; }
       const one = parts.length === 1, cov = covered(parts), top = one && parts[0].l === "g" && !(cur.pieces.g || []).some((p) => p.st && p.b <= parts[0].a) && parts[0].a < 60;
       const prev = top ? await stageBefore() : null;
-      sel = { parts, cov, prev };
+      sel = { parts, cov, prev }; ready(cov);
       let b = $("#gemSel"); if (!b) { b = document.createElement("div"); b.id = "gemSel"; b.className = "gem-selbar"; b.setAttribute("role", "toolbar"); b.setAttribute("aria-label", "The words highlighted"); document.body.append(b);
         b.addEventListener("pointerdown", (e) => { b._down = Date.now(); if (e.pointerType === "mouse") e.preventDefault(); }); b.addEventListener("click", selTap); }
       document.body.classList.add("gem-sel");
@@ -693,7 +696,17 @@
     }
     /* the popup: the words, your translation — the literal in bold, the explanation in grey between — and what kind of
        stage it is. Tapping the kind saves it. */
-    function editor(p, part) {
+    const DRAFT = "tanach:gemdraft";
+    const draft = (v) => { try { if (v) localStorage.setItem(DRAFT, JSON.stringify(v)); else localStorage.removeItem(DRAFT); } catch {} };
+    const drafted = () => { try { const v = JSON.parse(localStorage.getItem(DRAFT) || "null"); return v && cur && v.m === cur.m && v.d === cur.d && Date.now() - v.t < 7 * 864e5 ? v : null; } catch { return null; } };
+    // (written and not saved when the site was closed: open again with it)
+    function redraft() {
+      const v = drafted(); if (!v || PANE || $(".gem-ed")) return;
+      const p = v.id ? Object.values(cur.pieces).flat().find((x) => x.st && x.st.id === v.id) : null;
+      if (v.id && !p) { draft(null); return; }
+      editor(p || (v.whole && cur.pieces[v.q.l] ? cur.pieces[v.q.l][0] : null), v.id || v.whole ? null : v.q, v.en); toast("What you were writing, as you left it");
+    }
+    function editor(p, part, left) {
       closeEditor();
       const st = p && p.st, q = part || { l: p.l, a: p.a, b: p.b };
       const inside = part ? (cur.pieces[q.l] || []).filter((x) => x.st && x.a >= q.a && x.b <= q.b) : [];      // (stages wholly in the words highlighted are joined into this one)
@@ -709,14 +722,16 @@
         <div class="ge-foot">${st ? `<button type="button" class="ge-del">${st.ps.length > 1 ? "Remove the stage" : "Remove"}</button>${st.ps.length > 1 ? `<button type="button" class="ge-unlink">Unlink from the other daf</button>` : ""}` : ""}<button type="button" class="ge-save">${st || (p && p.whole) ? "Save" : "Save without a kind"}</button></div>
       </div>`;
       document.body.append(ov); document.body.classList.add("gem-editing"); aboveKeys(ov);
-      const inp = $(".ge-in", ov); inp.innerHTML = en || "";
+      const inp = $(".ge-in", ov); inp.innerHTML = left || en || ""; if (left) ov.classList.add("dirty");
+      const at = { m: cur.m, d: cur.d }; let dT = 0;
+      const jot = () => { clearTimeout(dT); if (ov.isConnected && ov.classList.contains("dirty")) draft(Object.assign({ q, id: st ? st.id : "", whole: !!(p && p.whole), en: tidy(inp.innerHTML), t: Date.now() }, at)); };
       let mode = "l";
       const show = () => $$("[data-mode]", ov).forEach((b) => { const on = b.dataset.mode === mode; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); });
       const isB = () => { try { return document.queryCommandState("bold"); } catch { return mode === "l"; } };
       const want = () => { if (document.activeElement !== inp) return; try { document.execCommand("styleWithCSS", false, false); } catch {} if (isB() !== (mode === "l")) { try { document.execCommand("bold"); } catch {} } };
       const setMode = (m) => { mode = m; inp.focus(); want(); show(); };
       const empty = () => !inp.textContent.replace(/[\u200b\s]/g, "");
-      inp.addEventListener("input", () => { ov.classList.toggle("dirty", true); inp.classList.toggle("is-empty", empty()); if (empty()) want(); });
+      inp.addEventListener("input", () => { clearTimeout(dT); dT = setTimeout(jot, 500); ov.classList.toggle("dirty", true); inp.classList.toggle("is-empty", empty()); if (empty()) want(); });
       const follow = () => { if (!ov.isConnected) { document.removeEventListener("selectionchange", follow); return; } const s = getSelection(); if (!s.anchorNode || !inp.contains(s.anchorNode) || empty()) return; const m = isB() ? "l" : "x"; if (m !== mode && performance.now() - lastSet > 120) { mode = m; show(); } };
       let lastSet = 0;
       document.addEventListener("selectionchange", follow);
@@ -727,9 +742,11 @@
         const clean = h && tidy(h); document.execCommand("insertHTML", false, clean && /<b>/.test(clean) ? clean : mode === "l" ? `<b>${esc(t).replace(/\n+/g, "<br>")}</b>` : `<span>${esc(t).replace(/\n+/g, "<br>")}</span>`);
       });
       $$("[data-mode]", ov).forEach((b) => { b.addEventListener("pointerdown", (e) => e.preventDefault()); b.addEventListener("click", () => { lastSet = performance.now(); setMode(b.dataset.mode); }); });
+      const away = () => { if (!ov.isConnected) { document.removeEventListener("visibilitychange", away); return; } if (document.hidden) jot(); };
+      document.addEventListener("visibilitychange", away);
       const save = async (kind) => {
         const html = tidy(inp.innerHTML), now = Date.now();
-        closeEditor();
+        clearTimeout(dT); draft(null); closeEditor();
         if (st) { await commit([Object.assign({}, st, { en: html, ty: kind })], [], "Saved", st.id); return; }
         const s = { id: newId(), m: cur.m, ty: kind, en: html, ps: [{ d: cur.d, l: q.l, a: q.a, b: q.b }], t: now };
         for (const x of inside) if (x.st.ps.length > 1) for (const y of x.st.ps) if (y.d !== cur.d) s.ps.push(y);      // (joined with one that runs over a daf)
@@ -738,11 +755,11 @@
         const room = makeRoom(q, null); await commit([s, ...room.puts], room.dels, inside.length > 1 ? "Joined into one stage" : "Stage made", s.id);
       };
       ov.addEventListener("click", async (e) => {
-        if (e.target === ov || e.target.closest(".ge-x")) { if (ov.classList.contains("dirty") && !confirmInline($(".ge-x", ov), "Close without saving?")) return; closeEditor(); return; }
+        if (e.target === ov || e.target.closest(".ge-x")) { if (ov.classList.contains("dirty") && !confirmInline($(".ge-x", ov), "Close without saving?")) return; clearTimeout(dT); draft(null); closeEditor(); return; }
         const c = e.target.closest("[data-ty]"); if (c) { save(c.dataset.ty === ty && st ? "" : c.dataset.ty); return; }
         if (e.target.closest(".ge-save")) { save(ty); return; }
         if (e.target.closest(".ge-types")) { typesPanel(() => { $(".ge-ty", ov).innerHTML = typeChips(ty); }); return; }
-        const del = e.target.closest(".ge-del"); if (del && confirmInline(del, "Tap again to remove")) { closeEditor(); await commit([], [st], "Stage removed"); return; }
+        const del = e.target.closest(".ge-del"); if (del && confirmInline(del, "Tap again to remove")) { clearTimeout(dT); draft(null); closeEditor(); await commit([], [st], "Stage removed"); return; }
         if (e.target.closest(".ge-unlink")) { closeEditor(); const rest = Object.assign({}, st, { ps: st.ps.filter((x) => x.d !== cur.d) }); await commit([rest], homeOf(rest) !== homeOf(st) ? [st] : [], "Unlinked"); }
       });
       ov.addEventListener("keydown", (e) => {
@@ -751,7 +768,7 @@
         if (e.key === "Tab" && e.target === inp && !e.shiftKey) { e.preventDefault(); lastSet = performance.now(); setMode(mode === "l" ? "x" : "l"); }
       });
       inp.classList.toggle("is-empty", empty()); show();
-      inp.focus(); if (en) { const r = document.createRange(); r.selectNodeContents(inp); r.collapse(false); const s = getSelection(); s.removeAllRanges(); s.addRange(r); mode = isB() ? "l" : "x"; show(); } else want();
+      inp.focus(); if (en || left) { const r = document.createRange(); r.selectNodeContents(inp); r.collapse(false); const s = getSelection(); s.removeAllRanges(); s.addRange(r); mode = isB() ? "l" : "x"; show(); } else want();
     }
     // (over what the keyboard leaves of the screen, on a phone or an iPad)
     function aboveKeys(ov) {
