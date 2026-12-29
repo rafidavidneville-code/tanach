@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "8d075352b7b0";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "2cb046f65aab";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -481,8 +481,8 @@
     else renderNotFound();
     const toTop = r.view !== "chapter" && r.view !== "parsha";
     const backAt = toTop ? backY : null; backY = null;
-    if (toTop) { window.scrollTo(0, backAt || 0); if (work) work = Promise.resolve(work).then((x) => { if (tok === routeTok) window.scrollTo(0, backAt || 0); return x; }); }
-    if (backAt) requestAnimationFrame(() => { if (tok === routeTok) window.scrollTo(0, backAt); });
+    if (toTop) { window.scrollTo(0, r.view === "daf" ? 0 : backAt || 0); if (work) work = Promise.resolve(work).then((x) => { if (tok === routeTok) pageTo(backAt || 0); return x; }); }
+    if (backAt) requestAnimationFrame(() => { if (tok === routeTok) pageTo(backAt); });
     showBack();
     if (veil) {
       if (work) await Promise.all([Promise.race([work, sleep(900)]), fontsReady(settings.view === "pages" ? "pages" : "scroll", 900)]);
@@ -580,6 +580,10 @@
      reader, the pasuk that was at the top of the screen, at the same height. Links followed one after another stack
      up, so each tap goes back one step */
   let BACKS = [], backY = null, SHEET_AT = null;
+  // (how far down the page you are — a daf scrolls in a box of its own, between its two bars: gemara.js)
+  const dafBox = () => (current && current.view === "daf" ? $("#app .gem-box") : null);
+  const pageY = () => { const b = dafBox(); return b ? b.scrollTop : window.scrollY; };
+  const pageTo = (y) => { const b = dafBox(); if (b) b.scrollTop = y; else window.scrollTo(0, y); };
   const backTop = () => BACKS[BACKS.length - 1] || null;
   function hereNow() {
     if (!current) return null;
@@ -589,7 +593,7 @@
     if (v === "divrei") return { hash, from: v, y: window.scrollY, label: "Back to divrei Torah" };
     if (v === "account") return { hash, from: v, y: window.scrollY, label: "Back to your account" };
     if (v === "sheet") return { hash, from: v, y: window.scrollY, label: "Back to the sheet" };
-    if (v === "daf") return { hash, from: v, y: window.scrollY, label: `Back to ${(GEM && GEM.title()) || "the Gemara"}` };
+    if (v === "daf") return { hash, from: v, y: pageY(), label: `Back to ${(GEM && GEM.title()) || "the Gemara"}` };
     if (v !== "chapter" && v !== "parsha") return null;
     // Scroll: the pasuk at the top of the screen and its height; Pages: the address already names the pasuk shown
     const row = readerState && settings.view === "scroll" && !PG ? topRow() : null;
@@ -12406,7 +12410,7 @@ ${d.text.slice(0, 16000)}`;
   let KEPT = null;
   function saveOther() {
     if (PANE || !current || !INDEX || current.view === "chapter" || current.view === "parsha") return;
-    try { sessionStorage.setItem(SS + "other", JSON.stringify({ hash: location.hash, y: Math.round(window.scrollY), tab: current.view === "daf" && GEM && GEM.cur() ? GEM.cur().tab || "" : "" })); } catch {}
+    try { sessionStorage.setItem(SS + "other", JSON.stringify({ hash: location.hash, y: Math.round(pageY()), tab: current.view === "daf" && GEM && GEM.cur() ? GEM.cur().tab || "" : "" })); } catch {}
   }
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") saveOther(); });
   window.addEventListener("pagehide", saveOther);
@@ -12418,7 +12422,7 @@ ${d.text.slice(0, 16000)}`;
   function holdAt({ y, hash }) {
     let moved = !y; const ev = ["touchstart", "wheel", "keydown", "mousedown"], mine = () => { moved = true; };
     ev.forEach((e) => window.addEventListener(e, mine, { capture: true, passive: true }));
-    for (const t of [80, 300, 700, 1300, 2200, 3200]) setTimeout(() => { if (!moved && location.hash === hash && Math.abs(window.scrollY - y) > 2) window.scrollTo(0, y); }, t);
+    for (const t of [80, 300, 700, 1300, 2200, 3200]) setTimeout(() => { if (!moved && location.hash === hash && Math.abs(pageY() - y) > 2) pageTo(y); }, t);
     setTimeout(() => { KEPT = null; ev.forEach((e) => window.removeEventListener(e, mine, { capture: true })); }, 3400);
   }
   let pendingPgSpot = null;
@@ -12443,7 +12447,10 @@ ${d.text.slice(0, 16000)}`;
     if (hp) Object.assign(rec, { hid: hp.id, hash: placeHash(pos) });
     else if (r.view === "parsha" && pos.s === r.p.range[0]) Object.assign(rec, { pid: r.p.id, pen: r.p.en, phe: r.p.he, hash: `#parsha-${r.p.id}-${pos.c}-${pos.v}` });
     else rec.hash = chapterHash(pos.s, pos.c, pos.v);
-    const l = store.get("last", null), by = readBy(); if (l && l.hash === rec.hash && l.by === by && Date.now() - (l.t || 0) < 60000) return;
+    // (and how: in Pages or in Scroll — the owner, 29 Dec 2026: "Allow to switch between Gemara and tanach in pages mode
+    // (last mode you were in is what it should switch back to)")
+    if (PG) Object.assign(rec, { md: "pages", at: location.hash });
+    const l = store.get("last", null), by = readBy(); if (l && l.hash === rec.hash && l.by === by && l.md === rec.md && l.at === rec.at && Date.now() - (l.t || 0) < 60000) return;
     store.set("last", Object.assign(rec, { t: Date.now() }, by ? { by } : {}));
   }
   // (what is read in the split screen is marked with this visit, so that it opens again exactly there)
@@ -13499,9 +13506,10 @@ ${d.text.slice(0, 16000)}`;
     nav.addEventListener("click", (e) => {
       const a = e.target.closest("a"); if (!a || e.metaKey || e.ctrlKey || e.shiftKey || !current) return; const t = a.dataset.t, v = current.view;
       if (!PANE && atHome() && v !== t) return;                              // (Home, and from one of the two home pages to the other)
-      e.preventDefault(); e.stopPropagation(); const h = lastIn(t), beside = !PANE && besidePage(v);
+      e.preventDefault(); e.stopPropagation(); let h = lastIn(t); const beside = !PANE && besidePage(v);
       if (!h || (!atHome() && (beside ? SPLIT.on && SPLIT.kind === t : tabOf(v) === t))) chooseIn(t);
-      else if (beside) splitOpen(h, { full: SPLIT.on && SPLIT.full }); else { if (settings.view === "pages" && t === "tanach" && v === "daf") settings.view = "scroll"; location.hash = h; }
+      else if (beside) splitOpen(h, { full: SPLIT.on && SPLIT.full });
+      else { if (t === "tanach") { const l = store.get("last", null) || {}, pages = l.md === "pages"; if (pages && l.at) h = l.at; settings.view = pages ? "pages" : "scroll"; if (!PANE) saveSettings(); } location.hash = h; }
     });
   }
   function openPicker(slug) { openDialog("#pickerOverlay"); if (slug) showChapters(slug); else showBooks(); }
@@ -13942,10 +13950,10 @@ ${d.text.slice(0, 16000)}`;
   function redrawInPlace() {
     const f = document.activeElement;
     if (f && f.matches && f.matches("input, textarea, [contenteditable=true]")) return;
-    const y = window.scrollY, hash = location.hash, ev = ["touchstart", "wheel", "keydown", "mousedown"];
+    const y = pageY(), hash = location.hash, ev = ["touchstart", "wheel", "keydown", "mousedown"];
     let moved = false; const mine = () => { moved = true; };
     ev.forEach((e) => window.addEventListener(e, mine, { capture: true, passive: true }));
-    const back = () => { if (!moved && location.hash === hash && Math.abs(window.scrollY - y) > 2) window.scrollTo(0, y); };
+    const back = () => { if (!moved && location.hash === hash && Math.abs(pageY() - y) > 2) pageTo(y); };
     quietShow = true;                                       // (no fade: it's the same page)
     const p = route(); quietShow = false;
     Promise.resolve(p).then(() => {
@@ -15202,7 +15210,7 @@ ${d.text.slice(0, 16000)}`;
      the owner, 21 Dec 2026, "when changing modes and full to half there are jumps; also jumps changing size on the other
      half") */
   function holdPlace() {
-    const app = $("#app"); if (!app) return () => {};
+    const app = $("#app"); if (!app || (current && current.view === "daf")) return () => {};      // (a daf keeps its own: gemara.js, topWord)
     const top = (parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0) + 6;
     /* writing: the line the cursor is on stays where it is on the screen (the owner, 21 Dec 2026: "Cursor changes line
        when changing from full screen to split or changes size") */
