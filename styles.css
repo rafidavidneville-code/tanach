@@ -3199,3 +3199,15 @@ html:has(body.split-on), html:has(body.split-on) body, html:has(body.pane), body
 .dvar-edit .dvar-top { margin-top: -18px; }
 /* from the Home Screen (no pull to reload there): the page doesn't bounce, so the pinned bars don't move with it */
 @media (display-mode: standalone) { html, body { overscroll-behavior-y: none; } }
+
+/* ← and Edit stay under the top bar on a sheet (the owner, 28 Dec 2026) */
+.sheet:not(.sheet-edit) > .dvar-top { position: sticky; top: var(--topbar-h); z-index: 6; background: var(--paper); padding: 6px 0; margin-top: -6px; }
+body.copy-mode .sheet:not(.sheet-edit) > .dvar-top { top: calc(var(--topbar-h) + var(--bar-h)); }
+.sp-tools { border-top: 1px solid var(--rule); padding-top: 8px; margin-top: 8px; flex-wrap: wrap; }
+.sheet .sh-note[data-i] { cursor: pointer; }
+::highlight(bref) { color: var(--accent); text-decoration: underline; }
+.dvar-body .flash { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+body.pages-mode.ref-back .back-pill { display: inline-flex; }
+body.pages-mode.ref-back .pg-back { display: none; }
+body.pane.ref-back .back-pill { display: inline-flex !important; position: fixed; left: 8px; bottom: 72px; z-index: 60; max-width: 70%; box-shadow: var(--shadow); }
+body.pane.ref-back .back-pill[hidden] { display: none !important; }

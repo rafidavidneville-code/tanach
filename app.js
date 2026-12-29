@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "cc67483631a2";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "8b1787aee365";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -511,7 +511,7 @@
      Torah from a pasuk) leaves a button in the top bar to return to the exact place it was followed from — in the
      reader, the pasuk that was at the top of the screen, at the same height. Links followed one after another stack
      up, so each tap goes back one step */
-  let BACKS = [], backY = null;
+  let BACKS = [], backY = null, SHEET_AT = null;
   const backTop = () => BACKS[BACKS.length - 1] || null;
   function hereNow() {
     if (!current) return null;
@@ -520,6 +520,7 @@
     if (v === "favourites") return { hash, from: v, y: window.scrollY, label: "Back to favourites" };
     if (v === "divrei") return { hash, from: v, y: window.scrollY, label: "Back to divrei Torah" };
     if (v === "account") return { hash, from: v, y: window.scrollY, label: "Back to your account" };
+    if (v === "sheet") return { hash, from: v, y: window.scrollY, label: "Back to the sheet" };
     if (v !== "chapter" && v !== "parsha") return null;
     // Scroll: the pasuk at the top of the screen and its height; Pages: the address already names the pasuk shown
     const row = readerState && settings.view === "scroll" && !PG ? topRow() : null;
@@ -541,6 +542,7 @@
   }
   function noteBack() {
     const h = hereNow(); if (!h) return;
+    h.mode = settings.view;
     const t = backTop();
     if (t && t.hash === h.hash && t.from === h.from) { BACKS[BACKS.length - 1] = h; return; }   // the same place again
     BACKS.push(h); if (BACKS.length > 12) BACKS.shift();
@@ -555,6 +557,7 @@
   document.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.matches && e.target.matches(".pcard[data-href]")) noteBack(); }, true);
   function goBack() {
     const k = BACKS.pop(); if (!k) return;
+    if (k.mode && k.mode !== settings.view) { settings.view = k.mode; saveSettings(); }
     if (k.anchor) { pendingAnchor = k.anchor; suppressOpen = true; }
     else if (k.pgSpot) { pendingPgSpot = { slug: k.pgSlug, spot: k.pgSpot }; suppressOpen = true; }
     else backY = k.y;
@@ -567,11 +570,12 @@
     while (backTop() && current && backTop().hash === location.hash && backTop().from === current.view) BACKS.pop();
     const t = backTop(), on = !!t && !!current && current.view !== "dvar-edit";
     document.body.classList.toggle("has-back", on);
+    document.body.classList.toggle("ref-back", on && !!t.ref);      // (in Pages and beside, shown for these too)
     if (!on) { if (b) b.hidden = true; return; }
     if (!b) {
       b = document.createElement("button"); b.type = "button"; b.id = "backPill"; b.className = "back-pill";
       b.addEventListener("click", goBack);
-      $(".topbar .brand").after(b);                       // in the top bar, beside the logo
+      if (PANE) document.body.append(b); else $(".topbar .brand").after(b);   // in the top bar, beside the logo
     }
     b.innerHTML = `<span aria-hidden="true">←</span> <span class="bp-t" dir="auto">${esc(t.label)}</span><span class="bp-s">Back</span>`;
     b.title = t.label + (BACKS.length > 1 ? ` (and ${BACKS.length - 1} more step${BACKS.length > 2 ? "s" : ""} back)` : "");
@@ -730,15 +734,24 @@
     }[how] || ((a, b) => (b.u || b.t || 0) - (a.u || a.t || 0));
     return list.slice().sort(by);
   }
+  let favTok = 0;
   async function renderFavPage(retry = 0) {
+    const tok = ++favTok;
     leavePages(); setPicker(null); DT_INDEX = null; favFresh();     // (the "in a dvar Torah" filter reads what is there now)
     document.title = "Favourites — Tanach Reader";
     const app = $("#app");
-    app.innerHTML = `<div class="saved-page">${savedTabs("fav")}<div class="loading" style="padding:30px 0">טוען…</div></div>`;
-    const [recs, extra] = await Promise.all([favRecords(), dvSrcRecords()]);
-    if (current.view !== "favourites") return;
-    const gap = favourites.filter((f) => INDEX.books[f.b] && (!f.cid || commMeta(f.cid))).length - recs.length;
-    if (gap > 0 && retry < 2) setTimeout(() => { if (current.view === "favourites") renderFavPage(retry + 1); }, 2500 * (retry + 1));
+    if (!$("#spResults", app)) app.innerHTML = `<div class="saved-page">${savedTabs("fav")}<div class="loading" style="padding:30px 0">טוען…</div></div>`;
+    /* drawn once (the owner, 29 Dec 2026: "Stop double loading favourites page, just delay the first loading"): your
+       account is brought in first, and anything slow to load is waited for, before anything is shown */
+    if (acct && cloudReady() && !firstSynced) { cloudSync(); await Promise.race([FIRST_SYNC, sleep(4000)]); }
+    let recs, extra, gap;
+    for (let n = retry; ; n++) {
+      [recs, extra] = await Promise.all([favRecords(), dvSrcRecords()]);
+      gap = favourites.filter((f) => INDEX.books[f.b] && (!f.cid || commMeta(f.cid))).length - recs.length;
+      if (gap <= 0 || n >= 2 || tok !== favTok) break;
+      await sleep(900);
+    }
+    if (tok !== favTok || current.view !== "favourites") return;
     const F = FAV_F;
     // (every source your divrei Torah quote, in your favourites or not — the owner, 14 Dec 2026: "add a search option in
     //  favourites for all dvar Torah sources")
@@ -766,7 +779,7 @@
             <button type="button" class="sp-clear">Clear</button>
           </div>
         </div>
-        ${gap > 0 ? `<p class="sp-gap">${gap} saved ${gap === 1 ? "favourite" : "favourites"} ${retry < 2 ? "still loading" : "couldn’t be loaded"} · <button type="button" class="sp-retry">Try again</button></p>` : ""}
+        ${gap > 0 ? `<p class="sp-gap">${gap} saved ${gap === 1 ? "favourite" : "favourites"} couldn’t be loaded · <button type="button" class="sp-retry">Try again</button></p>` : ""}
         <div id="spResults"></div>
       </div>`;
     $(".sp-retry", app)?.addEventListener("click", () => renderFavPage(0));
@@ -1670,7 +1683,7 @@
   const dvAt = (d) => ((d && d.on) || {}).at || [];
   const atKey = (x) => x.k === "o" ? "o|" + encodeURIComponent(JSON.stringify(oPick(x))) : [x.k, x.s, x.c, x.v, x.cid || "", x.i == null ? "" : x.i, x.part || "", x.partEn || ""].join("|");
   // (in a dvar Torah's tags, perek and pasuk with a colon: the owner, 28 Dec 2026)
-  const refTag = (s, c, v) => `${book(s).he} ${gematria(c)}${v ? ":" + gematria(v) : ""}`;
+  const refTag = (s, c, v) => `${book(s).he} ${plainGem(c)}${v ? ":" + plainGem(v) : ""}`;   // (and no ׳ after the letter)
   function atLabel(x) {
     if (x.k === "o") return oLoc(x)[1];
     const w = x.part || x.partEn, q = w ? ` · “${w.length > 40 ? w.slice(0, 38) + "…" : w}”` : "";
@@ -1994,7 +2007,7 @@
     };
     const found = [];                                  // {k: "p"|"c", s, c, v, cid, i, a, b}
     const qspans = [];                                 // a pasuk's words quoted beside its linked reference: red, not linked
-    const HE = await fetchJSON("data/search/he.json").catch(() => null);
+    const HE = opt.refsOnly ? null : await fetchJSON("data/search/he.json").catch(() => null);
     const HS = HE ? heSkel(HE) : null;
     const pasukWords = (s, c, v) => (HE && HE[s] && HE[s][c - 1] && HE[s][c - 1][v - 1]) || "";
     const pasukSk = (s, c, v) => (HS && HS[s] && HS[s][c - 1] && HS[s][c - 1][v - 1]) || [];
@@ -2066,10 +2079,13 @@
         const addV = (s, c, v) => { if (s && c >= 1 && c <= book(s).verses.length && v >= 1 && v <= book(s).verses[c - 1] && more.length < 40) more.push([s, c, v]); };
         let m2 = new RegExp(`^\\s*(?:[-–—]|עד)\\s*(${G2})(?:\\s*[,:]\\s*(${G2}))?`).exec(rest);
         if (m2 && f.v) {
-          const c2 = m2[2] ? num(m2[1]) : f.c, v2 = m2[2] ? num(m2[2]) : num(m2[1]);
+          // ("א, א-ה, ז" is pesukim 1–5 and 7 of the same perek — a second number is a new perek only when it is the next one)
+          const n1 = num(m2[1]), cross = !!m2[2] && n1 > f.c && (n1 - f.c <= 1 || n1 <= f.v);
+          const c2 = cross ? n1 : f.c, v2 = cross ? num(m2[2]) : n1;
           for (let c = f.c, v = f.v + 1; c < c2 || (c === c2 && v <= v2); ) { if (v > book(f.s).verses[c - 1]) { c++; v = 1; continue; } addV(f.s, c, v); v++; if (more.length >= 40) break; }
+          if (m2[2] && !cross) addV(f.s, f.c, num(m2[2]));
         }
-        for (const m3 of rest.matchAll(new RegExp(`[;,]\\s*(?:ו?פרק\\s*)?(${G2})\\s*[,:]\\s*(?:פסוק\\s*)?(${G2})(?![א-ת\\d])`, "g"))) addV(f.s, num(m3[1]), num(m3[2]));
+        for (const m3 of rest.matchAll(new RegExp(`(?:;\\s*(?:ו?פרק\\s*)?(${G2})\\s*[,:]|,\\s*ו?פרק\\s*(${G2})\\s*[,:]|,\\s*(${G2})\\s*:)\\s*(?:פסוק\\s*)?(${G2})(?![א-ת\\d])`, "g"))) addV(f.s, num(m3[1] || m3[2] || m3[3]), num(m3[4]));
         for (const m3 of rest.matchAll(new RegExp(`(?:ו?פסוק|v(?:erse)?s?\\.?)\\s*(${G2})(?![א-ת\\d])`, "g"))) addV(f.s, f.c, num(m3[1]));
         f.a = open; f.b = close + 1; f.br = true; if (more.length) f.more = more;
       }
@@ -2077,6 +2093,7 @@
       for (const f of found) { if (!f.br) continue; for (const g of found) if (g !== f && g.ref && !g.gone && g.a >= f.a && g.b <= f.b) { g.gone = true; if (g.v) (f.more = f.more || []).push([g.s, g.c, g.v]); } }
       for (let k = found.length - 1; k >= 0; k--) if (found[k].gone) found.splice(k, 1);
     }
+    if (opt.refsOnly) return found;
     // 2. quoted pesukim (Hebrew) — the words of a reference don't count as quoted words
     const refSpans = found.slice();
     const T = heTokens(text).map((t) => (refSpans.some((f) => t.a >= f.a && t.b <= f.b) ? Object.assign(t, { w: "\u0000" + t.w }) : t));
@@ -2701,19 +2718,25 @@
       }
       for (const [s2, c2, v2] of x.more || []) p(s2, c2, v2);
     };
+    // (a range kept from before the reading of it was mended: read again)
+    const fresh = await Promise.all(src.map(async (x) => {
+      if (!x || x.k === "o" || !x.more || !x.q || !/^\s*[(\[]/.test(x.q)) return x;
+      const f = (await findSources(x.q, { refsOnly: true, s: x.s })).find((y) => y.br && y.s === x.s && y.c === x.c);
+      return f ? Object.assign({}, x, { more: f.more }) : x;
+    }));
     const root = richHolder(linkRich(d.html || plainToRich(d.text), src, d.qs || []));
     try { quoteMarks(root); } catch {}                                   // (words in quotation marks too)
     const all = root.textContent;
     const posOf = (el) => { const r = document.createRange(); r.setStart(root, 0); r.setStartBefore(root.firstChild); r.setEndBefore(el); return r.toString().length; };
     let last = null;
     for (const el of root.querySelectorAll(".dt-src[data-n], .dt-qt, .qt")) {
-      if (el.matches(".dt-src")) { const n = +el.dataset.n; if (!seen.has(n)) { seen.add(n); pos = posOf(el); add(src[n] && Object.assign({}, src[n], { q: el.textContent })); last = null; } continue; }
+      if (el.matches(".dt-src")) { const n = +el.dataset.n; if (!seen.has(n)) { seen.add(n); pos = posOf(el); add(fresh[n] && Object.assign({}, fresh[n], { q: el.textContent })); last = null; } continue; }
       if (el.closest(".dt-src") || el.parentElement.closest(".qt, .dt-qt")) continue;
       // (one quotation in several spans — bold inside it — is one)
       if (last) { const r = document.createRange(); r.setStartAfter(last.el); r.setEndBefore(el); if (!r.toString().trim()) { last.item.words += r.toString() + el.textContent; last.el = el; continue; } }
       const item = { k: "n", words: el.textContent }; pos = posOf(el); push(item); last = { el, item: out[out.length - 1] };
     }
-    src.forEach((x, n) => {
+    fresh.forEach((x, n) => {
       if (seen.has(n)) return;
       const w = x.a != null ? (d.text || "").slice(x.a, x.b) : "", i = w ? all.indexOf(w) : -1;
       pos = i >= 0 ? i : x.a != null ? Math.round(x.a / Math.max(1, (d.text || "").length) * all.length) : Infinity; add(x);
@@ -2741,16 +2764,38 @@
         || (!sameRef(o.x, q.x) && o.he.trim() && len >= (isPart(o.x) ? 4 : 2) && q.he.includes(o.he) && (q.he.length > o.he.length || m < n))));
       if (host) into(o.x, host.x);
     });
+    // (pesukim that run on from one another are read together: a quotation across them is inside them)
+    const run = srcs.filter((q) => !gone.has(q.x) && q.x.k === "p" && !isPart(q.x)).sort((a, b) => (a.x.s === b.x.s ? pIdx(a.x.s, a.x.c, a.x.v) - pIdx(b.x.s, b.x.c, b.x.v) : a.x.s < b.x.s ? -1 : 1));
+    const joined = [];
+    run.forEach((q, i) => {
+      const pr = run[i - 1], last = joined[joined.length - 1];
+      if (pr && pr.x.s === q.x.s && pIdx(q.x.s, q.x.c, q.x.v) - pIdx(pr.x.s, pr.x.c, pr.x.v) === 1) { last.he += q.he.slice(1); last.en += q.en.slice(1); }
+      else joined.push({ x: q.x, he: q.he, en: q.en });
+    });
+    // (nearly word for word — one word in five may differ — counts as the same words, in a quotation of four or more)
+    const nearly = (g, t) => {
+      const a = g.split(" "), b = t.trim().split(" "), need = Math.ceil(a.length * 0.8);
+      if (a.length < 4) return false;
+      for (let i = 0; i < b.length; i++) {
+        if (!a.includes(b[i])) continue;
+        const w = b.slice(i, i + a.length + 2);
+        let row = new Array(w.length + 1).fill(0);
+        for (const x of a) { const nx = [0]; for (let j = 1; j <= w.length; j++) nx[j] = x === w[j - 1] ? row[j - 1] + 1 : Math.max(row[j], nx[j - 1]); row = nx; }
+        if (row[w.length] >= need) return true;
+      }
+      return false;
+    };
     // quoted words: inside a source on the sheet, or inside a longer quotation, not written again
     const notes = out.filter((x) => x.k === "n").map((x) => {
       const w = x.words.replace(/[\u2066-\u2069]/g, "").replace(/\s+/g, " ").trim().replace(/^["“”„]+|["“”„]+$/g, "").trim();
       delete x.words;
-      return { x, w, key: srcBare(w), segs: w.split(/\.\.\.|…|וגו['׳]?|וכו['׳]?|וגומר/).map(srcBare).filter(Boolean) };
+      const said = w.replace(/\([^()]*\)|\[[^\[\]]*\]/g, " ");       // (a reference written inside the quotation marks isn't quoted words)
+      return { x, w, key: srcBare(said), segs: said.split(/\.\.\.|…|וגו['׳]?|וכו['׳]?|וגומר/).map(srcBare).filter(Boolean) };
     });
     notes.forEach((o, n) => {
       if (!o.key) { gone.add(o.x); return; }
-      const inside = (t) => o.segs.length && o.segs.every((g) => t.includes(` ${g} `));
-      const host = srcs.find((q) => !gone.has(q.x) && (inside(q.he) || inside(q.en)))
+      const inside = (t) => o.segs.length && o.segs.every((g) => t.includes(` ${g} `) || nearly(g, t));
+      const host = srcs.concat(joined).find((q) => !gone.has(q.x) && (inside(q.he) || inside(q.en)))
         || notes.find((q, m) => q !== o && !gone.has(q.x) && inside(` ${q.key} `) && (q.key.length > o.key.length || m < n));
       if (host) { into(o.x, host.x); return; }
       o.x.q = o.key; o.x.html = `<p dir="${lineDir(o.w)}"><span class="qt">${esc(o.w)}</span></p>`;
@@ -2774,7 +2819,7 @@
       const items = await dvSourceItems(d);
       if (!items.length) { toast("No sources or quoted words in it yet — link, tag or quote some first"); return false; }
       if ((sh = srcSheetOf(d0.id))) { goNow(`#sheet-${sh.id}`); return true; }
-      const now = Date.now(); sh = { id: newId(), from: d0.id, title: `${dvTitle(d0)} — מקורות`, items: [], t: now, u: now };
+      const now = Date.now(); sh = { id: newId(), sv: 2, from: d0.id, title: `${dvTitle(d0)} — מקורות`, items: [], t: now, u: now };
       addSrcItems(sh, items);
       sheets.push(sh); saveSheets(); toast("Source sheet made");
     }
@@ -2993,7 +3038,7 @@
   function sheetItemHTML(x, idx, noEn) {
     const it = sheetItemData(x, !noEn); if (!it) return `<section class="sh-it sh-missing">Something that isn’t here any more (a dvar Torah deleted, or a source not loaded).</section>`;
     if (it.kind === "h") return `<h2 class="sh-h" dir="auto"><span>${esc(it.text)}</span></h2>`;
-    if (it.kind === "n") { if (!htmlToText(it.html)) return ""; let h = it.html; try { h = fixIsoDirs(splitMixedLines(richHolder(it.html))).innerHTML; } catch {} return `<div class="sh-it sh-note dvar-body">${h}</div>`; }
+    if (it.kind === "n") { if (!htmlToText(it.html)) return ""; let h = it.html; try { h = fixIsoDirs(splitMixedLines(richHolder(it.html))).innerHTML; } catch {} return `<div class="sh-it sh-note dvar-body"${idx != null ? ` data-i="${idx}"` : ""}>${h}</div>`; }
     if (it.kind === "dt") {
       const d = it.d, [oe, oh] = onLabel(d.on);
       return `<section class="sh-it sh-dt" data-id="${d.id}"${idx != null ? ` data-i="${idx}"` : ""}><div class="sh-dt-k">Dvar Torah <span class="he">דבר תורה</span>${d.verOf ? ` <span class="sh-dt-ver" title="These words are this sheet's own — the dvar Torah itself is as it was">· this sheet's version</span>` : ""}</div><h2 class="sh-dt-t" dir="auto"><a href="#dvar-${d.id}${d.verOf ? `~${d.verOf.id}` : ""}">${esc(dvTitle(d))}</a></h2>
@@ -3024,7 +3069,21 @@
     app.innerHTML = `<div class="saved-page">${savedTabs("dt")}${dtSub("sh")}<div class="loading" style="padding:30px 0">טוען…</div></div>`;
     await sheetLoad(sh.items || []);
     if (current.view !== "sheet" || (r.auto ? current.auto !== r.auto || current.key !== r.key : current.id !== r.id)) return;
-    if (sh.id && SHEET_EDIT === sh.id) { sheetEdit(sh, gen); return; }
+    // (a source sheet never edited is made again from its dvar Torah when the way of making them is mended)
+    if (sh.from && sh.sv !== 2 && sh.u === sh.t) {
+      const d0 = divrei.find((x) => x.id === sh.from);
+      if (d0) {
+        const items = await dvSourceItems(d0);
+        if (items.length) { sh.items = []; addSrcItems(sh, items); sh.sv = 2; sh.t = sh.u = Date.now(); saveSheets(sh); await sheetLoad(sh.items); }
+        if (current.view !== "sheet" || current.id !== r.id) return;
+      }
+    }
+    if (sh.id && SHEET_EDIT === sh.id) {
+      sheetEdit(sh, gen);
+      const row = SHEET_AT != null && $(`.she-it[data-i="${SHEET_AT}"]`, app);
+      if (row) setTimeout(() => row.scrollIntoView({ block: "center" }), 50);
+      return;
+    }
     OURP_NOW = ourpFor(sh);
     const hasP = sheetContext(sh).ps.size > 0;
     // divrei Torah that belong on an edited automatic sheet but aren't on it (and weren't taken off it)
@@ -3083,7 +3142,28 @@
        your changes for this sheet only, or everywhere (the owner, 20 Dec 2026) */
     const article = $(".sheet", app);
     if (article) article.addEventListener("click", (e) => {
-      const col = e.target.closest(".sh-src .sh-he, .sh-src .sh-en"); if (!col || e.target.closest("a, button")) return;
+      /* on a source sheet, tapping anything on it — a source or a quotation — opens its pop up: copy, open it, edit,
+         take it off (the owner, 28 Dec 2026) */
+      let col = e.target.closest(".sh-src .sh-he, .sh-src .sh-en"), tools = null;
+      if (sh.from) {
+        const sec = e.target.closest(".sh-src[data-i], .sh-note[data-i]");
+        if (!sec || e.target.closest("a, button") || document.body.classList.contains("copy-mode")) return;
+        const sl = getSelection(); if (sl && !sl.isCollapsed && sec.contains(sl.anchorNode)) return;
+        const n = +sec.dataset.i, item = (sh.items || [])[n]; if (!item) return;
+        tools = [
+          item.k === "n" ? { label: "View in the dvar Torah", run: () => viewQuote(sh.from, htmlToText(item.html || "")) }
+            : item.k !== "o" ? { label: "View in the sefer", run: () => goPlace(item) } : null,
+          { label: "Edit on the sheet", run: () => { closeDvarPopup(); SHEET_EDIT = sh.id; SHEET_AT = n; renderSheetPage(r); } },
+          { label: "Remove", confirm: "Tap again to remove", run: () => {
+            closeDvarPopup(); const k = sh.items.indexOf(item); if (k < 0) return;
+            sh.items.splice(k, 1); sh.u = Date.now(); saveSheets(sh); toast("Taken off the sheet");
+            const y = window.scrollY; Promise.resolve(renderSheetPage(r)).then(() => window.scrollTo(0, y));
+          } },
+        ].filter(Boolean);
+        if (item.k === "n") { notePopup(item, tools); return; }
+        if (!col || isPart(item) || (item.k !== "c" && item.k !== "p")) { srcPopup(item, { item: item.k === "o" ? null : item, tools }); return; }
+      }
+      if (!col || e.target.closest("a, button")) return;
       const sl = getSelection(); if (sl && !sl.isCollapsed && col.contains(sl.anchorNode)) return;      // (words being selected, to copy)
       const sec = col.closest(".sh-src"), x0 = (sh.items || [])[+sec.dataset.i];
       if (!x0 || isPart(x0) || (x0.k !== "c" && x0.k !== "p")) return;
@@ -3111,7 +3191,7 @@
         },
         done() { renderSheetPage(r); },
       };
-      commPopup(el, { sheet: SHX, at: { side: col.classList.contains("sh-en") ? "en" : "he", pl } });
+      commPopup(el, { sheet: SHX, tools, at: { side: col.classList.contains("sh-en") ? "en" : "he", pl } });
     });
     $(".sh-edit", app).addEventListener("click", () => {
       if (pure) {                                                // your own version of it, in its place
@@ -7799,7 +7879,7 @@ ${d.text.slice(0, 16000)}`;
   async function srcPopup(x, opts = {}) {
     closeDvarPopup();
     const more = x.k === "p" && x.more && x.more.length ? x.more[x.more.length - 1] : null;
-    const it = x.k === "o" ? oPick(x) : x.k === "c" ? { k: "c", cid: x.cid, s: x.s, c: x.c, v: x.v, i: x.i } : x.k === "i" ? { k: "i", cid: x.cid, s: x.s, key: x.key, p: x.p || 0 }
+    const it = opts.item ? opts.item : x.k === "o" ? oPick(x) : x.k === "c" ? { k: "c", cid: x.cid, s: x.s, c: x.c, v: x.v, i: x.i } : x.k === "i" ? { k: "i", cid: x.cid, s: x.s, key: x.key, p: x.p || 0 }
       : Object.assign({ k: "p", s: x.s, c: x.c, v: x.v || 1 }, more && more[0] === x.s ? { c2: more[1], v2: more[2] } : {});
     const pop = document.createElement("div"); pop.className = "dt-pop src-pop"; pop.setAttribute("role", "dialog"); pop.setAttribute("aria-label", srcLabel(x)[0]);
     pop.innerHTML = `<div class="dtp-card sp-card"><button type="button" class="dtp-x" aria-label="Close">${iconX}</button><p class="dv-note">טוען…</p></div>`;
@@ -7812,7 +7892,7 @@ ${d.text.slice(0, 16000)}`;
           <div class="sp-body${it.k !== "p" ? " sp-comm" : ""}">${(d.rows.length ? d.rows : [{ he: "", en: "No text added — only where it’s from." }]).map((r) => `<div class="sp-row">${r.n ? `<span class="sp-n">${esc(r.n)}</span>` : ""}<div class="sp-he" dir="rtl" lang="he">${r.he}</div>${r.en ? `<div class="sp-en" dir="ltr">${r.en}</div>` : ""}</div>`).join("")}</div>`
         : `<p class="dv-note">${esc(srcLabel(x)[0])} — couldn't be loaded.</p>`}
         ${opts.confirm ? `${opts.part ? `<p class="sp-parthint">To add only some of the words, select them first</p>` : ""}<div class="sp-acts sp-confirm"><button type="button" class="sp-go sp-first sp-ok">${opts.okLabel || "Confirm link"}</button><button type="button" class="sp-go sp-no">Cancel</button></div>`
-          : `<div class="sp-acts">${d ? `<button type="button" class="sp-go sp-copy">${iconCopy}<span>Copy</span></button>` : ""}${it.k === "o" ? "" : first === "split" ? btn("split") + btn("full") : btn("full") + btn("split")}</div>`}
+          : `<div class="sp-acts">${d ? `<button type="button" class="sp-go sp-copy">${iconCopy}<span>Copy</span></button>` : ""}${it.k === "o" ? "" : first === "split" ? btn("split") + btn("full") : btn("full") + btn("split")}</div>${toolsHTML(opts.tools)}`}
 `;   // (which comes first is set in Settings — "Links in divrei Torah and sheets")
     };
     try { await sheetLoad([it]); } catch {}
@@ -7849,6 +7929,7 @@ ${d.text.slice(0, 16000)}`;
         if (opts.part) { const sl = getSelection(), he = sl.rangeCount && !sl.isCollapsed ? sl.anchorNode && (sl.anchorNode.nodeType === 1 ? sl.anchorNode : sl.anchorNode.parentElement).closest(".sp-he") : null; if (he && pop.contains(he)) part = sl.toString().replace(/\s+/g, " ").trim() || null; }
         closeDvarPopup(); opts.confirm(part); return;
       }
+      if (toolTap(e, opts.tools)) return;
       if (e.target.closest(".sp-copy")) { copyAll(); return; }
       const lo = e.target.closest("[data-lo]"); if (lo) { settings.linkOpen = lo.dataset.lo; saveSettings(); draw(); return; }
       const go = e.target.closest("[data-open]"); if (!go) return;
@@ -7856,6 +7937,89 @@ ${d.text.slice(0, 16000)}`;
     });
   }
   function closeDvarPopup() { $$(".dt-pop").forEach((x) => x.remove()); }
+  const toolsHTML = (tools) => tools ? `<div class="sp-acts sp-tools">${tools.map((t, i) => `<button type="button" class="sp-go" data-tool="${i}">${esc(t.label)}</button>`).join("")}</div>` : "";
+  function toolTap(e, tools) {
+    const b = tools && e.target.closest("[data-tool]"); if (!b) return false;
+    const t = tools[+b.dataset.tool];
+    if (!t.confirm || confirmInline(b, t.confirm)) t.run();
+    return true;
+  }
+  // (a quotation on a source sheet: its own pop up)
+  function notePopup(x, tools) {
+    closeDvarPopup();
+    const pop = document.createElement("div"); pop.className = "dt-pop src-pop"; pop.setAttribute("role", "dialog"); pop.setAttribute("aria-label", "Quotation");
+    pop.innerHTML = `<div class="dtp-card sp-card"><button type="button" class="dtp-x" aria-label="Close">${iconX}</button><div class="sp-head" dir="rtl"><span class="sh-badge">ציטוט</span></div>
+      <div class="sp-body dvar-body">${x.html || ""}</div><div class="sp-acts"><button type="button" class="sp-go sp-copy">${iconCopy}<span>Copy</span></button></div>${toolsHTML(tools)}</div>`;
+    document.body.append(pop);
+    pop.addEventListener("click", (e) => {
+      if (e.target === pop || e.target.closest(".dtp-x")) { closeDvarPopup(); return; }
+      if (toolTap(e, tools)) return;
+      if (e.target.closest(".sp-copy")) writeClipboard({ html: x.html || "", plain: htmlToText(x.html || "").trim() }).then((ok) => toast(ok ? "Copied" : "Couldn't reach the clipboard"));
+    });
+  }
+  // to a place in Tanach, with ← Back to where you were
+  function goPlace(x) {
+    closeDvarPopup(); noteBack(); if (backTop()) backTop().ref = true;
+    if (x.k === "i") {
+      settings.view = "pages"; saveSettings();
+      pendingPgIntro = { s: x.s, key: x.parsha ? x.key : "sefer", parsha: x.parsha || null, anchor: `i:${x.cid}:${x.key}:${x.p || 0}` };
+    } else if (x.k === "c") { pendingComment = { cid: x.cid, s: x.s, c: x.c, v: x.v, i: x.i }; settings.view = x.cid === "rashi" ? "scroll" : "pages"; saveSettings(); }
+    const h = chapterHash(x.s, x.c || 1, x.k === "i" ? null : x.v || null);
+    if (location.hash === h) route(); else location.hash = h;
+  }
+  // (the dvar Torah, at the words quoted)
+  async function viewQuote(id, words) {
+    closeDvarPopup(); noteBack(); if (backTop()) backTop().ref = true; location.hash = `#dvar-${id}`;
+    const want = srcBare(words).split(" ").slice(0, 4).join(" ");
+    for (let n = 0; n < 30; n++) {
+      await sleep(150);
+      const el = current && current.view === "dvar" && $$("#app .dvar-body .qt, #app .dvar-body .dt-qt, #app .dvar-body .dt-src").find((q) => srcBare(q.textContent).includes(want));
+      if (el) { el.scrollIntoView({ block: "center" }); el.classList.add("flash"); return; }
+    }
+  }
+  /* references in brackets inside pesukim and meforshim — the same ones a dvar Torah would link — take you there
+     (the owner, 28 Dec 2026). Marked without touching the text (a highlight), so copying and editing are as before */
+  const BREF_SEL = "#app .v-he, #app .v-en, #app .rrow, .pg-pasuk, .pg-c, .pg-para, .sp-he, .sp-en, .cmp-he, .cmp-en, #app .sh-he, #app .sh-en";
+  const BREFS = new Map();
+  let brefT = 0, brefBusy = false;
+  async function brefScan() {
+    if (brefBusy || !INDEX || !window.CSS || !CSS.highlights) { if (brefBusy) brefSoon(); return; }
+    brefBusy = true;
+    try {
+      for (const el of [...BREFS.keys()]) if (!el.isConnected) BREFS.delete(el);
+      let n = 0;
+      for (const el of $$(BREF_SEL)) {
+        if (el.closest("[contenteditable=true], .dvar-body") || el.querySelector("[contenteditable=true]")) { BREFS.delete(el); continue; }
+        const { text, list } = textNodes(el), had = BREFS.get(el);
+        if (had && had.text === text && had.links.every((l) => el.contains(l.range.startContainer))) continue;
+        const links = [];
+        if (/[(\[][^()\[\]]{1,70}[)\]]/.test(text)) {
+          const holder = el.closest("[data-s]"), s = (holder && holder.dataset.s) || (PG && PG.slug) || (current && current.slug) || null;
+          for (const f of await findSources(text, { refsOnly: true, s })) {
+            if (!f.br) continue;
+            const r = document.createRange(); let started = false;
+            for (const { n: t, a } of list) { const e = a + t.data.length; if (!started && f.a < e) { r.setStart(t, Math.max(0, f.a - a)); started = true; } if (started && f.b <= e) { r.setEnd(t, f.b - a); links.push({ range: r, x: f }); break; } }
+          }
+        }
+        BREFS.set(el, { text, links });
+        if (++n % 40 === 0) await sleep(0);
+      }
+      CSS.highlights.set("bref", new Highlight(...[...BREFS.values()].flatMap((v) => v.links.map((l) => l.range))));
+    } catch (e) { console.error(e); }
+    brefBusy = false;
+  }
+  function brefSoon() { clearTimeout(brefT); brefT = setTimeout(brefScan, 300); }
+  new MutationObserver(brefSoon).observe(document.body, { childList: true, subtree: true, characterData: true });
+  window.addEventListener("click", (e) => {
+    if (!BREFS.size || document.body.classList.contains("copy-mode")) return;
+    const el = e.target.closest && e.target.closest(BREF_SEL); if (!el) return;
+    for (let box = el; box; box = box.parentElement && box.parentElement.closest(BREF_SEL)) {
+      const hit = ((BREFS.get(box) || {}).links || []).find((l) => [...l.range.getClientRects()].some((q) => e.clientX >= q.left - 2 && e.clientX <= q.right + 2 && e.clientY >= q.top - 3 && e.clientY <= q.bottom + 3));
+      if (!hit) continue;
+      const sl = getSelection(); if (sl && !sl.isCollapsed) return;
+      e.preventDefault(); e.stopImmediatePropagation(); goPlace(hit.x); return;
+    }
+  }, true);
   // (nothing behind a popup moves: a drag outside the popup's own scrolling text goes nowhere — iPad Safari passes it on)
   document.addEventListener("touchmove", (e) => {
     if (!document.querySelector(".dt-pop")) return;
@@ -9306,15 +9470,18 @@ ${d.text.slice(0, 16000)}`;
      pick one and the pages go to it (the owner, 16 Dec 2026) */
   function fillJump() {
     const sel = $("#pgJump"); if (!sel) return;
-    const hs = $$("#pgFlow h3.pg-cname").map((h) => { const c = h.nextElementSibling; return c && c.classList.contains("pg-c") ? [c.dataset.cid, h.textContent.trim()] : null; }).filter(Boolean);
+    // (on a hakdama's page: the meforshim whose hakdamot are on it — the owner, 28 Dec 2026)
+    const intro = !!(PG && PG.items[PG.idx] && PG.items[PG.idx].type === "intro");
+    const hs = $$("#pgFlow h3.pg-cname").map((h) => { let c = h.nextElementSibling; while (c && !c.dataset.cid && !c.matches(".pg-cname")) c = c.nextElementSibling; return c && c.dataset.cid ? [c.dataset.cid, h.textContent.trim()] : null; }).filter(Boolean);
     const seen = new Set(), list = hs.filter(([cid]) => (seen.has(cid) ? false : seen.add(cid)));
-    const sig = list.map((x) => x[0]).join(",");
+    const sig = (intro ? "i:" : "") + list.map((x) => x[0]).join(",");
     if (sel.dataset.sig !== sig || !sel.options.length) {
       sel.dataset.sig = sig;
-      sel.innerHTML = `<option value="">הפסוק</option>` + (list.length ? `<optgroup label="${list.length} מפרשים על הפסוק">${list.map(([cid, he]) => `<option value="${esc(cid)}">${esc(he)}</option>`).join("")}</optgroup>` : `<option value="" disabled>אין פירוש על פסוק זה</option>`);
+      sel.innerHTML = `<option value="">${intro ? "ההקדמה" : "הפסוק"}</option>` + (list.length ? `<optgroup label="${list.length} ${intro ? "הקדמות בעמוד" : "מפרשים על הפסוק"}">${list.map(([cid, he]) => `<option value="${esc(cid)}">${esc(he)}</option>`).join("")}</optgroup>` : `<option value="" disabled>אין פירוש על פסוק זה</option>`);
     }
     sel.value = "";
-    sel.title = list.length ? "Go to one of the meforshim on this pasuk" : "No meforash you have on says anything on this pasuk";
+    sel.setAttribute("aria-label", intro ? "Go to a meforash’s hakdama" : "Go to a meforash on this pasuk");
+    sel.title = intro ? "Go to one of the hakdamot" : list.length ? "Go to one of the meforshim on this pasuk" : "No meforash you have on says anything on this pasuk";
   }
   function pasukStep(dir) {
     if (!PG) return;
@@ -9898,8 +10065,10 @@ ${d.text.slice(0, 16000)}`;
           <button type="button" class="cmp-revall" hidden><span>↺ Revert all</span></button>
           <button type="button" class="cmp-herev" hidden><span>↺ Revert Hebrew</span></button>
         </div>
+        ${toolsHTML(opts.tools)}
       </div>`;
     document.body.append(pop);
+    if (opts.tools) pop.addEventListener("click", (e) => toolTap(e, opts.tools));
     const heCol = $(".cmp-he", pop), enCol = $(".cmp-en", pop), bar = $(".cmp-link", pop);
     /* the editing buttons — bold, italic, ¶, the vowels, Done — in one line above where the text starts, not taking room
        in the column (the owner, 20 Dec 2026: "the bold, italic and vowel bar takes up way too much space") */
@@ -10566,7 +10735,7 @@ ${d.text.slice(0, 16000)}`;
       const cid = e.target.value; e.target.value = "";
       if (!PG) return;
       if (!cid) { if (pgVert()) { const vp = $(".pg-viewport"); if (vp) vp.scrollTo({ top: 0, behavior: "smooth" }); } else if (PG.page) { PG.page = 0; pagerMove(); } return; }
-      const el = $(`#pgFlow .pg-c[data-cid="${CSS.escape(cid)}"]`); if (el) pgShowBlock(el);
+      const el = $(`#pgFlow .pg-c[data-cid="${CSS.escape(cid)}"], #pgFlow .pg-para[data-cid="${CSS.escape(cid)}"]`); if (el) pgShowBlock(el);
     });
     $("#pgStage").addEventListener("click", (e) => {
       if (PG.swiped) return;
@@ -12941,6 +13110,8 @@ ${d.text.slice(0, 16000)}`;
   }
   /* bring this device and the account together: merge each store, keep the result here, send it back */
   const stable = (x) => JSON.stringify(x, (k, v) => v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map((n) => [n, v[n]])) : v);
+  let firstSynced = false, firstSyncDone;
+  const FIRST_SYNC = new Promise((r) => (firstSyncDone = r));
   async function cloudSync(quiet = true) {
     if (!acct || !cloudReady() || cloudBusy) return;
     cloudBusy = true; cloudState = "syncing"; paintAcct();
@@ -12975,7 +13146,7 @@ ${d.text.slice(0, 16000)}`;
       if (!quiet) toast(changed.length ? "Synced — brought in what changed on your other devices" : "Synced");
     } catch (e) {
       cloudState = "error"; if (!quiet) toast(`Couldn't sync: ${String(e.message || e).replace(/_/g, " ").toLowerCase()}`);
-    } finally { cloudBusy = false; paintAcct(); }
+    } finally { cloudBusy = false; firstSynced = true; firstSyncDone(); paintAcct(); }
   }
   /* what came in from the account: into the app's own lists, and onto the screen */
   function cloudTookIn(keys, quiet) {
@@ -13019,7 +13190,9 @@ ${d.text.slice(0, 16000)}`;
     let moved = false; const mine = () => { moved = true; };
     ev.forEach((e) => window.addEventListener(e, mine, { capture: true, passive: true }));
     const back = () => { if (!moved && location.hash === hash && Math.abs(window.scrollY - y) > 2) window.scrollTo(0, y); };
-    Promise.resolve(route()).then(() => {
+    quietShow = true;                                       // (no fade: it's the same page)
+    const p = route(); quietShow = false;
+    Promise.resolve(p).then(() => {
       back(); setTimeout(back, 300);
       setTimeout(() => { back(); ev.forEach((e) => window.removeEventListener(e, mine, { capture: true })); }, 900);
     });
