@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "ea44414cff59";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "61929a9b2c46";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -39,9 +39,15 @@
     { id: "radak", he: "רד״ק", heIntro: "הקדמת הרד״ק", en: "Radak", dir: "data/radak/", enDir: "data/radak-en/", introDir: "data/radak-intro/", note: "Bereshit, Nevi'im, Tehillim, Divrei Hayamim" },
     { id: "ralbag", he: "רלב״ג", heIntro: "הקדמת הרלב״ג", en: "Ralbag", dir: "data/ralbag/", enDir: "data/ralbag-en/", introDir: "data/ralbag-intro/", note: "Torah, Nevi'im Rishonim and much of Ketuvim" },
     { id: "abarbanel", he: "אברבנאל", heIntro: "הקדמת האברבנאל", en: "Abarbanel", dir: "data/abarbanel/", enDir: "data/abarbanel-en/", introDir: "data/abarbanel-intro/", note: "Torah and Nevi'im" },
+    // (29 Dec 2026, the owner: "Add both Metzudot to all of Nach with english" — English only where some has been published)
+    { id: "metzudatdavid", he: "מצודת דוד", en: "Metzudat David", dir: "data/metzudatdavid/", enDir: "data/metzudatdavid-en/", enPart: true, note: "Nevi'im and Ketuvim" },
+    { id: "metzudatzion", he: "מצודת ציון", en: "Metzudat Zion", dir: "data/metzudatzion/", enDir: "data/metzudatzion-en/", enPart: true, note: "Nevi'im and Ketuvim" },
     // the midrash on each sefer — Midrash Rabbah on the Torah and the Megillot, Midrash Tehillim, Mishlei, Shmuel — under
     // its own name in each sefer (INDEX.midrashTitles); each section starts with its number, in bold
     { id: "midrash", he: "מדרש", en: "Midrash", midrash: true, dir: "data/midrash/", enDir: "data/midrash-en/", introDir: "data/midrash-intro/", note: "Midrash Rabbah · Tehillim · Mishlei · Shmuel" },
+    // ("Add all midrashim with English to Nach", 29 Dec 2026: these two beside it)
+    { id: "yalkut", he: "ילקוט שמעוני", en: "Yalkut Shimoni", dir: "data/yalkut/", enDir: "data/yalkut-en/", enPart: true, note: "Nevi'im and Ketuvim" },
+    { id: "lekachtov", he: "לקח טוב", en: "Lekach Tov", dir: "data/lekachtov/", note: "the five Megillot" },
   ];
   const introName = (c) => c.heIntro || `הקדמת ה${c.he}`;
   /* a meforash's name in a given sefer: the midrash is בראשית רבה on Bereshit, מדרש תהלים on Tehillim … */
@@ -52,8 +58,9 @@
   const pgOn = (c) => settings["pg_" + c.id] !== false;
   /* …and put in the reader's order (Settings › Pages mode); a commentary added later goes at the end */
   const pgOrdered = () => {
-    const ord = Array.isArray(settings.pg_order) ? settings.pg_order : [];
-    const rank = (c) => { const i = ord.indexOf(c.id); return i < 0 ? 100 + COMMENTARIES.indexOf(c) : i; };
+    const ord = Array.isArray(settings.pg_order) ? settings.pg_order : [], D = DEFAULTS.pg_order;
+    // (one added since you put them in order: after the one it follows in the first order)
+    const rank = (c) => { const i = ord.indexOf(c.id); if (i >= 0) return i; for (let k = D.indexOf(c.id) - 1, n = 1; k >= 0; k--, n++) { const j = ord.indexOf(D[k]); if (j >= 0) return j + n / 100; } return 100 + COMMENTARIES.indexOf(c); };
     return [...COMMENTARIES].sort((a, b) => rank(a) - rank(b));
   };
   const pgComms = (slug) => pgOrdered().filter((c) => avail(c, slug) && pgOn(c));
@@ -107,8 +114,8 @@
     mode: "side", nikkud: true, taamim: true, theme: "paper",
     rashiScript: true, rashiEn: true, rashiOpen: false, rashiLines: false, notes: true, copyFmt: "both",
     pasukEn: "metsudah", linkOpen: "split", maftir: true, weekday: false, haftarah: true, haftCustom: "a", petuchot: true, sedarim: true, view: "scroll", qMarks: true, sheimos: "sub", myPhrases: true, mfStrip: true, redQuotes: true, listPasuk: true, listParsha: true, listSeder: true,
-    pg_rashi: true, pg_ibnezra: true, pg_ramban: true, pg_rashbam: true, pg_bachya: true, pg_sforno: true, pg_kliyakar: true, pg_orhachaim: true, pg_beishalevi: true, pg_malbim: true, pg_guraryeh: true, pg_midrash: true, pg_chizkuni: true, pg_baalhaturim: true, pg_radak: true, pg_ralbag: true, pg_abarbanel: true,
-    pg_order: ["rashi", "ibnezra", "ramban", "rashbam", "chizkuni", "baalhaturim", "bachya", "sforno", "kliyakar", "orhachaim", "radak", "ralbag", "abarbanel", "beishalevi", "malbim", "guraryeh", "midrash"],
+    pg_rashi: true, pg_ibnezra: true, pg_ramban: true, pg_rashbam: true, pg_bachya: true, pg_sforno: true, pg_kliyakar: true, pg_orhachaim: true, pg_beishalevi: true, pg_malbim: true, pg_guraryeh: true, pg_midrash: true, pg_chizkuni: true, pg_baalhaturim: true, pg_radak: true, pg_ralbag: true, pg_abarbanel: true, pg_metzudatdavid: true, pg_metzudatzion: true, pg_yalkut: true, pg_lekachtov: true,
+    pg_order: ["rashi", "ibnezra", "ramban", "rashbam", "chizkuni", "baalhaturim", "bachya", "sforno", "kliyakar", "orhachaim", "radak", "metzudatdavid", "metzudatzion", "ralbag", "abarbanel", "beishalevi", "malbim", "guraryeh", "midrash", "yalkut", "lekachtov"],
   };
   const settings = Object.assign({}, DEFAULTS, store.get("settings", {}));
   if (settings.haftOn2 !== 1) { settings.haftarah = true; settings.haftOn2 = 1; store.set("settings", settings); }   // (once, Dec 2026: the haftarah is shown by default)
@@ -1809,6 +1816,7 @@
     ["malbim", /(?:ה)?מלבי["״]?ם|\bMalbim\b/g], ["guraryeh", /(?:ה)?גור אריה|(?:ה)?מהר["״]?ל|\bGur Aryeh\b|\bMaharal\b/g],
     ["chizkuni", /(?:ה)?חזקוני|\bChizkuni\b|\bHizkuni\b/g], ["baalhaturim", /(?:ה)?בעל הטורים|\bBa'?al Ha[Tt]urim\b/g],
     ["radak", /(?:ה)?רד["״]?ק|\bRadak\b|\bKimchi\b/g], ["ralbag", /(?:ה)?רלב["״]?ג|\bRalbag\b|\bGersonides\b/g],
+    ["metzudatdavid", /(?:ה)?(?:מצודת דוד|מצו["״]ד)|\bMet[sz]u?da[st] D[ao]vid\b/g], ["metzudatzion", /(?:ה)?(?:מצודת ציון|מצו["״]צ)|\bMet[sz]u?da[st] (?:Zion|T[sz]i[oy]n|T[sz]iyon)\b/g],
     ["abarbanel", /(?:ה)?(?:אברבנאל|אברבנל)|\bAbarbanel\b|\bAbravanel\b|\bAbrabanel\b/g],
     ["midrash", /(?:ב|ה|וה|כ)?מדרש(?: רבה| תהלים| תהילים| משלי| שמואל)?|(?:בראשית|שמות|ויקרא|במדבר|דברים|שיר השירים|רות|איכה|קהלת|אסתר) רבה|(?<![א-ת])(?:ב["״]ר|שמו["״]ר|ויק["״]ר|במ["״]ר|דב["״]ר|שהש["״]ר|איכ["״]ר|קה["״]ר|אס["״]ר)(?![א-ת])|\b(?:the\s+)?Midrash(?:\s+(?:Rabbah|Tehillim|Mishlei|Shmuel))?\b|\b(?:Bereshit|Bereishit|Breishit|Genesis|Shemot|Exodus|Vayikra|Leviticus|Bamidbar|Numbers|Devarim|Deuteronomy|Shir HaShirim|Song of Songs|Ruth|Rut|Eichah|Eikhah|Lamentations|Kohelet|Ecclesiastes|Esther) Rabb?ah\b/g],
   ];
@@ -10123,6 +10131,7 @@ ${d.text.slice(0, 16000)}`;
     baalhaturim: "Metsudah · Mike Feuer · Sefaria Community Translation",
     radak: "Eliyahu Munk (Bereshit) · Yitzhak Berger (Divrei Hayamim) · R. G. Finch (Tehillim 1–41) · Mike Feuer · McCaul · Sefaria Community Translation",
     ralbag: "Mike Feuer · Sefaria Community Translation", abarbanel: "Sefaria Community Translation · Metsudah · D. E. Cohen",
+    metzudatdavid: "Sefaria Community Translation · Mike Feuer", metzudatzion: "Sefaria Community Translation · Mike Feuer", yalkut: "Sefaria Community Translation · Mike Feuer",
   };
   const enSrcFor = (cid, s) => cid === "midrash" ? (/רבה$/.test((midT(s) || [""])[0]) ? "The Sefaria Midrash Rabbah, 2022 (CC-BY)" : "Sefaria Community Translation · Mike Feuer")
     : cid === "malbim" && s === "job" ? "Jeremy I. Pfeffer, Malbim's Job (Ktav, 2003)"
@@ -14883,7 +14892,7 @@ ${d.text.slice(0, 16000)}`;
   /* what can be downloaded for a sefer */
   const DL_KINDS = () => [
     { id: "text", en: "Tanach text", sub: "Hebrew + English", he: "מקרא", files: (s) => [`data/text/${s}.json`, ...(hasMets(s) ? [metsUrl(s)] : []), "data/search/he.json", "data/translit.json", ...(INDEX.comm && Object.values(INDEX.comm).some((l) => l.includes(s)) ? [`data/counts/${s}.json`, `data/pq/${s}.json`] : [])] },
-    ...COMMENTARIES.map((c) => ({ id: c.id, en: c.en, sub: c.note ? `with English · ${c.note} only` : "with English", he: c.he,
+    ...COMMENTARIES.map((c) => ({ id: c.id, en: c.en, sub: [!c.enDir ? "Hebrew" : c.enPart ? "Hebrew, a little of it in English" : "with English", c.note ? `${c.note} only` : ""].filter(Boolean).join(" · "), he: c.he,
       files: (s) => avail(c, s) ? [c.dir + s + ".json", c.enDir && c.enDir + s + ".json", c.introDir && INDEX.intros && (INDEX.intros[c.id] || []).includes(s) && c.introDir + s + ".json", hasAlign(c.id, s) && alignUrl(c.id, s), hasCl(c.id, s) && clUrl(c.id, s)].filter(Boolean) : [] })),
   ];
   const isGem = (s) => s.startsWith("gem:");
