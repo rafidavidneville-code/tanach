@@ -487,6 +487,33 @@
       return [start, own];
     }
     const relOf = (p) => (p.l !== "g" ? [] : ["r", "t"].flatMap((k) => cur.data[k].map((_, i) => k + i)).filter((l) => { const w = gemWordsOf(l); return w && w[0] < p.b && p.a < w[1]; }));
+    /* the places it names in brackets — "(שבת דף מג.)", "בפרק הזורק (דף פב:)", "לקמן (דף יג:)", "(ויקרא כג)" — each a button on the
+       strip that opens it beside. A daf by itself is the masechet named just before it, or the one with that perek, or (after
+       לעיל, לקמן, פירקין) this one; if it can't be told, it's left */
+    const bareP = (t) => t.replace(/[^א-ת\s]/g, "").replace(/\s+/g, " ").trim();
+    function dapimIn(t, m) {
+      const out = A.gemRefs(t);
+      for (const x of t.matchAll(/[(\[](?:(לעיל|לקמן|לקמיה)\s+)?(?:ב?דף|ד['׳])\s+([א-ת"״'׳]{1,6})([.:])?(?:\s*ע["״]([אב]))?/g)) {
+        if (out.some((y) => y.a < x.index + x[0].length && x.index < y.b)) continue;
+        const b = x[3] === ":" || x[4] === "ב", before = t.slice(Math.max(0, x.index - 80), x.index).replace(/\s+$/, "");
+        let mm = x[1] ? m : A.gemNamed(before);
+        if (!mm && /(?:לעיל|לקמן|לקמיה|בסמוך|פירקין|פרקין|מכילתין)[^()]{0,24}$/.test(before)) mm = m;
+        if (!mm) {
+          const p = /(?:פרק|פ['׳])\s+([^()\[\]]{2,40})$/.exec(before), q = p && bareP(p[1]);
+          if (q) {
+            const l = []; for (const [k, v] of Object.entries(IDX.m)) for (const r of v.per) { const nm = bareP(r[1]), d = A.dafNum(x[2], b, k); if (d && (nm === q || (q.length > 3 && nm.startsWith(q + " ")) || (nm.length > 3 && q.startsWith(nm + " "))) && num(d) >= num(r[3]) && num(d) <= num(r[4])) l.push(k); }
+            if (l.includes(m)) mm = m; else if (l.length === 1) mm = l[0];
+          } else if (/פ["״]ק$/.test(before)) { const d = A.dafNum(x[2], b, m); if (d && num(d) <= num(M(m).per[0][4])) mm = m; }
+        }
+        const d = mm && A.dafNum(x[2], b, mm); if (d) out.push({ a: x.index, b: x.index + x[0].length, k: "gem", m: mm, d });
+      }
+      return out;
+    }
+    async function refsIn(t, m) {
+      if (!/[(\[]/.test(t)) return [];
+      const g = dapimIn(t, m).map((x) => Object.assign({ he: nameHe(x.m, x.d) }, x)), p = (await A.pasukRefs(t)).filter((x) => !g.some((y) => y.a < x.b && x.a < y.b));
+      const seen = new Set([nameHe(m, cur ? cur.d : "2a")]); return g.concat(p).sort((a, b) => a.a - b.a).filter((x) => !seen.has(x.he) && seen.add(x.he)).slice(0, 12);
+    }
     const enHTML = (st) => (st && st.en ? st.en : "");
     const STAR = (on) => `<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z" fill="${on ? "currentColor" : "none"}" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>`;
     function act(p, bring) {
@@ -512,6 +539,11 @@
           ${opt("en") ? (en ? `<div class="gs-en" dir="auto">${en}</div>` : `<button type="button" class="gs-none" data-do="edit">${p.gap ? "＋ Make a stage of it" : "＋ Write a translation"}</button>`) : ""}
         </div>
         <button type="button" class="gs-step" data-step="-1" aria-label="The stage before"${canGo(-1) ? "" : " disabled"}>›</button>`;
+      if (p.l !== "g") refsIn(heOf(p), cur.m).then((l) => {
+        if (!l.length || !cur || cur.act !== p || !bar.isConnected || $(".gs-refs", bar)) return;
+        const row = document.createElement("div"); row.className = "gs-refs he"; row.dir = "rtl"; row.innerHTML = l.map((x, i) => `<button type="button" data-ref="${i}" title="Open it beside">${esc(x.he)}</button>`).join(""); bar._refs = l;
+        $(".gs-body", bar).append(row);
+      }).catch(() => {});
       if (bring) bringIn(els);
       else requestAnimationFrame(() => bringIn(els, true));
     }
@@ -533,6 +565,7 @@
       const p = cur && cur.act; if (!p) return;
       const s = e.target.closest("[data-step]"); if (s) { step(+s.dataset.step); return; }
       const rl = e.target.closest("[data-rel]"); if (rl) { const q = (cur.pieces[rl.dataset.rel] || [])[0]; if (q) act(q, true); return; }
+      const rf = e.target.closest("[data-ref]"); if (rf) { A.openRef($("#gemStrip")._refs[+rf.dataset.ref]); return; }
       const b = e.target.closest("[data-do]"); if (!b) return;
       const k = b.dataset.do;
       if (k === "x") closeStrip();
@@ -799,7 +832,7 @@
       renderHome, renderDaf, openPick, index, sync, settingsHTML, settingsWire, favourites, favCard, unfav, allStages, bookmarks, lastDaf, nameHe, nameEn, hash, has: (m, d) => !!IDX && has(m, num(d)), yomi,
       leave() { closeStrip(); closeSel(); closeEditor(); cur = null; }, cur: () => cur, title: () => (cur ? nameHe(cur.m, cur.d) : ""),
       settingsChanged() { if (cur && $(".gem .daf")) { const y = scrollY; draw(); window.scrollTo(0, y); } },
-      types, _: { layout, letters, readSel, editor, act, tidy, seq },
+      types, _: { layout, letters, readSel, editor, act, tidy, seq, dapimIn },
     };
   };
 })();

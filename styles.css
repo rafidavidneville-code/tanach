@@ -3495,3 +3495,6 @@ body.split-on:not(.split-tb):not(.split-full) :is(.gem-strip, .gem-selbar) { rig
 body.split-on.split-tb:not(.split-full) .gem-nav { bottom: var(--split-h); padding-bottom: 7px; }
 body.split-on.split-tb:not(.split-full) :is(.gem-strip, .gem-selbar) { bottom: calc(var(--split-h) + 58px); }
 @media (max-width: 480px) { .nav-picker.long { padding-left: 8px; padding-right: 8px; } .nav-picker.long svg { display: none; } .nav-picker.long .he { font-size: .95rem; } }
+/* the places a Rashi or a Tosfos names in brackets, to open beside */
+.gs-refs { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; max-height: 5.2em; overflow-y: auto; }
+.gs-refs button { border: 0; border-bottom: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); background: none; color: var(--accent); font-family: var(--f-he-display); font-size: 1rem; padding: 1px 3px; margin-inline-end: 8px; cursor: pointer; }
