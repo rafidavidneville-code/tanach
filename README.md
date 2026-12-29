@@ -27,6 +27,12 @@ A static site: open `index.html` through any web server. All data is in `data/`;
 - Aliyot and haftarot: @hebcal/leyning (BSD-2)
 - Sedarim: MAM-parsed (CC-BY-SA)
 
+## Gemara
+`gemara.js` (loaded when it's first wanted) and `data/gemara` (made by `tools/build_gemara.py` from Sefaria's export): the 37 masechtot by sedarim and perakim, ten amudim to a file, laid out as the daf or as plain text. The stages and translations are the reader's own: kept in the browser (IndexedDB) and, signed in, in the account.
+- Gemara: William Davidson Edition — vocalized and punctuated Aramaic, Koren Noé Talmud (CC-BY-NC), via Sefaria
+- Rashi (Rashbam on Bava Batra from 29a, the Mefaresh on Tamid) and Tosfos: Vilna Edition, via Sefaria (public domain)
+- Daf Yomi: worked out on the site (checked against Hebcal)
+
 ## Sefarim Chitzonim
 - Makabim I and II, Hebrew: Isaac Seckel Fränkel, Ketuvim Acharonim (1830), public domain — via Sefaria
 - Makabim I, English: Brenton's Septuagint, Wikisource edition (CC-BY-SA), as divided by Sefaria to Fränkel's verses; names adapted (the adapted text is CC-BY-SA too)
@@ -36,7 +42,7 @@ English is given for the pesukim and every meforash that has a translation (Beit
 
 ## Accounts
 
-Sign in (email and password) to keep your favourites, bookmarks, divrei Torah, your own translations and settings on all your devices. Accounts use the Firebase project `accounts-for-ai-websites` through its REST API, and are shared with the two other sites on the same web address, the [Verb Atlas](https://rafidavidneville-code.github.io/grammar/) and the [Zmanim site](https://rafidavidneville-code.github.io/zmanim/): the sign-in is kept in the browser's local storage under `tanach:acct`, so signing in or out on one of the three does it on all of them. Each site keeps its own documents under `users/<uid>/`: this site in `tanach`, the Verb Atlas in `grammar` and the Zmanim site in `zmanim`. The Firestore security rules should let each person read and write only their own documents:
+Sign in (email and password) to keep your favourites, bookmarks, divrei Torah, your own translations, your stages of Gemara and settings on all your devices. Accounts use the Firebase project `accounts-for-ai-websites` through its REST API, and are shared with the two other sites on the same web address, the [Verb Atlas](https://rafidavidneville-code.github.io/grammar/) and the [Zmanim site](https://rafidavidneville-code.github.io/zmanim/): the sign-in is kept in the browser's local storage under `tanach:acct`, so signing in or out on one of the three does it on all of them. Each site keeps its own documents under `users/<uid>/`: this site in `tanach`, the Verb Atlas in `grammar` and the Zmanim site in `zmanim`. The Firestore security rules should let each person read and write only their own documents:
 
 ```
 rules_version = '2';

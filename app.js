@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "f66be3d44c68";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "e25b911493af";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -486,7 +486,7 @@
         GEM = window.TanachGemara({
           $, $$, esc, settings, saveSettings, toast, plainGem, store, writeClipboard, htmlToText, sheetMenu, confirmInline, PANE, openDialog, closeAllDialogs, openSettings, setPicker, openPicker,
           current: () => current || {}, today: () => hebCivil(),
-          setLabel: (h) => { const l = $("#pickerLabel"); l.innerHTML = h; l.dataset.html = h; }, shown: (m, d) => { if (PANE) paneDaf(m, d); },
+          setLabel: (h) => { const l = $("#pickerLabel"); l.innerHTML = h; l.dataset.html = h; $("#pickerBtn").classList.toggle("long", l.textContent.length > 14); }, shown: (m, d) => { if (PANE) paneDaf(m, d); },
           barBottom: () => { const b = $(".topbar"); return b ? b.getBoundingClientRect().bottom : 0; },
           icons: { copy: iconCopy, bookmark: iconBookmark, search: iconSearch,
             settings: `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="16" cy="7" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="10" cy="17" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>` },
@@ -13074,6 +13074,7 @@ ${d.text.slice(0, 16000)}`;
     const html = !r ? `Choose a sefer` : r.view === "chapter" ? `<span class="he">${esc(book(r.slug).he)} ${gematria(r.c)}</span>`
       : `<span class="he">${esc(book(r.p.range[0]).he)} ${gematria(r.c || r.p.range[1])}</span>`;   // a parsha: the perek you're in (the parsha list shows the parsha)
     if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
+    $("#pickerBtn").classList.toggle("long", el.textContent.length > 14);      // (דברי הימים א כ״ט: a little smaller on a phone, so it isn't cut)
   }
   function openPicker(slug) { openDialog("#pickerOverlay"); if (slug) showChapters(slug); else showBooks(); }
   document.addEventListener("click", (e) => {
@@ -13539,7 +13540,7 @@ ${d.text.slice(0, 16000)}`;
         <input type="email" name="email" class="acct-email" placeholder="Email" autocomplete="username" required>
         <input type="password" name="password" class="acct-pw" placeholder="Password (6+ characters)" autocomplete="current-password" required minlength="6">
         <div class="acct-btns"><button type="submit" class="acct-signin">Sign in</button><button type="button" class="acct-create">Create account</button><button type="button" class="acct-forgot">Forgot password?</button></div>
-        <p class="set-note acct-msg">Keep your favourites, bookmarks, divrei Torah, your translations and settings on all your devices.</p></form>`;
+        <p class="set-note acct-msg">Keep your favourites, bookmarks, divrei Torah, your translations, your stages of Gemara and settings on all your devices.</p></form>`;
   }
   function paintAcct() {
     const b = $("#acctBox"); if (b) { b.innerHTML = acctHTML(); wireAcct(b); }
@@ -13551,10 +13552,12 @@ ${d.text.slice(0, 16000)}`;
     l.classList.toggle("in", !!acct); l.title = acct ? `Account · ${acct.email}` : "Account"; l.setAttribute("aria-label", l.title);
   }
   /* what an account keeps, with how many of each are on this device */
+  let GEM_N = "";                    // (how many stages of Gemara you've made: counted when the account page is opened)
+  const gemCount = () => loadGem().then((g) => g.allStages()).then((l) => { if (GEM_N === l.length) return; GEM_N = l.length; const k = $("#acctKept"); if (k) k.innerHTML = acctKeptHTML(); }).catch(() => {});
   function acctKeptHTML() {
     const nPairs = Object.values(myPairs || {}).reduce((t, l) => t + (Array.isArray(l) ? l.length : 0), 0);
-    const rows = [[iconStar, "Favourites", "מועדפים", favourites.length, "#favourites"], [iconBookmark, "Bookmarks", "סימניות", bookmarks.length, "#"],
-      [iconScrollDoc, "Divrei Torah", "דברי תורה", divrei.length, "#divrei-torah"], [iconScrollDoc, "Sheets", "דפי מקורות", sheets.filter((x) => !x.from).length, "#sheets"], [iconScrollDoc, "Themes for divrei Torah", "נושאים", themes.length, "#divrei-torah"], [iconPen, "Your translations", "התרגומים שלי", Object.keys(myTx || {}).length, ""],
+    const rows = [[iconStar, "Favourites", "מועדפים", favourites.length, "#favourites"], [iconBookmark, "Bookmarks", "סימניות", bookmarks.length + store.get("gembm", []).length, "#"],
+      [iconScrollDoc, "Divrei Torah", "דברי תורה", divrei.length, "#divrei-torah"], [iconScrollDoc, "Sheets", "דפי מקורות", sheets.filter((x) => !x.from).length, "#sheets"], [iconScrollDoc, "Themes for divrei Torah", "נושאים", themes.length, "#divrei-torah"], [iconPen, "Your translations", "התרגומים שלי", Object.keys(myTx || {}).length, ""], [iconBook, "Stages of Gemara", "שלבי הגמרא", GEM_N, "#gemara"],
       [iconLinkP, "Linked phrases", "ביטויים מקושרים", nPairs, ""], [iconPen, "Your Hebrew layouts", "עיצוב העברית", Object.keys(myHe || {}).length, ""], [iconBook, "My dictionary", "המילון שלי", Object.keys(myTl || {}).length, "#dictionary"], [iconSliders, "Settings", "הגדרות", "", ""]];
     return `<ul class="acct-kept">${rows.map(([ic, en, he, n, href]) => `<li>${href ? `<a href="${href}">` : "<span>"}${ic}<span class="en">${en}</span><span class="he">${he}</span>${n !== "" ? `<small>${n}</small>` : ""}${href ? "</a>" : "</span>"}</li>`).join("")}</ul>`;
   }
@@ -13866,6 +13869,7 @@ ${d.text.slice(0, 16000)}`;
   function renderAccountPage() {
     leavePages(); setPicker(null);
     document.title = "Account — Tanach Reader";
+    gemCount();
     $("#app").innerHTML = `<div class="home acct-page">
         <div class="dvar-top acct-top"><button type="button" class="dvar-back acct-back">← Back</button></div>
         <section class="hero off-hero"><h1 class="off-h1">חשבון</h1><p class="sub">Account</p>

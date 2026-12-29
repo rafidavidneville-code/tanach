@@ -3259,7 +3259,9 @@ body.copy-mode .sh-todt { display: none; }
 body.home-view:not(.pane) #pickerBtn { display: none; }
 @media (max-width: 999px) { body:not(.home-view) .site-tabs .en { display: none; } }
 @media (max-width: 800px) { body:not([data-view="chapter"]):not([data-view="parsha"]):not([data-view="daf"]) #pickerBtn { display: none; } }
-@media (min-width: 561px) and (max-width: 800px) { body:not(.home-view) .site-tabs .en { display: inline; } }
+@media (min-width: 701px) and (max-width: 800px) { body:not(.home-view) .site-tabs .en { display: inline; } }
+@media (max-width: 700px) { .topbar .brand .brand-en { display: none; } }
+@media (max-width: 640px) { body[data-view="daf"] .brand .heb-date { display: none; } }
 .pk-sw { margin-inline-start: auto; border: 1px solid var(--rule); border-radius: 999px; background: var(--card); color: var(--accent); padding: 4px 14px 5px; font-size: 1rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
 .pk-sw:hover { border-color: var(--accent); }
 .pk-sw + .icon-btn { margin-inline-start: 4px; }
@@ -3272,7 +3274,7 @@ body:is([data-view="chapter"], [data-view="parsha"]) .site-tabs a { padding: 6px
 @media (max-width: 1299px) { body:is([data-view="chapter"], [data-view="parsha"]):not(.pages-mode):not(.split-on) .brand-en { display: none; } }
 @media (max-width: 1159px) { body:is([data-view="chapter"], [data-view="parsha"]):not(.pages-mode):not(.split-on) .brand .heb-date { display: none; } }
 @media (max-width: 1060px) { body:is([data-view="chapter"], [data-view="parsha"]):not(.pages-mode):not(.split-on) .tl-pasuk .tl-w { display: none; } }
-@media (max-width: 999px) {
+@media (max-width: 1060px) {
   body:is([data-view="chapter"], [data-view="parsha"]) .site-tabs a.on { display: none; }
   body:is([data-view="chapter"], [data-view="parsha"]) .site-tabs a { border: 0; padding: 4px 11px 5px; color: var(--accent); }
 }
@@ -3282,7 +3284,7 @@ body:is([data-view="chapter"], [data-view="parsha"]) .site-tabs a { padding: 6px
   body.has-lists:is([data-view="chapter"], [data-view="parsha"]) .site-tabs .he { font-size: 1rem; }
 }
 @media (max-width: 480px) { body.has-lists:is([data-view="chapter"], [data-view="parsha"]):not(.pages-mode):not(.split-on) .top-lists { left: 60px; right: 4px; } }
-@media (min-width: 801px) and (max-width: 900px) { body:is([data-view="chapter"], [data-view="parsha"]) :is(.tl-sel, .nav-aliyah) { padding-left: 8px; padding-right: 9px; } body:is([data-view="chapter"], [data-view="parsha"]) .nav-picker { padding-left: 10px; padding-right: 10px; gap: 5px; } }
+@media (min-width: 801px) and (max-width: 1159px) { body:is([data-view="chapter"], [data-view="parsha"]) :is(.tl-sel, .nav-aliyah) { padding-left: 8px; padding-right: 9px; } body:is([data-view="chapter"], [data-view="parsha"]) .nav-picker { padding-left: 10px; padding-right: 10px; gap: 5px; } }
 @media (max-width: 560px) { body[data-view="daf"] .brand .heb-date { display: none; } }
 @media (max-width: 420px) { body[data-view="daf"] .site-tabs a { padding: 7px 9px 8px; } }
 body.pane .site-tabs { display: none !important; }
@@ -3492,3 +3494,4 @@ body.split-on:not(.split-tb):not(.split-full) .gem-nav { right: var(--split-w); 
 body.split-on:not(.split-tb):not(.split-full) :is(.gem-strip, .gem-selbar) { right: calc(var(--split-w) + 8px); }
 body.split-on.split-tb:not(.split-full) .gem-nav { bottom: var(--split-h); padding-bottom: 7px; }
 body.split-on.split-tb:not(.split-full) :is(.gem-strip, .gem-selbar) { bottom: calc(var(--split-h) + 58px); }
+@media (max-width: 480px) { .nav-picker.long { padding-left: 8px; padding-right: 8px; } .nav-picker.long svg { display: none; } .nav-picker.long .he { font-size: .95rem; } }
