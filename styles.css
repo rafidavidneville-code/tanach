@@ -3211,3 +3211,34 @@ body.pages-mode.ref-back .back-pill { display: inline-flex; }
 body.pages-mode.ref-back .pg-back { display: none; }
 body.pane.ref-back .back-pill { display: inline-flex !important; position: fixed; left: 8px; bottom: 72px; z-index: 60; max-width: 70%; box-shadow: var(--shadow); }
 body.pane.ref-back .back-pill[hidden] { display: none !important; }
+
+/* a source sheet: "View in the dvar Torah" under each source and quotation (the owner, 29 Dec 2026) */
+.sh-todt { display: flex; align-items: center; gap: 7px; margin: 0; padding: 7px 14px 9px; border: 0; background: none; color: var(--accent); font: inherit; font-size: .84rem; cursor: pointer; user-select: none; -webkit-user-select: none; }
+.sh-todt::before { content: "↗"; font-size: .95em; }
+.sh-todt .he { opacity: .75; font-size: 1.02em; }
+.sh-src > .sh-todt { width: 100%; border-top: 1px solid color-mix(in srgb, var(--rule) 60%, transparent); }
+.sh-note > .sh-todt { padding: 6px 0 0; }
+body.copy-mode .sh-todt { display: none; }
+@media print { .sh-todt { display: none; } }
+.sh-was, .sh-wasx { border: 0; background: none; color: var(--accent); font: inherit; cursor: pointer; padding: 2px 6px; }
+::highlight(dvat) { background-color: color-mix(in srgb, var(--accent) 24%, transparent); }
+
+/* Sephardi haftarot: where the two customs part (29 Dec 2026) */
+.haft-cusn { margin: 5px 0 0; font-size: .84rem; color: var(--ink-3); }
+.haft-cusn .he { font-size: 1rem; color: var(--ink-2, var(--ink-3)); }
+.haft-who { font-size: .76rem; color: var(--ink-3); }
+.haft-who .he { font-size: .98rem; font-weight: 700; color: var(--ink); }
+.haft-who.s .he { color: var(--gold); }
+.haft-custs { display: inline-flex; gap: 0; margin: 8px 0 4px; direction: rtl; border: 1px solid var(--rule); border-radius: 999px; overflow: hidden; background: var(--card); }
+.haft-cust { border: 0; background: none; padding: 5px 16px; font: inherit; color: var(--ink); cursor: pointer; display: inline-flex; gap: 6px; align-items: baseline; }
+.haft-cust small { font-size: .72rem; color: var(--ink-3); }
+.haft-cust.on { background: var(--gold); color: var(--paper); }
+.haft-cust.on small { color: inherit; opacity: .85; }
+.haft-mark { display: flex; align-items: center; gap: 10px; margin: 12px 0 6px; color: var(--gold); font-size: .84rem; font-weight: 600; text-align: center; }
+.haft-mark::before, .haft-mark::after { content: ""; flex: 1; border-top: 1px dashed color-mix(in srgb, var(--gold) 60%, transparent); }
+.haft-mark .he { font-size: 1.08rem; }
+.verse.haft-only-s { background: color-mix(in srgb, var(--gold) 11%, transparent); box-shadow: inset -3px 0 0 var(--gold); }
+.verse.haft-only-a { box-shadow: inset -3px 0 0 color-mix(in srgb, var(--accent) 45%, transparent); }
+.haft-whos { border: 1px solid currentColor; border-radius: 999px; padding: 1px 8px; font-size: .74em; }
+.haft-whos.s { color: var(--gold); }
+.tl-pasuk.hak .tl-w { display: none; }

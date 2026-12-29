@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "8b1787aee365";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "aae15f0c58b3";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -110,6 +110,7 @@
   };
   const settings = Object.assign({}, DEFAULTS, store.get("settings", {}));
   if (settings.haftOn2 !== 1) { settings.haftarah = true; settings.haftOn2 = 1; store.set("settings", settings); }   // (once, Dec 2026: the haftarah is shown by default)
+  if (settings.sephHaft === undefined) settings.sephHaft = settings.haftCustom === "s";     // (Sephardi haftarot: a toggle, 29 Dec 2026)
   if (settings.inlineRashi) settings.rashiOpen = true;
   delete settings.inlineRashi; delete settings.panel; delete settings.scale;   // text size is now fixed to the standard
   let bookmarks = store.get("bookmarks", []);
@@ -2020,7 +2021,7 @@
     for (const [a, s] of Object.entries(HE_ALIASES)) bookPat.push([a, s]);
     bookPat.sort((x, y) => y[0].length - x[0].length);
     const G = `[א-ת]{1,3}["'״׳]?[א-ת]?`;
-    const heRef = new RegExp(`(${bookPat.map((x) => x[0].replace(/ /g, "\\s+")).join("|")})\\s*,?\\s*(?:פרק\\s*)?(${G})(?:\\s*[,:\\s]\\s*(?:פסוק\\s*)?(${G}))?(?![א-ת])`, "g");
+    const heRef = new RegExp(`(${bookPat.map((x) => x[0].replace(/ /g, "\\s+")).join("|")})\\s*,?\\s*(?:פרק\\s*)?(${G})(?:\\s*[,:\\s]\\s*(?:(?:פסוק(?:ים)?|פס['׳])\\s*)?(${G}))?(?![א-ת])`, "g");
     let m;
     while ((m = heRef.exec(text))) {
       const name = m[1].replace(/\s+/g, " "), s = (bookPat.find((x) => x[0] === name) || [])[1]; if (!s) continue;
@@ -2046,13 +2047,13 @@
     // references that lean on the one before: (שם) · (שם, ה) · (שם ג, ה) · (לב, כה) · (32:25) · (v. 25) · (פסוק כה)
     {
       const bare = [];
-      const G1 = `((?!פסוק|פרק)[א-ת]{1,3}["'״׳]?[א-ת]?)`;
+      const G1 = `((?!פסוק|פרק)[א-ת]{1,3}["'״׳]?[א-ת]?)`, TO = `(?:\\s*(?:[-–—]|עד)\\s*${G1})?`, PSK = `(?:(?:פסוק(?:ים)?|פס['׳])\\s*)`;
       const pats = [
-        [new RegExp(`\\(\\s*שם\\s*(?:,?\\s*(?:(?:פרק\\s*)?${G1}(?:\\s*[,:]\\s*|\\s+))?(?:פסוק\\s*)?${G1})?\\s*\\)`, "g"), (m) => (m[1] && m[2] ? { c: parseGematria(m[1]), v: parseGematria(m[2]), need: "s" } : m[2] ? { v: parseGematria(m[2]), need: "sc" } : { need: "scv" })],
-        [new RegExp(`\\(\\s*(?:פרק\\s*)?${G1}\\s*[,:]\\s*(?:פסוק\\s*)?${G1}\\s*\\)`, "g"), (m) => ({ c: parseGematria(m[1]), v: parseGematria(m[2]), need: "s" })],
-        [new RegExp(`\\(\\s*פסוק\\s*${G1}\\s*\\)`, "g"), (m) => ({ v: parseGematria(m[1]), need: "sc" })],
-        [/\((?:(?:ch(?:apter)?|perek)\.?\s*)?(\d{1,3})\s*:\s*(\d{1,3})\)/gi, (m) => ({ c: +m[1], v: +m[2], need: "s" })],
-        [/\((?:v(?:erse|s)?\.?|pasuk|passuk|possuk)\s*(\d{1,3})\)/gi, (m) => ({ v: +m[1], need: "sc" })],
+        [new RegExp(`\\(\\s*שם\\s*(?:,?\\s*(?:(?:פרק\\s*)?${G1}(?:\\s*[,:]\\s*|\\s+))?${PSK}?${G1}${TO})?\\s*\\)`, "g"), (m) => (m[1] && m[2] ? { c: parseGematria(m[1]), v: parseGematria(m[2]), v2: m[3], need: "s" } : m[2] ? { v: parseGematria(m[2]), v2: m[3], need: "sc" } : { need: "scv" })],
+        [new RegExp(`\\(\\s*(?:פרק\\s*)?${G1}\\s*[,:]\\s*${PSK}?${G1}${TO}\\s*\\)`, "g"), (m) => ({ c: parseGematria(m[1]), v: parseGematria(m[2]), v2: m[3], need: "s" })],
+        [new RegExp(`\\(\\s*${PSK}${G1}${TO}\\s*\\)`, "g"), (m) => ({ v: parseGematria(m[1]), v2: m[2], need: "sc" })],
+        [/\((?:(?:ch(?:apter)?|perek)\.?\s*)?(\d{1,3})\s*:\s*(\d{1,3})(?:\s*[-–—]\s*(\d{1,3}))?\)/gi, (m) => ({ c: +m[1], v: +m[2], v2: m[3], need: "s" })],
+        [/\((?:v(?:erses?|s|v)?\.?|pasuk|passuk|possuk)\s*(\d{1,3})(?:\s*[-–—]\s*(\d{1,3}))?\)/gi, (m) => ({ v: +m[1], v2: m[2], need: "sc" })],
       ];
       for (const [re, f] of pats) { re.lastIndex = 0; while ((m = re.exec(text))) { if (found.some((x) => m.index < x.b && x.a < m.index + m[0].length)) continue; bare.push(Object.assign(f(m), { a: m.index, b: m.index + m[0].length })); } }
       bare.sort((x, y) => x.a - y.a);
@@ -2063,7 +2064,9 @@
         if (r.need === "sc" || r.need === "scv") { if (!prev) continue; c = prev.c; }
         if (r.need === "scv") v = prev.v;
         if (!(c >= 1 && c <= book(s).verses.length) || (v && !(v >= 1 && v <= book(s).verses[c - 1]))) continue;
-        found.push({ k: "p", s, c, v: v || null, a: r.a, b: r.b, ref: true });
+        const f = { k: "p", s, c, v: v || null, a: r.a, b: r.b, ref: true, bare: true }, v2 = r.v2 ? (/^\d+$/.test(r.v2) ? +r.v2 : parseGematria(r.v2)) : 0;
+        if (v && v2 > v && v2 <= book(s).verses[c - 1]) { f.sp = [[s, c, v, c, v2]]; f.more = []; for (let k = v + 1; k <= v2 && f.more.length < 40; k++) f.more.push([s, c, k]); }   // ("(שם, ג-ה)", "(לז, ב-ד)")
+        found.push(f);
       }
       found.sort((x, y) => x.a - y.a);
     }
@@ -2075,22 +2078,60 @@
         if (!f.ref || f.br) continue;
         const open = text.lastIndexOf("(", f.a), close = text.indexOf(")", f.b);
         if (open < 0 || close < 0 || f.a - open > 16 || /[()\n]/.test(text.slice(open + 1, f.a)) || close - f.b > 60 || /[(\n]/.test(text.slice(f.b, close))) continue;
-        const rest = text.slice(f.b, close), more = [];
-        const addV = (s, c, v) => { if (s && c >= 1 && c <= book(s).verses.length && v >= 1 && v <= book(s).verses[c - 1] && more.length < 40) more.push([s, c, v]); };
-        let m2 = new RegExp(`^\\s*(?:[-–—]|עד)\\s*(${G2})(?:\\s*[,:]\\s*(${G2}))?`).exec(rest);
+        const rest = text.slice(f.b, close), more = [], sp = f.v ? [[f.s, f.c, f.v, f.c, f.v]] : [];
+        const okV = (c, v) => c >= 1 && c <= book(f.s).verses.length && v >= 1 && v <= book(f.s).verses[c - 1];
+        const addV = (c, v, own) => { if (!okV(c, v)) return; if (more.length < 40) more.push([f.s, c, v]); if (own !== false) sp.push([f.s, c, v, c, v]); };
+        // (a numeral as it is written — כב, קיט, טו — so that a word in the bracket isn't read as one)
+        const numeral = (x) => { const n = num(x); return n && (/^\d+$/.test(x) || plainGem(n) === x.replace(/["'״׳]/g, "")) ? n : 0; };
+        let at0 = 0;                                                    // (how far in `rest` the range runs)
+        const m2 = new RegExp(`^\\s*([-–—]|עד)(\\s*)(?:(?:פסוק(?:ים)?|פרק)\\s*)?(${G2})(?![א-ת\\d])(?:(\\s*[,:]\\s*|\\s+)(?:פסוק\\s*)?(${G2})(?![א-ת\\d]))?`).exec(rest);
         if (m2 && f.v) {
-          // ("א, א-ה, ז" is pesukim 1–5 and 7 of the same perek — a second number is a new perek only when it is the next one)
-          const n1 = num(m2[1]), cross = !!m2[2] && n1 > f.c && (n1 - f.c <= 1 || n1 <= f.v);
-          const c2 = cross ? n1 : f.c, v2 = cross ? num(m2[2]) : n1;
-          for (let c = f.c, v = f.v + 1; c < c2 || (c === c2 && v <= v2); ) { if (v > book(f.s).verses[c - 1]) { c++; v = 1; continue; } addV(f.s, c, v); v++; if (more.length >= 40) break; }
-          if (m2[2] && !cross) addV(f.s, f.c, num(m2[2]));
+          /* the end of a range: "ב-ד" a pasuk · "יט - כח, ט" or "לז:ב-לח:א" a perek and a pasuk · "א-ה, ז" the pesukim 1–5,
+             then 7 of the same perek. (The owner, 29 Dec 2026: "the range of possukim is getting mucked up") */
+          const n1 = numeral(m2[3]), n2 = m2[5] ? numeral(m2[5]) : 0, wide = /\s/.test(m2[2]) && /\s[-–—ע]/.test(text.slice(f.b - 1, f.b + 4));
+          const perek = !!n2 && okV(n1, n2) && n1 >= f.c && (n1 > f.c || n2 > f.v) && (!/,/.test(m2[4]) || wide || n1 <= f.v || n2 <= n1 || !okV(f.c, n1));
+          const c2 = perek ? n1 : f.c, v2 = perek ? n2 : n1;
+          if (okV(c2, v2) && (c2 > f.c || v2 > f.v)) {
+            sp[0] = [f.s, f.c, f.v, c2, v2];
+            for (let c = f.c, v = f.v + 1; more.length < 40 && (c < c2 || (c === c2 && v <= v2)); ) { if (v > book(f.s).verses[c - 1]) { c++; v = 1; continue; } addV(c, v, false); v++; }
+            at0 = perek ? m2[0].length : new RegExp(`^\\s*(?:[-–—]|עד)\\s*(?:(?:פסוק(?:ים)?|פרק)\\s*)?(?:${G2})`).exec(rest)[0].length;
+          }
         }
-        for (const m3 of rest.matchAll(new RegExp(`(?:;\\s*(?:ו?פרק\\s*)?(${G2})\\s*[,:]|,\\s*ו?פרק\\s*(${G2})\\s*[,:]|,\\s*(${G2})\\s*:)\\s*(?:פסוק\\s*)?(${G2})(?![א-ת\\d])`, "g"))) addV(f.s, num(m3[1] || m3[2] || m3[3]), num(m3[4]));
-        for (const m3 of rest.matchAll(new RegExp(`(?:ו?פסוק|v(?:erse)?s?\\.?)\\s*(${G2})(?![א-ת\\d])`, "g"))) addV(f.s, f.c, num(m3[1]));
+        // further pesukim after it: "; כא, ה" · ", פרק כא, ה" · ", כא:ה" — another perek; ", ז" — another pasuk of this one
+        let c0 = sp.length ? sp[0][3] : f.c, v0 = sp.length ? sp[0][4] : 0, tail = rest.slice(at0), m3;
+        const PAIR = new RegExp(`^\\s*(?:;\\s*(?:ו?פרק\\s*)?(${G2})\\s*[,:]|,\\s*ו?פרק\\s*(${G2})\\s*[,:]|,\\s*(${G2})\\s*:)\\s*(?:פסוק\\s*)?(${G2})(?![א-ת\\d])`);
+        const ONE = new RegExp(`^\\s*[,;]\\s*(?:ו?פסוק\\s*|ו(?=[א-ת]{1,3}["'״׳]?[א-ת]?\\s*(?:[,;]|$)))?(${G2})(?![א-ת\\d])`), TILL = new RegExp(`^\\s*[-–—]\\s*(${G2})(?![א-ת\\d])`);
+        while (f.v && tail) {
+          let c = 0, v = 0;
+          if ((m3 = PAIR.exec(tail))) { c = numeral(m3[1] || m3[2] || m3[3]); v = numeral(m3[4]); }
+          else if ((m3 = ONE.exec(tail))) {
+            c = c0; v = numeral(m3[1]);
+            const nx = ONE.exec(tail.slice(m3[0].length)), w = nx ? numeral(nx[1]) : 0;
+            if (v && w && v > c0 && w <= v && okV(v, w)) { c = v; v = w; m3 = [m3[0] + nx[0]]; }      // ("כב, א, כג, ב")
+            else if (v <= v0) v = 0;
+          }
+          if (!m3 || !okV(c, v)) break;
+          tail = tail.slice(m3[0].length);
+          const t = TILL.exec(tail), v2 = t ? numeral(t[1]) : 0;
+          sp.push([f.s, c, v, c, v2 > v && okV(c, v2) ? v2 : v]); addV(c, v, false);
+          if (v2 > v && okV(c, v2)) { for (let k = v + 1; k <= v2; k++) addV(c, k, false); tail = tail.slice(t[0].length); v = v2; }
+          c0 = c; v0 = v;
+        }
+        for (const m4 of rest.matchAll(new RegExp(`(?:^|[\\s,;])(?:ו?פסוק|v(?:erse)?s?\\.?)\\s*(${G2})(?![א-ת\\d])`, "g"))) { const v = num(m4[1]); if (!sp.some((x) => x[1] === f.c && x[2] <= v && (x[3] > f.c || v <= x[4]))) addV(f.c, v); }
+        if (sp.length) f.sp = sp;
         f.a = open; f.b = close + 1; f.br = true; if (more.length) f.more = more;
       }
       // further references written inside the same bracket go with it
-      for (const f of found) { if (!f.br) continue; for (const g of found) if (g !== f && g.ref && !g.gone && g.a >= f.a && g.b <= f.b) { g.gone = true; if (g.v) (f.more = f.more || []).push([g.s, g.c, g.v]); } }
+      for (const f of found) {
+        if (!f.br || f.gone) continue;                                   // ("(שמות כ, ב; דברים ה, ו)": the second goes with the first, not each with the other)
+        for (const g of found) {
+          if (g === f || !g.ref || g.gone || g.a < f.a || g.b > f.b) continue;
+          g.gone = true; if (!g.v) continue;
+          const has = (x) => (x[0] === f.s && x[1] === f.c && x[2] === f.v) || (f.more || []).some((y) => y[0] === x[0] && y[1] === x[1] && y[2] === x[2]);
+          for (const x of [[g.s, g.c, g.v], ...(g.more || [])]) if (!has(x)) (f.more = f.more || []).push(x);
+          for (const x of g.sp || [[g.s, g.c, g.v, g.c, g.v]]) if (!(f.sp || []).some((y) => y.join() === x.join())) (f.sp = f.sp || []).push(x);
+        }
+      }
       for (let k = found.length - 1; k >= 0; k--) if (found[k].gone) found.splice(k, 1);
     }
     if (opt.refsOnly) return found;
@@ -2515,12 +2556,13 @@
     }
     let [a, b] = pSpan(x);
     const last = sh.items[sh.items.length - 1];
-    const hits = sh.items.filter((y) => isP(y) && !isPart(y) && y.s === x.s && (([c, d]) => (c <= b && a <= d) || (y === last && (d + 1 === a || b + 1 === c)))(pSpan(y)));
-    if (!hits.length) { const y = { k: "p", s: x.s }; setSpan(y, a, b); sh.items.push(y); return "added"; }
+    const hits = sh.items.filter((y) => isP(y) && !isPart(y) && y.s === x.s && (([c, d]) => (c <= b && a <= d) || (y === last && !sh.from && (d + 1 === a || b + 1 === c)))(pSpan(y)));
+    if (!hits.length) { const y = Object.assign({}, x); setSpan(y, a, b); sh.items.push(y); return "added"; }      // (with your own wording for it, ov)
     const keep = hits[0], [c0, d0] = pSpan(keep);
     for (const y of hits) { const [c, d] = pSpan(y); a = Math.min(a, c); b = Math.max(b, d); }
     if (hits.length === 1 && a === c0 && b === d0) return "there";
-    setSpan(keep, a, b); sh.items = sh.items.filter((y) => y === keep || !hits.includes(y));
+    setSpan(keep, a, b); const ov = Object.assign({}, x.ov, ...hits.map((y) => y.ov)); if (Object.keys(ov).length) keep.ov = ov;
+    sh.items = sh.items.filter((y) => y === keep || !hits.includes(y));
     return "joined";
   }
   // sheets made before this: anything there twice taken out, overlapping pesukim joined (once a visit)
@@ -2539,7 +2581,7 @@
       if (ids.every((id) => aid.has(id))) { sh.auto = a.auto; sh.key = a.key; if (a.he) sh.he = a.he; changed = true; }
     }
     for (const sh of sheets) {
-      const before = JSON.stringify(sh.items || []), t = { items: [] };
+      const before = JSON.stringify(sh.items || []), t = { items: [], from: sh.from };
       for (const x of sh.items || []) sheetAdd(t, x);
       if (JSON.stringify(t.items) !== before) { sh.items = t.items; changed = true; }
     }
@@ -2701,111 +2743,188 @@
   const srcBare = (t) => String(t).toLowerCase().replace(/[\u05be\-–—]/g, " ").replace(/[\u0591-\u05c7\u200b-\u200f\u2066-\u2069\u034f]/g, "")
     .split(/\s+/).map((w) => w.replace(/^[^\p{L}]+|[^\p{L}'׳]+$/gu, "")).map((w) => w.replace(/^([ולבכמשד]{0,2})(?:ה['׳]|ד['׳]|יקוק|יהוה)$/, "$1יהוה").replace(/אלק/g, "אלה").replace(/^([ולבכמשד]{0,2})קל$/, "$1אל"))
     .filter((w) => !/^(וגו['׳]?|וכו['׳]?|וגומר)$/.test(w)).map((w) => w.replace(/[וי]/g, "").replace(/[^\p{L}\p{N}]+/gu, "")).filter(Boolean).join(" ");
+  /* A dvar Torah's sources, for its source sheet (rewritten 29 Dec 2026: "only include sources in the dvar Torah, then
+     join together if they are denoted by one bracket eg a range of possukim … sometimes, a possuk that appears once in
+     the dt shows twice on the source sheet, the second time as a quote"). What is linked in it, in its order: each
+     bracket read again from the words themselves, the pesukim it names one source; what is only a tag is left out unless
+     its words are there; and words quoted, unless they are (or are most of) a source that's on the sheet already. */
+  const wNear = (a, b) => a === b || (Math.abs(a.length - b.length) <= 1 && Math.min(a.length, b.length) >= 2 && (a.endsWith(b) || b.endsWith(a)));
+  // how much of the words `a` stands in `b`, in order and close together (0–1)
+  function wShare(a, b) {
+    if (!a.length || !b.length) return 0;
+    if (a.length === 1) return b.some((w) => wNear(a[0], w)) ? 1 : 0;
+    const W = a.length + Math.ceil(a.length / 3) + 1; let best = 0;
+    for (let i = 0; i < b.length; i++) {
+      if (!a.some((w) => wNear(w, b[i]))) continue;
+      const w = b.slice(i, i + W); let row = new Array(w.length + 1).fill(0);
+      for (const x of a) { const nx = [0]; for (let j = 1; j <= w.length; j++) nx[j] = wNear(x, w[j - 1]) ? row[j - 1] + 1 : Math.max(row[j], nx[j - 1]); row = nx; }
+      best = Math.max(best, row[w.length]); if (best === a.length) break;
+    }
+    return best / a.length;
+  }
+  const EN_SMALL = new Set("a an and are as at be been but by did do does for from had has have he her him his i in is it its me my no not of on or our she so that the their them then there they this to unto upon us was we were what when which who will with you your shall thus behold also all into out up".split(" "));
   async function dvSourceItems(d) {
-    const src = d.src || [], out = [], seen = new Set();
-    let pos = Infinity;                                       // (where in the dvar Torah what's being added comes)
-    const push = (x) => out.push(Object.assign(x, { _at: pos }));
-    const p = (s2, c, v) => { if (INDEX.books[s2] && c && v) push({ k: "p", s: s2, c, v }); };
-    const add = (x) => {
-      if (!x) return;
-      if (x.k === "c" && INDEX.books[x.s]) push({ k: "c", cid: x.cid, s: x.s, c: x.c, v: x.v, i: x.i });
-      else if (x.k === "i" && INDEX.books[x.s]) push({ k: "i", cid: x.cid, s: x.s, key: x.key, p: x.p || 0 });
-      else if (x.k === "p") p(x.s, x.c, x.v);
-      else if (x.k === "o") {                                  // (your own: with no words written for it, the words linked)
-        const y = oPick(x), w = (x.q || "").replace(/[\u2066-\u2069]/g, "").trim();
-        if (!y.he && !y.en && w) y[lineDir(w) === "rtl" ? "he" : "en"] = w;
-        push(y);
+    if ((d.fv || 0) < 8 && divrei.includes(d)) await refindSources(d);      // (its links found again first, with the mended reading of ranges)
+    const root = richHolder(d.html || plainToRich(d.text || "")), { text, nodes } = richText(root), src = (d.src || []).filter(Boolean), out = [];
+    // (Hashem's Name in English, however it is written, is one word)
+    const bare = (t) => srcBare(String(t).replace(/\b(?:g-d|god|elokim|elohim|hashem|(?:the )?lord|adono?y|adonai)\b/gi, "hashem"));
+    const clean = (t) => (t || "").replace(/[\u2066-\u2069\u200e\u200f]/g, "").replace(/\s+/g, " ").trim();
+    const say = (x) => (x.a != null ? clean(text.slice(x.a, x.b)) : "");
+    const push = (x, at, dq) => { x._at = at; if (dq) x.dq = dq.slice(0, 160); out.push(x); };
+    let refs = []; try { refs = await findSources(text, { refsOnly: true, s: (d.on || {}).s || null, ps: dvPtags(d.on) }); } catch {}
+    for (const x of src) {
+      const at = x.a != null ? x.a : Infinity, dq = say(x);
+      if (x.k === "o") {                                     // (your own: with no words written for it, the words linked)
+        const y = oPick(x); if (!y.he && !y.en && dq) y[lineDir(dq) === "rtl" ? "he" : "en"] = dq;
+        push(y, at, dq); continue;
       }
-      for (const [s2, c2, v2] of x.more || []) p(s2, c2, v2);
-    };
-    // (a range kept from before the reading of it was mended: read again)
-    const fresh = await Promise.all(src.map(async (x) => {
-      if (!x || x.k === "o" || !x.more || !x.q || !/^\s*[(\[]/.test(x.q)) return x;
-      const f = (await findSources(x.q, { refsOnly: true, s: x.s })).find((y) => y.br && y.s === x.s && y.c === x.c);
-      return f ? Object.assign({}, x, { more: f.more }) : x;
-    }));
-    const root = richHolder(linkRich(d.html || plainToRich(d.text), src, d.qs || []));
-    try { quoteMarks(root); } catch {}                                   // (words in quotation marks too)
-    const all = root.textContent;
-    const posOf = (el) => { const r = document.createRange(); r.setStart(root, 0); r.setStartBefore(root.firstChild); r.setEndBefore(el); return r.toString().length; };
-    let last = null;
-    for (const el of root.querySelectorAll(".dt-src[data-n], .dt-qt, .qt")) {
-      if (el.matches(".dt-src")) { const n = +el.dataset.n; if (!seen.has(n)) { seen.add(n); pos = posOf(el); add(fresh[n] && Object.assign({}, fresh[n], { q: el.textContent })); last = null; } continue; }
-      if (el.closest(".dt-src") || el.parentElement.closest(".qt, .dt-qt")) continue;
-      // (one quotation in several spans — bold inside it — is one)
-      if (last) { const r = document.createRange(); r.setStartAfter(last.el); r.setEndBefore(el); if (!r.toString().trim()) { last.item.words += r.toString() + el.textContent; last.el = el; continue; } }
-      const item = { k: "n", words: el.textContent }; pos = posOf(el); push(item); last = { el, item: out[out.length - 1] };
+      if (!INDEX.books[x.s] || (x.k !== "p" && x.k !== "c" && x.k !== "i")) continue;
+      if (x.k === "i") { push({ k: "i", cid: x.cid, s: x.s, key: x.key, p: x.p || 0 }, at, dq); continue; }
+      const r = x.m || x.a == null ? null : refs.find((f) => f.a < x.b && x.a < f.b && f.s === x.s);
+      let sp = r ? (r.sp || (r.v ? [[r.s, r.c, r.v, r.c, r.v]] : [])).slice() : x.v ? [[x.s, x.c, x.v, x.c, x.v], ...(x.m ? x.more || [] : []).map(([s2, c, v]) => [s2, c, v, c, v])] : [];
+      if (x.k === "c") { push({ k: "c", cid: x.cid, s: x.s, c: x.c, v: x.v, i: x.i }, at, dq); sp = sp.slice(1); }   // (a meforash's words by a bracket: its comment, and any other place the bracket names)
+      const joined = [];
+      for (const [s2, c1, v1, c2, v2] of sp) {
+        if (!INDEX.books[s2]) continue;
+        const a = pIdx(s2, c1, v1), b = pIdx(s2, c2, v2), l = joined[joined.length - 1];
+        if (l && l.s === s2 && a <= l.b + 1 && b >= l.a - 1) { l.a = Math.min(l.a, a); l.b = Math.max(l.b, b); } else joined.push({ s: s2, a, b });
+      }
+      for (const j of joined) { const y = { k: "p", s: j.s }; setSpan(y, j.a, j.b); push(y, at, dq); }
     }
-    fresh.forEach((x, n) => {
-      if (seen.has(n)) return;
-      const w = x.a != null ? (d.text || "").slice(x.a, x.b) : "", i = w ? all.indexOf(w) : -1;
-      pos = i >= 0 ? i : x.a != null ? Math.round(x.a / Math.max(1, (d.text || "").length) * all.length) : Infinity; add(x);
-    });
-    for (const x of dvAt(d)) { pos = Infinity; const n = out.length; add(x); if (isPart(x) && out.length > n) Object.assign(out[n], { part: x.part, partEn: x.partEn }); }
-    try { await sheetLoad(out.filter((x) => x.k !== "n")); } catch {}
-    const heOf = (x) => { const it = sheetItemData(x, true); return it ? it.rows.map((r) => htmlToText(r.he || "")).join(" ") : ""; };
-    const enOf = (x) => { const it = sheetItemData(x, true); return it ? it.rows.map((r) => htmlToText(r.en || "")).join(" ") : ""; };
-    const words = [...all.matchAll(/[^\s\u05be\-–—]+/g)].map((m) => ({ w: srcBare(m[0]), i: m.index })).filter((t) => t.w);
-    const srcs = out.filter((x) => x.k !== "n").map((x) => ({ x, he: ` ${srcBare(heOf(x))} `, en: ` ${srcBare(enOf(x))} ` }));
-    // (tagged but not linked: where the dvar Torah first has three of its words, or the English taken from it)
-    for (const o of srcs) {
-      if (o.x._at !== Infinity) continue;
-      for (let i = 0; i + 2 < words.length; i++) if (o.he.includes(` ${words[i].w} ${words[i + 1].w} ${words[i + 2].w} `)) { o.x._at = words[i].i; break; }
-      if (o.x._at === Infinity && o.x.partEn) { const i = all.toLowerCase().indexOf(o.x.partEn.toLowerCase()); if (i >= 0) o.x._at = i; }
+    const linked = out.length;
+    for (const x of dvAt(d)) {                                // (tags: only if their words are in the dvar Torah)
+      if (!x || !INDEX.books[x.s] || !x.v || (x.k !== "c" && x.k !== "p")) continue;
+      const y = x.k === "c" ? { k: "c", cid: x.cid, s: x.s, c: x.c, v: x.v, i: x.i } : { k: "p", s: x.s, c: x.c, v: x.v };
+      if (isPart(x)) Object.assign(y, { part: x.part, partEn: x.partEn });
+      push(y, Infinity);
     }
+    try { await sheetLoad(out); } catch {}
+    const words = [...text.matchAll(/[^\s\u05be\-–—]+/g)].map((m) => ({ w: srcBare(m[0]), i: m.index, e: m.index + m[0].length })).filter((t) => t.w);
+    const wordsOf = (x, en) => { const it = sheetItemData(x, true); return it ? bare(it.rows.map((r) => htmlToText((en ? r.en : r.he) || "")).join(" ")).split(" ").filter(Boolean) : []; };
+    const srcs = out.map((x) => ({ x, he: wordsOf(x), en: wordsOf(x, true) }));
     const gone = new Set();
-    const into = (x, y) => { gone.add(x); y._at = Math.min(y._at, x._at); };   // (the one that stays comes as early as the one inside it did)
-    // sources inside sources: a part of one that's there whole; a pasuk or comment written out in full inside another
+    srcs.forEach((o, n) => {
+      if (n < linked) return;
+      const need = Math.min(3, o.he.length || 9), hay = ` ${o.he.join(" ")} `;
+      for (let i = 0; need && i + need <= words.length; i++) if (hay.includes(` ${words.slice(i, i + need).map((t) => t.w).join(" ")} `)) { o.x._at = words[i].i; o.x.dq = clean(text.slice(words[i].i, words[i + need - 1].e)); break; }
+      if (o.x._at === Infinity && o.x.partEn) { const i = text.toLowerCase().indexOf(o.x.partEn.toLowerCase()); if (i >= 0) { o.x._at = i; o.x.dq = o.x.partEn; } }
+      if (o.x._at === Infinity) gone.add(o.x);
+    });
+    const into = (x, y) => { gone.add(x); if (x._at < y._at) { y._at = x._at; if (x.dq) y.dq = x.dq; } };   // (the one that stays comes as early as the one inside it did)
+    // a source inside another: a pasuk in a range that's there, a part of what's there whole, one written out in full in another
+    const whole = (x) => x.k === "p" && !isPart(x);
     const sameRef = (a, b) => a.k === b.k && (a.k === "p" || a.k === "c") && a.s === b.s && a.c === b.c && a.v === b.v && (a.cid || "") === (b.cid || "") && (a.k !== "c" || a.i === b.i);
     srcs.forEach((o, n) => {
-      const len = o.he.trim().split(" ").length;
-      const host = srcs.find((q, m) => q !== o && !gone.has(q.x) && (
-        (sameRef(o.x, q.x) && (!isPart(q.x) ? isPart(o.x) || m < n : isPart(o.x) && itemKey(o.x) === itemKey(q.x) && m < n))
-        || (!sameRef(o.x, q.x) && o.he.trim() && len >= (isPart(o.x) ? 4 : 2) && q.he.includes(o.he) && (q.he.length > o.he.length || m < n))));
+      if (gone.has(o.x)) return;
+      const t = ` ${o.he.join(" ")} `;
+      const host = srcs.find((q, m) => {
+        if (q === o || gone.has(q.x)) return false;
+        if (whole(o.x) && whole(q.x)) { if (o.x.s !== q.x.s) return false; const [a, b] = pSpan(o.x), [c, e] = pSpan(q.x); return c <= a && b <= e && (c < a || b < e || m < n); }
+        if (whole(q.x) && o.x.k === "p" && o.x.s === q.x.s) { const [a] = pSpan(o.x), [c, e] = pSpan(q.x); if (c <= a && a <= e) return true; }
+        if (sameRef(o.x, q.x)) return !isPart(q.x) ? isPart(o.x) || m < n : isPart(o.x) && itemKey(o.x) === itemKey(q.x) && m < n;
+        const h = ` ${q.he.join(" ")} `; return o.he.length >= (isPart(o.x) ? 4 : 2) && h.includes(t) && (h.length > t.length || m < n);
+      });
       if (host) into(o.x, host.x);
     });
-    // (pesukim that run on from one another are read together: a quotation across them is inside them)
-    const run = srcs.filter((q) => !gone.has(q.x) && q.x.k === "p" && !isPart(q.x)).sort((a, b) => (a.x.s === b.x.s ? pIdx(a.x.s, a.x.c, a.x.v) - pIdx(b.x.s, b.x.c, b.x.v) : a.x.s < b.x.s ? -1 : 1));
-    const joined = [];
-    run.forEach((q, i) => {
-      const pr = run[i - 1], last = joined[joined.length - 1];
-      if (pr && pr.x.s === q.x.s && pIdx(q.x.s, q.x.c, q.x.v) - pIdx(pr.x.s, pr.x.c, pr.x.v) === 1) { last.he += q.he.slice(1); last.en += q.en.slice(1); }
-      else joined.push({ x: q.x, he: q.he, en: q.en });
-    });
-    // (nearly word for word — one word in five may differ — counts as the same words, in a quotation of four or more)
-    const nearly = (g, t) => {
-      const a = g.split(" "), b = t.trim().split(" "), need = Math.ceil(a.length * 0.8);
-      if (a.length < 4) return false;
-      for (let i = 0; i < b.length; i++) {
-        if (!a.includes(b[i])) continue;
-        const w = b.slice(i, i + a.length + 2);
-        let row = new Array(w.length + 1).fill(0);
-        for (const x of a) { const nx = [0]; for (let j = 1; j <= w.length; j++) nx[j] = x === w[j - 1] ? row[j - 1] + 1 : Math.max(row[j], nx[j - 1]); row = nx; }
-        if (row[w.length] >= need) return true;
-      }
-      return false;
-    };
-    // quoted words: inside a source on the sheet, or inside a longer quotation, not written again
-    const notes = out.filter((x) => x.k === "n").map((x) => {
-      const w = x.words.replace(/[\u2066-\u2069]/g, "").replace(/\s+/g, " ").trim().replace(/^["“”„]+|["“”„]+$/g, "").trim();
-      delete x.words;
-      const said = w.replace(/\([^()]*\)|\[[^\[\]]*\]/g, " ");       // (a reference written inside the quotation marks isn't quoted words)
-      return { x, w, key: srcBare(said), segs: said.split(/\.\.\.|…|וגו['׳]?|וכו['׳]?|וגומר/).map(srcBare).filter(Boolean) };
-    });
+    /* words quoted: the quotation marks, what was marked a quote, and the words beside a reference (red). One that is a
+       source — linked itself, or most of its words are in a source on the sheet — is that source, not a quotation too */
+    const live = srcs.filter((q) => !gone.has(q.x)), nq = qRanges(root, nodes, "nq");
+    let runs = qRanges(root, nodes, "qt").concat(qmarkRuns(text)); for (const [a, b] of nq) runs = rSub(rNorm(runs), a, b);
+    runs = rNorm(runs.concat((d.qs || []).map((x) => [x.a, x.b])));
+    const joinedRuns = [];                                    // (one quotation in several pieces — a bold word inside it — is one)
+    for (const [a, b] of runs) { const l = joinedRuns[joinedRuns.length - 1]; if (l && !/[^\s]/.test(text.slice(l[1], a)) && !/\n/.test(text.slice(l[1], a))) l[1] = b; else joinedRuns.push([a, b]); }
+    const count = (t) => bare(t).split(" ").filter(Boolean).length;
+    const notes = [];
+    for (const [a, b] of joinedRuns) {
+      const w = clean(text.slice(a, b)).replace(/^["“”„״]+|["“”„״]+$/g, "").trim();
+      const said = w.replace(/\([^()]*\)|\[[^\[\]]*\]/g, " "), key = srcBare(said); if (!key) continue;    // (a reference inside the quotation marks isn't quoted words)
+      const all = count(said);
+      // the words of it that are linked as a source
+      let on = 0; for (const x of src) if (x.a != null && x.k !== "d" && x.a < b && a < x.b) on += count(text.slice(Math.max(a, x.a), Math.min(b, x.b)).replace(/\([^()]*\)/g, " "));
+      if (on && all - on <= Math.max(3, all * 0.4)) continue;
+      const beside = src.some((x) => x.a != null && x.k !== "d" && Math.min(Math.abs(x.a - b), Math.abs(a - x.b)) <= 90 && !/\n\n/.test(text.slice(Math.min(b, x.b), Math.max(a, x.a))));
+      const red = (d.qs || []).some((x) => x.a < b && a < x.b);
+      const heb = (w.match(/[\u05d0-\u05ea]/g) || []).length >= (w.match(/[A-Za-z]/g) || []).length;
+      const segs = said.split(/\.\.\.|…|וגו['׳]?|וכו['׳]?|וגומר|etc\.?/).map((t) => bare(t).split(" ").filter(Boolean)).filter((t) => t.length);
+      const need = heb ? (red || beside ? 0.5 : 0.7) : all <= 4 ? 0.8 : red || beside ? 0.45 : 0.6;
+      // (English is compared by its telling words: translations differ in the small ones)
+      const tell = (l) => l.filter((w) => !EN_SMALL.has(w));
+      const got = (q) => {
+        const hay = heb ? q.he : q.tell || (q.tell = tell(q.en)); let t = 0, m = 0;
+        for (const g0 of segs) { const g = heb ? g0 : tell(g0); if (!g.length) continue; m += g.length; t += wShare(g, hay) * g.length; }
+        return m > (heb ? 0 : 1) || (m && all <= 2) ? t / m : 0;
+      };
+      const hosts = live.map((q) => [got(q), q]).sort((x, y) => y[0] - x[0]);
+      if (hosts.length && hosts[0][0] >= (all <= 2 ? 1 : need)) { if (a < hosts[0][1].x._at) { hosts[0][1].x._at = a; } continue; }
+      notes.push({ key, all, words: key.split(" "), x: { k: "n", q: key, dq: w.slice(0, 160), html: `<p dir="${lineDir(w)}"><span class="qt">${esc(w)}</span></p>`, _at: a } });
+    }
+    // (the same words quoted twice, or inside a longer quotation: once)
     notes.forEach((o, n) => {
-      if (!o.key) { gone.add(o.x); return; }
-      const inside = (t) => o.segs.length && o.segs.every((g) => t.includes(` ${g} `) || nearly(g, t));
-      const host = srcs.concat(joined).find((q) => !gone.has(q.x) && (inside(q.he) || inside(q.en)))
-        || notes.find((q, m) => q !== o && !gone.has(q.x) && inside(` ${q.key} `) && (q.key.length > o.key.length || m < n));
-      if (host) { into(o.x, host.x); return; }
-      o.x.q = o.key; o.x.html = `<p dir="${lineDir(o.w)}"><span class="qt">${esc(o.w)}</span></p>`;
+      const host = notes.find((q, m) => q !== o && !gone.has(q.x) && (q.all > o.all || (q.all === o.all && m < n)) && wShare(o.words, q.words) >= (o.all <= 3 ? 1 : 0.8));
+      if (host) into(o.x, host.x);
     });
-    return out.filter((x) => !gone.has(x)).sort((a, b) => (a._at === b._at ? 0 : a._at - b._at)).map((x) => { delete x._at; return x; });
+    return out.concat(notes.map((o) => o.x)).filter((x) => !gone.has(x)).map((x, i) => [x, i]).sort((p, q) => (p[0]._at === q[0]._at ? p[1] - q[1] : p[0]._at - q[0]._at)).map(([x]) => { delete x._at; return x; });
   }
+  /* made again from the dvar Torah: its sources as they are in it now, with what you put on the sheet yourself — headings,
+     your notes, your own sources, your wording for a pasuk or a comment — kept where it was */
+  async function srcRemake(sh, d0, keepOld = true) {
+    const items = await dvSourceItems(d0), old = sh.items || [];
+    if (!items.length) { sh.sv = 3; saveSheets(sh); return false; }
+    const t = { items: [], from: sh.from }; addSrcItems(t, items);
+    const now = t.items, over = (x, y) => x.k === "p" && y.k === "p" && x.s === y.s && !isPart(x) && !isPart(y) && (([a, b], [c, e]) => a <= e && c <= b)(pSpan(x), pSpan(y));
+    const twin = (x) => now.find((y) => offKey(y) === offKey(x)) || now.find((y) => over(x, y));
+    let at = -1;
+    for (const x of old) {
+      const y = twin(x);
+      if (y) { if (x.ov) y.ov = Object.assign({}, y.ov, x.ov); at = now.indexOf(y); continue; }
+      if (x.k === "h" || x.k === "dt" || x.k === "o" || (x.k === "n" && !x.q)) now.splice(++at, 0, x);
+    }
+    const strip = (l) => JSON.stringify(l.map((x) => Object.assign({}, x, { dq: undefined, id: undefined })));
+    if (strip(now) !== strip(old) && keepOld) sh.was = old;
+    sh.items = now; sh.sv = 3; delete sh.off; sh.u = Date.now(); if (!keepOld) sh.t = sh.u; saveSheets(sh);
+    return true;
+  }
+  /* "View in the dvar Torah" (the owner, 29 Dec 2026: "Add a view in dvar Torah button for each source, with a back
+     button"): the dvar Torah at the very words the source or the quotation comes from, lit up; ← Back returns to the sheet */
+  function wordsRange(root, words) {
+    const at = []; let t = "", n; const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    while ((n = w.nextNode())) for (let i = 0; i < n.data.length; i++) { if (/[\u2066-\u2069\u200e\u200f\u00ad]/.test(n.data[i])) continue; t += n.data[i]; at.push([n, i]); }
+    const ws = (words || "").replace(/[\u2066-\u2069\u200e\u200f\u00ad]/g, "").split(/\s+/).filter(Boolean);
+    for (const k of [ws.length, 6, 4, 3, 2]) {
+      if (!k || k > ws.length) continue;
+      const m = new RegExp(ws.slice(0, k).map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("\\s*")).exec(t); if (!m) continue;
+      const r = document.createRange(), [a, ai] = at[m.index], [b, bi] = at[m.index + m[0].length - 1];
+      r.setStart(a, ai); r.setEnd(b, bi + 1); return r;
+    }
+    return null;
+  }
+  let DVAT_T = 0;
+  async function viewInDvar(id, item) {
+    const d = divrei.find((x) => x.id === id); closeDvarPopup();
+    if (!d) { toast("That dvar Torah isn’t here any more"); return; }
+    let words = item.dq || (item.k === "n" ? htmlToText(item.html || "") : "");
+    if (!words) {
+      const all = await dvSourceItems(d).catch(() => []), y = all.find((z) => offKey(z) === offKey(item)) || (item.k === "p" && all.find((z) => z.k === "p" && z.s === item.s && !isPart(z) && (([a, b], [c, e]) => a <= e && c <= b)(pSpan(z), pSpan(item))));
+      words = (y && y.dq) || item.part || "";
+    }
+    noteBack(); if (backTop()) backTop().ref = true;
+    location.hash = `#dvar-${id}`;
+    for (let n = 0; n < 60; n++) {
+      await sleep(80);
+      const body = current && current.view === "dvar" && current.id === id && $("#app .dvar-view .dvar-body"); if (!body) continue;
+      const put = () => { const b = $("#app .dvar-view .dvar-body"), r = b && words && wordsRange(b, words); if (!r) return false; window.scrollTo(0, Math.max(0, r.getBoundingClientRect().top + scrollY - innerHeight * 0.34)); if (window.CSS && CSS.highlights) CSS.highlights.set("dvat", new Highlight(r)); return true; };
+      if (!put()) toast("Not found in it now — the dvar Torah has changed");
+      else { setTimeout(put, 160); setTimeout(put, 420); clearTimeout(DVAT_T); DVAT_T = setTimeout(() => { if (window.CSS && CSS.highlights) CSS.highlights.delete("dvat"); }, 9000); }
+      return;
+    }
+  }
+  // (what you took off a source sheet stays off when new sources are added to it)
+  const offKey = (x) => (x.k === "n" ? `n:${x.q || srcBare(htmlToText(x.html || ""))}` : itemKey(x));
+  function srcOff(sh, x) { if (sh.from && x) sh.off = [...new Set([...(sh.off || []), offKey(x)])]; }
   // (put on a sheet: how many were new — a quotation once, however often it is asked for)
   function addSrcItems(sh, items) {
     let n = 0;
-    for (const x of items) { if (x.k === "n" && (sh.items || []).some((y) => y.k === "n" && (y.q === x.q || (y.html && srcBare(htmlToText(y.html)) === x.q)))) continue; if (sheetAdd(sh, x) !== "there") n++; }
+    for (const x of items) { if ((sh.off || []).includes(offKey(x))) continue; if (x.k === "n" && (sh.items || []).some((y) => y.k === "n" && (y.q === x.q || (y.html && srcBare(htmlToText(y.html)) === x.q)))) continue; if (sheetAdd(sh, x) !== "there") n++; }
     return n;
   }
   // (under the title, on the dvar Torah and on its source sheet: the dvar Torah, its versions, its source sheet)
@@ -2819,7 +2938,7 @@
       const items = await dvSourceItems(d);
       if (!items.length) { toast("No sources or quoted words in it yet — link, tag or quote some first"); return false; }
       if ((sh = srcSheetOf(d0.id))) { goNow(`#sheet-${sh.id}`); return true; }
-      const now = Date.now(); sh = { id: newId(), sv: 2, from: d0.id, title: `${dvTitle(d0)} — מקורות`, items: [], t: now, u: now };
+      const now = Date.now(); sh = { id: newId(), sv: 3, from: d0.id, title: `${dvTitle(d0)} — מקורות`, items: [], t: now, u: now };
       addSrcItems(sh, items);
       sheets.push(sh); saveSheets(); toast("Source sheet made");
     }
@@ -3069,14 +3188,11 @@
     app.innerHTML = `<div class="saved-page">${savedTabs("dt")}${dtSub("sh")}<div class="loading" style="padding:30px 0">טוען…</div></div>`;
     await sheetLoad(sh.items || []);
     if (current.view !== "sheet" || (r.auto ? current.auto !== r.auto || current.key !== r.key : current.id !== r.id)) return;
-    // (a source sheet never edited is made again from its dvar Torah when the way of making them is mended)
-    if (sh.from && sh.sv !== 2 && sh.u === sh.t) {
+    // (a source sheet made before the way of making them was mended is made again from its dvar Torah — what you put on
+    //  it yourself kept, and the one before can be put back)
+    if (sh.from && sh.id && sh.sv !== 3) {
       const d0 = divrei.find((x) => x.id === sh.from);
-      if (d0) {
-        const items = await dvSourceItems(d0);
-        if (items.length) { sh.items = []; addSrcItems(sh, items); sh.sv = 2; sh.t = sh.u = Date.now(); saveSheets(sh); await sheetLoad(sh.items); }
-        if (current.view !== "sheet" || current.id !== r.id) return;
-      }
+      if (d0) { try { await srcRemake(sh, d0, sh.u !== sh.t); await sheetLoad(sh.items || []); } catch (e) { console.error(e); } if (current.view !== "sheet" || current.id !== r.id) return; }
     }
     if (sh.id && SHEET_EDIT === sh.id) {
       sheetEdit(sh, gen);
@@ -3098,11 +3214,12 @@
             <span class="dvar-tools"><button type="button" class="sh-edit">Edit</button>${hasP && !sh.from ? `<button type="button" class="sh-ourp${OURP_NOW ? " on" : ""}" aria-haspopup="menu" title="Write “our Parsha” for this sheet’s parsha, in its divrei Torah — here only">${OURP_NOW ? "✓ " : ""}Our parsha</button>` : ""}<button type="button" class="sh-export" aria-haspopup="menu">Export ▾</button>${edited ? `<button type="button" class="sh-reset" title="Throw away your changes: the sheet made by itself again">Undo my edits</button>` : pure ? "" : `<button type="button" class="sh-del">Delete</button>`}</span></div>
           <header class="sh-head"><h1 dir="auto">${esc(sh.title)}</h1>${sh.he ? `<div class="sh-he-t">${esc(sh.he)}</div>` : ""}
           ${sh.sub ? `<div class="sh-subt" dir="auto">${esc(sh.sub)}</div>` : ""}</header>
-          ${dFrom ? `<div class="dvar-vers sh-from">${dvVersHTML(dFrom, "__sheet")}<label class="sh-enl"><input type="checkbox" class="sh-enck"${sh.noEn ? "" : " checked"}> English <span class="he">אנגלית</span></label><button type="button" class="sh-resrc" title="Add any sources the dvar Torah has that aren’t here — nothing is taken off">↻ Add new sources</button></div>` : ""}
+          ${dFrom ? `<div class="dvar-vers sh-from">${dvVersHTML(dFrom, "__sheet")}<label class="sh-enl"><input type="checkbox" class="sh-enck"${sh.noEn ? "" : " checked"}> English <span class="he">אנגלית</span></label><button type="button" class="sh-resrc" title="Add any sources the dvar Torah has that aren’t here — nothing is taken off">＋ Add new sources</button><button type="button" class="sh-resrc sh-again" title="Its sources taken from the dvar Torah again, as it is now — what you wrote on the sheet yourself is kept">↻ Make again</button></div>${sh.was ? `<p class="sh-autonote sh-wasn">Made again from the dvar Torah: only what is in it. <button type="button" class="sh-was">↺ Put the old one back</button> <button type="button" class="sh-wasx" aria-label="Dismiss">✕</button></p>` : ""}` : ""}
           ${pure ? `<p class="sh-autonote">Made by itself from your divrei Torah’s tags — every one that belongs. Edit it and your version takes its place here.</p>` : edited ? `<p class="sh-autonote">Your edited version of the automatic sheet.</p>` : ""}
           ${more.length ? `<div class="sh-more"><span>${more.length} more ${more.length === 1 ? "dvar" : "divrei"} Torah ${more.length === 1 ? "belongs" : "belong"} here: ${more.slice(0, 3).map((x) => { const d = divrei.find((y) => y.id === x.id); return d ? `“${esc(dvTitle(d))}”` : ""; }).filter(Boolean).join(", ")}${more.length > 3 ? "…" : ""}</span><button type="button" class="sh-addmore">＋ Add ${more.length === 1 ? "it" : "them"}</button></div>` : ""}
           ${(sh.items || []).length ? (sh.items || []).map((x, k) => sheetItemHTML(x, k, sh.noEn)).join("") : `<p class="empty">${pure ? "Nothing here yet." : "Nothing on it yet — tap Edit to add divrei Torah, pesukim, headings and notes; or ＋ beside a dvar Torah, a favourite, or in copy mode."}</p>`}
         </article></div>`;
+    if (dFrom) $$(".sheet .sh-src[data-i], .sheet .sh-note[data-i]", app).forEach((sec) => { const x = (sh.items || [])[+sec.dataset.i]; if (x && (x.k !== "n" || x.q)) sec.insertAdjacentHTML("beforeend", `<button type="button" class="sh-todt no-copy">View in the dvar Torah <span class="he">בדבר התורה</span></button>`); });
     $$(".sh-dt", app).forEach((sec) => { const d = divrei.find((x) => x.id === sec.dataset.id); if (d) wireDvarSources(sec, d); });
     /* a dvar Torah on the sheet: tap its words and you're editing it, the cursor where you tapped — the dvar Torah
        itself, or (the box under its title unticked) this sheet's own version of it */
@@ -3147,16 +3264,17 @@
       let col = e.target.closest(".sh-src .sh-he, .sh-src .sh-en"), tools = null;
       if (sh.from) {
         const sec = e.target.closest(".sh-src[data-i], .sh-note[data-i]");
+        if (sec && e.target.closest(".sh-todt")) { const x = (sh.items || [])[+sec.dataset.i]; if (x) viewInDvar(sh.from, x); return; }
         if (!sec || e.target.closest("a, button") || document.body.classList.contains("copy-mode")) return;
         const sl = getSelection(); if (sl && !sl.isCollapsed && sec.contains(sl.anchorNode)) return;
         const n = +sec.dataset.i, item = (sh.items || [])[n]; if (!item) return;
         tools = [
-          item.k === "n" ? { label: "View in the dvar Torah", run: () => viewQuote(sh.from, htmlToText(item.html || "")) }
-            : item.k !== "o" ? { label: "View in the sefer", run: () => goPlace(item) } : null,
+          dFrom && (item.k !== "n" || item.q) ? { label: "View in the dvar Torah", run: () => viewInDvar(sh.from, item) } : null,
+          item.k !== "o" && item.k !== "n" ? { label: "View in the sefer", run: () => goPlace(item) } : null,
           { label: "Edit on the sheet", run: () => { closeDvarPopup(); SHEET_EDIT = sh.id; SHEET_AT = n; renderSheetPage(r); } },
           { label: "Remove", confirm: "Tap again to remove", run: () => {
             closeDvarPopup(); const k = sh.items.indexOf(item); if (k < 0) return;
-            sh.items.splice(k, 1); sh.u = Date.now(); saveSheets(sh); toast("Taken off the sheet");
+            srcOff(sh, item); sh.items.splice(k, 1); sh.u = Date.now(); saveSheets(sh); toast("Taken off the sheet");
             const y = window.scrollY; Promise.resolve(renderSheetPage(r)).then(() => window.scrollTo(0, y));
           } },
         ].filter(Boolean);
@@ -3214,6 +3332,15 @@
         if (!n) { toast("Nothing new — every source is here"); return; }
         sh.u = Date.now(); saveSheets(sh); toast("Added"); renderSheetPage(r);
       });
+      $(".sh-again", app).addEventListener("click", async (e) => {
+        if (!confirmInline(e.currentTarget, "Make it again? Tap again")) return;
+        if (!(await srcRemake(sh, dFrom))) { toast("No sources or quoted words in it"); return; }
+        toast("Made again from the dvar Torah"); renderSheetPage(r);
+      });
+      if (sh.was) {
+        $(".sh-was", app).addEventListener("click", () => { sh.items = sh.was; delete sh.was; sh.u = Date.now(); saveSheets(sh); renderSheetPage(r); });
+        $(".sh-wasx", app).addEventListener("click", () => { delete sh.was; saveSheets(sh); $(".sh-wasn", app).remove(); });
+      }
     }
     const ob = $(".sh-ourp", app);
     if (ob) ob.addEventListener("click", () => {
@@ -3381,7 +3508,7 @@
       const a = e.target.closest("[data-act]");
       if (a) {
         const i = +a.closest(".she-it").dataset.i, act = a.dataset.act;
-        if (act === "del") { const [x] = sh.items.splice(i, 1); if (sh.auto && x && x.k === "dt") sh.skip = [...new Set([...(sh.skip || []), x.id])]; }
+        if (act === "del") { const [x] = sh.items.splice(i, 1); if (sh.auto && x && x.k === "dt") sh.skip = [...new Set([...(sh.skip || []), x.id])]; srcOff(sh, x); }
         else { const j = act === "up" ? i - 1 : i + 1; if (j < 0 || j >= sh.items.length) return; [sh.items[i], sh.items[j]] = [sh.items[j], sh.items[i]]; }
         save(); draw(); const it = $(`.she-it[data-i="${act === "up" ? i - 1 : act === "down" ? i + 1 : Math.min(i, sh.items.length - 1)}"]`, app); if (it) it.scrollIntoView({ block: "nearest" }); return;
       }
@@ -4876,7 +5003,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       toast("Version deleted"); goNow(`#dvar-${id}`);
     }); }
     // one saved before sources were linked whole (and meforshim only by their own words): look again, once
-    if (!V && (d.fv || 0) < 7) refindSources(d).then((ok) => { if (ok && current.view === "dvar" && current.id === id) renderDvarPage(id); });
+    if (!V && (d.fv || 0) < 8) refindSources(d).then((ok) => { if (ok && current.view === "dvar" && current.id === id) renderDvarPage(id); });
     $(".dvar-sheet", app).addEventListener("click", (e) => sheetMenu(e.currentTarget, [{ k: "dt", id }]));
     // (the export of a sheet — and a copy — for it alone; the owner, 16 Dec 2026)
     $(".dvar-exp", app).addEventListener("click", (e) => exportMenu(e.currentTarget, dvSheetOf(d)));
@@ -4917,7 +5044,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
   async function refindSources(d) {
     try {
       const r = await findSources(d.text || "", { s: (d.on || {}).s || null, ps: dvPtags(d.on), keep: (d.src || []).filter((x) => x.m).map((x) => Object.assign({}, x, { q: (d.text || "").slice(x.a, x.b) })), rejected: new Set(d.rej || []) });
-      d.src = r.src.map((x) => { const o = Object.assign({}, x); delete o.q; return o; }); d.qs = (r.quotes || []).map((x) => ({ a: x.a, b: x.b })); d.fv = 7; saveDivrei(); return true;
+      d.src = r.src.map((x) => { const o = Object.assign({}, x); delete o.q; return o; }); d.qs = (r.quotes || []).map((x) => ({ a: x.a, b: x.b })); d.fv = 8; saveDivrei(); return true;
     } catch (e) { return false; }
   }
   /* a destructive button asks once more on itself instead of a dialog */
@@ -7451,7 +7578,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       const onv = { s: sef.value || "", ps: ptags.slice(), bk: bkTags(), c: numOf(perekEl.value), v: numOf(pasukEl.value), th: ths.slice(), chag: chags.slice(), mef: mefs.slice(), sf: sfs.map((x) => (x.at ? { id: x.id, at: x.at } : { id: x.id })), at: ats.slice(), intro: introEl.checked };
       Object.keys(onv).forEach((k) => { if (!onv[k] || (Array.isArray(onv[k]) && !onv[k].length)) delete onv[k]; });
       const qs2 = remapSrc(live.text, text, qspans).map((x) => ({ a: x.a, b: x.b }));
-      return { title: titleEl.value.trim(), rabbis: rabbis.slice(), on: onv, html, text, src: s2, qs: qs2, rej: [...rejected], fv: 7, hq: 1, tl: tlog.slice(-400) };
+      return { title: titleEl.value.trim(), rabbis: rabbis.slice(), on: onv, html, text, src: s2, qs: qs2, rej: [...rejected], fv: 8, hq: 1, tl: tlog.slice(-400) };
     };
     const sigOf = (r) => JSON.stringify([r.title, r.rabbis, r.on, r.html]);
     const hhmm = (t) => new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
@@ -7967,16 +8094,6 @@ ${d.text.slice(0, 16000)}`;
     const h = chapterHash(x.s, x.c || 1, x.k === "i" ? null : x.v || null);
     if (location.hash === h) route(); else location.hash = h;
   }
-  // (the dvar Torah, at the words quoted)
-  async function viewQuote(id, words) {
-    closeDvarPopup(); noteBack(); if (backTop()) backTop().ref = true; location.hash = `#dvar-${id}`;
-    const want = srcBare(words).split(" ").slice(0, 4).join(" ");
-    for (let n = 0; n < 30; n++) {
-      await sleep(150);
-      const el = current && current.view === "dvar" && $$("#app .dvar-body .qt, #app .dvar-body .dt-qt, #app .dvar-body .dt-src").find((q) => srcBare(q.textContent).includes(want));
-      if (el) { el.scrollIntoView({ block: "center" }); el.classList.add("flash"); return; }
-    }
-  }
   /* references in brackets inside pesukim and meforshim — the same ones a dvar Torah would link — take you there
      (the owner, 28 Dec 2026). Marked without touching the text (a highlight), so copying and editing are as before */
   const BREF_SEL = "#app .v-he, #app .v-en, #app .rrow, .pg-pasuk, .pg-c, .pg-para, .sp-he, .sp-en, .cmp-he, .cmp-en, #app .sh-he, #app .sh-en";
@@ -7996,7 +8113,7 @@ ${d.text.slice(0, 16000)}`;
         if (/[(\[][^()\[\]]{1,70}[)\]]/.test(text)) {
           const holder = el.closest("[data-s]"), s = (holder && holder.dataset.s) || (PG && PG.slug) || (current && current.slug) || null;
           for (const f of await findSources(text, { refsOnly: true, s })) {
-            if (!f.br) continue;
+            if (!f.br && !f.bare) continue;
             const r = document.createRange(); let started = false;
             for (const { n: t, a } of list) { const e = a + t.data.length; if (!started && f.a < e) { r.setStart(t, Math.max(0, f.a - a)); started = true; } if (started && f.b <= e) { r.setEnd(t, f.b - a); links.push({ range: r, x: f }); break; } }
           }
@@ -9240,10 +9357,11 @@ ${d.text.slice(0, 16000)}`;
         const pi = pIntro.get(`${ci + 1}:${v}`); if (pi) items.push(pi);
         items.push({ type: "pasuk", c: ci + 1, v });
         const p = ends.get(`${ci + 1}:${v}`);
-        if (p) haftRanges(p).forEach(([s, c1, v1, c2, v2], k) => {
+        if (p) haftRanges(p).forEach(([s, c1, v1, c2, v2, who], k, segs) => {
+          const mark = haftMark(segs, k);
           for (let c = c1; c <= c2; c++) {
             const from = c === c1 ? v1 : 1, to = c === c2 ? v2 : book(s).verses[c - 1];
-            for (let vv = from; vv <= to; vv++) items.push({ type: "haft", pid: p.id, k, s, c, v: vv, first: k === 0 && c === c1 && vv === from });
+            for (let vv = from; vv <= to; vv++) items.push({ type: "haft", pid: p.id, k, s, c, v: vv, first: k === 0 && c === c1 && vv === from, who: who || "", mark: c === c1 && vv === from ? mark : null });
           }
         });
       }
@@ -9252,15 +9370,13 @@ ${d.text.slice(0, 16000)}`;
   }
   function haftHeadHTML(p, it) {
     const opts = haftOptions(p), choice = haftChoice(p), opt = opts.find((o) => o.id === choice) || opts[0];
-    const ranges = haftRanges(p);
-    const links = ranges.map((rg) => `<a href="${chapterHash(rg[0], rg[1], rg[2])}" title="Open in ${esc(book(rg[0]).en)}"><span class="he">${esc(rangeHe(rg))}</span> ↗</a>`).join(`<span class="plus">+</span>`);
     const chips = opts.length > 1 ? `<div class="haft-opts" role="group">${opts.map((o) =>
       `<button type="button" class="haft-opt ${o.id === choice ? "on" : ""}" data-opt="${o.id}" data-pid="${p.id}"><span class="he">${esc(o.he)}</span></button>`).join("")}</div>` : "";
     return `<div class="pg-haft-head">
         <div class="haft-title"><span class="he">הפטרת ${esc(p.he)}${opt.id !== "reg" ? ` · ${esc(opt.he)}` : ""}</span></div>
         ${it.first ? chips : ""}
-        <div class="haft-src">${links}</div>
-      </div>`;
+        ${haftSrcHTML(opt, true)}
+      </div>${haftMarkHTML(it.mark, true)}`;
   }
 
   /* Each page, like a page of Mikraot Gedolot: the pasuk set at the top, the meforshim flowing beneath it in columns.
@@ -9289,7 +9405,7 @@ ${d.text.slice(0, 16000)}`;
         return { top: haftHeadHTML(p, it), body: `<div class="loading" style="padding:30px 0;font-size:1rem">טוען…</div>` };
       }
       const hk = `${it.s}:${it.c}:${it.v}`, hseder = settings.sedarim && SEDER.has(hk) ? ` <small>· סדר ${esc(SEDER.get(hk))}</small>` : "";
-      const top = haftHeadHTML(p, it) + `<div class="pg-head"><span class="he"><a href="${chapterHash(it.s, it.c, it.v)}" title="Open in ${esc(hb.en)}">${esc(hb.he)} ${plainGem(it.c)}:${plainGem(it.v)}</a>${hseder}</span>${pgTools(it.s, it.c, it.v)}</div>
+      const top = haftHeadHTML(p, it) + `<div class="pg-head"><span class="he"><a href="${chapterHash(it.s, it.c, it.v)}" title="Open in ${esc(hb.en)}">${esc(hb.he)} ${plainGem(it.c)}:${plainGem(it.v)}</a>${hseder}${it.who ? ` <small class="haft-whos ${it.who}">${it.who === "s" ? "לספרדים" : "לאשכנזים"}</small>` : ""}</span>${pgTools(it.s, it.c, it.v)}</div>
         <div class="pg-pasuk cu${picks.has(pickKey(it.s, it.c, it.v)) ? " picked" : ""}" data-kind="verse" data-s="${it.s}" data-c="${it.c}" data-v="${it.v}"><div class="cu-he">${markMine(`p:${it.s}:${it.c}:${it.v}`, pasukHeMine(it.s, it.c, it.v) || pasukPlainHTML(text.he[it.c - 1][it.v - 1]), true)}</div></div>`;
       return { top, body: commentaryBody(it.s, it.c, it.v) };
     }
@@ -10749,6 +10865,13 @@ ${d.text.slice(0, 16000)}`;
       if (cc) { copyUnit(cc.closest(".cu")); return; }
       const cf = e.target.closest(".pg-cfav");
       if (cf) { const d = cf.closest(".pg-c").dataset; toggleCommFav(d.cid, d.s, +d.c, +d.v, +d.i); return; }
+      const hc = e.target.closest(".haft-cust");
+      if (hc) {                                                        // the Ashkenazi haftarah or the Sephardi
+        const it = PG.items[PG.idx], pid = it && it.pid;
+        settings.haftCustom = hc.dataset.cust; saveSettings(); buildPagerItems();
+        pagerShow(Math.max(0, PG.items.findIndex((x) => x.type === "haft" && x.pid === pid)), 0);
+        return;
+      }
       const ho = e.target.closest(".haft-opt");
       if (ho) {
         const pid = ho.dataset.pid;
@@ -11394,8 +11517,65 @@ ${d.text.slice(0, 16000)}`;
   const haftChoice = (p) => (readerState && readerState.haftChoice && readerState.haftChoice[p.id]) || "reg";
   function haftRanges(p, optId) {
     const o = haftOptions(p).find((x) => x.id === (optId || haftChoice(p))) || haftOptions(p)[0];
-    return (settings.haftCustom === "s" && o.s) || o.a || [];
+    if (!settings.sephHaft || !o.s) return o.a || [];
+    const rel = haftRel(o);
+    return rel.kind === "diff" ? (settings.haftCustom === "s" ? o.s : o.a) : rel.segs;
   }
+  /* Sephardi haftarot (the owner, 29 Dec 2026: "add all Sefardi Haftarahs (which will only be visible if a toggle is on)
+     clearly marking where it is extended if it is just an extension of the ashkenazi version"). Where the two customs
+     share pesukim they are shown as one, as in a printed chumash, each stretch only one of them reads marked — a range's
+     sixth place: "s", "a" or "" for both; where they share none there are two haftarot, chosen at the top. */
+  const HAFT_REL = new WeakMap();
+  function haftRel(o) {
+    if (HAFT_REL.has(o.s)) return HAFT_REL.get(o.s);
+    const list = (rs) => rs.flatMap(([b, c1, v1, c2, v2]) => { const x = pIdx(b, c1, v1), y = pIdx(b, c2, v2); return Array.from({ length: y - x + 1 }, (_, i) => `${b}:${x + i}`); });
+    const A = list(o.a), S = list(o.s), inA = new Set(A), inS = new Set(S), seq = []; let i = 0, j = 0;
+    const rel = { kind: "diff", segs: [] };
+    if (A.some((x) => inS.has(x))) {
+      while (i < A.length || j < S.length) {
+        if (i < A.length && A[i] === S[j]) { seq.push([A[i], ""]); i++; j++; continue; }
+        const i0 = i, j0 = j;
+        while (i < A.length && !inS.has(A[i])) seq.push([A[i++], "a"]);
+        while (j < S.length && !inA.has(S[j])) seq.push([S[j++], "s"]);
+        if (i === i0 && j === j0) { if (i < A.length) seq.push([A[i++], ""]); else j++; }       // (never: the shared pesukim come in one order)
+      }
+      for (const [k, who] of seq) {
+        const [b, n] = k.split(":"), at = pAt(b, +n), l = rel.segs[rel.segs.length - 1];
+        if (l && l[0] === b && l[5] === who && pIdx(b, l[3], l[4]) + 1 === +n) { l[3] = at.c; l[4] = at.v; } else rel.segs.push([b, at.c, at.v, at.c, at.v, who]);
+      }
+      const a = rel.segs.some((x) => x[5] === "a"), z = rel.segs.some((x) => x[5] === "s");
+      rel.kind = z && !a ? "ext" : a && !z ? "short" : "part";
+    }
+    HAFT_REL.set(o.s, rel); return rel;
+  }
+  // what is written above a stretch, where the two customs part or meet → [Hebrew, English]
+  function haftMark(segs, k) {
+    const who = segs[k][5], prev = k ? segs[k - 1][5] : null; if (who === undefined || who === prev) return null;
+    const before = segs.slice(0, k).some((x) => !x[5]), after = segs.slice(k + 1).some((x) => !x[5]);
+    if (who === "s") return !before ? ["ספרדים מתחילים כאן", "Sephardim begin here"] : prev === "a" && !after ? ["ספרדים מסיימים", "Sephardim end with this"] : ["ספרדים מוסיפים", "Sephardim add this"];
+    if (who === "a") return !before ? ["אשכנזים מתחילים כאן", "Ashkenazim begin here"] : after ? ["אשכנזים מוסיפים", "Ashkenazim add this"] : segs.slice(k + 1).some((x) => x[5] === "s") ? ["אשכנזים מסיימים", "Ashkenazim end with this"] : ["כאן מסיימים הספרדים — אשכנזים ממשיכים", "Sephardim end here — Ashkenazim go on"];
+    if (prev === null) return null;
+    return before ? ["אלו ואלו ממשיכים כאן", "Both go on here"] : prev === "s" ? ["אשכנזים מתחילים כאן", "Ashkenazim begin here"] : ["ספרדים מתחילים כאן", "Sephardim begin here"];
+  }
+  const haftJoin = (rs, f) => rs.map(f).join(" + ");
+  // under the haftarah's name: its places, and how the Sephardi one stands to it (`he`: Pages, all in Hebrew)
+  function haftSrcHTML(o, he) {
+    const link = (rg) => `<a href="${chapterHash(rg[0], rg[1], rg[2])}" title="Open in ${esc(book(rg[0]).en)}">${he ? "" : `<span>${esc(rangeEn(rg))}</span> · `}<span class="he">${esc(rangeHe(rg))}</span> ↗</a>`;
+    const row = (rs) => rs.map(link).join(`<span class="plus">+</span>`), on = settings.sephHaft, rel = on && o.s ? haftRel(o) : null;
+    if (!rel) return `<div class="haft-src">${row(o.a || [])}</div>${on ? `<p class="haft-cusn"><span class="he">אותה הפטרה לספרדים</span>${he ? "" : ` · Sephardim read the same`}</p>` : ""}`;
+    if (rel.kind === "diff") {
+      const s = settings.haftCustom === "s";
+      return `<div class="haft-custs" role="group" aria-label="Custom">${[["a", "אשכנזים", "Ashkenazi"], ["s", "ספרדים", "Sephardi"]].map(([v, h, e]) => `<button type="button" class="haft-cust${(v === "s") === s ? " on" : ""}" data-cust="${v}" aria-pressed="${(v === "s") === s}"><span class="he">${h}</span>${he ? "" : `<small>${e}</small>`}</button>`).join("")}</div>
+        <div class="haft-src">${row(s ? o.s : o.a)}</div><p class="haft-cusn"><span class="he">${s ? "אשכנזים" : "ספרדים"}: ${esc(haftJoin(s ? o.a : o.s, rangeHe))}</span>${he ? "" : ` · ${s ? "Ashkenazim" : "Sephardim"} read another: ${esc(haftJoin(s ? o.a : o.s, rangeEn))}`}</p>`;
+    }
+    const add = rel.segs.filter((x) => x[5] === "s");
+    const note = rel.kind === "ext" ? [`ספרדים מוסיפים: ${haftJoin(add, rangeHe)}`, `Sephardim read it extended — they add ${haftJoin(add, rangeEn)}, marked below`]
+      : rel.kind === "short" ? ["ספרדים קוראים רק חלק ממנה, כמסומן", "Sephardim read only part of it — where they begin and end is marked below"]
+      : ["מנהג הספרדים שונה בסיום, כמסומן", "Sephardim end it differently, marked below"];
+    return `<div class="haft-src"><span class="haft-who"><span class="he">אשכנזים</span>${he ? "" : " Ashkenazim"}</span>${row(o.a)}</div><div class="haft-src"><span class="haft-who s"><span class="he">ספרדים</span>${he ? "" : " Sephardim"}</span>${row(o.s)}</div>
+      <p class="haft-cusn"><span class="he">${esc(note[0])}</span>${he ? "" : ` · ${esc(note[1])}`}</p>`;
+  }
+  const haftMarkHTML = (m, he) => (m ? `<div class="haft-mark"><span><span class="he">${esc(m[0])}</span>${he ? "" : ` · ${esc(m[1])}`}</span></div>` : "");
   const rangeEn = ([s, c1, v1, c2, v2]) => `${book(s).en} ${c1}:${v1}${c2 !== c1 ? `–${c2}:${v2}` : v2 !== v1 ? `–${v2}` : ""}`;
   const rangeHe = ([s, c1, v1, c2, v2]) => `${book(s).he} ${plainGem(c1)}:${plainGem(v1)}${c2 !== c1 ? `–${plainGem(c2)}:${plainGem(v2)}` : v2 !== v1 ? `–${plainGem(v2)}` : ""}`;
 
@@ -11411,7 +11591,7 @@ ${d.text.slice(0, 16000)}`;
     if (!p || !p.haft) return;
     const opts = haftOptions(p);
     const cur = opts.find((o) => o.id === haftChoice(p)) || opts[0];
-    for (const o of [cur, ...opts.filter((x) => x !== cur)]) for (const rg of (settings.haftCustom === "s" && o.s) || o.a || []) {
+    for (const o of [cur, ...opts.filter((x) => x !== cur)]) for (const rg of [...(o.a || []), ...(settings.sephHaft && o.s ? o.s : [])]) {
       if (!done.has(rg[0])) { done.add(rg[0]); loadPlace(rg[0]); }
     }
   }
@@ -11435,21 +11615,25 @@ ${d.text.slice(0, 16000)}`;
     const p = INDEX.parshiot.find((x) => x.id === el.dataset.p); if (!p) return Promise.resolve();
     const opts = haftOptions(p), choice = haftChoice(p), opt = opts.find((o) => o.id === choice) || opts[0];
     const ranges = haftRanges(p);
-    const sefard = settings.haftCustom === "s" && opt.s;
-    const links = ranges.map((rg) => `<a href="${chapterHash(rg[0], rg[1], rg[2])}" title="Open in ${esc(book(rg[0]).en)}"><span>${esc(rangeEn(rg))}</span> · <span class="he">${esc(rangeHe(rg))}</span> ↗</a>`).join(`<span class="plus">+</span>`);
+    const sefard = settings.sephHaft && settings.haftCustom === "s" && opt.s && haftRel(opt).kind === "diff";
     const chips = opts.length > 1 ? `<div class="haft-opts" role="group" aria-label="Which haftarah">${opts.map((o) =>
       `<button type="button" class="haft-opt ${o.id === choice ? "on" : ""}" data-opt="${o.id}" title="${esc(o.en)}"><span class="he">${esc(o.he)}</span><small>${esc(o.en)}</small></button>`).join("")}</div>` : "";
     const head = `<div class="haft-head">
         <div class="haft-title"><span class="en">Haftarah · ${esc(p.en)}${opt.id !== "reg" ? ` · ${esc(opt.en)}` : ""}${sefard ? " (Sephardi)" : ""}</span><span class="he">הפטרת ${esc(p.he)}${opt.id !== "reg" ? ` · ${esc(opt.he)}` : ""}</span></div>
         ${chips}
-        <div class="haft-src">${links}</div>
+        ${haftSrcHTML(opt)}
       </div>`;
-    const wire = () => $$(".haft-opt", el).forEach((b) => b.addEventListener("click", () => {
+    const wire = () => { $$(".haft-cust", el).forEach((b) => b.addEventListener("click", () => {
+      if (settings.haftCustom === b.dataset.cust) return;
+      settings.haftCustom = b.dataset.cust; saveSettings();
+      win.keep(() => { for (const x of $$(".reader .haftarah")) fillHaftarah(x, x.classList.contains("full")); });
+      if ($("#aliyahOverlay").hidden === false) renderAliyahMenu();
+    })); $$(".haft-opt", el).forEach((b) => b.addEventListener("click", () => {
       readerState.haftChoice = readerState.haftChoice || {};
       readerState.haftChoice[p.id] = b.dataset.opt;
       fillHaftarah(el, el.classList.contains("full"));
       renderAliyahMenu && $("#aliyahOverlay").hidden === false && renderAliyahMenu();
-    }));
+    })); };
     if (!expanded) {
       el.innerHTML = head + `<button type="button" class="haft-open">Show the haftarah ▾</button>`;
       wire();
@@ -11477,16 +11661,18 @@ ${d.text.slice(0, 16000)}`;
       for (const s of books) texts[s] = resolved.get(textUrl(s));
       if (books.some((s) => !texts[s])) { el.innerHTML = head + `<p class="empty">Couldn't load the haftarah.</p>`; wire(); return; }
       let rows = "";
-      ranges.forEach((rg) => {
-        const [s, c1, v1, c2, v2] = rg, bk = book(s);
+      let headed = "";
+      ranges.forEach((rg, k) => {
+        const [s, c1, v1, c2, v2, who] = rg, bk = book(s);
         for (let c = c1; c <= c2; c++) {
           // each perek (and each part of a haftarah from elsewhere) is headed by its sefer and perek
-          rows += `<div class="chapter-head haft-perek"><span>${esc(bk.he)} · פרק ${gematria(c)}</span><small>${esc(bk.en)} ${c}</small></div>`;
+          if (headed !== `${s}:${c}` || (who === undefined && c === c1)) { headed = `${s}:${c}`; rows += `<div class="chapter-head haft-perek"><span>${esc(bk.he)} · פרק ${gematria(c)}</span><small>${esc(bk.en)} ${c}</small></div>`; }
+          if (c === c1) rows += haftMarkHTML(haftMark(ranges, k));
           const from = c === c1 ? v1 : 1, to = c === c2 ? v2 : bk.verses[c - 1];
           for (let v = from; v <= to; v++) {
             const sk = `${s}:${c}:${v}`;
             if (settings.sedarim && SEDER.has(sk)) { const l = SEDER.get(sk), star = l.endsWith("*") ? "*" : ""; rows += `<div class="seder-tag"><span class="en">Seder ${parseGematria(l.replace("*", ""))}${star} · ${esc(bk.en)}</span><span class="he">סדר ${esc(l)} · ${esc(bk.he)}</span></div>`; }
-            rows += verseRow(s, c, v, texts[s]);
+            const row = verseRow(s, c, v, texts[s]); rows += who ? row.replace('class="verse', `class="verse haft-only-${who}`) : row;
           }
         }
       });
@@ -11601,7 +11787,10 @@ ${d.text.slice(0, 16000)}`;
         const n = key ? book(at.s).verses[at.c - 1] : 0;
         sel.innerHTML = `<option value="" disabled>פסוק</option>` + Array.from({ length: n }, (_, i) => `<option value="${i + 1}">${plainGem(i + 1)}</option>`).join("");
       }
-      set(sel, $("#pasukSelV"), key ? String(at.v) : "", key ? plainGem(at.v) : "");
+      // (on a hakdama there's no pasuk: the owner, 29 Dec 2026, "it thinks its on a possuk")
+      const hak = !!(PG && PG.items[PG.idx] && PG.items[PG.idx].type === "intro");
+      $("#pasukSelWrap").classList.toggle("hak", hak);
+      set(sel, $("#pasukSelV"), key && !hak ? String(at.v) : "", hak ? "הקדמה" : key ? plainGem(at.v) : "");
     }
     if (!$("#sederSelWrap").hidden) {
       let cur = null;
@@ -11665,18 +11854,19 @@ ${d.text.slice(0, 16000)}`;
         <div class="col-head"><span class="en">Parashat ${esc(p.en)}${settings.weekday ? " · weekday" : ""}</span><span class="he">פרשת ${esc(p.he)}</span></div>
         ${aliyahStops(p).map((st) => `<button type="button" class="lrow al-item ${cur && cur.p === p && cur.kind === st.kind && cur.n === st.n ? "current" : ""}" data-p="${p.id}" data-kind="${st.kind}" data-n="${st.n}">
             <span class="en">${esc(st.en)} <small>${st.c}:${st.v}</small></span><span class="he">${esc(st.he)} <small>${plainGem(st.c)}:${plainGem(st.v)}</small></span></button>`).join("")}
-        ${settings.haftarah && p.haft ? (() => { const hr = haftRanges(p); const o = haftOptions(p).find((x) => x.id === haftChoice(p)); return `<button type="button" class="lrow al-item al-haft ${pos && pos.haft ? "current" : ""}" data-haft="${p.id}"><span class="en">Haftarah${o && o.id !== "reg" ? ` · ${esc(o.en)}` : ""} <small>${esc(hr.map(rangeEn).join(" + "))}</small></span><span class="he">הפטרה${o && o.id !== "reg" ? ` · ${esc(o.he)}` : ""}</span></button>`; })() : ""}
+        ${settings.haftarah && p.haft ? (() => { const o = haftOptions(p).find((x) => x.id === haftChoice(p)) || haftOptions(p)[0], hr = o.a || []; return `<button type="button" class="lrow al-item al-haft ${pos && pos.haft ? "current" : ""}" data-haft="${p.id}"><span class="en">Haftarah${o && o.id !== "reg" ? ` · ${esc(o.en)}` : ""} <small>${esc(hr.map(rangeEn).join(" + "))}${settings.sephHaft && o.s ? ` · Sephardim ${esc(o.s.map(rangeEn).join(" + "))}` : ""}</small></span><span class="he">הפטרה${o && o.id !== "reg" ? ` · ${esc(o.he)}` : ""}</span></button>`; })() : ""}
       </div>`).join("");
     $("#aliyahBody").innerHTML = `
       <div class="al-toggles">
         ${tog("weekday", "Weekday reading (Mon/Thu)")}
         ${tog("maftir", "Maftir")}
         ${tog("haftarah", "Haftarah")}
+        ${settings.haftarah ? tog("sephHaft", "Sephardi haftarot") : ""}
       </div>
       <div class="al-lists">${lists || `<p class="empty">Aliyot are only in the Torah.</p>`}</div>`;
     $$("#aliyahBody input[type=checkbox]").forEach((i) => i.addEventListener("change", () => {
       settings[i.dataset.key] = i.checked; saveSettings();
-      if (i.dataset.key === "haftarah") {
+      if (i.dataset.key === "haftarah" || i.dataset.key === "sephHaft") {
         if (PG) { const cur = PG.items[PG.idx]; buildPagerItems(); let k = PG.items.indexOf(cur); if (k < 0) k = PG.items.findIndex((it) => it.type === "pasuk" && cur && it.c === (cur.type === "haft" ? 0 : cur.c) && it.v === cur.v); pagerShow(Math.max(0, k), 0); renderAliyahMenu(); return; }
         rerenderKeepingPlace().then(renderAliyahMenu); return;
       }
@@ -13169,7 +13359,7 @@ ${d.text.slice(0, 16000)}`;
       const diff = Object.keys(Object.assign({}, before, settings)).filter((k) => k !== "view" && JSON.stringify(before[k]) !== JSON.stringify(settings[k]));
       applySettings();
       if (diff.length && (readerState || PG)) {
-        const heavy = diff.find((k) => ["pasukEn", "nikkud", "taamim", "petuchot", "sedarim", "haftarah", "haftCustom"].includes(k));   // (the page drawn again once)
+        const heavy = diff.find((k) => ["pasukEn", "nikkud", "taamim", "petuchot", "sedarim", "haftarah", "haftCustom", "sephHaft"].includes(k));   // (the page drawn again once)
         if (heavy) afterSettingChange(heavy, spot); else diff.forEach((k) => afterSettingChange(k, spot));
         return;
       }
@@ -13666,7 +13856,7 @@ ${d.text.slice(0, 16000)}`;
         ${tog("maftir", "Maftir")}
         ${tog("weekday", "Weekday reading (Mon/Thu)")}
         ${tog("haftarah", "Haftarah")}
-        ${settings.haftarah ? seg("haftCustom", [["a", "Ashkenazi"], ["s", "Sephardi"]]) : ""}`)}
+        ${settings.haftarah ? tog("sephHaft", "Sephardi haftarot") + `<p class="set-note">הפטרות הספרדים — shown wherever Sephardim read something else: another haftarah to choose at the top, or the same one with what they add or leave out marked.</p>` : ""}`)}
       ${sec("Copying", "העתקה", seg("copyFmt", [["both", "Hebrew + English"], ["he", "Hebrew only"]]) + `<p class="set-note">The Names of Hashem in what you print or export —</p>` + seg("sheimos", [["sub", "ה׳ · אלקים"], ["as", "As written"]]))}
       ${sec("Links in divrei Torah and sheets", "קישורים", `<p class="set-note">A pasuk or meforash linked in a dvar Torah or a sheet opens in a popup; from there it opens —</p>${seg("linkOpen", [["split", "Beside, first"], ["full", "Full screen"]])}`)}
       ${sec("Offline", "ללא חיבור", `<a class="set-link" href="#offline">Download sefarim for offline reading →</a>`)}`;
@@ -13955,7 +14145,7 @@ ${d.text.slice(0, 16000)}`;
       // Pages: only what the page shows is redrawn, and you stay on the same page and phrase
       if (key.startsWith("pg_")) refreshPagerComms(spot ? spot.pages : pagerSpot());
       else if (["nikkud", "taamim", "sedarim", "maftir", "weekday"].includes(key)) { pagerRefresh(spot ? spot.pages : pagerSpot(), false); updateAliyahBtn(readerState.lastPos); }
-      else if (key === "haftarah" || key === "haftCustom") pagerRefresh(spot ? spot.pages : pagerSpot(), true);
+      else if (key === "haftarah" || key === "haftCustom" || key === "sephHaft") pagerRefresh(spot ? spot.pages : pagerSpot(), true);
       else if (key === "rashiScript" && spot) restoreSpot(spot);       // a different font: same text, measured again
       return;                                                         // theme and the like: nothing on the page moves
     }
@@ -13967,7 +14157,7 @@ ${d.text.slice(0, 16000)}`;
       if (key === "rashiOpen" && !settings.rashiOpen) readerState.open.clear();
       renderReaderTools(); repaintComm(spot);
     }
-    else if (key === "haftarah" || key === "haftCustom") rerenderKeepingPlace();
+    else if (key === "haftarah" || key === "haftCustom" || key === "sephHaft") rerenderKeepingPlace();
     else if (key === "mfStrip" || (key.startsWith("pg_") && settings.mfStrip)) repaintComm(spot);   // the strip of meforshim under each pasuk
     else keep();                                                      // layout and font choices: same pasuk, same height on screen
   }
@@ -14589,8 +14779,9 @@ ${d.text.slice(0, 16000)}`;
     cS.dataset.c = String(at.c);
     const vk = `${at.s}:${at.c}`;
     if (vS.dataset.k !== vk) { vS.dataset.k = vk; vS.innerHTML = Array.from({ length: b.verses[at.c - 1] || 0 }, (_, i) => `<option value="${i + 1}">${plainGem(i + 1)}</option>`).join(""); }
-    if (vS.value !== String(at.v || 1)) vS.value = String(at.v || 1);
-    $("#paneSV").textContent = b.he; $("#paneCV").textContent = `פרק ${plainGem(at.c)}`; $("#paneVV").textContent = `פסוק ${plainGem(at.v || 1)}`;
+    const hak = !!(PG && PG.items[PG.idx] && PG.items[PG.idx].type === "intro");
+    if (hak) vS.value = ""; else if (vS.value !== String(at.v || 1)) vS.value = String(at.v || 1);
+    $("#paneSV").textContent = b.he; $("#paneCV").textContent = `פרק ${plainGem(at.c)}`; $("#paneVV").textContent = hak ? "הקדמה" : `פסוק ${plainGem(at.v || 1)}`;
     if (innerHeight >= 80) try { window.parent.__tanachSplit.at(chapterHash(at.s, at.c, at.v || null)); } catch {}
   }
   function paneBoot() {
