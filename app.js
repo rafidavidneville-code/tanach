@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "2cb046f65aab";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "81dd83df6132";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -119,7 +119,7 @@
   };
   const settings = Object.assign({}, DEFAULTS, store.get("settings", {}));
   if (settings.haftOn2 !== 1) { settings.haftarah = true; settings.haftOn2 = 1; store.set("settings", settings); }   // (once, Dec 2026: the haftarah is shown by default)
-  if (settings.sephHaft === undefined) settings.sephHaft = settings.haftCustom === "s";     // (Sephardi haftarot: a toggle, 29 Dec 2026)
+  if (settings.sephOn !== 1) { settings.sephHaft = true; settings.sephOn = 1; store.set("settings", settings); }     // (Sephardi haftarot: a toggle, and on, 29 Dec 2026 — "Add all sefardi Haftarot clearly labelling them")
   if (settings.inlineRashi) settings.rashiOpen = true;
   delete settings.inlineRashi; delete settings.panel; delete settings.scale;   // text size is now fixed to the standard
   let bookmarks = store.get("bookmarks", []);
@@ -296,6 +296,7 @@
       const [c, v] = p.al ? p.al.s[0] : [p.range[1], p.range[2]];
       MARKS.set(`${p.range[0]}:${c}:${v}`, { parsha: p, p });
     });
+    (INDEX.moadim || []).forEach((p, i) => Object.assign(p, { index: i, moed: true, range: p.haft.a[0] }));
   }
   const cmpPos = (a, b) => (a.c - b.c) || (a.v - b.v);
   function aliyahStops(p) {
@@ -306,6 +307,10 @@
     if (settings.maftir && p.al.m) out.push({ p, slug, c: p.al.m[0], v: p.al.m[1], kind: "m", n: 7, he: "מפטיר", en: "Maftir" });
     return out;
   }
+  /* a parsha by its id — or a festival's haftarah (INDEX.moadim, tools/build_moadim.py: the owner, 29 Dec 2026, "Add all
+     sefardi Haftarot clearly labelling them"), read as a parsha that has only its haftarah */
+  const findP = (id) => INDEX.parshiot.find((x) => x.id === id) || (INDEX.moadim || []).find((x) => x.id === id);
+  const haftP = (id) => { const p = id ? findP(id) : null; return p && (settings.haftarah || p.moed) ? p : null; };
   const inParsha = (p, pos) => { const [s, c1, v1, c2, v2] = p.range; return s === pos.s && cmpPos(pos, { c: c1, v: v1 }) >= 0 && cmpPos(pos, { c: c2, v: v2 }) <= 0; };
   function relevantParshiot() {
     if (!readerState) return [];
@@ -319,7 +324,7 @@
     if (readerState.r.view === "parsha") return [readerState.r.p];
     const pos = readerState.lastPos;
     // in a haftarah: its own parsha (its pesukim are in Nach — their perek says nothing about the parsha)
-    if (pos && pos.haft && pos.pid) { const hp = INDEX.parshiot.find((x) => x.id === pos.pid); if (hp) return [hp]; }
+    if (pos && pos.haft && pos.pid) { const hp = findP(pos.pid); if (hp) return [hp]; }
     const all = relevantParshiot();
     const p = pos && all.find((x) => inParsha(x, pos));
     if (!p) return all.slice(0, 1);
@@ -361,6 +366,7 @@
     let gm = s.match(/^gemara-([a-z-]+?)-(\d+)([ab])(?:-([a-z0-9]+))?$/); if (gm) return { view: "daf", m: gm[1], d: gm[2] + gm[3], at: gm[4] || null };
     gm = s.match(/^gemara-([a-z-]+)$/); if (gm) return { view: "gemara", m: gm[1] };
     if (s === "offline") return { view: "offline" };
+    if (s === "haftarot") return { view: "haftarot" };
     if (s === "favourites" || s === "favorites") return { view: "favourites" };
     if (s === "account") return { view: "account" };
     if (s === "dictionary") return { view: "dict" };
@@ -373,10 +379,10 @@
     d = s.match(/^dvar-([a-z0-9]+)(?:~([a-z0-9]+))?$/); if (d) return { view: "dvar", id: d[1], vk: d[2] || null };
     let m = s.match(/^parsha-([a-z-]+?)(?:-(\d+)-(\d+)|-(haftarah)(?:-([a-z0-9-]+?)-(\d+)-(\d+))?)?$/);
     if (m) {
-      const p = INDEX.parshiot.find((x) => x.id === m[1]);
+      const p = findP(m[1]);
       // (hat: a pasuk in the haftarah, read as the haftarah)
       const hat = m[5] && INDEX.books[m[5]] && (book(m[5]).verses[+m[6] - 1] || 0) >= +m[7] && +m[7] > 0 ? { s: m[5], c: +m[6], v: +m[7] } : null;
-      return p ? { view: "parsha", p, c: m[2] ? +m[2] : null, v: m[3] ? +m[3] : null, haft: !!m[4], hat } : { view: "notfound" };
+      return p ? { view: "parsha", p, c: m[2] && !p.moed ? +m[2] : null, v: m[3] && !p.moed ? +m[3] : null, haft: !!m[4] || !!p.moed, hat } : { view: "notfound" };
     }
     m = s.match(/^(.+?)-(\d+)(?:-(\d+))?$/);
     if (m && INDEX.books[m[1]]) {
@@ -406,7 +412,8 @@
     // (the pane is never Home — Home has no top bar, and the pane's bar would vanish with it)
     if (PANE && parseRoute(location.hash).view === "home") { let h = ""; try { h = localStorage.getItem("tanach:splitat") || ""; } catch {} history.replaceState(null, "", location.pathname + location.search + (h && h !== "#" ? h : chapterHash(ORDER[0], 1))); }
     let r = parseRoute(location.hash);
-    if (r.haft && r.hat && !settings.haftarah) { r = { view: "chapter", slug: r.hat.s, c: r.hat.c, v: r.hat.v }; history.replaceState(null, "", location.pathname + location.search + chapterHash(r.slug, r.c, r.v)); }   // (haftarot turned off: its pasuk in Nach)
+    if (r.view === "parsha" && r.p.moed && settings.view === "pages") { settings.view = "scroll"; saveSettings(); }     // (a festival's haftarah is read in Scroll; a pasuk of it, tapped, in Pages)
+    if (r.haft && r.hat && !settings.haftarah && !r.p.moed) { r = { view: "chapter", slug: r.hat.s, c: r.hat.c, v: r.hat.v }; history.replaceState(null, "", location.pathname + location.search + chapterHash(r.slug, r.c, r.v)); }   // (haftarot turned off: its pasuk in Nach)
     { const a = $("#app"); if (a) a.oninput = a.onclick = a.onpointerdown = a.onmousedown = null; }   // (a sheet's editor's handlers)
     if (r.view !== "sheet") SHEET_EDIT = null;
     // opening anything from the Home page opens it in Scroll
@@ -467,6 +474,7 @@
     let work;
     if (r.view === "home") renderHome();
     else if (r.view === "tanach") renderTanach();
+    else if (r.view === "haftarot") renderHaftarot();
     else if (r.view === "gemara" || r.view === "daf") work = loadGem().then((g) => (tok === routeTok ? (r.view === "daf" ? g.renderDaf(r) : g.renderHome(r)) : null), () => { if (tok === routeTok) $("#app").innerHTML = `<div class="saved-page"><p class="empty">The Gemara couldn’t be loaded — check the connection and try again.</p></div>`; });
     else if (r.view === "offline") renderOffline();
     else if (r.view === "favourites") work = renderFavPage();
@@ -599,7 +607,7 @@
     const row = readerState && settings.view === "scroll" && !PG ? topRow() : null;
     if (row) {
       const s = row.dataset.s, c = +row.dataset.c, vv = +row.dataset.v;
-      const hs = row.closest(".haftarah"), hp = hs && INDEX.parshiot.find((x) => x.id === hs.dataset.p);
+      const hs = row.closest(".haftarah"), hp = hs && findP(hs.dataset.p);
       return { hash, from: v, anchor: { s, c, v: vv, top: Math.round(row.getBoundingClientRect().top) }, label: hp ? `Back to the haftarah of ${hp.en}` : `Back to ${refEn(s, c, vv)}` };
     }
     const r = parseRoute(hash);
@@ -745,7 +753,7 @@
   }
   function recRef(r) {
     if (r.kind === "intro") {
-      const p = r.parshaId && INDEX.parshiot.find((x) => x.id === r.parshaId);
+      const p = r.parshaId && findP(r.parshaId);
       return [p ? `Parashat ${p.en}` : book(r.s).en, p ? `פרשת ${p.he}` : book(r.s).he];
     }
     return [refEn(r.s, r.c, r.v), refHe(r.s, r.c, r.v)];
@@ -1504,7 +1512,7 @@
     if (hadMe && !myName()) { settings.myName = "Rafi Neville"; saveSettings(); }
     if (changed) saveDivrei();
   }
-  const parshaById = (id) => INDEX.parshiot.find((p) => p.id === id);
+  const parshaById = (id) => findP(id);
   /* parsha tags: "vayishlach" (the parsha) or "vayishlach:h" (its haftarah) */
   const ptagP = (t) => parshaById(String(t).split(":")[0]);
   const ptagH = (t) => /:h$/.test(t);
@@ -9272,7 +9280,7 @@ ${d.text.slice(0, 16000)}`;
   /* where you were in the Tanach and in the Gemara, side by side at the top (the owner, 29 Dec 2026: "add the continue
      reading for both Gemara and tanach side by side to top of Homescreen"): the place at once, its first words as they come */
   function hubGo(t) {
-    const g = t === "gemara", l = store.get(g ? "gemlast" : "last", null), at = lastIn(t), tn = !g && at ? l : null, hp = tn && tn.hid && settings.haftarah ? INDEX.parshiot.find((x) => x.id === tn.hid) : null;
+    const g = t === "gemara", l = store.get(g ? "gemlast" : "last", null), at = lastIn(t), tn = !g && at ? l : null, hp = tn ? haftP(tn.hid) : null;
     const he = !at ? (g ? "בחר מסכת" : "בחר ספר") : g ? l.he || "" : refHe(l.s, l.c, l.v || 1), en = !at ? (g ? "Choose a masechet" : "Choose a sefer") : g ? "" : refEn(l.s, l.c, l.v || 1);
     const sub = hp ? `הפטרת ${hp.he}` : tn && tn.pid && tn.phe ? `פרשת ${tn.phe}` : "";
     return `<a class="hc hub-c" data-go="${t}" href="${at || "#" + t}"><span class="hg-l"><span>${at ? `<span class="hg-c">Continue in the </span>` : ""}${g ? "Gemara" : "Tanach"}</span><b class="he">${g ? "גמרא" : "תנ״ך"}</b></span>
@@ -9282,7 +9290,7 @@ ${d.text.slice(0, 16000)}`;
     const put = (t, w, he, en) => { const c = $(`.hub-c[data-go="${t}"]`); if (!c) return; if (he) $(".hg-p .he", c).textContent = he; if (en) $(".hg-p small", c).textContent = en; $(".hg-w > span", c).textContent = w || ""; };
     const l = store.get("last", null), g = store.get("gemlast", null);
     if (lastIn("tanach")) {
-      const hp = l.hid && settings.haftarah ? INDEX.parshiot.find((x) => x.id === l.hid) : null;
+      const hp = haftP(l.hid);
       if (hp) { preloadPlaceFor(hp.range[0], hp.range[3], hp.range[4], hp.id); loadPlace(l.s); } else preloadPlaceFor(l.s, l.c, l.v, l.pid);
       loadText(l.s).then((T) => put("tanach", htmlToText((T.he[l.c - 1] || [])[(l.v || 1) - 1] || "").replace(RE_TAAMIM, "").replace(/\s+/g, " ").trim())).catch(() => {});
     }
@@ -9352,6 +9360,7 @@ ${d.text.slice(0, 16000)}`;
                 ${ps.map((p) => `<a class="lrow" href="#parsha-${p.id}"><span class="en">${esc(p.en)}</span><span class="he">${esc(p.he)}</span></a>`).join("")}
               </div>`).join("")}
           </div>
+          <a class="tan-haft" href="#haftarot"><span class="he">כל ההפטרות</span><span class="tan-haft-s he">אשכנזים וספרדים · שבתות מיוחדות · מועדים</span><span class="en">All the haftarot</span></a>
         </section>
 
         <div class="sgrid">
@@ -9373,6 +9382,47 @@ ${d.text.slice(0, 16000)}`;
     $$("[data-book]", app).forEach((b) => b.addEventListener("click", () => openPicker(b.dataset.book)));
     window.scrollTo(0, 0);
   }
+
+  /* every haftarah in one list, Ashkenazim beside Sephardim (the owner, 29 Dec 2026: "Add all sefardi Haftarot clearly
+     labelling them"): the parshiot, joined parshiot, the special Shabbatot, the festivals and the fasts */
+  const HAFT_KIND = { ext: ["ארוכה יותר", "longer"], short: ["קצרה יותר", "shorter"], part: ["שונה בסיומה", "ends differently"], diff: ["הפטרה אחרת", "another haftarah"], none: ["אין מפטירים", "none is read"] };
+  let HF_DIFF = false;
+  function renderHaftarot() {
+    leavePages(); setPicker(null); document.title = "Haftarot — דברי תורה";
+    const kind = (o) => (!o.s ? "" : !o.s.length ? "none" : haftRel(o).kind);
+    const hash = (p, rs) => (rs && rs.length ? placeHash({ haft: true, pid: p.id, s: rs[0][0], c: rs[0][1], v: rs[0][2] }) : `#parsha-${p.id}-haftarah`);
+    const refs = (rs) => rs.map((x) => `<span class="nw">${esc(rangeHe(x))}</span>`).join(" + ");
+    const row = (p, o, he, en) => {
+      const k = kind(o);
+      return `<div class="hf-row${k ? " two" : ""}"><div class="hf-n"><b class="he">${esc(he)}</b><small>${esc(en)}</small></div>
+        <a class="hf-c" data-cust="a" href="${hash(p, o.a)}"><span class="hf-w he">${k ? "אשכנזים" : "אשכנזים וספרדים"}</span><span class="he hf-r">${refs(o.a)}</span></a>
+        ${!k ? "" : k === "none" ? `<span class="hf-c s"><span class="hf-w he">ספרדים</span><span class="he hf-r">${HAFT_KIND.none[0]}</span></span>`
+          : `<a class="hf-c s" data-cust="s" href="${hash(p, o.s)}"><span class="hf-w he">ספרדים</span><span class="he hf-r">${refs(o.s)} <i class="hf-k" title="${esc(HAFT_KIND[k][1])}">${esc(HAFT_KIND[k][0])}</i></span></a>`}</div>`;
+    };
+    const G = INDEX.sections.find((x) => x.id === "torah").groups.flatMap((g) => g.books).map((s) => [book(s).he, book(s).en, INDEX.parshiot.filter((p) => p.range[0] === s && p.haft).map((p) => [p, { a: p.haft.a, s: p.haft.s }, p.he, p.en])]);
+    // (the special Shabbatot, each once — with the first parsha it can fall on; the joined parshiot apart)
+    const sp = [], jn = [], seen = new Set();
+    for (const p of INDEX.parshiot) for (const o of p.haftSpec || []) {
+      const joined = /^Joined with|· Joined with/.test(o.en), key = joined ? `${p.id}|${o.en}` : `${o.en}|${JSON.stringify(o.a)}`; if (seen.has(key)) continue; seen.add(key);
+      const own = /Shuva|17 Tammuz|Re'eh/.test(o.en) || /^Shabbat Rosh Chodesh$/.test(o.en) && p.id === "masei";
+      (joined ? jn : sp).push([p, o, joined ? `${p.he} · ${o.he}` : own ? `${o.he} · ${p.he}` : o.he, joined ? `${p.en} · ${o.en}` : own ? `${o.en} · ${p.en}` : o.en]);
+    }
+    const mo = (g) => (INDEX.moadim || []).filter((p) => p.g === g).map((p) => [p, { a: p.haft.a, s: p.haft.s }, p.he, p.en]);
+    G.push(["שבתות מיוחדות", "Special Shabbatot", sp], ["פרשיות מחוברות", "Joined parshiot", jn], ["ימים טובים", "Yamim tovim", mo("yt")], ["צומות", "Fasts", mo("f")]);
+    const app = $("#app");
+    app.innerHTML = `<div class="home haft-page"><div class="section-head"><h2>Haftarot</h2><span class="he">הפטרות</span></div>
+      <div class="hf-bar"><div class="seg" role="group" aria-label="Which haftarot"><button type="button" data-hd="" class="${HF_DIFF ? "" : "on"}" aria-pressed="${!HF_DIFF}">הכל</button><button type="button" data-hd="1" class="${HF_DIFF ? "on" : ""}" aria-pressed="${HF_DIFF}">רק מה שהספרדים קוראים אחרת</button></div></div>
+      ${G.map(([he, en, l]) => { const rows = l.filter((x) => !HF_DIFF || kind(x[1])); return rows.length ? `<section class="section hf-sec"><div class="col-head"><span class="en">${esc(en)}</span><span class="he">${esc(he)}</span></div>${rows.map((x) => row(...x)).join("")}</section>` : ""; }).join("")}</div>`;
+    app.onclick = (e) => {
+      const b = e.target.closest("[data-hd]"); if (b) { HF_DIFF = !!b.dataset.hd; renderHaftarot(); }
+    };
+    window.scrollTo(0, 0);
+  }
+  // a haftarah tapped by custom opens as that one (and if haftarot are switched off, they're on again)
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest && e.target.closest("a[data-cust]"); if (!a) return;
+    settings.haftCustom = a.dataset.cust; settings.haftarah = true; if (a.dataset.cust === "s") settings.sephHaft = true; saveSettings();
+  }, true);
 
   /* ── the Hebrew date as it is in Israel: a new day begins at nightfall (tzeit hakochavim) — the sun 8.5° below the
      horizon in Jerusalem (the owner, 6 Dec 2026; the usual almanac sunrise/sunset equation with that zenith). Shown
@@ -9422,7 +9472,7 @@ ${d.text.slice(0, 16000)}`;
   // the parsha (or two) of the coming Shabbat — after a yom tov, the next one read
   async function weekParshiot() {
     const cal = await fetchJSON("data/shabbat-il.json"), day = hebCivil(), n = cal.find((x) => x[0] >= day && x[2]);
-    return n ? n[2].map((id) => INDEX.parshiot.find((p) => p.id === id)).filter(Boolean) : [];
+    return n ? n[2].map((id) => findP(id)).filter(Boolean) : [];
   }
   async function renderWeek() {
     const slot = $("#weekSlot"); if (!slot) return;
@@ -9449,19 +9499,22 @@ ${d.text.slice(0, 16000)}`;
     const pshow = (ps) => {
       const first = ps[0], last = ps[ps.length - 1], b = book(first.range[0]);
       const rg = `${b.en} ${first.range[1]}:${first.range[2]}–${last.range[3]}:${last.range[4]}`;
-      const td = todays(ps);
+      const td = todays(ps), hf = last.haft || {}, two = settings.sephHaft && hf.s && hf.s.length && haftRel(hf).kind === "diff";
+      const hchip = (who, t, he) => `<a class="chip" ${who ? `data-cust="${who}" ` : ""}href="#parsha-${last.id}-haftarah">${t} · <span class="he">${he}</span></a>`;
       return `<div class="wk-box"><a class="wk-card${td ? " has-today" : ""}" href="#parsha-${first.id}">
           <div class="wk-name"><span class="he">פרשת ${ps.map((p) => esc(p.he)).join("־")}</span><span class="en">Parashat ${ps.map((p) => esc(p.en)).join("–")}</span></div>
           ${when}<div class="wk-range">${esc(rg)}</div></a>
-          ${ps.length > 1 || settings.haftarah ? `<div class="wk-links">${ps.length > 1 ? ps.map((p) => `<a class="chip" href="#parsha-${p.id}"><span class="he">${esc(p.he)}</span></a>`).join("") : ""}${settings.haftarah ? `<a class="chip" href="#parsha-${last.id}-haftarah">Haftarah · <span class="he">הפטרה</span></a>` : ""}</div>` : ""}${td}</div>`;
+          ${ps.length > 1 || settings.haftarah ? `<div class="wk-links">${ps.length > 1 ? ps.map((p) => `<a class="chip" href="#parsha-${p.id}"><span class="he">${esc(p.he)}</span></a>`).join("") : ""}${!settings.haftarah ? "" : two ? hchip("a", "Haftarah, Ashkenazim", `אשכנזים: ${esc(rangeHe(hf.a[0]))}`) + hchip("s", "Sephardim", `ספרדים: ${esc(rangeHe(hf.s[0]))}`) : hchip("", "Haftarah", "הפטרה")}</div>` : ""}${td}</div>`;
     };
-    if (ids) slot.innerHTML = pshow(ids.map((id) => INDEX.parshiot.find((p) => p.id === id)).filter(Boolean));
+    if (ids) slot.innerHTML = pshow(ids.map((id) => findP(id)).filter(Boolean));
     else {
       const n = cal.slice(i + 1).find((x) => x[2]);
-      const np = n ? n[2].map((id) => INDEX.parshiot.find((p) => p.id === id)).filter(Boolean) : [];
+      const np = n ? n[2].map((id) => findP(id)).filter(Boolean) : [];
+      // (the festival's own haftarah)
+      const hol = [[/^Yom Kippur/, "yom-kippur"], [/^Rosh Hashana/, "rosh-hashana-a"], [/^Sukkot I$/, "sukkot-a"], [/^Sukkot .*CH/, "sukkot-shabbat"], [/^Shmini Atzeret/, "simchat-torah"], [/^Pesach I$/, "pesach-a"], [/^Pesach .*CH/, "pesach-shabbat"], [/^Pesach VII$/, "pesach-g"], [/^Shavuot/, "shavuot-a"]].find((x) => x[0].test(holEn || "")), hm = hol && findP("moed-" + hol[1]);
       slot.innerHTML = `<div class="wk-box"><div class="wk-card wk-hol"><div class="wk-name"><span class="he">${esc(holHe ? holHe.replace(RE_NIKKUD, "") : "שבת")}</span><span class="en">${esc(holEn || "Shabbat")}</span></div>${when}
         <div class="wk-range">A festival reading this Shabbat — no weekly parsha.</div></div>
-        ${np.length ? `<div class="wk-links"><a class="chip" href="#parsha-${np[0].id}">Next: <span class="he">פרשת ${np.map((p) => esc(p.he)).join("־")}</span> · ${esc(new Date(n[0] + "T12:00").toLocaleDateString("en-GB", { day: "numeric", month: "long" }))}</a></div>` : ""}</div>`;
+        ${np.length || hm ? `<div class="wk-links">${hm ? `<a class="chip" href="#parsha-${hm.id}-haftarah">Haftarah · <span class="he">הפטרה</span></a>` : ""}${!np.length ? "" : `<a class="chip" href="#parsha-${np[0].id}">Next: <span class="he">פרשת ${np.map((p) => esc(p.he)).join("־")}</span> · ${esc(new Date(n[0] + "T12:00").toLocaleDateString("en-GB", { day: "numeric", month: "long" }))}</a>`}</div>` : ""}</div>`;
     }
   }
 
@@ -9492,7 +9545,7 @@ ${d.text.slice(0, 16000)}`;
 
   async function renderContinue(last) {
     const slot = $("#continueSlot"); if (!slot || !last || !last.s || !INDEX.books[last.s]) return;
-    const hp = last.hid && settings.haftarah ? INDEX.parshiot.find((x) => x.id === last.hid) : null;
+    const hp = haftP(last.hid);
     if (hp) { preloadPlaceFor(hp.range[0], hp.range[3], hp.range[4], hp.id); loadPlace(last.s); }
     else preloadPlaceFor(last.s, last.c, last.v, last.pid);   // so "Continue reading" opens instantly, Rashi and haftarah included
     let text; try { text = await loadText(last.s); } catch { return; }
@@ -9606,15 +9659,15 @@ ${d.text.slice(0, 16000)}`;
 
   function segmentsFor(r) {
     if (r.view === "chapter") return [{ slug: r.slug, c: r.c, from: 1, to: book(r.slug).verses[r.c - 1] }];
-    const [slug, c1, v1, c2, v2] = r.p.range; const segs = [];
+    const [slug, c1, v1, c2, v2] = r.p.range; const segs = []; if (r.p.moed) return segs;
     for (let c = c1; c <= c2; c++) segs.push({ slug, c, from: c === c1 ? v1 : 1, to: c === c2 ? v2 : book(slug).verses[c - 1] });
     return segs;
   }
 
   function neighbors(r) {
     if (r.view === "parsha") {
-      const i = r.p.index, P = INDEX.parshiot;
-      const mk = (p) => p && { hash: `#parsha-${p.id}`, en: p.en, he: "פרשת " + p.he };
+      const i = r.p.index, P = r.p.moed ? INDEX.moadim : INDEX.parshiot;
+      const mk = (p) => p && { hash: `#parsha-${p.id}${p.moed ? "-haftarah" : ""}`, en: p.en, he: (p.moed ? "" : "פרשת ") + p.he };
       return { prev: mk(P[i - 1]), next: mk(P[i + 1]) };
     }
     const bi = ORDER.indexOf(r.slug); const b = book(r.slug);
@@ -9839,7 +9892,7 @@ ${d.text.slice(0, 16000)}`;
   function pagerItemHTML(it) {
     const b = book(PG.slug);
     if (it.type === "intro") {
-      const pp = it.parsha && INDEX.parshiot.find((x) => x.id === it.parsha);
+      const pp = it.parsha && findP(it.parsha);
       const one = it.parts.length === 1 ? commMeta(it.parts[0].cid) : null;
       const he = one ? `${introName(one)} ל${pp ? `פרשת ${pp.he}` : b.he}` : `הקדמות ל${pp ? `פרשת ${pp.he}` : `ספר ${b.he}`}`;
       return {
@@ -9853,7 +9906,7 @@ ${d.text.slice(0, 16000)}`;
       };
     }
     if (it.type === "haft") {
-      const p = INDEX.parshiot.find((x) => x.id === it.pid), hb = book(it.s);
+      const p = findP(it.pid), hb = book(it.s);
       const text = resolved.get(textUrl(it.s));
       if (!text || !copyReady(it.s)) {
         loadPlace(it.s).then(() => { if (PG && PG.items[PG.idx] === it) pagerShow(PG.idx, PG.page); });
@@ -10000,7 +10053,7 @@ ${d.text.slice(0, 16000)}`;
     flow.style.transform = pgVert() ? "" : `translateX(${PG.page * (PG.W + PG_GAP)}px)`;
     if (!animate) { void flow.offsetWidth; flow.style.transition = ""; }
     const it = PG.items[PG.idx], b = book(PG.slug);
-    $("#pgWhere").textContent = it.type === "intro" ? (it.parts.length === 1 ? introName(commMeta(it.parts[0].cid)) : "הקדמות") + (it.parsha ? ` · פרשת ${(INDEX.parshiot.find((x) => x.id === it.parsha) || {}).he || ""}` : "")
+    $("#pgWhere").textContent = it.type === "intro" ? (it.parts.length === 1 ? introName(commMeta(it.parts[0].cid)) : "הקדמות") + (it.parsha ? ` · פרשת ${(findP(it.parsha) || {}).he || ""}` : "")
       : it.type === "haft" ? `הפטרה · ${book(it.s).he} ${plainGem(it.c)}:${plainGem(it.v)}`
       : `${b.he} ${plainGem(it.c)}:${plainGem(it.v)}`;
     $("#pgCount").textContent = PG.pages > 1 ? `${PG.page + 1} / ${PG.pages}` : "";
@@ -10081,11 +10134,11 @@ ${d.text.slice(0, 16000)}`;
     const it = PG.items[idx];
     let pos;
     if (it.type === "haft") {
-      const p = INDEX.parshiot.find((x) => x.id === it.pid);
+      const p = findP(it.pid);
       pos = { s: PG.slug, c: p.range[3], v: p.range[4], haft: true, pid: it.pid, at: { s: it.s, c: it.c, v: it.v } };
       history.replaceState(null, "", `#parsha-${it.pid}-haftarah`);
     } else if (it.type === "intro" && it.parsha) {
-      const p = INDEX.parshiot.find((x) => x.id === it.parsha);
+      const p = findP(it.parsha);
       pos = { s: PG.slug, c: p.range[1], v: p.range[2] };
       history.replaceState(null, "", `#parsha-${p.id}`);
     } else {
@@ -10119,7 +10172,7 @@ ${d.text.slice(0, 16000)}`;
       const i = pgNextIdx(-1), here = pgParshaOf(PG.items[PG.idx]);
       if (i < 0 || pgParshaOf(PG.items[i]) !== here) {
         pagerMove();
-        const p = INDEX.parshiot.find((x) => x.id === here); toast(p ? `תחילת פרשת ${p.he}` : "תחילת הפרשה");
+        const p = findP(here); toast(p ? `תחילת פרשת ${p.he}` : "תחילת הפרשה");
         return;
       }
     }
@@ -11334,7 +11387,7 @@ ${d.text.slice(0, 16000)}`;
         readerState.haftChoice = readerState.haftChoice || {}; readerState.haftChoice[pid] = ho.dataset.opt;
         buildPagerItems();
         const i = PG.items.findIndex((it) => it.type === "haft" && it.pid === pid);
-        const p = INDEX.parshiot.find((x) => x.id === pid); preloadParshaHaftarot(p);
+        const p = findP(pid); preloadParshaHaftarot(p);
         pagerShow(Math.max(0, i), 0);
         return;
       }
@@ -11454,7 +11507,7 @@ ${d.text.slice(0, 16000)}`;
      which ends with its haftarah and a button to the next parsha — the next parsha isn't run on into */
   function torahParshaOf(r) {
     let p = null;
-    if (pendingHaftOpen) p = INDEX.parshiot.find((x) => x.id === pendingHaftOpen);
+    if (pendingHaftOpen) p = findP(pendingHaftOpen);
     if (!p && pendingAnchor && pendingAnchor.s === r.slug) p = INDEX.parshiot.find((x) => inParsha(x, pendingAnchor));
     if (!p) p = INDEX.parshiot.find((x) => inParsha(x, { s: r.slug, c: r.c || 1, v: r.v || 1 }));
     return p || INDEX.parshiot.find((x) => x.range[0] === r.slug) || null;
@@ -11510,12 +11563,13 @@ ${d.text.slice(0, 16000)}`;
     const app = $("#app"), st = readerState, slug = r.p.range[0], b = book(slug);
     /* (the owner, 29 Dec 2026: "When you click Haftarah in Aaliyah dropdown or this week's parsha page or on possuk in
        haftarah in continue reading, it should be unhidden automatically"; and when Safari brings the page back in it) */
-    if (settings.haftarah && r.p.haft) {
+    const moed = !!r.p.moed;
+    if ((settings.haftarah || moed) && r.p.haft) {
       const at = pendingAnchor ? (pendingAnchor.s !== slug ? pendingAnchor : null) : r.haft ? r.hat : null, o = at && haftWith(r.p, at);
       if (o && o !== haftChoice(r.p)) st.haftChoice[r.p.id] = o;
       if (o || (r.haft && !pendingAnchor)) { st.haftFull.add(r.p.id); haftClosed.delete(r.p.id); }
     }
-    const hb = settings.haftarah && r.p.haft ? haftBooks(r.p) : [];
+    const hb = (settings.haftarah || moed) && r.p.haft ? haftBooks(r.p) : [];
     await Promise.all([scrollReady([slug, ...hb]), ...hb.map(loadPlace)]);
     if (readerState !== st || current !== r) return;
     const segs = segmentsFor(r);
@@ -11527,18 +11581,19 @@ ${d.text.slice(0, 16000)}`;
       rows += `<div class="chapter-head" data-c="${sg.c}"><span>פרק ${gematria(sg.c)}</span><small>${esc(b.en)} ${sg.c}</small></div>`;
       rows += rowsHTML(slug, sg.c, sg.from, sg.to, text, r);
     }
+    if (moed) rows = `<section class="haftarah full moed" id="haft-${r.p.id}" data-p="${r.p.id}"></section>`;
     leavePages(); setPicker(r);
-    document.title = `Parashat ${r.p.en} — דברי תורה`;
+    document.title = moed ? `Haftarah · ${r.p.en} — דברי תורה` : `Parashat ${r.p.en} — דברי תורה`;
     app.innerHTML = `
       <div class="reader-wrap">
         <article class="reader">
           <header class="reader-head">
-            ${nb.prev ? `<a class="prev-top" href="${nb.prev.hash}" aria-label="The previous parsha: ${esc(nb.prev.en)}"><span class="k">← Previous parsha</span> <span class="v">${esc(nb.prev.en)} · <span class="he">${esc(nb.prev.he)}</span></span></a>` : ""}
-            <div class="crumb"><a href="#">Tanach</a> · ${esc(sec.en)} · <a href="${chapterHash(slug, pr[1])}">${esc(b.en)}</a></div>
-            <h1>פרשת ${esc(r.p.he)}</h1>
-            <div class="en-title">Parashat ${esc(r.p.en)}</div>
-            <div class="meta">${esc(b.en)} ${pr[1]}:${pr[2]} – ${pr[3]}:${pr[4]}</div>
-            ${introBtns(slug, r.p.id, pr[1] === 1 && pr[2] === 1)}
+            ${nb.prev ? `<a class="prev-top" href="${nb.prev.hash}" aria-label="The previous ${moed ? "haftarah" : "parsha"}: ${esc(nb.prev.en)}"><span class="k">← Previous${moed ? "" : " parsha"}</span> <span class="v">${esc(nb.prev.en)} · <span class="he">${esc(nb.prev.he)}</span></span></a>` : ""}
+            <div class="crumb"><a href="#tanach">Tanach</a> · ${moed ? `<a href="#haftarot">Haftarot</a>` : `${esc(sec.en)} · <a href="${chapterHash(slug, pr[1])}">${esc(b.en)}</a>`}</div>
+            <h1>${moed ? "הפטרת" : "פרשת"} ${esc(r.p.he)}</h1>
+            <div class="en-title">${moed ? "Haftarah ·" : "Parashat"} ${esc(r.p.en)}</div>
+            ${moed ? "" : `<div class="meta">${esc(b.en)} ${pr[1]}:${pr[2]} – ${pr[3]}:${pr[4]}</div>
+            ${introBtns(slug, r.p.id, pr[1] === 1 && pr[2] === 1)}`}
             <div class="reader-tools" id="readerTools"></div>
           </header>
           <div class="verses">${rows}</div>
@@ -11558,8 +11613,9 @@ ${d.text.slice(0, 16000)}`;
     // and the page is put in its place in the same moment
     const target = r.v ? $(`#v-${slug}-${r.c}-${r.v}`) : null;
     if (pendingAnchor) restoreAnchor();
+    else if (r.haft && r.hat && ($(`#haft-${r.p.id} .verse`) || {}).id === `v-${r.hat.s}-${r.hat.c}-${r.hat.v}`) { if (moed) window.scrollTo(0, 0); else $(`#haft-${r.p.id}`).scrollIntoView({ block: "start" }); }     // (its first pasuk: from its name)
     else if (r.haft && r.hat && $(`#haft-${r.p.id} #v-${r.hat.s}-${r.hat.c}-${r.hat.v}`)) { selectVerse(r.hat.s, r.hat.c, r.hat.v, { scroll: true }); $(`#v-${r.hat.s}-${r.hat.c}-${r.hat.v}`).classList.add("flash"); }
-    else if (r.haft) { const h = $(`#haft-${r.p.id}`); if (h) h.scrollIntoView({ block: "start" }); }
+    else if (r.haft && !moed) { const h = $(`#haft-${r.p.id}`); if (h) h.scrollIntoView({ block: "start" }); }
     else if (target) { selectVerse(slug, r.c, r.v, { scroll: true }); target.classList.add("flash"); }
     else if (r.perek) perekToTop(r.perek, true);
     else window.scrollTo(0, 0);
@@ -11588,7 +11644,7 @@ ${d.text.slice(0, 16000)}`;
   }
   async function renderSefer(r, text) {
     const app = $("#app"), st = readerState, slug = r.slug, b = book(slug), n = b.verses.length;
-    const hp = pendingHaftOpen && INDEX.parshiot.find((x) => x.id === pendingHaftOpen); pendingHaftOpen = null;
+    const hp = pendingHaftOpen && findP(pendingHaftOpen); pendingHaftOpen = null;
     if (hp && settings.haftarah) st.haftFull.add(hp.id);
     const a0 = pendingAnchor;
     // the haftarah being opened (or that you're reading in) is loaded with everything else, before anything is drawn
@@ -11950,6 +12006,7 @@ ${d.text.slice(0, 16000)}`;
     st.lastPos = pos; saveLast(pos); updateAliyahBtn(pos);
     savePlace(row);
     warmTop();
+    if (st.r.view === "parsha" && st.r.p.moed && (force || `${pos.s}:${pos.c}` !== st.curC)) { st.curC = `${pos.s}:${pos.c}`; setPicker({ view: "chapter", slug: pos.s, c: pos.c }); updateTopLists(pos); }
     if (st.r.view === "parsha" && !pos.haft && pos.s === st.slug && (force || pos.c !== st.curC)) { st.curC = pos.c; setPicker({ view: "chapter", slug: st.slug, c: pos.c }); }
     if (st.r.view === "chapter" && !pos.haft && (force || pos.c !== st.curC)) {
       st.curC = pos.c; current.c = pos.c;
@@ -11981,7 +12038,7 @@ ${d.text.slice(0, 16000)}`;
   const haftChoice = (p) => (readerState && readerState.haftChoice && readerState.haftChoice[p.id]) || "reg";
   function haftRanges(p, optId) {
     const o = haftOptions(p).find((x) => x.id === (optId || haftChoice(p))) || haftOptions(p)[0];
-    if (!settings.sephHaft || !o.s) return o.a || [];
+    if (!settings.sephHaft || !o.s || !o.s.length) return o.a || [];       // (s: null — the same; [] — Sephardim read none)
     const rel = haftRel(o);
     return rel.kind === "diff" ? (settings.haftCustom === "s" ? o.s : o.a) : rel.segs;
   }
@@ -12025,7 +12082,8 @@ ${d.text.slice(0, 16000)}`;
   // under the haftarah's name: its places, and how the Sephardi one stands to it (`he`: Pages, all in Hebrew)
   function haftSrcHTML(o, he) {
     const link = (rg) => `<a href="${chapterHash(rg[0], rg[1], rg[2])}" title="Open in ${esc(book(rg[0]).en)}">${he ? "" : `<span>${esc(rangeEn(rg))}</span> · `}<span class="he">${esc(rangeHe(rg))}</span> ↗</a>`;
-    const row = (rs) => rs.map(link).join(`<span class="plus">+</span>`), on = settings.sephHaft, rel = on && o.s ? haftRel(o) : null;
+    const row = (rs) => rs.map(link).join(`<span class="plus">+</span>`), on = settings.sephHaft, rel = on && o.s && o.s.length ? haftRel(o) : null;
+    if (on && o.s && !o.s.length) return `<div class="haft-src"><span class="haft-who"><span class="he">אשכנזים</span>${he ? "" : " Ashkenazim"}</span>${row(o.a)}</div><p class="haft-cusn"><span class="he">ספרדים: אין מפטירים</span>${he ? "" : " · Sephardim generally read no haftarah then"}</p>`;
     if (!rel) return `<div class="haft-src">${row(o.a || [])}</div>${on ? `<p class="haft-cusn"><span class="he">אותה הפטרה לספרדים</span>${he ? "" : ` · Sephardim read the same`}</p>` : ""}`;
     if (rel.kind === "diff") {
       const s = settings.haftCustom === "s";
@@ -12061,7 +12119,7 @@ ${d.text.slice(0, 16000)}`;
   }
   function preloadHaftarot() {
     const done = new Set();
-    for (const el of $$(".reader .haftarah")) preloadParshaHaftarot(INDEX.parshiot.find((x) => x.id === el.dataset.p), done);
+    for (const el of $$(".reader .haftarah")) preloadParshaHaftarot(findP(el.dataset.p), done);
   }
   /* preload everything a reader page will need (text, Rashi, English Rashi, its haftarot) */
   function preloadPlaceFor(s, c, v, pid) {
@@ -12088,14 +12146,15 @@ ${d.text.slice(0, 16000)}`;
     el.classList.add("full"); el.classList.remove("card"); return Promise.resolve(fillHaftarah(el, true));
   }
   function fillHaftarah(el, expanded) {
-    const p = INDEX.parshiot.find((x) => x.id === el.dataset.p); if (!p) return Promise.resolve();
+    const p = findP(el.dataset.p); if (!p) return Promise.resolve();
     const opts = haftOptions(p), choice = haftChoice(p), opt = opts.find((o) => o.id === choice) || opts[0];
     const ranges = haftRanges(p);
-    const sefard = settings.sephHaft && settings.haftCustom === "s" && opt.s && haftRel(opt).kind === "diff";
+    const two = settings.sephHaft && opt.s && opt.s.length && haftRel(opt).kind === "diff", sefard = two && settings.haftCustom === "s";
+    const whose = two ? ` <small class="haft-whos ${sefard ? "s" : "a"}">${sefard ? "לספרדים" : "לאשכנזים"}</small>` : "";     // (which of the two this is, beside its name)
     const chips = opts.length > 1 ? `<div class="haft-opts" role="group" aria-label="Which haftarah">${opts.map((o) =>
       `<button type="button" class="haft-opt ${o.id === choice ? "on" : ""}" data-opt="${o.id}" title="${esc(o.en)}"><span class="he">${esc(o.he)}</span><small>${esc(o.en)}</small></button>`).join("")}</div>` : "";
     const head = `<div class="haft-head">
-        <div class="haft-title"><span class="en">Haftarah · ${esc(p.en)}${opt.id !== "reg" ? ` · ${esc(opt.en)}` : ""}${sefard ? " (Sephardi)" : ""}</span><span class="he">הפטרת ${esc(p.he)}${opt.id !== "reg" ? ` · ${esc(opt.he)}` : ""}</span></div>
+        <div class="haft-title"${p.moed ? " hidden" : ""}><span class="en">Haftarah · ${esc(p.en)}${opt.id !== "reg" ? ` · ${esc(opt.en)}` : ""}${two ? ` · ${sefard ? "Sephardi" : "Ashkenazi"}` : ""}</span><span class="he">הפטרת ${esc(p.he)}${opt.id !== "reg" ? ` · ${esc(opt.he)}` : ""}${whose}</span></div>
         ${chips}
         ${haftSrcHTML(opt)}
       </div>`;
@@ -12151,7 +12210,7 @@ ${d.text.slice(0, 16000)}`;
         }
       });
       el.innerHTML = head + `<div class="verses haft-verses">${rows}</div>`;
-      wire(); fold();
+      wire(); if (!p.moed) fold();
       paintRows($$(".verse", el));          // clicks bubble up to the reader's .verses listener
       if (readerState) readerState.rowsDirty = true;
     };
@@ -12249,7 +12308,7 @@ ${d.text.slice(0, 16000)}`;
     const box = $("#topLists"); if (!box || box.hidden) return;
     const set = (sel, lbl, val, text) => { if (sel.value !== val) sel.value = val; if (lbl.textContent !== text) lbl.textContent = text; };
     if (!$("#parshaSelWrap").hidden) {
-      const p = pos ? (pos.pid ? INDEX.parshiot.find((x) => x.id === pos.pid) : INDEX.parshiot.find((x) => inParsha(x, pos))) : null;
+      const p = pos ? (pos.pid ? findP(pos.pid) : INDEX.parshiot.find((x) => inParsha(x, pos))) : null;
       set($("#parshaSel"), $("#parshaSelV"), p ? p.id : "", p ? `פרשת ${p.he}` : "פרשה");
     }
     if (!$("#pasukSelWrap").hidden) {
@@ -12304,7 +12363,7 @@ ${d.text.slice(0, 16000)}`;
     if (!isTorah) { $("#topParsha").hidden = true; document.body.classList.remove("has-parsha"); return; }
     const lbl = $("#aliyahLabel");
     const st = pos && !pos.haft ? currentStop(pos) : null;
-    const p = pos && pos.pid ? INDEX.parshiot.find((x) => x.id === pos.pid) : st ? st.p : null;
+    const p = pos && pos.pid ? findP(pos.pid) : st ? st.p : null;
     const al = pos && pos.haft ? "הפטרה" : st && st.he ? st.he : "עליה";
     // only what changed is written: the bar is not redrawn on every scroll
     if (lbl.textContent !== al) lbl.textContent = al;
@@ -12351,7 +12410,7 @@ ${d.text.slice(0, 16000)}`;
       if (PG) { const i = PG.items.findIndex((it) => it.type === "haft" && it.pid === b.dataset.haft); if (i >= 0) { pagerShow(i, 0); return; } }
       const el = $(`#haft-${b.dataset.haft}`), toIt = (x, how) => openHaft(x).then(() => { x.scrollIntoView({ block: "start", behavior: how }); if (how === "auto") { win.above(); win.note(); trackPosition(true); } });
       if (el) { toIt(el, "smooth"); return; }
-      const hp = INDEX.parshiot.find((x) => x.id === b.dataset.haft);
+      const hp = findP(b.dataset.haft);
       if (hp && win.sefer() && hp.range[0] === readerState.slug) {
         const card = win.bring(hp.range[3], () => $(`#haft-${hp.id}`));
         if (card) { toIt(card, "auto"); return; }
@@ -12359,7 +12418,7 @@ ${d.text.slice(0, 16000)}`;
       location.hash = `#parsha-${b.dataset.haft}-haftarah`;
     }));
     $$("#aliyahBody .al-item:not(.al-haft)").forEach((b) => b.addEventListener("click", () => {
-      const p = INDEX.parshiot.find((x) => x.id === b.dataset.p);
+      const p = findP(b.dataset.p);
       const st = aliyahStops(p).find((x) => x.kind === b.dataset.kind && x.n === +b.dataset.n);
       closeAllDialogs(); jumpToStop(st);
     }));
@@ -12442,7 +12501,7 @@ ${d.text.slice(0, 16000)}`;
      should be the continue reading") */
   function saveLast(pos) {
     if (!readerState || !pos || (PANE && innerHeight < 80)) return;
-    const r = readerState.r, hp = pos.haft && pos.pid && INDEX.parshiot.find((x) => x.id === pos.pid);
+    const r = readerState.r, hp = pos.haft && pos.pid && findP(pos.pid);
     const rec = { s: pos.s, c: pos.c, v: pos.v };
     if (hp) Object.assign(rec, { hid: hp.id, hash: placeHash(pos) });
     else if (r.view === "parsha" && pos.s === r.p.range[0]) Object.assign(rec, { pid: r.p.id, pen: r.p.en, phe: r.p.he, hash: `#parsha-${r.p.id}-${pos.c}-${pos.v}` });
@@ -12922,6 +12981,7 @@ ${d.text.slice(0, 16000)}`;
   function openPagesAt(row) {
     if (!readerState || PG || layoutSwitch) return;
     const s = row.dataset.s, c = +row.dataset.c, v = +row.dataset.v, hs = row.closest(".haftarah");
+    if (hs && (findP(hs.dataset.p) || {}).moed) { noteBack(); if (backTop()) backTop().ref = true; settings.view = "pages"; saveSettings(); location.hash = chapterHash(s, c, v); return; }
     notePgFrom({ s, c, v, pid: hs ? hs.dataset.p : null });
     switchPos = hs ? { s, c, v, haft: true, pid: hs.dataset.p, at: { s, c, v } } : { s, c, v };
     settings.view = "pages"; saveSettings(); afterSettingChange("view");
@@ -13470,7 +13530,7 @@ ${d.text.slice(0, 16000)}`;
      where it should take you to respective home screens) … should take you to the continue reading of each"):
      on Home each side is its own home page; anywhere else it takes you to where you were reading in it — beside a dvar Torah
      or a sheet, in the split screen. The side you are in already names the place, and opens its perakim or its dapim */
-  const tabOf = (v) => (v === "gemara" || v === "daf" ? "gemara" : v === "tanach" || v === "chapter" || v === "parsha" ? "tanach" : "");
+  const tabOf = (v) => (v === "gemara" || v === "daf" ? "gemara" : v === "tanach" || v === "chapter" || v === "parsha" || v === "haftarot" ? "tanach" : "");
   const besidePage = (v) => /^(dvar|dvar-edit|divrei|sheets?|favourites)$/.test(v || "");      // (the pages the split screen is for)
   let PLACE = "";
   function setPlace(h) { PLACE = h || ""; paintTabs(); }
@@ -13490,7 +13550,7 @@ ${d.text.slice(0, 16000)}`;
   function lastIn(t) {
     const l = store.get(t === "gemara" ? "gemlast" : "last", null); if (!l) return "";
     if (t === "gemara") return l.m && l.d ? `#gemara-${l.m}-${l.d}` : "";
-    return !INDEX.books[l.s] ? "" : l.hid && settings.haftarah ? placeHash({ s: l.s, c: l.c, v: l.v, haft: true, pid: l.hid }) : chapterHash(l.s, l.c, l.v || null);
+    return !INDEX.books[l.s] ? "" : haftP(l.hid) ? placeHash({ s: l.s, c: l.c, v: l.v, haft: true, pid: l.hid }) : chapterHash(l.s, l.c, l.v || null);
   }
   // which of the two was read last: { kind, t, by }
   function lastRead() {
@@ -14498,13 +14558,13 @@ ${d.text.slice(0, 16000)}`;
       // Scroll → Pages: open on the pasuk tapped (on the haftarah: its page for the same haftarah pasuk) — or on
       // an introduction, from its button
       if (pos.intro) {
-        const p = pos.parsha && INDEX.parshiot.find((x) => x.id === pos.parsha);
+        const p = pos.parsha && findP(pos.parsha);
         current = p ? { view: "chapter", slug, c: p.range[1], v: p.range[2], pgIntro: { key: null, parsha: p.id } }
           : { view: "chapter", slug, c: 1, v: null, pgIntro: { key: "sefer" } };
         suppressOpen = true; return renderReader(current);
       }
       if (pos.haft && pos.pid) {
-        const p = INDEX.parshiot.find((x) => x.id === pos.pid);
+        const p = findP(pos.pid);
         current = { view: "chapter", slug, c: p.range[3], v: null, pgHaft: pos.pid, pgHaftAt: pos.at || { s: pos.s, c: pos.c, v: pos.v } };
       } else current = { view: "chapter", slug, c: pos.c, v: pos.v };
       suppressOpen = true; return renderReader(current);
@@ -14528,7 +14588,7 @@ ${d.text.slice(0, 16000)}`;
             current = { view: "parsha", p: rp, c: null, v: null, haft: false };
             history.replaceState(null, "", same ? from.hash : `#parsha-${rp.id}${a.hp ? "" : `-${a.c}-${a.v}`}`);
           } else {
-            const hp = a.hp && INDEX.parshiot.find((x) => x.id === a.hp);
+            const hp = a.hp && findP(a.hp);
             const c = hp ? hp.range[3] : a.c;
             current = { view: "chapter", slug, c, v: null };
             history.replaceState(null, "", same && from.r.view === "chapter" ? from.hash : chapterHash(slug, c, hp ? null : a.v));
@@ -14538,14 +14598,14 @@ ${d.text.slice(0, 16000)}`;
       }
       if (it && it.type === "haft") {
         // the haftarah card at the end of the parsha, opened, with the same haftarah pasuk at the top
-        const p = INDEX.parshiot.find((x) => x.id === it.pid);
+        const p = findP(it.pid);
         pendingHaftOpen = it.pid;
         pendingAnchor = { s: it.s, c: it.c, v: it.v, top };
         current = { view: "chapter", slug, c: p.range[3], v: null };
         history.replaceState(null, "", chapterHash(slug, p.range[3]));
         suppressOpen = true; return renderReader(current);
       }
-      const pIt = it && it.type === "intro" && it.parsha ? INDEX.parshiot.find((x) => x.id === it.parsha) : null;
+      const pIt = it && it.type === "intro" && it.parsha ? findP(it.parsha) : null;
       const c = it && it.type === "pasuk" ? it.c : pIt ? pIt.range[1] : 1, v = it && it.type === "pasuk" ? it.v : pIt ? pIt.range[2] : 1;
       pendingAnchor = it && (it.type === "pasuk" || pIt) ? { s: slug, c, v, top } : null;
       current = { view: "chapter", slug, c, v: null };
@@ -14678,7 +14738,7 @@ ${d.text.slice(0, 16000)}`;
     const id = spot.ident;
     let i = PG.items.findIndex((it) => sameItem(it, id));
     if (i < 0) {   // what this page was is gone (haftarah or introductions switched off): the nearest pasuk
-      const p = id.parsha || id.pid ? INDEX.parshiot.find((x) => x.id === (id.parsha || id.pid)) : null;
+      const p = id.parsha || id.pid ? findP(id.parsha || id.pid) : null;
       const [c, v] = id.type === "haft" && p ? [p.range[3], p.range[4]] : p ? [p.range[1], p.range[2]] : id.type === "intro" ? [1, 1] : [id.c, id.v];
       i = PG.items.findIndex((it) => it.type === "pasuk" && it.c === c && it.v === v);
       if (i < 0) i = PG.firstPasuk;
@@ -14798,7 +14858,7 @@ ${d.text.slice(0, 16000)}`;
     $("#copyModeBtn").addEventListener("click", () => { if (current && current.view === "daf" && GEM) GEM.gather(); else setCopyMode(!copyMode); });      // (the Gemara has its own)
     $("#pgBack").addEventListener("click", () => closePages());
     $("#seferSel").addEventListener("change", (e) => { const sl = e.target.value; e.target.blur(); if (sl && INDEX.books[sl]) location.hash = chapterHash(sl, 1); });
-    $("#parshaSel").addEventListener("change", (e) => { const p = INDEX.parshiot.find((x) => x.id === e.target.value); e.target.blur(); if (p) goToPlace(p.range[0], p.range[1], p.range[2], p); });
+    $("#parshaSel").addEventListener("change", (e) => { const p = findP(e.target.value); e.target.blur(); if (p) goToPlace(p.range[0], p.range[1], p.range[2], p); });
     $("#pasukSel").addEventListener("change", (e) => {
       const v = +e.target.value, [ps, pc] = (e.target.dataset.key || "").split(":"); e.target.blur();
       if (v && ps) goToPlace(ps, +pc, v);

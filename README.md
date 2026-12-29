@@ -27,7 +27,7 @@ A static site: open `index.html` through any web server. All data is in `data/`;
 - Beit HaLevi al HaTorah: Hebrew — Warsaw 1884, via Sefaria; placed on pesukim with Sefaria's links
 - Ibn Ezra: Hebrew — Torah: On Your Way (public domain); Nach: Daat, Wikisource, Kol Sason (Krotoschin 1840), M. Friedländer (London 1877) — via Sefaria. English — Torah: H. Norman Strickman and Arthur M. Silver, Menorah 1988–2004 (CC-BY-NC), with Jay F. Shachter (CC-BY); Yeshayahu: M. Friedländer, 1873 (public domain); elsewhere in part — Sefaria Community Translation (CC0), Metsudah (CC-BY), Rabbi Mike Feuer, Jerusalem Anthology (CC-BY), Wikisource (CC-BY-SA). Footnotes of the translations are not included.
 - Or HaChaim: Hebrew — Bereshit: Vocalized Edition; Shemot–Devarim: On Your Way (public domain), via Sefaria; English — Eliyahu Munk (CC-BY), with Sefaria Community Translation (CC0) and Metsudah (CC-BY) where Munk has no comment
-- Aliyot and haftarot: @hebcal/leyning (BSD-2)
+- Aliyot and haftarot, Ashkenazi and Sephardi, the festivals' too (tools/build_moadim.py): @hebcal/leyning (BSD-2); the Sephardi custom at Mincha of the fasts: ou.org
 - Sedarim: MAM-parsed (CC-BY-SA)
 
 ## Gemara
