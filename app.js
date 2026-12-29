@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "7e65f0915e90";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "8d075352b7b0";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -212,7 +212,7 @@
   /* the pesukim's English (the owner, 13 Dec 2026: "switch to metsudah, but leave an option to use the jps"): Metsudah —
      the translation the Rashi English comes from, so a pasuk and Rashi's dibbur hamatchil read alike — where Sefaria has
      it (the Torah, Shoftim–Melachim, the five Megillot: data/en-metsudah/<slug>.json, listed in INDEX.enAlt.metsudah;
-     tools/build_metsudah.py), else JPS 1917. A text keeps both (enJ, enM) and its en is the one chosen in Settings ›
+     tools/build_metsudah.py), else JPS 1985. A text keeps both (enJ, enM) and its en is the one chosen in Settings ›
      Translation, so whatever shows, copies, searches or exports a pasuk follows the choice. */
   function metsUrl(slug) { return `data/en-metsudah/${slug}.json`; }
   function hasMets(slug) { return !!(INDEX && INDEX.enAlt && (INDEX.enAlt.metsudah || []).includes(slug)); }
@@ -225,7 +225,7 @@
       t.enM = t.enJ.map((ch, ci) => ch.map((x, vi) => (m[ci] && m[ci][vi]) || x)); return pickEn(t);
     }, () => pickEn(t));
   }
-  const pasukEnName = (slug) => (settings.pasukEn !== "jps" && hasMets(slug) ? "Metsudah" : "JPS 1917");
+  const pasukEnName = (slug) => (settings.pasukEn !== "jps" && hasMets(slug) ? "Metsudah" : "JPS 1985");
   function applyPasukEn() {
     const jobs = []; for (const [u, t] of resolved) { const s = textSlug(u); if (s && t && t.en) jobs.push(withMets(s, t)); }
     return Promise.all(jobs);
@@ -9241,6 +9241,7 @@ ${d.text.slice(0, 16000)}`;
     /* (the owner, 29 Dec 2026: "clean up UI on home page (only top Gemara/ tanach button is required)": what is yours and
        nothing else — the way to the Tanach and the Gemara, your account and the settings are in the top bar) */
     app.innerHTML = `<div class="home hub">
+        <section class="hub-sec hub-go" aria-label="Continue reading">${hubGo("tanach")}${hubGo("gemara")}</section>
         <section class="hub-sec">
           ${hubHead("Divrei Torah", "דברי תורה", "#divrei-torah", divrei.length, `<a class="hub-add" href="#dvar-new">＋ New</a>`)}
           ${dts.length ? `<div class="hcs">${dts.map(hubDv).join("")}</div>` : `<p class="empty">No divrei Torah yet. Paste one in, and its sources are found and linked.</p>`}
@@ -9261,8 +9262,27 @@ ${d.text.slice(0, 16000)}`;
     // (the owner, 29 Dec 2026: "Remove source sheets from homescreen and replace with dictionary": the sheets are beside the divrei Torah;
     // "Put favourites before dictionary")
     { const dict = wireDict($("#hubDict"), { home: true }); $("button.hub-add", app).addEventListener("click", () => dict.openNew()); }
-    hubFavourites(); hubBookmarks($("#hubBm"), true);
+    hubGoFill(); hubFavourites(); hubBookmarks($("#hubBm"), true);
     window.scrollTo(0, 0);
+  }
+  /* where you were in the Tanach and in the Gemara, side by side at the top (the owner, 29 Dec 2026: "add the continue
+     reading for both Gemara and tanach side by side to top of Homescreen"): the place at once, its first words as they come */
+  function hubGo(t) {
+    const g = t === "gemara", l = store.get(g ? "gemlast" : "last", null), at = lastIn(t), tn = !g && at ? l : null, hp = tn && tn.hid && settings.haftarah ? INDEX.parshiot.find((x) => x.id === tn.hid) : null;
+    const he = !at ? (g ? "בחר מסכת" : "בחר ספר") : g ? l.he || "" : refHe(l.s, l.c, l.v || 1), en = !at ? (g ? "Choose a masechet" : "Choose a sefer") : g ? "" : refEn(l.s, l.c, l.v || 1);
+    const sub = hp ? `הפטרת ${hp.he}` : tn && tn.pid && tn.phe ? `פרשת ${tn.phe}` : "";
+    return `<a class="hc hub-c" data-go="${t}" href="${at || "#" + t}"><span class="hg-l"><span>${at ? `<span class="hg-c">Continue in the </span>` : ""}${g ? "Gemara" : "Tanach"}</span><b class="he">${g ? "גמרא" : "תנ״ך"}</b></span>
+        <span class="hg-p"><small>${esc(en)}</small><b class="he">${esc(he)}</b></span><span class="hg-w he" lang="he" dir="rtl">${sub ? `<i>${esc(sub)}</i> ` : ""}<span></span></span></a>`;
+  }
+  async function hubGoFill() {
+    const put = (t, w, he, en) => { const c = $(`.hub-c[data-go="${t}"]`); if (!c) return; if (he) $(".hg-p .he", c).textContent = he; if (en) $(".hg-p small", c).textContent = en; $(".hg-w > span", c).textContent = w || ""; };
+    const l = store.get("last", null), g = store.get("gemlast", null);
+    if (lastIn("tanach")) {
+      const hp = l.hid && settings.haftarah ? INDEX.parshiot.find((x) => x.id === l.hid) : null;
+      if (hp) { preloadPlaceFor(hp.range[0], hp.range[3], hp.range[4], hp.id); loadPlace(l.s); } else preloadPlaceFor(l.s, l.c, l.v, l.pid);
+      loadText(l.s).then((T) => put("tanach", htmlToText((T.he[l.c - 1] || [])[(l.v || 1) - 1] || "").replace(RE_TAAMIM, "").replace(/\s+/g, " ").trim())).catch(() => {});
+    }
+    if (lastIn("gemara")) loadGem().then((G) => G.opening(g.m, g.d)).then((x) => { if (x) put("gemara", x.t, x.he, x.en); }).catch(() => {});
   }
   const hubHead = (en, he, href, n, act) => { const w = (x) => (href ? `<a href="${href}">${x}</a>` : x); return `<div class="section-head hub-head"><h2>${w(en)}${n ? ` <small>${n}</small>` : ""}</h2>${act || ""}<span class="he">${w(he)}</span></div>`; };
   const hubDate = (t) => { try { const d = new Date(t); return d.toLocaleDateString(undefined, Object.assign({ day: "numeric", month: "short" }, d.getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" })); } catch { return ""; } };
@@ -14403,7 +14423,7 @@ ${d.text.slice(0, 16000)}`;
           `<label class="chk"><input type="checkbox" data-key="${k}" ${settings[k] ? "checked" : ""}><span>${l}</span></label>`).join("")}</div></div>`)}
       ${inGem ? gemBox : ""}${scroll ? scrollBox + pagesBox : pagesBox + scrollBox}${inGem ? "" : gemBox}
       ${sec("Translation", "תרגום", `
-        ${seg("pasukEn", [["metsudah", "Metsudah"], ["jps", "JPS 1917"]])}
+        ${seg("pasukEn", [["metsudah", "Metsudah"], ["jps", "JPS 1985"]])}
         <p class="set-note">The English of the pesukim. Metsudah — the translation the Rashi English comes from — is there for the Torah, Shoftim, Shmuel, Melachim and the five Megillot; the other sefarim are in JPS either way.</p>`)}
       ${sec("Text", "טקסט", `
         ${tog("nikkud", "Nikkud")}

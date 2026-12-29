@@ -798,9 +798,22 @@ sup.endFootnote { color: var(--ink-3); font-size: .62em; font-family: var(--f-ui
 .size-row .aa { font-family: var(--f-he); }
 
 /* ───────── Footer & toast ───────── */
-.site-footer { border-top: 1px solid var(--rule); padding: 18px 20px 26px; color: var(--ink-3); font-size: .78rem; }
-.footer-inner { max-width: 1120px; margin: 0 auto; display: flex; flex-wrap: wrap; gap: 4px 24px; justify-content: center; }
-.site-footer .lbl { text-transform: uppercase; letter-spacing: .1em; font-size: .66rem; margin-inline-end: 6px; color: var(--gold); }
+/* where everything is from, by kind — each kind opens to its works, each work on its own (the owner, 29 Dec 2026:
+   "Footnotes can be better organised and easier to read") */
+.site-footer { margin-top: 34px; border-top: 1px solid var(--rule); padding: 22px 20px 34px; color: var(--ink-2); font-size: .92rem; line-height: 1.5; }
+.footer-inner { max-width: 1000px; margin: 0 auto; }
+.fs-t { display: flex; align-items: baseline; gap: 10px; margin: 0 0 8px; font-size: 1.12rem; font-weight: 600; color: var(--ink); } .fs-t .he { font-size: 1.16rem; font-weight: 500; color: var(--ink-2); }
+.fs-l { border-top: 1px solid var(--rule); }
+.fs-s { border-bottom: 1px solid var(--rule); }
+.fs-s > summary { display: flex; align-items: baseline; flex-wrap: wrap; gap: 1px 9px; padding: 10px 30px 11px 2px; position: relative; cursor: pointer; list-style: none; } .fs-s > summary::-webkit-details-marker { display: none; }
+.fs-s > summary::after { content: ""; position: absolute; right: 8px; top: 50%; width: 7px; height: 7px; margin-top: -6px; border: solid var(--ink-3); border-width: 0 1.7px 1.7px 0; transform: rotate(45deg); transition: transform .15s; } .fs-s[open] > summary::after { transform: rotate(225deg); margin-top: -2px; }
+.fs-s > summary b { font-weight: 600; color: var(--ink); } .fs-s > summary .he { font-size: 1.06rem; } .fs-s > summary small { font-size: .84rem; color: var(--ink-3); }
+.fs-s > summary:hover b, .fs-s > summary:hover::after { color: var(--accent); border-color: var(--accent); }
+.fs-g { columns: 3 280px; column-gap: 34px; padding: 6px 2px 8px; }
+.fs-i { break-inside: avoid; padding-bottom: 15px; }
+.fs-i h4 { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 8px; margin: 0 0 2px; font-size: .95rem; font-weight: 600; color: var(--accent); } .fs-i h4 .he { font-size: 1.04rem; font-weight: 500; }
+.fs-i p { margin: 0 0 2px; font-size: .88rem; line-height: 1.48; } .fs-i p b { font-weight: 600; color: var(--ink-3); margin-inline-end: 3px; }
+.fs-n { margin: 12px 2px 0; font-size: .86rem; color: var(--ink-3); }
 .toast {
   position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 20px); max-width: 92vw;
   background: var(--ink); color: var(--paper); padding: 9px 16px; border-radius: 999px;
@@ -3324,6 +3337,13 @@ body[data-view="daf"] #findOpen { display: none; }
 .dict-home .dict-card.is-mine { border-color: var(--rule); } .dict-home .dict-card:hover, .dict-home .dict-card:focus-visible { border-color: var(--gold); }
 .dict-all { display: flex; align-items: center; justify-content: center; gap: 6px; border-radius: 12px; color: var(--accent); font-size: .92rem; text-decoration: none; min-height: 58px; } .dict-all:hover { text-decoration: underline; }
 @media (max-width: 600px) { .dict-home .dict-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* where you were in the Tanach and in the Gemara, side by side — on a phone too */
+.hub-go { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.hub-c { gap: 2px; padding: 12px 16px 13px; } .hub-c > span { min-width: 0; }
+.hg-l { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; color: var(--ink-3); font-size: .86rem; } .hg-l .he { font-size: 1.02rem; font-weight: 600; color: var(--ink-2); white-space: nowrap; }
+.hg-p { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; min-height: 1.9rem; } .hg-p small { font-family: var(--f-en); font-size: 1rem; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .hg-p .he { margin-left: auto; font-size: 1.3rem; font-weight: 700; color: var(--accent); text-align: right; direction: rtl; }
+.hg-w { font-family: var(--f-he); font-size: 1.12rem; line-height: 1.6; height: 3.2em; overflow: hidden; text-align: right; color: var(--ink); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; } .hg-w i { font-style: normal; font-family: var(--f-he-display); font-size: .88em; color: var(--ink-3); margin-left: .3em; }
+@media (max-width: 600px) { .hub-go { gap: 9px; } .hub-c { padding: 9px 12px 10px; } .hg-l { font-size: .84rem; } .hg-c, .hg-p small { display: none; } .hg-p .he { font-size: 1.14rem; line-height: 1.35; } .hg-w { font-size: 1.04rem; } }
 .hub-wait { min-height: 110px; }
 /* (what is under the favourites comes with them, in its place, not before them and then down the page; a second and a half at most) */
 .hub-sec:has(.hub-wait) ~ .hub-sec { visibility: hidden; animation: hub-in 0s linear 1.5s forwards; }
@@ -3594,4 +3614,4 @@ body.split-on.split-tb:not(.split-full) .gs-body { max-height: max(116px, calc((
 /* the places a Rashi or a Tosfos names in brackets, to open beside */
 .gs-refs { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; max-height: 5.2em; overflow-y: auto; }
 .gs-refs button { border: 0; border-bottom: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); background: none; color: var(--accent); font-family: var(--f-he-display); font-size: 1rem; padding: 1px 3px; margin-inline-end: 8px; cursor: pointer; }
-.gem-pseg { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 3px 0; } .gem-pseg .seg button { padding: 5px 11px; font-size: .84rem; }
+.gem-pseg { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 7px 14px; padding: 5px 0 7px; } .gem-pseg .gp-l { flex: 1 1 210px; min-width: 0; } .gem-pseg .gp-l small { display: block; margin-top: 1px; color: var(--ink-3); font-size: .8rem; line-height: 1.35; } .gem-pseg .seg { flex: 0 1 auto; max-width: 100%; } .gem-pseg .seg button { padding: 6px 11px; font-size: .84rem; white-space: normal; line-height: 1.2; }
