@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "edce54e42bd3";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "ea44414cff59";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -512,6 +512,7 @@
           /* the places a Rashi or a Tosfos names in brackets: dapim and pesukim, each opened beside */
           gemRefs, gemNamed, dafNum,
           pasukRefs: async (t) => (await findSources(t, { refsOnly: true, s: null }).catch(() => [])).filter((f) => f.br && INDEX.books[f.s]).map((f) => Object.assign({ he: refTag(f.s, f.c, f.v) }, f)),
+          refTag, pasukPop: (x) => srcPopup(x),
           openRef: (x) => { if (splitFirst()) splitOpen(x.k === "gem" ? `#gemara-${x.m}-${x.d}` : x); else goPlace(x); },
           cloud: { ready: () => !!(acct && cloudReady()), url: docsUrl, token: idToken, uid: () => (acct ? acct.uid : "") },
         });

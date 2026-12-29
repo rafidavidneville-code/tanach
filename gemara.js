@@ -49,6 +49,10 @@
        everything should be the same font/ colour as if the user typed it himself": its words in italics — transliterated
        ones, which came out lighter and in another font — are as the words around them) */
     const enData = (m, d) => amudData(m + "/en", d, m).then((l) => (l || []).map((x) => (x ? x.replace(/<\/?(?:i|em)>/g, "") : x)));
+    /* the pesukim the Gemara quotes on an amud, by its letters (tools/build_gempq.py) → [{ a, b, s, c, v, v2 }] — a masechet's
+       are loaded once; not there, the daf is as it is without them */
+    const PQ = new Map();
+    const pqOf = async (m, d) => { if (!PQ.has(m)) PQ.set(m, getJSON(`data/gemara/${m}/pq.json`).catch(() => { PQ.delete(m); return {}; })); const x = (await PQ.get(m))[d] || {}; return Object.entries(x).flatMap(([s, l]) => l.map(([a, n, c, v, v2]) => ({ a, b: a + n, s, c, v, v2 }))).sort((p, q) => p.a - q.a); };
     // the letters each piece covers, one after another: [[a, b], …]
     const segsOf = (data) => { let n = 0; return data.g.map((h) => { const a = n; for (const c of String(h).replace(/<[^>]*>/g, "")) if (c >= "\u05d0" && c <= "\u05ea") n++; return [a, n]; }); };
     const dafHe = (d) => `${plainGem(parseInt(d, 10))}${/b$/.test(d) ? ":" : "."}`;
@@ -356,7 +360,8 @@
       cur = { m: r.m, d: r.d, data, segs: segsOf(data), sf: null, sfen: {}, keys: [], stages: [], pu: {}, pieces: {}, act: null, tab: (A.keptTab && A.keptTab()) || "" };
       await loadStages(); if (!cur || cur.d !== r.d) return;
       const me = cur, sfp = sefFill(); let late = false;
-      await Promise.race([sfp, sleep(260)]); if (cur !== me) return; if (!cur.sf) { late = true; sfp.then(() => { if (cur === me && cur.sf) paint(); }); }
+      const pqp = pqOf(r.m, r.d).then((l) => { me.pq = l; if (cur === me && $(".gem .daf")) paintPq(); }).catch(() => {});
+      await Promise.race([Promise.all([sfp, pqp]), sleep(260)]); if (cur !== me) return; if (!cur.sf) { late = true; sfp.then(() => { if (cur === me && cur.sf) paint(); }); }
       document.title = `${nameHe(r.m, r.d)} — גמרא`;
       A.setLabel(`<span class="he">${esc(nameHe(r.m, r.d))}</span>`);
       if (A.shown) A.shown(r.m, r.d);
@@ -454,7 +459,7 @@
     }
     function paintLane(l) {
       const el = laneEl(l); if (!el || !(l !== "g" || cur.data.g.length)) return;
-      el.innerHTML = laneBase(l); const n = letters(el).n; el._n = n;
+      el.innerHTML = laneBase(l); el._rf = false; const n = letters(el).n; el._n = n;
       const ps = (cur.pieces[l] = piecesOf(l, n));
       ps.forEach((p, i) => { p.i = i; p.key = `${l}.${i}`; });
       if (ps.length === 1 && ps[0].whole) { el.dataset.k = ps[0].key; el.removeAttribute("style"); return; }
@@ -466,10 +471,31 @@
          start of the new, same rule for end of an ammud"). None where it goes on on the next amud, nor after a Rashi */
       for (const p of ps.slice().reverse()) if ((l === "g" || p.i < ps.length - 1) && !(p.st && p.b >= n && p.k < p.st.ps.length - 1)) wrap(el, p.b - 1, p.b, "sfe", {});
     }
+    /* the pesukim quoted are links, as in the meforshim (the owner, 29 Dec 2026: "When the Gemara quotes a possuk it should be
+       linked as with in meforshim"): the words themselves in the Gemara, the places named in brackets in Rashi and Tosfos
+       — and in the English of a stage. A tap opens the pasuk, and from there its place, beside or in full */
+    const pqAttr = (x) => ({ "data-pq": [x.s, x.c, x.v, x.v2 || ""].join(":"), title: A.refTag(x.s, x.c, x.v) }), gemAttr = (x) => ({ "data-pq": `gem:${x.m}:${x.d}`, title: nameHe(x.m, x.d) });
+    function paintPq() { const el = laneEl("g"); if (el && cur.pq && !$(".gpq", el)) for (const x of cur.pq) wrap(el, x.a, x.b, "gpq", pqAttr(x), true); }
+    // (characters a–b of what an element says)
+    function wrapText(el, a, b, cls, attrs) {
+      const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), cut = []; let t, n = 0;
+      while ((t = w.nextNode())) { const z = n + t.data.length; if (z > a && n < b) cut.push([t, Math.max(0, a - n), Math.min(t.data.length, b - n)]); n = z; if (n >= b) break; }
+      for (const [x, i, j] of cut) { const mid = i ? x.splitText(i) : x; if (j - i < mid.data.length) mid.splitText(j - i); const sp = document.createElement("span"); sp.className = cls; for (const k in attrs) sp.setAttribute(k, attrs[k]); mid.parentNode.insertBefore(sp, mid); sp.append(mid); }
+    }
+    // Rashi and Tosfos: found once for the amud, a comment at a time while nothing else is going on
+    async function paintRefs() {
+      const me = cur; if (!me) return; const ls = [...me.data.r.map((_, i) => "r" + i), ...me.data.t.map((_, i) => "t" + i)];
+      for (const l of ls) {
+        if (cur !== me || !$(".gem .daf")) return; const el = laneEl(l); if (!el || el._rf || !/[(\[]/.test(el.textContent)) continue;
+        const t = el.textContent; let R = me.refs && me.refs[l]; if (!R) { await sleep(4); const g = dapimIn(t, me.m), p = (await A.pasukRefs(t).catch(() => [])).filter((x) => !g.some((y) => y.a < x.b && x.a < y.b)); (me.refs || (me.refs = {}))[l] = R = g.concat(p).filter((x) => x.b > x.a); }
+        if (cur !== me || !el.isConnected || el.textContent !== t || el._rf) continue; el._rf = true; for (const x of R) wrapText(el, x.a, x.b, "gref", x.k === "gem" ? gemAttr(x) : pqAttr(x));
+      }
+    }
+    function openPq(el) { const [s, c, v, v2] = el.dataset.pq.split(":"); if (s === "gem") A.openRef({ k: "gem", m: c, d: v }); else A.pasukPop(Object.assign({ k: "p", s, c: +c, v: +v }, v2 ? { more: [[s, +c, +v2]] } : {})); }
     function paint() {
       if (!cur || !$(".gem .daf")) return;
       const was = cur.act; cur.pieces = {};
-      paintLane("g"); cur.data.r.forEach((_, i) => paintLane("r" + i)); cur.data.t.forEach((_, i) => paintLane("t" + i));
+      paintLane("g"); paintPq(); setTimeout(paintRefs, 350); cur.data.r.forEach((_, i) => paintLane("r" + i)); cur.data.t.forEach((_, i) => paintLane("t" + i));
       if (was) { const p = Object.values(cur.pieces).flat().find((x) => (was.st ? x.st && x.st.id === was.st.id && x.k === was.k : x.l === was.l && x.a === was.a)); if (p) act(p); else closeStrip(); }
     }
 
@@ -611,6 +637,7 @@
       daf.addEventListener("click", (e) => {
         if (e.target.closest("a, button")) return;
         const s = getSelection(); if (s && !s.isCollapsed) return;
+        const pq = e.target.closest("[data-pq]"); if (pq) { openPq(pq); return; }
         const p = pieceAt(e); if (!p || (cur.act && cur.act.key === p.key)) { closeStrip(); return; }
         act(p);
       });
@@ -905,7 +932,8 @@
           ${opt("en") ? (en ? `<div class="gs-en" dir="auto">${en}${isSef(p) ? ` <span class="gs-src">Sefaria</span>` : ""}</div>` : rawEn(p) ? `<p class="gs-none off">Only an explanation here</p>` : `<button type="button" class="gs-none" data-do="edit">＋ Write a translation</button>`) : ""}
         </div>`;
       feet();
-      if (p.l !== "g") refsIn(tx(heOf(p)), cur.m).then((l) => {
+      const enEl = $(".gs-en", bar); if (enEl && /\d:\d/.test(enEl.textContent)) { const t = enEl.textContent; A.pasukRefs(t).then((l) => { if (!enEl.isConnected || enEl.textContent !== t || $(".gref", enEl)) return; for (const x of l) wrapText(enEl, x.a, x.b, "gref", pqAttr(x)); }).catch(() => {}); }
+      (p.l !== "g" ? refsIn(tx(heOf(p)), cur.m) : Promise.resolve([...new Map((cur.pq || []).filter((x) => x.a >= p.a && x.b <= p.b).map((x) => [`${x.s}:${x.c}:${x.v}`, { k: "p", s: x.s, c: x.c, v: x.v, he: A.refTag(x.s, x.c, x.v) }])).values()].slice(0, 12))).then((l) => {
         if (!l.length || !cur || cur.act !== p || !bar.isConnected || $(".gs-refs", bar)) return;
         const row = document.createElement("div"); row.className = "gs-refs he"; row.dir = "rtl"; row.innerHTML = l.map((x, i) => `<button type="button" data-ref="${i}" title="Open it beside">${esc(x.he)}</button>`).join(""); bar._refs = l;
         $(".gs-body", bar).append(row);
@@ -935,6 +963,7 @@
     async function stripTap(e) {
       const p = cur && cur.act; if (!p) return;
       const rl = e.target.closest("[data-rel]"); if (rl) { const q = (cur.pieces[rl.dataset.rel] || [])[0]; if (q) act(q, true); return; }
+      const pq = e.target.closest("[data-pq]"); if (pq) { openPq(pq); return; }
       const rf = e.target.closest("[data-ref]"); if (rf) { A.openRef($("#gemStrip")._refs[+rf.dataset.ref]); return; }
       const b = e.target.closest("[data-do]"); if (!b) return;
       const k = b.dataset.do;

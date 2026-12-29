@@ -3395,6 +3395,9 @@ body.gem-open .gem { padding-bottom: calc(300px + env(safe-area-inset-bottom)); 
 .gem .daf-page { touch-action: pan-x pan-y; }
 html:has(body[data-view="daf"]) { touch-action: pan-x pan-y; } body[data-view="daf"] #app { overflow-x: clip; }
 :is(.gem-nav, .gem-strip, .gem-selbar) { translate: 0 var(--foot, 0px); }
+/* pesukim quoted, and places named in brackets: links */
+.gem .gpq, .gem .gref, .gem-strip .gref { color: var(--accent); cursor: pointer; } .gem-strip .gref { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: .18em; }
+@media (hover: hover) { .gem :is(.gpq, .gref):hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: .3em; } }
 .gem .hf, .ge-he .hf { color: inherit; } .gem b.hf, .ge-he b.hf { font-weight: 700; } .gem i.hf, .ge-he i.hf { font-style: italic; font-synthesis: style weight; } .gem u.hf, .ge-he u.hf { text-underline-offset: .2em; text-decoration-thickness: from-font; }
 .daf-scroll { overflow: visible; }
 .daf-scroll.wide { overflow-x: auto; overflow-y: hidden; direction: ltr; -webkit-overflow-scrolling: touch; }
