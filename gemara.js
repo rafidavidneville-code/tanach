@@ -932,7 +932,9 @@
           ${opt("en") ? (en ? `<div class="gs-en" dir="auto">${en}${isSef(p) ? ` <span class="gs-src">Sefaria</span>` : ""}</div>` : rawEn(p) ? `<p class="gs-none off">Only an explanation here</p>` : `<button type="button" class="gs-none" data-do="edit">＋ Write a translation</button>`) : ""}
         </div>`;
       feet();
-      const enEl = $(".gs-en", bar); if (enEl && /\d:\d/.test(enEl.textContent)) { const t = enEl.textContent; A.pasukRefs(t).then((l) => { if (!enEl.isConnected || enEl.textContent !== t || $(".gref", enEl)) return; for (const x of l) wrapText(enEl, x.a, x.b, "gref", pqAttr(x)); }).catch(() => {}); }
+      // (longer than the box: it scrolls there, under its row of buttons, which stays)
+      const enEl = $(".gs-en", bar); if (enEl) { enEl.classList.toggle("long", enEl.scrollHeight > 96); A.longBox(enEl); }
+      if (enEl && /\d:\d/.test(enEl.textContent)) { const t = enEl.textContent; A.pasukRefs(t).then((l) => { if (!enEl.isConnected || enEl.textContent !== t || $(".gref", enEl)) return; for (const x of l) wrapText(enEl, x.a, x.b, "gref", pqAttr(x)); }).catch(() => {}); }
       (p.l !== "g" ? refsIn(tx(heOf(p)), cur.m) : Promise.resolve([...new Map((cur.pq || []).filter((x) => x.a >= p.a && x.b <= p.b).map((x) => [`${x.s}:${x.c}:${x.v}`, { k: "p", s: x.s, c: x.c, v: x.v, he: A.refTag(x.s, x.c, x.v) }])).values()].slice(0, 12))).then((l) => {
         if (!l.length || !cur || cur.act !== p || !bar.isConnected || $(".gs-refs", bar)) return;
         const row = document.createElement("div"); row.className = "gs-refs he"; row.dir = "rtl"; row.innerHTML = l.map((x, i) => `<button type="button" data-ref="${i}" title="Open it beside">${esc(x.he)}</button>`).join(""); bar._refs = l;
@@ -970,7 +972,7 @@
       if (k === "x") closeStrip();
       else if (k === "one") await unstage([{ l: p.l, a: 0, b: 1e9 }]);
       else if (k === "edit") editor(p);
-      else if (k === "fav") { const st = p.st ? Object.assign({}, p.st) : blank(p); if (st.fav) delete st.fav; else st.fav = Date.now(); await write([st]); await loadStages(); paint(); if (cur.act == null) { const q = (cur.pieces[p.l] || []).find((x) => x.a === p.a); if (q) act(q); } toast(st.fav ? "Added to favourites" : "Taken out of favourites"); }
+      else if (k === "fav") { const y = ($(".gs-en", $("#gemStrip")) || {}).scrollTop || 0, st = p.st ? Object.assign({}, p.st) : blank(p); if (st.fav) delete st.fav; else st.fav = Date.now(); await write([st]); await loadStages(); paint(); if (cur.act == null) { const q = (cur.pieces[p.l] || []).find((x) => x.a === p.a); if (q) act(q); } const e2 = $("#gemStrip .gs-en"); if (e2 && y) e2.scrollTop = y; toast(st.fav ? "Added to favourites" : "Taken out of favourites"); }
       else if (k === "copy") copyPieces([p], opt("en") ? "stages" : "he");
     }
     const blank = (p) => Object.assign({ id: newId(), m: cur.m, ty: "", en: "", ps: [{ d: cur.d, l: p.l, a: p.a, b: p.b }], t: Date.now() }, p.sf !== undefined ? { sf: 1 } : {});

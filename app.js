@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "61929a9b2c46";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "6900a9bbfb96";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -519,7 +519,7 @@
           /* the places a Rashi or a Tosfos names in brackets: dapim and pesukim, each opened beside */
           gemRefs, gemNamed, dafNum,
           pasukRefs: async (t) => (await findSources(t, { refsOnly: true, s: null }).catch(() => [])).filter((f) => f.br && INDEX.books[f.s]).map((f) => Object.assign({ he: refTag(f.s, f.c, f.v) }, f)),
-          refTag, pasukPop: (x) => srcPopup(x),
+          refTag, longBox, pasukPop: (x) => srcPopup(x),
           openRef: (x) => { if (splitFirst()) splitOpen(x.k === "gem" ? `#gemara-${x.m}-${x.d}` : x); else goPlace(x); },
           cloud: { ready: () => !!(acct && cloudReady()), url: docsUrl, token: idToken, uid: () => (acct ? acct.uid : "") },
         });
@@ -8627,6 +8627,12 @@ ${d.text.slice(0, 16000)}`;
     const ax = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? "x" : "y";
     if (!scrollsIn(t, root, ax, -(ax === "x" ? e.deltaX : e.deltaY))) e.preventDefault();
   }, { capture: true, passive: false });
+  /* a box in a bar whose text is longer than it scrolls (the owner, 29 Dec 2026: "If translation is too long in bottom box
+     make it scrollable"); an iPad shows no scroll bar until it's touched, so the text fades at the edge there's more past */
+  function longBox(el) {
+    const f = () => { const m = el.scrollHeight - el.clientHeight, y = el.scrollTop; el.classList.toggle("more-up", m > 2 && y > 2); el.classList.toggle("more-dn", m > 2 && y < m - 2); };
+    el.addEventListener("scroll", f, { passive: true }); if (window.ResizeObserver) new ResizeObserver(f).observe(el); f();
+  }
   // a selection behind an open sheet, popup or menu: put aside, and back when it closes
   const OVERS = ".dt-pop, .sh-pop, .dv-panel:not([hidden]), .more-menu:not([hidden])";
   let selAside = null;
@@ -10511,8 +10517,7 @@ ${d.text.slice(0, 16000)}`;
       });
     }
     const seq = mineSeq(), i = seq.findIndex((x) => x.key === P.key && x.n === n);
-    // the bar holds only the English (its ‹ › at the two ends); English that doesn't fit in it comfortably isn't
-    // squeezed in — the bar offers the popup instead
+    // the bar holds only the English (its ‹ › at the two ends); English longer than about five lines scrolls in it
     st.innerHTML = `<button type="button" class="pgp-step" data-d="1" aria-label="Next phrase" title="${i < seq.length - 1 ? "Next phrase (←)" : "On to the next pasuk (←)"}">‹</button>
       <div class="pgp-en${!P.loading && !sg.en ? " pgp-heonly" : ""}" dir="${!P.loading && !sg.en ? "rtl" : "ltr"}" title="${esc(label)}">${P.loading ? `<span class="pgp-none">…</span>` : sg.en ? sg.enHtml || esc(sg.en) : `<span class="pgp-he">${esc(heTxt)}</span><button type="button" class="pgp-open pgp-link" title="No English for these words — open the popup to link some">⇄</button>`}</div>
       ${true ? `<button type="button" class="pgp-copy" aria-label="Copy this phrase${sg.en ? " and its English" : ""}" title="Copy this phrase${sg.en ? " (with its English when copying is set to Hebrew + English)" : ""}"${P.loading ? " disabled" : ""}>${iconCopy}</button>` : ""}
@@ -10526,8 +10531,7 @@ ${d.text.slice(0, 16000)}`;
     };
     st.hidden = false;
     const enBox = $(".pgp-en", st);
-    if (!P.loading && enBox.scrollHeight > enBox.clientHeight + 2)
-      enBox.innerHTML = `<button type="button" class="pgp-open pgp-msg">Too long for the bar — open it in the popup</button>`;
+    enBox.classList.toggle("long", !P.loading && enBox.scrollHeight > enBox.clientHeight + 2); longBox(enBox);
     // out from under the strip: if the piece is behind it, the strip goes to the top of the page
     st.classList.remove("top");
     const sr = st.getBoundingClientRect();
