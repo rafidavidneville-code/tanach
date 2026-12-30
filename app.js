@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "c2bcc561edba";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "f6dc974c7e6a";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -387,7 +387,7 @@
     const tb = $(".topbar"), cb = $("#copybar"); if (!tb) return;
     // (a bar stuck under the top bar — the dvar Torah's editing row — counts too, so the caret is never brought up
     //  under it and the page never jumps to put it there)
-    const sb = $(".dvar-edit .dvar-top, .dvar-view .dvar-top");
+    const sb = $(".dvar-edit .dvar-top, .dvar-view .dvar-top, .sheet-page .sb-bar");
     const h = Math.round(tb.getBoundingClientRect().bottom + (cb && !cb.hidden ? cb.offsetHeight : 0) + (sb ? sb.offsetHeight + 8 : 0));
     const v = h + "px"; if (document.documentElement.style.scrollPaddingTop !== v) document.documentElement.style.scrollPaddingTop = v;
   }
@@ -634,7 +634,7 @@
      Torah from a pasuk) leaves a button in the top bar to return to the exact place it was followed from — in the
      reader, the pasuk that was at the top of the screen, at the same height. Links followed one after another stack
      up, so each tap goes back one step */
-  let BACKS = [], backY = null, SHEET_AT = null;
+  let BACKS = [], backY = null;
   /* ── what counts as reading, for "Continue" ──
      (the owner, 30 Dec 2026: "Why were my continue readings this morning so wrong"): only what you read yourself.
        · A page that was only put back — the site opened again on it, or drawn again after a setting or a sync — doesn't
@@ -2262,8 +2262,10 @@
         [new RegExp(`\\(\\s*${PSK}${G1}${TO}\\s*\\)`, "g"), (m) => ({ v: parseGematria(m[1]), v2: m[2], need: "sc" })],
         [/\((?:(?:ch(?:apter)?|perek)\.?\s*)?(\d{1,3})\s*:\s*(\d{1,3})(?:\s*[-–—]\s*(\d{1,3}))?\)/gi, (m) => ({ c: +m[1], v: +m[2], v2: m[3], need: "s" })],
         [/\((?:v(?:erses?|s|v)?\.?|pasuk|passuk|possuk)\s*(\d{1,3})(?:\s*[-–—]\s*(\d{1,3}))?\)/gi, (m) => ({ v: +m[1], v2: m[2], need: "sc" })],
+        // (a meforash there: "(רש״י שם)", "(רמב״ן שם ד״ה …)", "(Rashi there)" — the owner, 30 Dec 2026)
+        [/\((?=[^()\n]{3,60}\))[^()\n]*?(?:(?<![א-ת])שם(?![א-ת])|על אתר|\bibid\b\.?|\bthere\b|\bad loc\b\.?)[^()\n]*\)/gi, (m) => (opt.refsOnly || !mefIn(m[0]) ? null : { need: "scv" })],
       ];
-      for (const [re, f] of pats) { re.lastIndex = 0; while ((m = re.exec(text))) { if (found.some((x) => m.index < x.b && x.a < m.index + m[0].length)) continue; bare.push(Object.assign(f(m), { a: m.index, b: m.index + m[0].length })); } }
+      for (const [re, f] of pats) { re.lastIndex = 0; while ((m = re.exec(text))) { if (found.some((x) => m.index < x.b && x.a < m.index + m[0].length) || bare.some((x) => m.index < x.b && x.a < m.index + m[0].length)) continue; const g = f(m); if (g) bare.push(Object.assign(g, { a: m.index, b: m.index + m[0].length })); } }
       bare.sort((x, y) => x.a - y.a);
       for (const r of bare) {
         const prev = found.filter((x) => x.b <= r.a).sort((x, y) => y.b - x.b)[0];
@@ -2515,6 +2517,19 @@
       }
       for (let k = found.length - 1; k >= 0; k--) if (found[k].gone) found.splice(k, 1);
     }
+    // a place that names a meforash — "(רמב״ן בראשית מט:כב)", "Rashi (49:22)", "רש״י על בראשית מט:כב" — is his comment there, not the
+    // pasuk; which of them, by the words around it (the owner, 30 Dec 2026)
+    const marks = gemMarks(text);
+    for (const R of found) {
+      if (!R.ref || R.k !== "p" || !R.v) continue;
+      let to = R.a; const q = marks.filter((z) => z[1] <= R.a && /^["“”„״'’\s.,;:–—-]*$/.test(text.slice(z[1], R.a))).pop(); if (q) { to = q[0]; while (to > 0 && /["“„״'\s]/.test(text[to - 1])) to--; }      // (named before the quotation: Rashi says "…" (49:22))
+      const pre = text.slice(Math.max(0, to - 48), to), before = mefIn(pre), mf = mefIn(text.slice(R.a, R.b)) || (before && /^\s*(?:says|writes|explains|comments|asks|teaches|adds|brings|פירש|כתב|אומר|מפרש|מביא)?\s*(?:on|to|in|that|ad loc\.?|על|ל|ב|ש)?\s*(?:the (?:pasuk|verse)|here|there|שם|כאן)?\s*[,:]?\s*$/i.test(pre.slice(before.b)) ? before : null)
+        || (R.bare && /^\(\s*(?:שם|ibid\.?)\s*\)$/i.test(text.slice(R.a, R.b)) ? found.filter((x) => x.ref && x.b <= R.a && x.k === "c" && x.s === R.s && x.c === R.c && x.v === R.v && !found.some((y) => y.ref && y !== x && y.a >= x.b && y.b <= R.a)).pop() : null);      // ("(שם)": the meforash named there just before)
+      if (!mf || !avail(mf.cid, R.s)) continue;
+      await breathe();
+      const p0 = text.lastIndexOf("\n", R.a) + 1, e = text.indexOf("\n", R.b), got = await pickComment(mf.cid, R.s, R.c, R.v, text.slice(p0, R.a) + " " + text.slice(R.b, e < 0 ? text.length : e), text.slice(R.a, R.b));
+      if (got) Object.assign(R, { k: "c", cid: mf.cid, i: got[1] });
+    }
     // 4. the Gemara, Rashi and Tosfos: the dapim named, and the words brought from them (partly: they couldn't all be read — no connection)
     let partly = false;
     if (!opt.noGem) {
@@ -2548,6 +2563,8 @@
             let a = q.a; const cut = found.filter((f) => !f.gone && f.a < q.b && q.a < f.b).sort((x, y) => x.a - y.a);
             for (const f of cut.concat({ a: q.b, b: q.b })) { let e = Math.min(f.a, q.b); while (e > a && /\s/.test(text[e - 1])) e--; while (a < e && /[\s,.;:]/.test(text[a])) a++; if ((text.slice(a, e).match(/[א-ת]/g) || []).length > 3) qspans.push({ a, b: e }); a = Math.max(a, f.b); }
           }
+          // (words with a daf's bracket right after them are from there — not from a meforash who brings them too, 30 Dec 2026)
+          for (const g of found) if (g.k === "o" && g.ref && !g.gone) for (const Q of found) if (Q.k === "c" && Q.quote && !Q.named && !Q.ref && !Q.gone && Q.b <= g.a && /^[\s,.:;("“”״'׳–—-]{0,6}$/.test(text.slice(Q.b, g.a))) { Q.gone = true; qspans.push({ a: Q.a, b: Q.b }); }
           for (let k = found.length - 1; k >= 0; k--) if (found[k].gone) found.splice(k, 1);
           found.sort((x, y) => x.a - y.a);
         }
@@ -2599,6 +2616,32 @@
       part: partly,
       quotes: qspans.filter((x) => !out.some((y) => x.a < y.b && y.a < x.b)).map((x) => ({ a: x.a, b: x.b, q: text0.slice(x.a, x.b) })),
     };
+  }
+  // the last meforash named in these words → { cid, a, b }
+  function mefIn(t) {
+    let best = null;
+    for (const [cid, re] of MEF_NAMES) {
+      if (cid === "midrash" || !COMMENTARIES.some((cm) => cm.id === cid)) continue;
+      re.lastIndex = 0; let m; while ((m = re.exec(t))) { const a = m.index, b = a + m[0].length; if (!/[A-Za-z]/.test(m[0]) && !mefWhole(t, a, b)) continue; if (!best || b > best.b || (b === best.b && a < best.a)) best = { cid, a, b }; }
+      re.lastIndex = 0;
+    }
+    return best;
+  }
+  /* which of a meforash's comments on a pasuk is meant: the one whose dibbur hamatchil is named with it, or whose words
+     (or whose English) are nearest to the words around; if nothing tells, the first → [its html, its number] */
+  async function pickComment(cid, s, c, v, around, ref = "") {
+    const [D] = await Promise.all([loadComm(cid, s).catch(() => null), loadSec(cid, s)]), l = D ? cList(cid, s, c, v, D) : []; if (l.length < 2) return l[0] || null;
+    const m = commMeta(cid), E = m && m.enDir ? await loadCommEn(cid, s).catch(() => null) : null, at0 = (d, i) => ((((d || [])[c - 1] || [])[v - 1] || [])[i]) || "";
+    const words = (t) => srcBare(t).split(" ").filter(Boolean), W = words(around), hay = ` ${W.filter((w) => /[א-ת]/.test(w)).join(" ")} `, EN = new Set(W.filter((w) => /[a-z]/.test(w) && w.length > 3 && !EN_SMALL.has(w))), named = ` ${words(ref).join(" ")} `;
+    let best = l[0], sc = 0;
+    for (const x of l) {
+      const dh = words(htmlToText(commParts(x[0], "").heDH)).slice(0, 4), body = words(htmlToText(commParts(x[0], "").heRest)); let n = 0;
+      if (dh.length) { if (named.includes(` ${dh.slice(0, 2).join(" ")} `)) n += 20; if (hay.includes(` ${dh.join(" ")} `)) n += 2 + dh.length; }
+      for (let k = 0; k + 3 <= body.length; k++) if (hay.includes(` ${body.slice(k, k + 3).join(" ")} `)) n += 2;
+      if (E && EN.size) { const has = new Set(words(htmlToText(at0(E, x[1])))); let k = 0; for (const w of EN) if (has.has(w)) k++; if (k > 1) n += k; }
+      if (n > sc) { sc = n; best = x; }
+    }
+    return best;
   }
   /* "(בראשית רבה נג, יא, וַתֵּרֶא שָׂרָה)" (how the site copies a piece of the Midrash) → the piece: the section's first
      piece, or the one opening with those words; and how far the copy runs — to its line's end, and over the next line too
@@ -3020,7 +3063,11 @@
     const bare = (t) => srcBare(String(t).replace(/\b(?:g-d|god|elokim|elohim|hashem|(?:the )?lord|adono?y|adonai)\b/gi, "hashem"));
     const clean = (t) => (t || "").replace(/[\u2066-\u2069\u200e\u200f]/g, "").replace(/\s+/g, " ").trim();
     const say = (x) => (x.a != null ? clean(text.slice(x.a, x.b)) : "");
-    const push = (x, at, dq) => { x._at = at; if (dq) x.dq = dq.slice(0, 160); out.push(x); };
+    /* (which link of the dvar Torah each thing on the sheet comes from, so that a quotation can be given the source it stands beside) */
+    const from = new Map(), used = new Map(), moved = new Map(); let link = null;
+    const keepLink = (x, y) => { if (!from.has(x)) from.set(x, y); (used.get(y) || used.set(y, new Set()).get(y)).add(x); };
+    const itemOf = (x) => { let y = from.get(x); while (y && moved.has(y)) y = moved.get(y); return y; };
+    const push = (x, at, dq) => { x._at = at; if (dq) x.dq = dq.slice(0, 160); out.push(x); if (link) keepLink(link, x); };
     let refs = []; try { refs = await findSources(text, { refsOnly: true, s: (d.on || {}).s || null, ps: dvPtags(d.on) }); } catch {}
     /* (the owner, 29 Dec 2026: "If there is a source inside a quote or another source, it should be considered part of the
        surrounding source completely and not included seperately in the source sheet"): what lies inside words quoted that
@@ -3041,14 +3088,14 @@
       const own = count(text.slice(x.a, x.b)); if (joinedRuns.some(([a, b]) => a <= x.a + 1 && x.b <= b + 1 && ((all) => all - own > Math.max(3, all * 0.4))(count(text.slice(a, b))))) inner.add(x);
     }
     for (const x of src) {
-      if (inner.has(x)) continue;
+      if (inner.has(x)) continue; link = x;
       const at = x.a != null ? x.a : Infinity, dq = say(x);
       if (x.k === "o") {                                     // (your own: with no words written for it, the words linked)
         const y = oPick(x); y.gx = 1; if (x.m && !y.he && !y.en && !y.w && !y.ln && dq) y[lineDir(dq) === "rtl" ? "he" : "en"] = dq;
         // (a daf found in it, 29 Dec 2026: the Gemara's own words — the pieces of one amud that meet are one, and the bare
         // daf, or the same Rashi, is there once)
         const same = x.m ? null : out.find((o) => o.k === "o" && !o.he && !o.en && o.sf === y.sf && +o.daf === +y.daf && ((o.am || "a") === (y.am || "a") || !y.am || !o.am) && ((o.ln || "") === (y.ln || "") ? !y.w || !o.w || (y.w[0] <= o.w[1] + 3 && o.w[0] <= y.w[1] + 3) : !y.w && (!y.ln || (y.ln.length === 1 && (o.ln || "")[0] === y.ln)) || (!o.w && (!o.ln || (o.ln.length === 1 && (y.ln || "")[0] === o.ln)))));
-        if (same) { if (y.w && same.w) same.w = [Math.min(y.w[0], same.w[0]), Math.max(y.w[1], same.w[1])]; else if ((y.w || (y.ln || "").length > 1) && !same.w && (same.ln || "").length < 2) for (const f of ["am", "w", "ln", "dh", "by"]) if (y[f]) same[f] = y[f]; continue; }
+        if (same) { keepLink(x, same); if (y.w && same.w) same.w = [Math.min(y.w[0], same.w[0]), Math.max(y.w[1], same.w[1])]; else if ((y.w || (y.ln || "").length > 1) && !same.w && (same.ln || "").length < 2) for (const f of ["am", "w", "ln", "dh", "by"]) if (y[f]) same[f] = y[f]; continue; }
         push(y, at, dq); continue;
       }
       if (!INDEX.books[x.s] || (x.k !== "p" && x.k !== "c" && x.k !== "i")) continue;
@@ -3064,7 +3111,7 @@
       }
       for (const j of joined) { const y = { k: "p", s: j.s }; setSpan(y, j.a, j.b); push(y, at, dq); }
     }
-    const linked = out.length;
+    const linked = out.length; link = null;
     for (const x of dvAt(d)) {                                // (tags: only if their words are in the dvar Torah)
       if (!x || !INDEX.books[x.s] || !x.v || (x.k !== "c" && x.k !== "p")) continue;
       const y = x.k === "c" ? (await cHold({ k: "c", cid: x.cid, s: x.s, c: x.c, v: x.v, i: x.i }, x.part || x.partEn || x.t || ""))[0] : { k: "p", s: x.s, c: x.c, v: x.v };
@@ -3083,7 +3130,7 @@
       if (o.x._at === Infinity && o.x.partEn) { const i = text.toLowerCase().indexOf(o.x.partEn.toLowerCase()); if (i >= 0) { o.x._at = i; o.x.dq = o.x.partEn; } }
       if (o.x._at === Infinity) gone.add(o.x);
     });
-    const into = (x, y) => { gone.add(x); if (x._at < y._at) { y._at = x._at; if (x.dq) y.dq = x.dq; } };   // (the one that stays comes as early as the one inside it did)
+    const into = (x, y) => { gone.add(x); moved.set(x, y); for (const l of used.get(x) || []) (used.get(y) || used.set(y, new Set()).get(y)).add(l); if (x._at < y._at) { y._at = x._at; if (x.dq) y.dq = x.dq; } };   // (the one that stays comes as early as the one inside it did)
     // a source inside another: a pasuk in a range that's there, a part of what's there whole, one written out in full in another
     const whole = (x) => x.k === "p" && !isPart(x);
     const sameRef = (a, b) => a.k === b.k && (a.k === "p" || a.k === "c") && a.s === b.s && a.c === b.c && a.v === b.v && (a.cid || "") === (b.cid || "") && (a.k !== "c" || a.i === b.i);
@@ -3095,6 +3142,8 @@
         if (whole(o.x) && whole(q.x)) { if (o.x.s !== q.x.s) return false; const [a, b] = pSpan(o.x), [c, e] = pSpan(q.x); return c <= a && b <= e && (c < a || b < e || m < n); }
         if (whole(q.x) && o.x.k === "p" && o.x.s === q.x.s) { const [a] = pSpan(o.x), [c, e] = pSpan(q.x); if (c <= a && a <= e) return true; }
         if (sameRef(o.x, q.x)) return !isPart(q.x) ? isPart(o.x) || m < n : isPart(o.x) && itemKey(o.x) === itemKey(q.x) && m < n;
+        // (two meforshim, each named in a bracket of its own: both, though one brings the other's words)
+        if (o.x.k === "c" && q.x.k === "c" && o.x.cid !== q.x.cid && [...(used.get(o.x) || [])].some((l) => /^\s*[(\[]/.test(text.slice(l.a, l.b)))) return false;
         const h = ` ${q.he.join(" ")} `; return o.he.length >= (isPart(o.x) ? 4 : 2) && h.includes(t) && (h.length > t.length || m < n);
       });
       if (host) into(o.x, host.x);
@@ -3107,15 +3156,15 @@
       if ((para.match(/[A-Za-z]/g) || []).length < 40) continue; const has = new Set(q.en), w = bare(para).split(" ").filter((t) => t.length > 3 && !EN_SMALL.has(t)); if (w.length < 6 || w.filter((t) => has.has(t)).length < w.length * 0.6) continue;
       for (const o of srcs) if (o !== q && !gone.has(o.x) && o.x._at >= p0 && o.x._at < p1) gone.add(o.x);
     }
-    const live = srcs.filter((q) => !gone.has(q.x));
-    const notes = [];
+    const live = srcs.filter((q) => !gone.has(q.x)), hit = new Set();      // (hit: sources whose own words are quoted)
+    const notes = [], besides = sourceBeside(text, joinedRuns, src.filter((x) => !inner.has(x) && x.a != null && x.k !== "d"));
     for (const [a, b] of joinedRuns) {
       const w = clean(text.slice(a, b)).replace(/^["“”„״]+|["“”„״]+$/g, "").trim();
       const said = w.replace(/\([^()]*\)|\[[^\[\]]*\]/g, " "), key = srcBare(said); if (!key) continue;    // (a reference inside the quotation marks isn't quoted words)
       const all = count(said);
       // the words of it that are linked as a source
       let on = 0; for (const x of src) if (!inner.has(x) && x.a != null && x.k !== "d" && x.a < b && a < x.b) on += count(text.slice(Math.max(a, x.a), Math.min(b, x.b)).replace(/\([^()]*\)/g, " "));
-      if (on && all - on <= Math.max(3, all * 0.4)) continue;
+      if (on && all - on <= Math.max(3, all * 0.4)) { for (const x of src) if (!inner.has(x) && x.a != null && x.a < b && a < x.b) hit.add(itemOf(x)); continue; }
       const beside = src.some((x) => !inner.has(x) && x.a != null && x.k !== "d" && Math.min(Math.abs(x.a - b), Math.abs(a - x.b)) <= 90 && !/\n\n/.test(text.slice(Math.min(b, x.b), Math.max(a, x.a))));
       const red = (d.qs || []).some((x) => x.a < b && a < x.b);
       const heb = (w.match(/[\u05d0-\u05ea]/g) || []).length >= (w.match(/[A-Za-z]/g) || []).length;
@@ -3129,18 +3178,83 @@
         return m > (heb ? 0 : 1) || (m && all <= 2) ? t / m : 0;
       };
       const hosts = live.map((q) => [got(q), q]).sort((x, y) => y[0] - x[0]);
-      if (hosts.length && hosts[0][0] >= (all <= 2 ? 1 : need)) { if (a < hosts[0][1].x._at) { hosts[0][1].x._at = a; } continue; }
-      notes.push({ key, all, words: key.split(" "), x: { k: "n", q: key, dq: w.slice(0, 160), html: `<p dir="${lineDir(w)}"><span class="qt">${esc(w)}</span></p>`, _at: a } });
+      // (named beside the quotation, and its words there: that one, before any other that has them)
+      const by = besides.get(joinedRuns.find((z) => z[0] === a && z[1] === b)), mine = by && by.x && itemOf(by.x), own = mine && hosts.find((z) => z[1].x === mine);
+      const host = own && own[0] >= (all <= 2 ? 1 : need) ? own : hosts[0];
+      if (host && host[0] >= (all <= 2 ? 1 : need)) { hit.add(host[1].x); if (a < host[1].x._at) host[1].x._at = a; continue; }
+      notes.push({ by, key, all, words: key.split(" "), x: { k: "n", q: key, dq: w.slice(0, 160), html: `<p dir="${lineDir(w)}"><span class="qt">${esc(w)}</span></p>`, _at: a } });
     }
     // (the same words quoted twice, or inside a longer quotation: once)
     notes.forEach((o, n) => {
       const host = notes.find((q, m) => q !== o && !gone.has(q.x) && (q.all > o.all || (q.all === o.all && m < n)) && wShare(o.words, q.words) >= (o.all <= 3 ? 1 : 0.8));
       if (host) into(o.x, host.x);
     });
+    /* its source with it, in one box (the owner, 30 Dec 2026: "When quotes are automatically given a source on source sheet, it
+       shouldn't be a seperate boxes but attached to that quote box"): the words quoted, under the source's name — and under them
+       the source's own words, when they are here and it isn't on the sheet for itself */
+    let last = null; const place = (y) => { const z = Object.assign({}, y); for (const f of ["_at", "dq", "qt", "gx", "id"]) delete z[f]; return z; };
+    for (const o of notes.filter((o) => !gone.has(o.x) && o.by).sort((p, q) => p.x._at - q.x._at)) {
+      const y = o.by.x ? itemOf(o.by.x) : null, loc = y ? place(y) : o.by.loc; if (!loc || (y && y.k === "n")) continue;
+      o.x.loc = loc; o.x.la = 1;
+      // (two quotations from one place, one after the other: one box)
+      const between = last && out.concat(notes.map((q) => q.x)).some((z) => !gone.has(z) && z !== y && z._at > last.x._at && z._at < o.x._at);
+      if (last && !between && itemKey(last.x.loc) === itemKey(loc)) { last.x.html += o.x.html; last.x.q += "|" + o.x.q; gone.add(o.x); if (y) (last.links || (last.links = new Set())).add(o.by.x); continue; }
+      last = o; o.y = y; o.links = new Set(y ? [o.by.x] : []);
+    }
+    for (const o of notes) if (o.y && !gone.has(o.x) && !gone.has(o.y) && !hit.has(o.y) && [...(used.get(o.y) || [])].every((l) => notes.some((q) => !gone.has(q.x) && q.y === o.y && q.links.has(l)))) {
+      const w = srcs.find((q) => q.x === o.y); if (w && (w.he.length || w.en.length)) o.x.whole = 1; gone.add(o.y);
+    }
     return out.concat(notes.map((o) => o.x)).filter((x) => !gone.has(x)).map((x, i) => [x, i]).sort((p, q) => (p[0]._at === q[0]._at ? p[1] - q[1] : p[0]._at - q[0]._at)).map(([x]) => { delete x._at; return x; });
   }
+  /* where each quotation is from, by what stands beside it: the bracket right after it; a place named just before it in the same
+     sentence ("Rashi (רש״י שם) explains that “…”"); or named just after it. → Map of [a, b] → { x: a link of the dvar Torah's } or
+     { loc: a sefer named only in the bracket — "(רמב״ם הלכות דעות ב:ו)", "(מכתב מאליהו חלק א)" }. What belongs to one
+     quotation isn't given to the next one too. */
+  const REF_WORD = /(?:^|[\s,(])(?:פרק|פ["״]|הל(?:כות|כה|['׳])|סי(?:מן|['׳])|סע(?:יף|['׳])|דף|חלק|ח["״]|אות|שער|מאמר|דרוש|פרשת|עמ(?:וד|['׳])|כלל|שורש|מצוה|נתיב|שיחה|מכתב|תשובה|שו["״]ת|ספר|קונטרס|מדרש|זוהר|רמב["״]ם|שו["״]ע|טור|מהר["״]|של["״]ה|רש["״]י|תוס)|(?:chapter|ch\.|siman|se'?if|perek|hilch[oa][st]|laws? of|vol\.?|volume|page|section|sefer|midrash|zohar|rambam|shulchan|mishnah?|responsa)\b|\d+\s*[:.,]\s*\d+|\b[A-Z][\w'’.]+(?:\s+[\w'’.]+){0,5},?\s+\d+/i;
+  function refWords(t, before = "") {
+    if (/^\s*(?:hil|הל(?:כות|['׳]))/i.test(t)) { const m = /(Rambam|רמב["״]ם)[\s,("“״:]*(?:(?:says|writes|rules|כותב|כתב|פוסק)[\s,:]*)?$/.exec(before); if (m) t = `${/[A-Za-z]/.test(m[1]) ? "Rambam, " : "רמב״ם "}${t.trim()}`; }
+    t = t.replace(/[\u2066-\u2069\u200e\u200f]/g, "").replace(/\s+/g, " ").replace(/^\s*(?:ראה|עיין|ע['׳]|עי['׳]|see|cf\.?|from|מתוך)\s+/i, "").replace(/[\s.,;:]+$/, "").trim();
+    if (!t || t.length > 90 || t.split(" ").length > 12 || !/[א-תA-Za-z]{2}/.test(t)) return null;
+    const top = sfSearch(t, 1)[0]; if (top && top.best >= 3.8) return Object.assign({ k: "o", sf: top.f.id }, top.at ? { at: top.at } : {});
+    return REF_WORD.test(t) ? { k: "o", name: t } : null;
+  }
+  function sourceBeside(text, runs, links) {
+    const got = new Map(), ends = new Map(), taken = new Set(), MARK = "[\"“”„״'’»«]*";
+    const words = (t) => t.replace(/[()\[\]"“”„״'’,;:–—-]/g, " ").split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w));
+    const inside = (a, b) => links.filter((x) => x.a < b && a < x.b).sort((x, y) => x.a - y.a)[0];
+    const bracket = (i) => { const m = /[)\]\n]/.exec(text.slice(i + 1, i + 170)); return m && m[0] !== "\n" ? { a: i, b: i + 2 + m.index, t: text.slice(i + 1, i + 1 + m.index) } : null; };
+    const give = (r, a, b, x, loc) => { got.set(r, x ? { x } : { loc }); ends.set(r, Math.max(b, r[1])); taken.add(x || a); };
+    // 1. the bracket right after it
+    for (const r of runs) {
+      const m = new RegExp(`^${MARK}\\s*[.,;:!?…–—-]*\\s*${MARK}\\s*(?=[(\\[])`).exec(text.slice(r[1], r[1] + 24)); if (!m) continue;
+      const br = bracket(r[1] + m[0].length); if (!br) continue; const x = inside(br.a, br.b), loc = x ? null : refWords(br.t, text.slice(Math.max(0, r[0] - 40), r[0])); if (x || loc) give(r, br.a, br.b, x, loc);
+    }
+    // 2. named before it, in the same sentence, with no other quotation and no other speaker between
+    const speaker = /(?:^|[\s(])(?:R['’]|Rav|Rabbi|Reb|Rebbe|the)\s+[A-Z]|(?:^|\s)(?:הרב|רבי|ר['׳]|מרן)\s/;
+    const open = (gap) => !/\n|[.!?](?:\s|$)/.test(gap.replace(/^\s*[)\]]?\s*/, "")) && !speaker.test(gap) && !mefIn(gap);
+    for (const r of runs) {
+      if (got.has(r)) continue; const before = runs.filter((q) => q[1] <= r[0]).map((q) => q[1]).reduce((m, n) => Math.max(m, n), 0), lo = Math.max(before, r[0] - 150);
+      let best = null; for (const x of links) if (x.b <= r[0] + 1 && x.a >= lo && !taken.has(x) && (!best || x.b > best.b)) best = { x, a: x.a, b: x.b };
+      for (const m of text.slice(lo, r[0]).matchAll(/[(\[]/g)) { const br = bracket(lo + m.index); if (!br || br.b > r[0] + 1 || taken.has(br.a) || inside(br.a, br.b) || (best && best.b >= br.b)) continue; const loc = refWords(br.t, text.slice(Math.max(0, br.a - 30), br.a)); if (loc) best = { loc, a: br.a, b: br.b }; }
+      if (!best) continue; const gap = text.slice(best.b, r[0]); if (words(gap).length <= 6 && open(gap)) give(r, best.a, best.b, best.x, best.loc);
+    }
+    // 3. named just after it ("…" — ברכות כ.), unless it leads into the next one
+    for (const r of runs) {
+      if (got.has(r)) continue; const next = runs.filter((q) => q[0] >= r[1]).map((q) => q[0]).reduce((m, n) => Math.min(m, n), text.length);
+      const x = links.filter((y) => y.a >= r[1] && y.b <= next && !taken.has(y)).sort((y, z) => y.a - z.a)[0]; if (!x) continue;
+      const gap = text.slice(r[1], x.a), on = text.slice(x.b, next); if (words(gap).length <= 4 && open(gap) && !(next < text.length && words(on).length <= 4 && !/[.!?\n]/.test(on))) give(r, x.a, x.b, x, null);
+    }
+    // 4. the same place going on ("does Hashem pray?" (ברכות ז.), and answers "…"): nobody else named between
+    const ON_HE = /^(?:ו?(?:אומר|אומרת|אומרים|אמר|אמרו|אמרה|עונה|עונים|משיב|משיבה|משיבים|תירץ|תירצו|מתרץ|מתרצת|שואל|שואלת|ממשיך|ממשיכה|מוסיף|מוסיפה|מסיים|מסיימת|עוד|גם|שם|כן|אחר|כך|אז|על|זה|מיד)|עכ["״]ל|וכו['׳])$/;
+    for (const r of runs.slice().sort((y, z) => y[0] - z[0])) {
+      if (got.has(r)) continue; const q = runs.filter((z) => z[1] <= r[0]).sort((y, z) => z[1] - y[1])[0], g = q && got.get(q); if (!g) continue;
+      const end = ends.get(q), gap = end <= r[0] ? text.slice(end, r[0]) : null, w = gap == null ? [] : words(gap); if (!w.length || w.length > 3 || !open(gap)) continue;
+      if (w.every((t) => (/[א-ת]/.test(t) ? ON_HE.test(t) : /^(?:[a-z'’]+|He|Hashem)$/.test(t)))) { got.set(r, g); ends.set(r, r[1]); }
+    }
+    return got;
+  }
   /* (raised when the way sources are found, or a source sheet is made of them, changes: what was made before is made again) */
-  const LINKS_V = 10, SHEET_V = 5;
+  const LINKS_V = 11, SHEET_V = 6;
   /* made again from the dvar Torah: its sources as they are in it now, with what you put on the sheet yourself — headings,
      your notes, your own sources, your wording for a pasuk or a comment — kept where it was */
   async function srcRemake(sh, d0, keepOld = true) {
@@ -3152,7 +3266,8 @@
     let at = -1;
     for (const x of old) {
       const y = twin(x);
-      if (y) { if (x.ov) y.ov = Object.assign({}, y.ov, x.ov); if (x.k === "o" && y.gx) for (const f of ["he", "en", "gk", "also"]) if (x[f]) y[f] = x[f]; at = now.indexOf(y); continue; }
+      if (y) { for (const f of ["cut", "noEn"]) if (x[f]) y[f] = x[f]; if (x.k === "n" && y.k === "n") { if (x.ed) { y.html = x.html; y.ed = 1; } if (x.loc && !x.la) { y.loc = x.loc; delete y.la; delete y.whole; if (x.whole) y.whole = 1; } else if (x.nol) { delete y.loc; delete y.la; delete y.whole; y.nol = 1; } }
+        if (x.ov) y.ov = Object.assign({}, y.ov, x.ov); if (x.k === "o" && y.gx) for (const f of ["he", "en", "gk", "also"]) if (x[f]) y[f] = x[f]; at = now.indexOf(y); continue; }
       if (x.k === "h" || x.k === "dt" || (x.k === "o" && !x.gx) || (x.k === "n" && !x.q)) now.splice(++at, 0, x);
     }
     const strip = (l) => JSON.stringify(l.map((x) => Object.assign({}, x, { dq: undefined, id: undefined })));
@@ -3160,6 +3275,24 @@
     sh.items = now; sh.sv = SHEET_V; delete sh.off; sh.u = Date.now(); if (!keepOld) sh.t = sh.u; saveSheets(sh);
     return true;
   }
+  /* a source sheet made before quotations had their sources with them (30 Dec 2026): each quotation is given its source, and the box
+     that source had for itself goes into it; a source that was only taken for one by its words, and isn't, goes. The order, what
+     you took off and what you wrote stay as they are */
+  async function srcAttach(sh, d0) {
+    const now = await dvSourceItems(d0), old = JSON.stringify(sh.items || []), items = sh.items = (sh.items || []).map((x) => Object.assign({}, x)); if (!now.length) { sh.sv = SHEET_V; saveSheets(sh); return; }
+    const named = (x) => now.some((y) => offKey(y) === offKey(x) || sameDaf(y, x) || (y.k === "p" && x.k === "p" && y.s === x.s && (([a, b], [c, e]) => a <= e && c <= b)(pSpan(y), pSpan(x))));
+    for (const y of now) {
+      if (y.k !== "n" || !y.loc) continue; const qs = y.q.split("|"), mine = items.filter((x) => x.k === "n" && x.q && qs.includes(x.q)); if (!mine.length) continue;
+      const x = mine[0]; if (!x.loc) { x.loc = y.loc; x.la = 1; if (y.whole) x.whole = 1; }
+      if (mine.length > 1 && mine.every((z) => !z.loc || z === x)) { x.html = mine.map((z) => z.html).join(""); x.q = mine.map((z) => z.q).join("|"); for (const z of mine.slice(1)) items.splice(items.indexOf(z), 1); }
+      const own = items.findIndex((z) => z !== x && z.k !== "n" && !z.ov && offKey(z) === offKey(Object.assign({ gx: 1 }, y.loc))); if (own >= 0 && !named(y.loc)) { const at = items.indexOf(x); if (own < at) { items.splice(at, 1); items.splice(own, 1, x); } else items.splice(own, 1); }
+    }
+    for (let i = items.length - 1; i >= 0; i--) { const x = items[i]; if (x.dq && x.k === "c" && !x.ov && !named(x)) items.splice(i, 1); else if (x.k === "n" && x.q && !x.loc && !x.ed && !now.some((y) => y.k === "n" && y.q.split("|").includes(x.q))) items.splice(i, 1); }      // (…and a quotation that is one of the sources' own words)
+    // (a bracket that names a meforash, on it as the pasuk: the meforash)
+    for (const y of now) if (y.k === "c" && !named2(items, y)) { const i = items.findIndex((x) => x.k === "p" && !x.ov && x.dq && y.dq && x.dq.replace(/\W/g, "") === y.dq.replace(/\W/g, "") && srcBare(x.dq) === srcBare(y.dq) && !named(x)); if (i >= 0) items[i] = Object.assign({}, y); else if (!(sh.off || []).includes(offKey(y))) { const l = now.indexOf(y), k = now.slice(0, l).reverse().map((z) => items.findIndex((w) => offKey(w) === offKey(z))).find((n) => n >= 0); items.splice(k == null ? 0 : k + 1, 0, Object.assign({}, y)); } }
+    if (JSON.stringify(items) !== old) sh.was = JSON.parse(old); sh.sv = SHEET_V; sh.u = Date.now(); saveSheets(sh);
+  }
+  const named2 = (items, y) => items.some((x) => offKey(x) === offKey(y) || (x.k === "n" && x.loc && itemKey(x.loc) === itemKey(y)));
   /* "View in the dvar Torah" (the owner, 29 Dec 2026: "Add a view in dvar Torah button for each source, with a back
      button"): the dvar Torah at the very words the source or the quotation comes from, lit up; ← Back returns to the sheet */
   function wordsRange(root, words) {
@@ -3318,8 +3451,7 @@
     pop.addEventListener("change", (e) => { if (e.target.matches("select[data-f]")) { F[e.target.dataset.f] = e.target.value; draw(); } });
     $(".sh-pop-n", pop).addEventListener("submit", (e) => { e.preventDefault(); const name = $(".sh-pop-n input", pop).value.trim() || "New sheet"; const sh = makeSheet(name); add(sh); });
   }
-  /* ── a sheet: read it, edit it (cleanly, in place), print it or export it ── */
-  let SHEET_EDIT = null;
+  /* ── a sheet ── */
   const SHEET_DF = { q: "", sec: "", sefer: "", sf: "", parsha: "", c: "", v: "", rabbi: "", th: "", chag: "", mef: "", intro: "", haft: "", hak: "", ver: "" };
   const LINK_DF = { q: "", sec: "", sefer: "", sf: "", parsha: "", c: "", v: "", rabbi: "", th: "", chag: "", mef: "", intro: "", haft: "", hak: "", ver: "" };   // (linking to a dvar Torah)   // (the filters of "＋ Dvar Torah", kept while you're here)
   // a pasuk's or a comment's HTML kept to bold, italic and underline (no footnotes, links or classes)
@@ -3343,7 +3475,7 @@
   const shRangeEn = (x) => { const e = { c: x.c2 || x.c, v: x.v2 || x.v }; return `${book(x.s).en} ${x.c}:${x.v}${e.c !== x.c ? `–${e.c}:${e.v}` : e.v !== x.v ? `–${e.v}` : ""}`; };
   async function sheetLoad(items) {
     const jobs = [];
-    for (const x of items) {
+    for (const x of items.concat(items.map((y) => y.k === "n" && y.loc).filter(Boolean))) {
       if (x.k === "p" && INDEX.books[x.s]) jobs.push(loadText(x.s));
       else if (x.k === "c" && commMeta(x.cid)) { jobs.push(loadComm(x.cid, x.s)); if (commMeta(x.cid).enDir) jobs.push(loadCommEn(x.cid, x.s)); jobs.push(loadSec(x.cid, x.s)); if (settings.redQuotes !== false) jobs.push(fetchJSON(pqUrl(x.s)).catch(() => null)); }
       else if (x.k === "i" && commMeta(x.cid) && commMeta(x.cid).introDir) jobs.push(fetchJSON(commMeta(x.cid).introDir + x.s + ".json"));
@@ -3362,15 +3494,37 @@
   const dvVerOf = (d, vk) => (vk && d && (d.vers || []).find((v) => v.id === vk)) || null;
   // the dvar Torah as that version has it (its words; the rest its own)
   const dvAsVer = (d, vk) => { const v = dvVerOf(d, vk); if (!v) return d; const o = Object.assign({}, d); for (const k of DV_VER_FIELDS) if (v[k] !== undefined) o[k] = v[k]; o.verOf = v; return o; };
+  // (words of a quotation, in lines: the Hebrew and the English of each)
+  function saidRows(html, plain) {
+    const box = richHolder(html || ""), out = [], put = (h) => { h = inlineOnly(h); if (!htmlToText(h)) return; if (plain) h = h.replace(/<span class="q">([\s\S]*?)<\/span>/g, "$1"); const he = lineDir(htmlToText(h)) === "rtl", l = out[out.length - 1]; if (!he && l && l.he && !l.en) l.en = h; else out.push(he ? { he: h, en: "" } : { he: "", en: h }); };
+    let loose = document.createElement("div"); const flush = () => { if (loose.textContent.trim()) put(loose.innerHTML); loose = document.createElement("div"); };
+    for (const n of [...box.childNodes]) { if (n.nodeType === 1 && /^(P|DIV|LI|BLOCKQUOTE|H[1-6]|UL|OL|TABLE)$/.test(n.tagName)) { flush(); (n.matches("ul, ol") ? [...n.children] : [n]).forEach((y) => put(y.innerHTML)); } else loose.append(n.cloneNode(true)); }
+    flush(); return out;
+  }
+  // (only some of it, chosen on the sheet: cut = { he, en })
+  function cutRows(rows, cut) {
+    if (!cut) return rows; const all = (f) => rows.map((r) => r[f]).filter(Boolean).join(" ");
+    return [{ he: cut.he != null ? cut.he : all("he"), en: cut.en != null ? cut.en : all("en") }].filter((r) => r.he || r.en);
+  }
   function sheetItemData(x, withEn = true) {
+    if (x.noEn) withEn = false;
+    if (x.cut && x.k !== "n") { const d = sheetItemData(Object.assign({}, x, { cut: null }), true); return d && d.rows ? Object.assign({}, d, { cutd: true, rows: cutRows(d.rows, x.cut).map((y) => (withEn || !y.he ? y : { he: y.he, en: "" })) }) : d; }
     if (x.k === "dt") { const d = divrei.find((y) => y.id === x.id); return d ? { kind: "dt", d: dvAsVer(d, x.vk) } : null; }
     if (x.k === "h") return { kind: "h", text: x.text || "" };
-    if (x.k === "n") return { kind: "n", html: (x.html || "") + (x.loc && htmlToText(x.html || "") ? `<p dir="rtl" class="src-loc">(${esc(oLoc(x.loc)[1])})</p>` : "") };
+    if (x.k === "n") {
+      if (!x.loc || !htmlToText(x.html || "")) return { kind: "n", html: x.html || "" };
+      /* (the owner, 30 Dec 2026: "adding a source to a quote on a source sheet should make it an official source not like in grey
+         brackets underneath"): a source as any other — its kind, its place, and the words quoted from it; its own words under
+         them when they're wanted (whole) */
+      const y = x.loc, d = sheetItemData(x.whole ? Object.assign({}, y, { cut: x.cut, noEn: x.noEn }) : y, withEn), [e, h] = oLoc(y), kind = y.k === "p" ? "p" : y.k === "c" || y.k === "i" ? "c" : "o";
+      const L = d || { kind, ref: `(${h})`, refEn: e, badge: { p: "פסוק", c: "מפרש", o: "מקור" }[kind], loc: h, rows: [] }, rows = saidRows(x.html, !(x.whole && L.rows.length));
+      return Object.assign({}, L, { said: rows.length, rows: rows.map((z) => Object.assign({ said: 1 }, z)).concat(x.whole ? L.rows : []) });
+    }
     if (x.k === "o") {
       const [e, h] = oLoc(x), f = x.sf && sfOf(x.sf), g = f && SF_GROUPS.find((y) => y[0] === f.g), br = (t) => esc(t || "").replace(/\n/g, "<br>");
       const G = x.he || x.en ? null : GEMW.get(gemKey(x)), rows = x.he || x.en ? [{ he: br(x.he), en: withEn || !x.he ? br(x.en) : "" }] : G && G.he ? [{ he: G.he, en: withEn ? G.en || "" : "" }] : [], L = oLane(x);
       const h1 = /^b-/.test(x.sf || "") ? h.replace(/^גמרא /, "") : h;
-      return { kind: L ? "o sh-c" : "o", rashi: !!L, ref: `(${h1})`, refEn: e, badge: L ? L[1] : /^b-/.test(x.sf || "") ? GKIND[x.gk || (G && G.gk) || "g"][1] : g && g[0] !== "u" ? g[2] : "מקור", loc: L ? h1.replace(`${L[1]} `, "על ") : h1, rows };
+      return { kind: L ? "o sh-c" : "o", rashi: !!L, ref: `(${h1})`, refEn: e, badge: L ? L[1] : /^b-/.test(x.sf || "") ? GKIND[x.gk || (G && G.gk) || "g"][1] : g && g[0] !== "u" ? g[2] : nameBadge(x.name), loc: L ? h1.replace(`${L[1]} `, "על ") : h1, rows };
     }
     if (isPart(x) && (x.k === "p" || x.k === "c")) {
       // a part of a pasuk or of a comment (the owner, 16 Dec 2026): its words, with the place
@@ -3441,28 +3595,81 @@
     }
     return box.innerHTML;
   }
-  function sheetItemHTML(x, idx, noEn) {
-    const it = sheetItemData(x, !noEn); if (!it) return `<section class="sh-it sh-missing">Something that isn’t here any more (a dvar Torah deleted, or a source not loaded).</section>`;
-    if (it.kind === "h") return `<h2 class="sh-h" dir="auto"><span>${esc(it.text)}</span></h2>`;
-    if (it.kind === "n") { if (!htmlToText(it.html)) return ""; let h = it.html; try { h = fixIsoDirs(splitMixedLines(richHolder(it.html))).innerHTML; } catch {} return `<div class="sh-it sh-note dvar-body"${idx != null ? ` data-i="${idx}"` : ""}>${h}</div>`; }
+  /* ── a sheet on the page (made anew, 30 Dec 2026 — the owner: "In general rework the whole UI for source sheets its not very usable
+     atm"). There is no editing to go into any more: what you see is the sheet, and everything on it is changed where it stands.
+       · each source is a card: its number, what it is and where it's from, its words. The number is its handle — dragged, it moves
+         (the others fold to their names meanwhile); tapped, it goes up, down, to the top or the end
+       · ✕ takes it off, and Undo puts it back; ⋯ has the rest: its words, where it's from, its English, the whole of it or only
+         the words quoted
+       · ＋ between two cards puts something just there — from the dvar Torah, pesukim, a meforash, Gemara or any sefer, a heading, a note
+       · words selected in a source: "Only these words"
+       · a quotation without a source has "Where is it from?" in its heading, and once told is a source like the rest
+       · the name, the headings and the notes are written in place ── */
+  const iconGrip = `<svg viewBox="0 0 10 16" width="9" height="15" aria-hidden="true" fill="currentColor"><circle cx="2.4" cy="3" r="1.35"/><circle cx="7.6" cy="3" r="1.35"/><circle cx="2.4" cy="8" r="1.35"/><circle cx="7.6" cy="8" r="1.35"/><circle cx="2.4" cy="13" r="1.35"/><circle cx="7.6" cy="13" r="1.35"/></svg>`;
+  const iconDots = `<svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true" fill="currentColor"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg>`;
+  // (the sources numbered 1, 2, 3 … — on a source sheet unless it's turned off; on another when it's turned on)
+  const isSource = (x) => /^[pcio]$/.test(x.k) || (x.k === "n" && !!(x.q || x.loc));
+  const sheetNums = (sh) => { let n = 0; const on = sh.from ? !sh.nonum : !!sh.num; return (sh.items || []).map((x) => (on && isSource(x) ? ++n : 0)); };
+  // ui: { n: its number, from: on a dvar Torah's source sheet }
+  function sheetItemHTML(x, idx, noEn, ui = {}) {
+    const grip = `<button type="button" class="sh-grip no-copy" title="Drag to move it" aria-label="Move it${ui.n ? ` (number ${ui.n})` : ""}">${iconGrip}${ui.n ? `<b>${ui.n}</b>` : ""}</button>`;
+    const acts = `<span class="sh-acts no-copy"><button type="button" class="sh-x" title="Take it off the sheet" aria-label="Take it off the sheet">${iconX}</button><button type="button" class="sh-dots" aria-haspopup="menu" title="More" aria-label="More">${iconDots}</button>${ui.from && (x.dq || x.q) ? `<button type="button" class="sh-todt" title="View in the dvar Torah" aria-label="View in the dvar Torah">${iconScrollDoc}<span class="he">בדבר התורה</span></button>` : ""}</span>`;
+    const it = sheetItemData(x, !noEn); if (!it) return `<section class="sh-it sh-missing" data-i="${idx}">${grip}<span>Something that isn’t here any more (a dvar Torah deleted, or a source not loaded).</span>${acts}</section>`;
+    if (it.kind === "h") return `<div class="sh-it sh-hd" data-i="${idx}">${grip}<h2 class="sh-h" dir="auto"><span class="sh-hin" contenteditable="true" role="textbox" data-ph="A heading · כותרת" enterkeyhint="done">${esc(it.text)}</span></h2>${acts}</div>`;
     if (it.kind === "dt") {
       const d = it.d, [oe, oh] = onLabel(d.on);
-      return `<section class="sh-it sh-dt" data-id="${d.id}"${idx != null ? ` data-i="${idx}"` : ""}><div class="sh-dt-k">Dvar Torah <span class="he">דבר תורה</span>${d.verOf ? ` <span class="sh-dt-ver" title="These words are this sheet's own — the dvar Torah itself is as it was">· this sheet's version</span>` : ""}</div><h2 class="sh-dt-t" dir="auto"><a href="#dvar-${d.id}${d.verOf ? `~${d.verOf.id}` : ""}">${esc(dvTitle(d))}</a></h2>
+      return `<section class="sh-it sh-dt" data-id="${d.id}" data-i="${idx}"><div class="sh-dt-k">${grip}<span class="sh-dt-l">Dvar Torah <span class="he">דבר תורה</span>${d.verOf ? ` <span class="sh-dt-ver" title="These words are this sheet's own — the dvar Torah itself is as it was">· this sheet's version</span>` : ""}</span>${acts}</div><h2 class="sh-dt-t" dir="auto"><a href="#dvar-${d.id}${d.verOf ? `~${d.verOf.id}` : ""}">${esc(dvTitle(d))}</a></h2>
           ${dvRabbisOf(d).length || oe ? `<div class="sh-meta">${dvRabbisOf(d).length ? `<span dir="auto">${dvRabbisOf(d).map(esc).join(" · ")}</span>` : ""}${oe ? `<span class="en">${esc(oe)}</span><span class="he">${esc(oh)}</span>` : ""}</div>` : ""}
           <div class="dvar-body">${isoMergeHTML(ourParsha(linkRich(d.html || plainToRich(d.text), d.src || [], d.qs || []), OURP_NOW))}</div></section>`;
     }
-    return `<section class="sh-it sh-src sh-${it.kind}${it.rashi ? " gem-src" : ""}"${idx != null ? ` data-i="${idx}"` : ""}><header class="sh-src-h" dir="rtl"><span class="sh-badge">${esc(it.badge || "")}</span><span class="sh-loc">${esc(it.loc || it.ref)}</span><span class="sh-refen" dir="ltr">${esc(it.refEn)}</span></header>
-        ${it.rows.map((r) => `<div class="sh-row"${r.c ? ` data-c="${r.c}" data-v="${r.v}"` : ""}>${r.n ? `<span class="sh-num" aria-hidden="true">${esc(r.n)}</span>` : ""}<div class="sh-txt">${r.he ? `<p class="sh-he" dir="rtl">${r.he}</p>` : ""}${r.en ? `<p class="sh-en" dir="ltr">${r.en}</p>` : ""}</div></div>`).join("")}</section>`;
+    if (it.kind === "n" && !x.q) return `<section class="sh-it sh-note" data-i="${idx}"><header class="sh-nh" dir="rtl">${grip}<span class="sh-nk">הערה</span><div class="she-ntools" dir="ltr" role="toolbar" aria-label="Note formatting"><button type="button" data-nc="bold" aria-label="Bold"><b>B</b></button><button type="button" data-nc="italic" aria-label="Italic"><i>I</i></button><button type="button" data-nc="underline" aria-label="Underline"><u>U</u></button><button type="button" data-nq title="Quote — red and bold; again to take it off (⌘⌥Q)" aria-label="Quote">${iconQuote}</button></div>${acts}</header><div class="she-nin dv-rich" contenteditable="true" dir="auto" data-ph="A note — write anything here · הערה" role="textbox" aria-multiline="true" aria-label="Note">${x.html || ""}</div></section>`;
+    // a source, or words quoted
+    const q = it.kind === "n", rows = q ? saidRows(x.html) : it.rows, brief = htmlToText(rows.map((r) => r.he || r.en).join(" ")).slice(0, 90);
+    const head = q ? `<span class="sh-badge sh-bq">ציטוט</span><button type="button" class="sh-addsrc no-copy">＋ מאיפה זה? <span class="en">Where is it from?</span></button>`
+      : `<span class="sh-badge">${esc(it.badge || "")}</span><span class="sh-loc">${esc(it.loc || it.ref)}</span>${it.refEn && it.refEn !== (it.loc || it.ref) ? `<span class="sh-refen" dir="ltr">${esc(it.refEn)}</span>` : ""}`;
+    return `<section class="sh-it sh-src sh-${q ? "o sh-quo" : it.kind}${it.rashi ? " gem-src" : ""}" data-i="${idx}"><header class="sh-src-h" dir="rtl">${grip}<span class="sh-name">${head}</span>${acts}</header><p class="sh-brief no-copy" dir="${lineDir(brief)}" aria-hidden="true">${esc(brief)}</p>
+        <div class="sh-body">${rows.map((r) => `<div class="sh-row${r.said && it.said < rows.length ? " sh-said" : ""}"${r.c ? ` data-c="${r.c}" data-v="${r.v}"` : ""}>${r.n ? `<span class="sh-num" aria-hidden="true">${esc(r.n)}</span>` : ""}<div class="sh-txt">${r.he ? `<p class="sh-he" dir="rtl">${r.he}</p>` : ""}${r.en ? `<p class="sh-en" dir="ltr">${r.en}</p>` : ""}</div></div>`).join("") || `<div class="sh-row sh-bare"><p>Only the place — ⋯ to write its words · <span class="he">רק המקור</span></p></div>`}</div></section>`;
   }
-  // a compact line for an item while editing (dvar Torah, pesukim, comment)
+  // a compact line for an item (dvar Torah, pesukim, comment, quotation), to choose it by
   function sheetItemBrief(x) {
     if (x.k === "dt") { const d = divrei.find((y) => y.id === x.id); return d ? `<span class="sb-k">Dvar Torah</span> <b dir="auto">${esc(dvTitle(d))}</b>${dvRabbisOf(d).length ? ` <span dir="auto">· ${esc(dvRabbisOf(d).join(" · "))}</span>` : ""}` : `<span class="sb-k">A dvar Torah that isn’t here any more</span>`; }
     const it = sheetItemData(x, false); if (!it) return `<span class="sb-k">Not loaded</span>`;
+    if (it.kind === "n" || it.kind === "h") { const t = htmlToText(it.html || esc(it.text || "")).slice(0, 140); return `<span class="sb-k sb-khe">${it.kind === "h" ? "כותרת" : x.q ? "ציטוט" : "הערה"}</span> <span class="sb-he" dir="${lineDir(t)}">${esc(t)}</span>`; }
     const he = htmlToText(it.rows.map((r) => r.he || r.en).join(" ")).slice(0, 140);
     // (a pasuk's, a meforash's or a hakdama's: right to left, its label in Hebrew — the owner, 22 Dec 2026: "The
     //  preview of possukim and Meforshim when reordering parts of a sheet is formatted on the wrong side")
     return `<span class="sb-k sb-khe">${esc(it.badge || (x.k === "p" ? "פסוקים" : x.k === "i" ? "הקדמה" : "מפרש"))}</span> <span class="he">${esc(it.loc || it.ref)}</span> <span class="sb-he">${esc(he)}${he.length >= 140 ? "…" : ""}</span>`;
   }
+  // a small menu by a button (at the foot of the screen on a phone): rows = [{ t, he, sub, on, off, confirm, run }] or "-"
+  function popMenu(anchor, rows, title = "") {
+    $$(".sh-pop, .sh-exp-ov").forEach((x) => x.remove()); rows = rows.filter(Boolean);
+    const pop = document.createElement("div"); pop.className = "sh-pop sh-menu"; pop.setAttribute("role", "menu");
+    pop.innerHTML = `${title ? `<div class="sh-pop-h">${title}<button type="button" class="sh-pop-x" aria-label="Close">×</button></div>` : ""}<div class="sh-pop-l">${rows.map((x, i) => (x === "-" ? `<hr>` : `<button type="button" role="menuitem" data-m="${i}" class="${x.on ? "on" : ""}${x.red ? " red" : ""}"${x.off ? " disabled" : ""}><span class="mt"><span>${x.on ? "✓ " : ""}${esc(x.t)}</span>${x.he ? `<span class="he">${esc(x.he)}</span>` : ""}</span>${x.sub ? `<small>${esc(x.sub)}</small>` : ""}</button>`)).join("")}</div>`;
+    document.body.append(pop);
+    const r = anchor.getBoundingClientRect(), w = Math.min(300, innerWidth - 16);
+    if (innerWidth <= 560) pop.classList.add("sheet-bottom");
+    else { pop.style.width = w + "px"; const h = pop.offsetHeight, below = innerHeight - r.bottom - 14; pop.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 > innerWidth / 2 ? r.right - w : r.left)) + "px"; pop.style.top = (h <= below || below > r.top - 70 ? Math.min(r.bottom + 6, innerHeight - Math.min(h, innerHeight * .8) - 8) : Math.max(8, r.top - h - 6)) + "px"; }
+    const close = () => { pop.remove(); document.removeEventListener("pointerdown", out, true); document.removeEventListener("keydown", key, true); };
+    const out = (e) => { if (!pop.contains(e.target)) { close(); eatClick(); } }, key = (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); } };
+    setTimeout(() => { document.addEventListener("pointerdown", out, true); document.addEventListener("keydown", key, true); }, 0);
+    pop.addEventListener("click", (e) => {
+      if (e.target.closest(".sh-pop-x")) { close(); return; }
+      const b = e.target.closest("[data-m]"); if (!b) return; const x = rows[+b.dataset.m]; if (x.confirm && !confirmInline(b, x.confirm)) return; close(); x.run();
+    });
+    return close;
+  }
+  // a box over the page (from the foot of the screen on a phone) → its body
+  function sheetBox(en, he, cls = "") {
+    let ov = $("#sheetBox");
+    if (!ov) {
+      ov = document.createElement("div"); ov.id = "sheetBox"; ov.className = "overlay"; ov.hidden = true;
+      ov.innerHTML = `<div class="dialog sheet-box" role="dialog" aria-modal="true" aria-labelledby="sheetBoxT"><div class="dialog-head"><h2 id="sheetBoxT"></h2><button type="button" class="icon-btn" data-x aria-label="Close">${iconX}</button></div><div class="dialog-body"></div></div>`;
+      document.body.append(ov); ov.addEventListener("click", (e) => { if (e.target === ov || e.target.closest("[data-x]")) closeAllDialogs(); });
+    }
+    const old = $(".dialog-body", ov), body = old.cloneNode(false); old.replaceWith(body); $(".sheet-box", ov).className = "dialog sheet-box " + cls;
+    $("#sheetBoxT").innerHTML = `${esc(en)} <span class="he">${esc(he)}</span>`; openDialog("#sheetBox"); body.scrollTop = 0; return body;
+  }
+  let SHEET_EDIT = null;                                  // (a sheet just made: its name is waiting to be written)
   async function renderSheetPage(r) {
     leavePages(); setPicker(null); divreiReady(); sheetsTidy();
     const app = $("#app");
@@ -3470,186 +3677,337 @@
     const gen = r.auto ? autoSheets().find((x) => x.auto === r.auto && x.key === r.key) : sh && sh.auto ? autoSheets().find((x) => x.auto === sh.auto && x.key === sh.key) : null;
     if (r.auto) sh = (gen && autoOverride(gen)) || gen;
     if (!sh) { app.innerHTML = `<div class="saved-page">${savedTabs("dt")}${dtSub("sh")}<p class="empty">That sheet isn’t here (it may have been deleted, or made on another device).</p></div>`; return; }
-    const pure = !sh.id, edited = !!(sh.id && sh.auto);          // an automatic sheet as made / your edited version of one
     document.title = `${sh.title} — דברי תורה`;
-    app.innerHTML = `<div class="saved-page">${savedTabs("dt")}${dtSub("sh")}<div class="loading" style="padding:30px 0">טוען…</div></div>`;
-    await sheetLoad(sh.items || []);
-    if (current.view !== "sheet" || (r.auto ? current.auto !== r.auto || current.key !== r.key : current.id !== r.id)) return;
-    // (a source sheet made before the way of making them was mended is made again from its dvar Torah — what you put on
-    //  it yourself kept, and the one before can be put back)
+    if (!$(".sheet-page", app)) app.innerHTML = `<div class="saved-page sheet-page"><div class="loading" style="padding:30px 0">טוען…</div></div>`;
+    const here = () => current.view === "sheet" && (r.auto ? current.auto === r.auto && current.key === r.key : current.id === r.id);
+    await sheetLoad(sh.items || []); if (!here()) return;
+    // (a source sheet made before the way of making them was mended: gone over again — what you did on it kept, and the one before can be put back)
     if (sh.from && sh.id && sh.sv !== SHEET_V) {
       const d0 = divrei.find((x) => x.id === sh.from);
-      if (d0) { try { await srcRemake(sh, d0, sh.u !== sh.t); await sheetLoad(sh.items || []); } catch (e) { console.error(e); } if (current.view !== "sheet" || current.id !== r.id) return; }
+      if (d0) { try { await (sh.sv >= 5 && sh.u !== sh.t ? srcAttach(sh, d0) : srcRemake(sh, d0, sh.u !== sh.t)); await sheetLoad(sh.items || []); } catch (e) { console.error(e); } if (!here()) return; }
     }
-    if (sh.id && SHEET_EDIT === sh.id) {
-      sheetEdit(sh, gen);
-      const row = SHEET_AT != null && $(`.she-it[data-i="${SHEET_AT}"]`, app);
-      if (row) setTimeout(() => row.scrollIntoView({ block: "center" }), 50);
-      return;
-    }
-    OURP_NOW = ourpFor(sh);
-    const hasP = sheetContext(sh).ps.size > 0;
-    // divrei Torah that belong on an edited automatic sheet but aren't on it (and weren't taken off it)
-    let more = edited && gen ? gen.items.filter((x) => x.k === "dt" && !sheetHas(sh, x) && !(sh.skip || []).includes(x.id)) : [];
-    // (new divrei Torah that belong here go onto your edited version by themselves — the owner, 16 Dec 2026: "new divrei
-    //  Torah should also be added to this sheet"; one you took off stays off)
-    if (more.length) { for (const x of more) sheetAdd(sh, x); sh.u = Date.now(); saveSheets(sh); toast(`${more.length} new ${more.length === 1 ? "dvar" : "divrei"} Torah added to your sheet`); more = []; }
-    const dFrom = sh.from ? divrei.find((x) => x.id === sh.from) : null;
-    app.innerHTML = `<div class="saved-page">${savedTabs("dt")}${dtSub(dFrom ? "dt" : "sh")}
+    // (new divrei Torah that belong on an automatic sheet you edited go onto it by themselves — the owner, 16 Dec 2026; one you took off stays off)
+    if (sh.id && sh.auto && gen) { const more = gen.items.filter((x) => x.k === "dt" && !sheetHas(sh, x) && !(sh.skip || []).includes(x.id)); if (more.length) { for (const x of more) sheetAdd(sh, x); sh.u = Date.now(); saveSheets(sh); toast(`${more.length} new ${more.length === 1 ? "dvar" : "divrei"} Torah added to your sheet`); } }
+    sheetView(sh, gen, r);
+  }
+  function sheetView(sh0, gen, r) {
+    const app = $("#app"), dFrom = sh0.from ? divrei.find((x) => x.id === sh0.from) : null;
+    let S = sh0, saveT = 0, HIST = [], aside = null;
+    /* an automatic sheet is made by itself; the first thing you change on it makes your own version, in its place */
+    const own = () => { if (S.id) return S; const now = Date.now(), o = { id: newId(), auto: S.auto, key: S.key, title: S.title, he: S.he, items: [], t: now, u: now }; for (const x of S.items) sheetAdd(o, x); sheets.push(o); S = o; const n = $(".sh-autonote", app); if (n) n.textContent = "Your edited version of the automatic sheet."; return S; };
+    const save = (soon) => { own(); S.u = Date.now(); clearTimeout(saveT); if (soon) saveT = setTimeout(() => saveSheets(S), 350); else saveSheets(S); };
+    const shot = () => JSON.stringify([S.items, S.title, S.sub || "", S.off || [], S.skip || []]);
+    const mark = () => { own(); const h = shot(); if (HIST[HIST.length - 1] !== h) HIST.push(h); if (HIST.length > 60) HIST.shift(); undoBtn(); };
+    const undoBtn = () => { const b = $(".sb-undo", app); if (b) b.disabled = !HIST.length; };
+    const undo = () => { let h = null; while (HIST.length && (h = HIST.pop()) === shot()) h = null; undoBtn(); if (!h) return; const [items, title, sub, off, skip] = JSON.parse(h); S.items = items; S.title = title; S.sub = sub; S.off = off; S.skip = skip; save(); const T = $(".sh-title", app), u = $(".sh-subt", app); if (T) T.textContent = title; if (u) u.textContent = sub; sheetLoad(items).then(drawList); };
+    const change = (fn) => { mark(); fn(); save(); drawList(); };
+    const cardAt = (k) => $(`.sh-list > .sh-it[data-i="${k}"]`, app);
+    // ── drawn
+    OURP_NOW = ourpFor(S);
+    const note = S.auto ? (S.id ? "Your edited version of the automatic sheet." : "Made by itself from your divrei Torah’s tags — every one that belongs. Change anything and your version takes its place.") : "";
+    app.innerHTML = `<div class="saved-page sheet-page">
+        <div class="sb-bar"><a href="${dFrom ? `#dvar-${dFrom.id}` : "#sheets"}" class="dvar-back">← <span>${dFrom ? `Dvar Torah` : "Sheets"}</span></a><span class="sb-sp"></span>
+          <button type="button" class="sb-b sb-undo" disabled title="Undo (${esc(keyLabel("M:KeyZ"))})" aria-label="Undo">${iconUndo}</button>
+          ${S.id ? `<button type="button" class="sb-b sb-en" aria-pressed="${!S.noEn}" title="The English of the sources"><span class="sb-ck"></span>English</button>` : ""}
+          <button type="button" class="sb-b sb-add">${iconPlus}<span>Add</span></button>
+          <button type="button" class="sb-b sb-exp">${iconShare}<span>Export</span></button>
+          <button type="button" class="sb-b sb-more" aria-haspopup="menu" aria-label="More about the sheet" title="More">${iconDots}</button></div>
         <article class="sheet">
-          <div class="dvar-top"><a href="${dFrom ? `#dvar-${dFrom.id}` : "#sheets"}" class="dvar-back">← ${dFrom ? "Dvar Torah" : "Sheets"}</a>
-            <span class="dvar-tools"><button type="button" class="sh-edit">Edit</button>${hasP && !sh.from ? `<button type="button" class="sh-ourp${OURP_NOW ? " on" : ""}" aria-haspopup="menu" title="Write “our Parsha” for this sheet’s parsha, in its divrei Torah — here only">${OURP_NOW ? "✓ " : ""}Our parsha</button>` : ""}<button type="button" class="sh-export" aria-haspopup="menu">Export ▾</button>${edited ? `<button type="button" class="sh-reset" title="Throw away your changes: the sheet made by itself again">Undo my edits</button>` : pure ? "" : `<button type="button" class="sh-del">Delete</button>`}</span></div>
-          <header class="sh-head"><h1 dir="auto">${esc(sh.title)}</h1>${sh.he ? `<div class="sh-he-t">${esc(sh.he)}</div>` : ""}
-          ${sh.sub ? `<div class="sh-subt" dir="auto">${esc(sh.sub)}</div>` : ""}</header>
-          ${dFrom ? `<div class="dvar-vers sh-from">${dvVersHTML(dFrom, "__sheet")}<label class="sh-enl"><input type="checkbox" class="sh-enck"${sh.noEn ? "" : " checked"}> English <span class="he">אנגלית</span></label><button type="button" class="sh-resrc" title="Add any sources the dvar Torah has that aren’t here — nothing is taken off">＋ Add new sources</button><button type="button" class="sh-resrc sh-again" title="Its sources taken from the dvar Torah again, as it is now — what you wrote on the sheet yourself is kept">↻ Make again</button></div>${sh.was ? `<p class="sh-autonote sh-wasn">Made again from the dvar Torah: only what is in it. <button type="button" class="sh-was">↺ Put the old one back</button> <button type="button" class="sh-wasx" aria-label="Dismiss">✕</button></p>` : ""}` : ""}
-          ${pure ? `<p class="sh-autonote">Made by itself from your divrei Torah’s tags — every one that belongs. Edit it and your version takes its place here.</p>` : edited ? `<p class="sh-autonote">Your edited version of the automatic sheet.</p>` : ""}
-          ${more.length ? `<div class="sh-more"><span>${more.length} more ${more.length === 1 ? "dvar" : "divrei"} Torah ${more.length === 1 ? "belongs" : "belong"} here: ${more.slice(0, 3).map((x) => { const d = divrei.find((y) => y.id === x.id); return d ? `“${esc(dvTitle(d))}”` : ""; }).filter(Boolean).join(", ")}${more.length > 3 ? "…" : ""}</span><button type="button" class="sh-addmore">＋ Add ${more.length === 1 ? "it" : "them"}</button></div>` : ""}
-          ${(sh.items || []).length ? (sh.items || []).map((x, k) => sheetItemHTML(x, k, sh.noEn)).join("") : `<p class="empty">${pure ? "Nothing here yet." : "Nothing on it yet — tap Edit to add divrei Torah, pesukim, headings and notes; or ＋ beside a dvar Torah, a favourite, or in copy mode."}</p>`}
+          <header class="sh-head"><h1 class="sh-title" dir="auto" contenteditable="true" role="textbox" aria-label="The sheet’s name" data-ph="The sheet’s name · שם הדף" enterkeyhint="done">${esc(S.title)}</h1>${S.he ? `<div class="sh-he-t">${esc(S.he)}</div>` : ""}
+          <div class="sh-subt" dir="auto" contenteditable="true" role="textbox" aria-label="A line under the name" data-ph="A line under it — for whom, when" enterkeyhint="done">${esc(S.sub || "")}</div>
+          ${dFrom ? `<div class="dvar-vers sh-from">${dvVersHTML(dFrom, "__sheet")}</div>` : ""}</header>
+          ${note ? `<p class="sh-autonote">${note}</p>` : ""}${S.was ? `<p class="sh-autonote sh-wasn">Gone over again from the dvar Torah, each quotation with its source. <button type="button" class="sh-was">↺ Put the old one back</button> <button type="button" class="sh-wasx" aria-label="Dismiss">✕</button></p>` : ""}
+          <div class="sh-newsrc" hidden></div>
+          <div class="sh-list"></div>
+          <div class="sh-end no-copy">${[S.from ? null : ["dt", "Divrei Torah", "דברי תורה"], ["p", "Pesukim", "פסוקים"], ["c", "Meforash", "מפרש"], ["o", "Gemara, any sefer", "גמרא, כל ספר"], ["h", "Heading", "כותרת"], ["n", "Note", "הערה"]].filter(Boolean).map(([k, en, he]) => `<button type="button" data-end="${k}">＋ ${en} <span class="he">${he}</span></button>`).join("")}</div>
         </article></div>`;
-    if (dFrom) $$(".sheet .sh-src[data-i], .sheet .sh-note[data-i]", app).forEach((sec) => { const x = (sh.items || [])[+sec.dataset.i]; if (x && (x.k !== "n" || x.q)) sec.insertAdjacentHTML("beforeend", `<button type="button" class="sh-todt no-copy">View in the dvar Torah <span class="he">בדבר התורה</span></button>`); });
-    $$(".sh-dt", app).forEach((sec) => { const d = divrei.find((x) => x.id === sec.dataset.id); if (d) wireDvarSources(sec, d); });
-    /* a dvar Torah on the sheet: tap its words and you're editing it, the cursor where you tapped — the dvar Torah
-       itself, or (the box under its title unticked) this sheet's own version of it */
-    $$(".sh-dt", app).forEach((sec) => {
-      const body = $(".dvar-body", sec), d = divrei.find((x) => x.id === sec.dataset.id); if (!body || !d) return;
-      const go = (pl, y, title) => {
-        const x = (sh.items || [])[+sec.dataset.i];
-        DV_SHEET = { id: d.id, vk: x && x.vk && dvVerOf(d, x.vk) ? x.vk : null, sheet: sh.id || null, auto: sh.auto || null, key: sh.key || null, stitle: sh.title || "", idx: +sec.dataset.i, back: location.hash, top: Math.round(sec.getBoundingClientRect().top) };
-        DV_GOTO = { id: d.id, pl, y, edit: true, title }; goNow(`#dvar-edit-${d.id}`);
-      };
-      body.addEventListener("click", (e) => {
-        if (e.defaultPrevented || e.target.closest("a, button, input, select, .dt-src, .dt-open, [data-favsrc], .no-copy, sup")) return;
-        const sl = getSelection(); if (sl && !sl.isCollapsed && body.contains(sl.anchorNode)) return;
-        let node = null, off = 0;
-        if (document.caretPositionFromPoint) { const cp = document.caretPositionFromPoint(e.clientX, e.clientY); if (cp) { node = cp.offsetNode; off = cp.offset; } }
-        else if (document.caretRangeFromPoint) { const rr = document.caretRangeFromPoint(e.clientX, e.clientY); if (rr) { node = rr.startContainer; off = rr.startOffset; } }
-        if (!node || !body.contains(node)) { node = e.target; off = 0; }
-        go(dvPlaceOf(body, node, off), e.clientY);
-      });
-    });
-    // back from editing one: the sheet where it was
-    if (SHEET_RET && SHEET_RET.hash === location.hash) {
-      const g = SHEET_RET; SHEET_RET = null;
-      const put = () => { const el = $(`.sh-dt[data-i="${g.idx}"]`, app) || $(`.sh-dt[data-id="${g.id}"]`, app); if (el) window.scrollTo(0, Math.max(0, el.getBoundingClientRect().top + scrollY - g.top)); };
-      put(); requestAnimationFrame(put);
+    const page = $(".sheet-page", app), art = $(".sheet", app), list = $(".sh-list", app);
+    const gap = (k) => `<div class="sh-gap no-copy"><button type="button" data-at="${k}" title="Add something here" aria-label="Add something here">＋</button></div>`;
+    function drawList() {
+      if (!list.isConnected) return; const y = scrollY, nums = sheetNums(S), items = S.items || [];
+      list.innerHTML = items.length ? gap(0) + items.map((x, k) => sheetItemHTML(x, k, S.noEn, { n: nums[k], from: !!dFrom }) + gap(k + 1)).join("") : `<p class="empty">Nothing on it yet.</p>`;
+      wireCards(); if (Math.abs(scrollY - y) > 1) window.scrollTo(0, y); if (aside) aside.draw(); undoBtn();
     }
-    /* the sheet's outline (the owner, 20 Dec 2026: "add to each sheet an outline to jump to pesukim, meforshim and each
-       dvar Torah"): its headings, its pesukim and meforshim, its divrei Torah — at the side, as a dvar Torah's subheadings */
-    { const art = $(".sheet", app);
-      if (art) dvAside(app, art, {
-        items: () => [...art.querySelectorAll(".sh-h, .sh-src, .sh-dt")],
-        labelOf: (el) => el.matches(".sh-h") ? [el.textContent.trim(), "as-h"]
-          : el.matches(".sh-dt") ? [((el.querySelector(".sh-dt-t") || el).textContent || "").trim(), "as-dt"]
-          : [`${((el.querySelector(".sh-badge") || {}).textContent || "").trim()} ${((el.querySelector(".sh-loc") || {}).textContent || "").trim()}`.trim(), el.matches(".sh-p") ? "as-p" : "as-c"],
-      }); }
-    /* a dibbur hamatchil or a pasuk on the sheet: tap its Hebrew or its English and you're editing it, as in its pop up —
-       your changes for this sheet only, or everywhere (the owner, 20 Dec 2026) */
-    const article = $(".sheet", app);
-    if (article) article.addEventListener("click", (e) => {
-      /* on a source sheet, tapping anything on it — a source or a quotation — opens its pop up: copy, open it, edit,
-         take it off (the owner, 28 Dec 2026) */
-      let col = e.target.closest(".sh-src .sh-he, .sh-src .sh-en"), tools = null;
-      if (sh.from) {
-        const sec = e.target.closest(".sh-src[data-i], .sh-note[data-i]");
-        if (sec && e.target.closest(".sh-todt")) { const x = (sh.items || [])[+sec.dataset.i]; if (x) viewInDvar(sh.from, x); return; }
-        if (!sec || e.target.closest("a, button") || document.body.classList.contains("copy-mode")) return;
-        const sl = getSelection(); if (sl && !sl.isCollapsed && sec.contains(sl.anchorNode)) return;
-        const n = +sec.dataset.i, item = (sh.items || [])[n]; if (!item) return;
-        tools = [
-          dFrom && (item.k !== "n" || item.q) ? { label: "View in the dvar Torah", run: () => viewInDvar(sh.from, item) } : null,
-          item.k !== "o" && item.k !== "n" ? { label: "View in the sefer", run: () => goPlace(item) } : null,
-          { label: "Edit on the sheet", run: () => { closeDvarPopup(); SHEET_EDIT = sh.id; SHEET_AT = n; renderSheetPage(r); } },
-          { label: "Remove", confirm: "Tap again to remove", run: () => {
-            closeDvarPopup(); const k = sh.items.indexOf(item); if (k < 0) return;
-            srcOff(sh, item); sh.items.splice(k, 1); sh.u = Date.now(); saveSheets(sh); toast("Taken off the sheet");
-            const y = window.scrollY; Promise.resolve(renderSheetPage(r)).then(() => window.scrollTo(0, y));
-          } },
-        ].filter(Boolean);
-        if (item.k === "n") { notePopup(item, tools); return; }
-        if (!col || isPart(item) || (item.k !== "c" && item.k !== "p")) { srcPopup(item, { item: item.k === "o" ? null : item, tools }); return; }
-      }
-      if (!col || e.target.closest("a, button")) return;
-      const sl = getSelection(); if (sl && !sl.isCollapsed && col.contains(sl.anchorNode)) return;      // (words being selected, to copy)
-      const sec = col.closest(".sh-src"), x0 = (sh.items || [])[+sec.dataset.i];
-      if (!x0 || isPart(x0) || (x0.k !== "c" && x0.k !== "p")) return;
-      const row = col.closest(".sh-row"), c = x0.k === "p" ? +row.dataset.c : x0.c, v = x0.k === "p" ? +row.dataset.v : x0.v;
-      if (!c || !v) return;
-      let node = null, off = 0;
-      if (document.caretPositionFromPoint) { const cp = document.caretPositionFromPoint(e.clientX, e.clientY); if (cp) { node = cp.offsetNode; off = cp.offset; } }
-      else if (document.caretRangeFromPoint) { const rr = document.caretRangeFromPoint(e.clientX, e.clientY); if (rr) { node = rr.startContainer; off = rr.startOffset; } }
-      const pl = node && col.contains(node) ? dvPlaceOf(col, node, off) : null;
-      const el = document.createElement("div"); el.className = x0.k === "p" ? "pg-pasuk" : "pg-c";
-      Object.assign(el.dataset, x0.k === "p" ? { s: x0.s, c, v } : { cid: x0.cid, s: x0.s, c: x0.c, v: x0.v, i: x0.i });
-      let cur = x0;
-      const same = (y) => y.k === cur.k && y.s === cur.s && (y.k === "c" ? y.cid === cur.cid && y.c === cur.c && y.v === cur.v && y.i === cur.i : (([a, b]) => a <= pSpan(cur)[0] && pSpan(cur)[1] <= b)(pSpan(y)));
-      const SHX = {
+    // the notes are small editors; a dvar Torah's words, tapped, open it to be edited at that place
+    const noteSave = (ed) => { const x = S.items[+ed.closest(".sh-it").dataset.i]; if (!x) return; x.html = sanitizeRich(ed.innerHTML); if (x.q) x.ed = 1; save(true); };
+    const wireNote = (ed) => {
+      if (ed.dataset.w) return; ed.dataset.w = "1"; wireRichEditor(ed, () => {});
+      ed.addEventListener("focus", mark); ed.addEventListener("input", () => noteSave(ed));
+      ed.addEventListener("paste", () => setTimeout(() => { if (settings.qMarks && quoteMarks(ed)) noteSave(ed); }, 0));
+      ed.addEventListener("blur", () => { if (settings.qMarks && quoteMarks(ed)) noteSave(ed); });
+    };
+    function wireCards() {
+      $$(".she-nin", list).forEach(wireNote);
+      $$(".sh-dt", list).forEach((sec) => {
+        const body = $(".dvar-body", sec), d = divrei.find((x) => x.id === sec.dataset.id); if (!body || !d) return; wireDvarSources(sec, d);
+        body.addEventListener("click", (e) => {
+          if (e.defaultPrevented || e.target.closest("a, button, input, select, .dt-src, .dt-open, [data-favsrc], .no-copy, sup")) return;
+          const sl = getSelection(); if (sl && !sl.isCollapsed && body.contains(sl.anchorNode)) return;
+          let [node, off] = caretAt(e); if (!node || !body.contains(node)) { node = e.target; off = 0; }
+          const x = S.items[+sec.dataset.i];
+          DV_SHEET = { id: d.id, vk: x && x.vk && dvVerOf(d, x.vk) ? x.vk : null, sheet: S.id || null, auto: S.auto || null, key: S.key || null, stitle: S.title || "", idx: +sec.dataset.i, back: location.hash, top: Math.round(sec.getBoundingClientRect().top) };
+          DV_GOTO = { id: d.id, pl: dvPlaceOf(body, node, off), y: e.clientY, edit: true }; goNow(`#dvar-edit-${d.id}`);
+        });
+      });
+    }
+    const caretAt = (e) => { if (document.caretPositionFromPoint) { const cp = document.caretPositionFromPoint(e.clientX, e.clientY); if (cp) return [cp.offsetNode, cp.offset]; } else if (document.caretRangeFromPoint) { const rr = document.caretRangeFromPoint(e.clientX, e.clientY); if (rr) return [rr.startContainer, rr.startOffset]; } return [null, 0]; };
+    // ── taking off, moving
+    const takeOff = (k) => { const x = S.items[k]; if (!x) return; mark(); S.items.splice(k, 1); if (S.auto && x.k === "dt") S.skip = [...new Set([...(S.skip || []), x.id])]; srcOff(S, x); save(); drawList(); toast("Taken off the sheet", { label: "Undo", run: () => { $("#toast").classList.remove("show"); undo(); } }); };
+    const flash = (k) => { const c = cardAt(k); if (!c) return; const b = c.getBoundingClientRect(), top = barLow() + 14; if (b.top < top || b.top > innerHeight * .75) window.scrollTo({ top: Math.max(0, scrollY + b.top - top - innerHeight * .18), behavior: "smooth" }); c.classList.add("lit"); setTimeout(() => c.classList.remove("lit"), 1400); };
+    const barLow = () => { const b = $(".sb-bar", app); return b ? b.getBoundingClientRect().bottom : 60; };
+    const moveTo = (k, to) => { to = Math.max(0, Math.min(S.items.length - 1, to)); if (to === k) return; change(() => { const [x] = S.items.splice(k, 1); S.items.splice(to, 0, x); }); flash(to); };
+    const moveMenu = (b, k) => { const n = S.items.length; popMenu(b, [{ t: "To the top", he: "לתחילה", off: !k, run: () => moveTo(k, 0) }, { t: "Up", he: "למעלה", off: !k, run: () => moveTo(k, k - 1) }, { t: "Down", he: "למטה", off: k > n - 2, run: () => moveTo(k, k + 1) }, { t: "To the end", he: "לסוף", off: k > n - 2, run: () => moveTo(k, n - 1) }], `Move it <span class="he">הזזה</span> <small class="mm">or drag the number</small>`); };
+    /* dragging by the number: the cards fold to their names, so that a long sheet can be gone over with a finger, and open again
+       when it's let go; near the top or the foot of the screen the page moves on by itself */
+    function drag(e, grip) {
+      const el = grip.closest(".sh-it"), k = +el.dataset.i, y0 = e.clientY; let on = false, raf = 0, cy = y0, s0 = 0, top0 = 0, H = 0, els = [], mids = [], to = k;
+      const begin = () => {
+        on = true; mark(); const t = el.getBoundingClientRect().top; list.classList.add("moving"); document.body.classList.add("sh-drag"); getSelection().removeAllRanges();
+        window.scrollTo(0, scrollY + el.getBoundingClientRect().top - Math.min(t, y0 - 10)); s0 = scrollY; top0 = el.getBoundingClientRect().top; H = el.offsetHeight + 6; el.classList.add("held");
+        // (its name comes under the finger, wherever on a tall card it was taken hold of)
+        els = $$(".sh-it", list); mids = els.map((c) => { const b = c.getBoundingClientRect(); return b.top + b.height / 2 + scrollY; }); raf = requestAnimationFrame(tick);
+      };
+      const place = () => {
+        const dy = cy - y0 + scrollY - s0; el.style.transform = `translateY(${dy}px)`; const mid = mids[k] + dy; to = k;
+        els.forEach((c, i) => { if (i === k) return; let sh = 0; if (i > k && mid > mids[i]) { sh = -H; to = Math.max(to, i); } else if (i < k && mid < mids[i]) { sh = H; to = Math.min(to, i); } c.style.transform = sh ? `translateY(${sh}px)` : ""; });
+      };
+      const tick = () => { if (!on) return; const lo = barLow() + 34, hi = innerHeight - 70, v = cy < lo ? -(lo - cy) / 5 : cy > hi ? (cy - hi) / 5 : 0; if (v) window.scrollBy(0, Math.max(-16, Math.min(16, v))); place(); raf = requestAnimationFrame(tick); };
+      const move = (ev) => { if (ev.pointerId !== e.pointerId) return; cy = ev.clientY; if (!on && Math.abs(cy - y0) > 5) begin(); if (on) ev.preventDefault(); };
+      const stop = (ev) => {
+        if (ev && ev.pointerId !== e.pointerId) return; grip.removeEventListener("pointermove", move); grip.removeEventListener("pointerup", stop); grip.removeEventListener("pointercancel", stop); cancelAnimationFrame(raf);
+        if (!on) return; on = false; const at = el.getBoundingClientRect().top; list.classList.remove("moving"); document.body.classList.remove("sh-drag"); dragged = performance.now();
+        if (to !== k) { const [x] = S.items.splice(k, 1); S.items.splice(to, 0, x); save(); } else HIST.pop();
+        drawList(); const c = cardAt(to); if (c) { window.scrollTo(0, Math.max(0, scrollY + c.getBoundingClientRect().top - Math.max(barLow() + 12, Math.min(at, innerHeight * .6)))); c.classList.add("lit"); setTimeout(() => c.classList.remove("lit"), 1200); }
+      };
+      try { grip.setPointerCapture(e.pointerId); } catch {}
+      grip.addEventListener("pointermove", move); grip.addEventListener("pointerup", stop); grip.addEventListener("pointercancel", stop);
+    }
+    let dragged = 0;
+    list.addEventListener("pointerdown", (e) => { const g = e.target.closest(".sh-grip"); if (g && !e.button) drag(e, g); });
+    list.addEventListener("keydown", (e) => {
+      const g = e.target.closest(".sh-grip"); if (g && /^Arrow(Up|Down)$/.test(e.key)) { e.preventDefault(); const k = +g.closest(".sh-it").dataset.i, to = k + (e.key === "ArrowUp" ? -1 : 1); if (to >= 0 && to < S.items.length) { moveTo(k, to); const c = cardAt(to); if (c) $(".sh-grip", c).focus({ preventScroll: true }); } return; }
+      if (e.key === "Enter" && e.target.closest(".sh-hin")) { e.preventDefault(); e.target.blur(); }
+    });
+    // ── the words of it: yours on this sheet, or a source of your own
+    const srcItem = (k) => S.items[k];
+    function editWords(k) {
+      const x = srcItem(k), sec = cardAt(k); if (!x || !sec) return; mark(); const box = $(".sh-body", sec), done = `<div class="sh-edend"><button type="button" class="sh-ok">Done <span class="he">סיום</span></button></div>`; sec.classList.add("editing");
+      if (x.k === "n") { box.innerHTML = `<div class="she-ntools on" role="toolbar" aria-label="Formatting"><button type="button" data-nc="bold" aria-label="Bold"><b>B</b></button><button type="button" data-nc="italic" aria-label="Italic"><i>I</i></button><button type="button" data-nc="underline" aria-label="Underline"><u>U</u></button><button type="button" data-nq title="Quote — red and bold" aria-label="Quote">${iconQuote}</button></div><div class="she-nin dv-rich" contenteditable="true" dir="auto" role="textbox" aria-multiline="true" aria-label="The words quoted">${x.html || ""}</div>${done}`; const ed = $(".she-nin", box); wireNote(ed); caretEnd(ed); return; }
+      // (Gemara, or a source of your own: begun from the words there are)
+      const d = sheetItemData(Object.assign({}, x, { cut: null, noEn: false }), true) || { rows: [] }, was = { he: d.rows.map((y) => htmlToText((y.he || "").replace(/<br>/g, "\u2028"))).filter(Boolean).join("\n").replace(/\s*\u2028\s*/g, "\n"), en: d.rows.map((y) => htmlToText((y.en || "").replace(/<br>/g, "\u2028"))).filter(Boolean).join("\n").replace(/\s*\u2028\s*/g, "\n") }, mineBefore = !!(x.he || x.en);
+      box.innerHTML = `<textarea class="own-he" dir="rtl" rows="2" placeholder="הטקסט בעברית" aria-label="The Hebrew"></textarea><textarea class="own-en" dir="ltr" rows="2" placeholder="English (if you like)" aria-label="The English"></textarea>${done}`;
+      const he = $(".own-he", box), en = $(".own-en", box); he.value = was.he; en.value = was.en; const fit = () => [he, en].forEach((t) => { t.style.height = "auto"; t.style.height = t.scrollHeight + 2 + "px"; }); fit();
+      box.addEventListener("input", () => { fit(); delete x.cut; if (!mineBefore && he.value.trim() === was.he.trim() && en.value.trim() === was.en.trim()) { delete x.he; delete x.en; } else { x.he = he.value.trim(); x.en = en.value.trim(); } save(true); });
+      he.focus({ preventScroll: true });
+    }
+    const caretEnd = (ed) => { ed.focus({ preventScroll: true }); const r2 = document.createRange(); r2.selectNodeContents(ed); r2.collapse(false); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(r2); };
+    // ── where it's from
+    function whereFrom(k) {
+      const x = srcItem(k); if (!x) return; const q = x.k === "n", was = q ? x.loc : x, body = sheetBox(q && !x.loc ? "Where is it from?" : "Where it’s from", "מאיפה זה?", "wf-box"), text = q ? htmlToText(x.html || "") : "";
+      body.innerHTML = `${q ? `<blockquote class="wf-q" dir="${lineDir(text)}">${esc(text.slice(0, 260))}${text.length > 260 ? "…" : ""}</blockquote><div class="wf-sug" hidden></div>` : ""}<div class="own-loc"></div><div class="wf-end"><button type="button" class="wf-ok">Save <span class="he">שמירה</span></button>${q && x.loc ? `<button type="button" class="wf-off">Take its source off</button>` : ""}</div>`;
+      let loc = null; const form = (init) => { const box = $(".own-loc", body); box.innerHTML = ""; loc = locForm(box, init, { tanach: true, mef: true, words: !q && !x.he && !x.en, like: text }); }; form(was);
+      // (its words looked for in Tanach, the meforshim and Shas)
+      if (q && !x.loc && /[א-ת]{2}.*[א-ת]{2}/.test(text)) findSources(`"${text}"`, { s: dFrom ? (dFrom.on || {}).s || null : null, ps: dFrom ? dvPtags(dFrom.on) : [] }).then((f) => {
+        const seen = new Set(), l = f.src.filter((y) => /^[pco]$/.test(y.k)).map((y) => (y.k === "o" ? oPick(y) : y.k === "c" ? { k: "c", cid: y.cid, s: y.s, c: y.c, v: y.v, i: y.i } : { k: "p", s: y.s, c: y.c, v: y.v })).filter((y) => { const t = oLoc(y)[1]; return !seen.has(t) && seen.add(t); }).slice(0, 5), el = $(".wf-sug", body); if (!l.length || !el || !el.isConnected) return;
+        el.hidden = false; el.innerHTML = `<small>נמצא ב־</small>${l.map((y, n) => `<button type="button" data-n="${n}">${esc(oLoc(y)[1])}</button>`).join("")}`; el.onclick = (e) => { const b = e.target.closest("[data-n]"); if (b) { form(l[+b.dataset.n]); $$("button", el).forEach((z) => z.classList.toggle("on", z === b)); } };
+      }).catch(() => {});
+      $(".wf-end", body).addEventListener("click", async (e) => {
+        const at = S.items.indexOf(x); if (at < 0) { closeAllDialogs(); return; }
+        if (e.target.closest(".wf-off")) { closeAllDialogs(); change(() => { delete x.loc; delete x.la; delete x.whole; delete x.cut; x.nol = 1; }); return; }
+        if (!e.target.closest(".wf-ok")) return;
+        const w = loc.take(); if (!w) { toast("Say where it’s from first"); return; }
+        const y = w.k ? w : Object.assign({ k: "o" }, w); await sheetLoad([y]).catch(() => {}); closeAllDialogs();
+        change(() => { if (q) { x.loc = y; delete x.la; delete x.nol; delete x.cut; } else { const z = y.k === "o" ? oPick(Object.assign({}, y, x.he || x.en ? { he: x.he, en: x.en } : {})) : y; for (const f of ["dq", "id", "noEn"]) if (x[f]) z[f] = x[f]; S.items[S.items.indexOf(x)] = z; } }); flash(at);
+      });
+    }
+    const hasWords = (y) => { const d = y && sheetItemData(y, true); return !!(d && d.rows && d.rows.length); };
+    // ── ⋯ on a card
+    function cardMenu(b, k) {
+      const x = srcItem(k), it = sheetItemData(x, !S.noEn) || {}, src = isSource(x), rows = it.rows || [];
+      popMenu(b, [
+        dFrom && (x.dq || x.q) && { t: "View in the dvar Torah", he: "בדבר התורה", run: () => viewInDvar(S.from, x) },
+        src && placeOf(x) && { t: "Open it in the sefer", he: "בספר", run: () => openPlace(placeOf(x)) },
+        x.k === "dt" && { t: "Read the dvar Torah", he: "לדבר התורה", run: () => goNow(`#dvar-${x.id}${x.vk ? "~" + x.vk : ""}`) },
+        "-",
+        src && { t: "Edit the words", he: "עריכה", run: () => { if (x.k === "n" || x.k === "o") editWords(k); else openCard(null, cardAt(k), k); } },
+        (x.k === "n" || x.k === "o") && src && { t: x.k === "n" && !x.loc ? "Where is it from?" : "Change where it’s from", he: "מקור", run: () => whereFrom(k) },
+        x.k === "n" && x.loc && hasWords(x.loc) && { t: x.whole ? "Only the words quoted" : "The source’s own words under it", he: x.whole ? "רק הציטוט" : "לשון המקור", run: () => change(() => { if (x.whole) { delete x.whole; delete x.cut; } else x.whole = 1; }) },
+        (x.cut || isPart(x)) && { t: "The whole of it", he: "הכל", run: () => change(() => { delete x.cut; delete x.part; delete x.partEn; }) },
+        src && !S.noEn && (x.noEn || rows.some((y) => y.he && y.en)) && { t: x.noEn ? "Show its English" : "Without its English", he: "אנגלית", run: () => change(() => { if (x.noEn) delete x.noEn; else x.noEn = 1; }) },
+        "-",
+        { t: "Move it", he: "הזזה", run: () => moveMenu(b, k) },
+        { t: "Add something under it", he: "הוספה", run: () => addBox(k + 1) },
+        { t: "Take it off the sheet", he: "הסרה", red: 1, run: () => takeOff(k) },
+      ].filter((y, i, l) => y && !(y === "-" && (!l.slice(0, i).some((z) => z && z !== "-") || l[i - 1] === "-"))));
+    }
+    // (the place itself, when it's on the site)
+    const placeOf = (x) => { const y = x.k === "n" ? x.loc : x; return y && (y.k === "o" ? dafLink(y) && y : y) || null; };
+    const openPlace = (y) => { if (y.k === "o") splitOpen(dafLink(y), { full: settings.linkOpen === "full" }); else goPlace(y); };
+    /* tapping a source or a quotation opens it (the owner, 28 Dec 2026: "Click on source in source sheet should open the pop up and
+       then with an option to view in sheet and edit etc") — a pasuk or a comment to be edited as in its own pop up, for this sheet or everywhere */
+    function openCard(e, sec, k) {
+      const x = srcItem(k); if (!x || !isSource(x)) return;
+      const tools = [
+        dFrom && (x.dq || x.q) ? { label: "View in the dvar Torah", run: () => viewInDvar(S.from, x) } : null,
+        /^[pci]$/.test(x.k) ? { label: "View in the sefer", run: () => goPlace(x) } : null,
+        x.k === "n" || x.k === "o" ? { label: "Edit the words", run: () => { closeDvarPopup(); editWords(k); } } : null,
+        x.k === "n" || x.k === "o" ? { label: x.k === "n" && !x.loc ? "＋ Where it’s from" : "Where it’s from", run: () => { closeDvarPopup(); whereFrom(k); } } : null,
+        { label: "Remove", confirm: "Tap again to remove", run: () => { closeDvarPopup(); takeOff(S.items.indexOf(x)); } },
+      ].filter(Boolean);
+      if (x.k === "n") { notePopup(x, tools); return; }
+      const col = e ? e.target.closest(".sh-he, .sh-en") : $(".sh-he, .sh-en", sec);
+      if (!col || isPart(x) || x.cut || !/^[pc]$/.test(x.k)) { srcPopup(x, { item: x.k === "o" && !x.cut ? null : x, tools }); return; }
+      const row = col.closest(".sh-row"), c = x.k === "p" ? +row.dataset.c : x.c, v = x.k === "p" ? +row.dataset.v : x.v; if (!c || !v) return;
+      const [node, off] = e ? caretAt(e) : [null, 0], pl = node && col.contains(node) ? dvPlaceOf(col, node, off) : null;
+      const el = document.createElement("div"); el.className = x.k === "p" ? "pg-pasuk" : "pg-c"; Object.assign(el.dataset, x.k === "p" ? { s: x.s, c, v } : { cid: x.cid, s: x.s, c: x.c, v: x.v, i: x.i });
+      let cur = x; const same = (y) => y.k === cur.k && y.s === cur.s && (y.k === "c" ? y.cid === cur.cid && y.c === cur.c && y.v === cur.v && y.i === cur.i : (([a, b]) => a <= pSpan(cur)[0] && pSpan(cur)[1] <= b)(pSpan(y)));
+      commPopup(el, { tools, at: e ? { side: col.classList.contains("sh-en") ? "en" : "he", pl } : null, sheet: {
         get x() { return cur; },
-        save() {
-          if (!sh.id) {                     // (a sheet made by itself: your own version of it, in its place, holds the change)
-            const now = Date.now(), o = { id: newId(), auto: sh.auto, key: sh.key, title: sh.title, he: sh.he, items: [], t: now, u: now };
-            for (const y of sh.items) sheetAdd(o, y);
-            const k = sh.items.indexOf(cur), tgt = o.items.length === sh.items.length && o.items[k] && same(o.items[k]) ? o.items[k] : o.items.find(same);
-            if (tgt) { if (cur.ov) tgt.ov = cur.ov; cur = tgt; }
-            sheets.push(o); sh = o;
-          }
-          sh.u = Date.now(); saveSheets(sh);
-        },
-        done() { renderSheetPage(r); },
-      };
-      commPopup(el, { sheet: SHX, tools, at: { side: col.classList.contains("sh-en") ? "en" : "he", pl } });
-    });
-    $(".sh-edit", app).addEventListener("click", () => {
-      if (pure) {                                                // your own version of it, in its place
-        const now = Date.now(), o = { id: newId(), auto: sh.auto, key: sh.key, title: sh.title, he: sh.he, items: [], t: now, u: now };
-        for (const x of sh.items) sheetAdd(o, x);
-        sheets.push(o); saveSheets(); SHEET_EDIT = o.id;
-      } else SHEET_EDIT = sh.id;
-      renderSheetPage(r);
-    });
-    if (edited) $(".sh-reset", app).addEventListener("click", (e) => { if (!confirmInline(e.currentTarget, "Undo all your edits? Tap again")) return; sheets = sheets.filter((x) => x.id !== sh.id); saveSheets(); toast("Back to the automatic sheet"); renderSheetPage({ auto: sh.auto, key: sh.key }); });
-    else if (!pure) $(".sh-del", app).addEventListener("click", (e) => { if (!confirmInline(e.currentTarget, "Delete the sheet? Tap again")) return; sheets = sheets.filter((x) => x.id !== sh.id); saveSheets(); toast(sh.from ? "Source sheet deleted" : "Sheet deleted"); location.hash = sh.from ? `#dvar-${sh.from}` : "#sheets"; });
-    if (more.length) $(".sh-addmore", app).addEventListener("click", () => { for (const x of more) sheetAdd(sh, x); sh.u = Date.now(); saveSheets(sh); renderSheetPage(r); });
-    $(".sh-export", app).addEventListener("click", (e) => exportMenu(e.currentTarget, sh));
-    if (dFrom) {
-      const sel = $(".sh-from .dvar-ver", app);
-      sel.addEventListener("change", () => { if (sel.value !== "__sheet") goNow(`#dvar-${dFrom.id}${sel.value ? "~" + sel.value : ""}`); });
-      $(".sh-enck", app).addEventListener("change", (e) => { sh.noEn = !e.target.checked; sh.u = Date.now(); saveSheets(sh); renderSheetPage(r); });
-      $(".sh-resrc", app).addEventListener("click", async () => {
-        const n = addSrcItems(sh, await dvSourceItems(dFrom));
-        if (!n) { toast("Nothing new — every source is here"); return; }
-        sh.u = Date.now(); saveSheets(sh); toast("Added"); renderSheetPage(r);
-      });
-      $(".sh-again", app).addEventListener("click", async (e) => {
-        if (!confirmInline(e.currentTarget, "Make it again? Tap again")) return;
-        if (!(await srcRemake(sh, dFrom))) { toast("No sources or quoted words in it"); return; }
-        toast("Made again from the dvar Torah"); renderSheetPage(r);
-      });
-      if (sh.was) {
-        $(".sh-was", app).addEventListener("click", () => { sh.items = sh.was; delete sh.was; sh.u = Date.now(); saveSheets(sh); renderSheetPage(r); });
-        $(".sh-wasx", app).addEventListener("click", () => { delete sh.was; saveSheets(sh); $(".sh-wasn", app).remove(); });
-      }
+        save() { if (!S.id) { const ov = cur.ov; own(); const t = S.items.find(same); if (t) { if (ov) t.ov = ov; cur = t; } } save(); },
+        done() { drawList(); },
+      } });
     }
-    const ob = $(".sh-ourp", app);
-    if (ob) ob.addEventListener("click", () => {
-      $$(".sh-pop, .sh-exp-ov").forEach((x) => x.remove());
-      const cur = ourpOf(sh), ps = [...sheetContext(sh).ps].map(parshaById).filter(Boolean), p0 = ps[0];
-      const pop = document.createElement("div"); pop.className = "sh-pop sh-ourpop"; pop.setAttribute("role", "menu");
-      pop.innerHTML = `<div class="sh-pop-h">Our parsha <span class="he">פרשתנו</span><button type="button" class="sh-pop-x" aria-label="Close">×</button></div>
-        <p class="sh-pop-n">In this sheet only — the divrei Torah themselves stay as they are.</p>
-        <div class="sh-pop-l">${[[0, "As written", "Nothing changed"], [1, `“Parshat ${p0 ? p0.en : "…"}” → “our Parsha”`, `and פרשת ${p0 ? p0.he : "…"} → פרשתנו`], [2, `…and “${p0 ? p0.en : "…"}” by itself too`, "Every mention of the parsha's name"]].map(([v, a, b]) => `<button type="button" data-op="${v}" class="${cur === v ? "on" : ""}"><span>${cur === v ? "✓ " : ""}${esc(a)}</span><small>${esc(b)}</small></button>`).join("")}</div>`;
-      document.body.append(pop);
-      const r0 = ob.getBoundingClientRect(), w = Math.min(320, innerWidth - 16); pop.style.width = w + "px";
-      if (innerWidth <= 560) pop.classList.add("sheet-bottom"); else { pop.style.left = Math.max(8, Math.min(innerWidth - w - 8, r0.right - w)) + "px"; pop.style.top = (r0.bottom + 6) + "px"; }
-      const close = () => { pop.remove(); document.removeEventListener("pointerdown", out, true); };
-      const out = (e) => { if (!pop.contains(e.target) && e.target !== ob) { close(); eatClick(); } };
-      setTimeout(() => document.addEventListener("pointerdown", out, true), 0);
-      pop.addEventListener("click", (e) => {
-        if (e.target.closest(".sh-pop-x")) { close(); return; }
-        const b = e.target.closest("[data-op]"); if (!b) return;
-        const v = +b.dataset.op; if (v) OURP[ourpKey(sh)] = v; else delete OURP[ourpKey(sh)];
-        store.set("ourp", OURP); close(); renderSheetPage(r);
-      });
+    // ── only some of the words: select them in a source
+    const cut = document.createElement("div"); cut.className = "sh-cut"; cut.hidden = true; cut.innerHTML = `<button type="button" class="sh-cutb">${iconCheck}<span>Only these words</span><span class="he">רק המילים האלה</span></button><button type="button" class="sh-cutx" aria-label="Close">${iconX}</button>`; $$(".sh-cut").forEach((x) => x.remove()); document.body.append(cut);
+    let cutK = -1; const elOf = (n) => (n && n.nodeType === 1 ? n : n && n.parentElement);
+    const onSel = () => {
+      if (!art.isConnected) { document.removeEventListener("selectionchange", onSel); cut.remove(); return; }
+      const sl = getSelection(); let k = -1;
+      if (sl.rangeCount && !sl.isCollapsed && sl.toString().trim().length > 1 && !document.body.classList.contains("copy-mode")) { const g = sl.getRangeAt(0), a = elOf(g.startContainer), sec = a && a.closest(".sh-src[data-i]"); if (sec && list.contains(sec) && !sec.classList.contains("editing") && (sec.contains(g.endContainer) || !g.endOffset) && $$(".sh-row:not(.sh-said) .sh-he, .sh-row:not(.sh-said) .sh-en", sec).some((p) => g.intersectsNode(p))) { const x = srcItem(+sec.dataset.i); if (x && !(x.k === "n" && !x.whole)) k = +sec.dataset.i; } }
+      cutK = k; cut.hidden = k < 0;
+    };
+    document.addEventListener("selectionchange", onSel);
+    ["pointerdown", "mousedown"].forEach((ev) => cut.addEventListener(ev, (e) => e.preventDefault()));
+    cut.addEventListener("click", (e) => {
+      const sl = getSelection(); if (e.target.closest(".sh-cutx") || cutK < 0 || !sl.rangeCount) { sl.removeAllRanges(); cut.hidden = true; return; }
+      const k = cutK, g = sl.getRangeAt(0).cloneRange(), sec = cardAt(k), x = srcItem(k); wholeWords(g); const got = { he: [], en: [] }, rows = $$(".sh-row:not(.sh-said)", sec), touched = new Set(), sideOf = (n) => { const q = elOf(n); return q && q.closest(".sh-he") ? "he" : q && q.closest(".sh-en") ? "en" : ""; }, only = sideOf(g.startContainer) === sideOf(g.endContainer) ? sideOf(g.startContainer) : "";      // (begun and ended in the Hebrew: the English passed over isn't meant)
+      rows.forEach((row, i) => { for (const [f, c] of [["he", ".sh-he"], ["en", ".sh-en"]]) { if (only && f !== only) continue; const p = $(c, row); if (!p || !g.intersectsNode(p)) continue; const h = g.cloneRange(), all = document.createRange(); all.selectNodeContents(p); if (h.compareBoundaryPoints(Range.START_TO_START, all) < 0) h.setStart(all.startContainer, all.startOffset); if (h.compareBoundaryPoints(Range.END_TO_END, all) > 0) h.setEnd(all.endContainer, all.endOffset); const w = document.createElement("div"); w.append(h.cloneContents()); const t = inlineOnly(w.innerHTML); if (htmlToText(t)) { got[f].push(t); touched.add(i); } } });
+      sl.removeAllRanges(); cut.hidden = true; if (!got.he.length && !got.en.length) return;
+      change(() => { const c = Object.assign({}, x.cut); if (got.he.length) c.he = got.he.join(" "); if (got.en.length) c.en = got.en.join(" ");
+        // (of several pesukim: the English of those they're in)
+        if (got.he.length && !got.en.length && c.en == null && touched.size < rows.length) c.en = rows.filter((_, i) => touched.has(i)).map((row) => { const p = $(".sh-en", row); return p ? inlineOnly(p.innerHTML) : ""; }).filter(Boolean).join(" ");
+        x.cut = c; }); toast("Only those words — ⋯ has “The whole of it”"); flash(k);
     });
+    // ── ＋
+    function addBox(at, tab) {
+      if (tab === "h" || tab === "n") { change(() => S.items.splice(at, 0, tab === "h" ? { k: "h", id: newId(), text: "" } : { k: "n", id: newId(), html: "" })); const c = cardAt(at), ed = c && $(".sh-hin, .she-nin", c); if (ed) { ed.focus({ preventScroll: true }); flash(at); } return; }
+      let pos = at; const body = sheetBox("Add to the sheet", "הוספה לדף", "ad-box"), tabs = [dFrom && ["dv", "From the dvar Torah", "מדבר התורה"], !S.from && ["dt", "Divrei Torah", "דברי תורה"], ["p", "Pesukim", "פסוקים"], ["c", "Meforash", "מפרש"], ["o", "Gemara, any sefer", "גמרא, כל ספר"], ["h", "Heading", "כותרת"], ["n", "Note", "הערה"]].filter(Boolean);
+      if (!tabs.some((t) => t[0] === tab)) tab = tabs.some((t) => t[0] === addBox.last) ? addBox.last : dFrom ? "p" : tabs[0][0];
+      const nameAt = () => { const x = S.items[pos - 1], it = x && sheetItemData(x, false); return !x ? "at the top" : `after ${sheetNums(S)[pos - 1] || ""} ${it ? it.loc || it.text || (it.d ? dvTitle(it.d) : htmlToText(it.html || "").slice(0, 40)) : ""}`.replace(/\s+/g, " "); };
+      body.innerHTML = `<div class="ad-tabs" role="tablist">${tabs.map(([k, en, he]) => `<button type="button" role="tab" data-tab="${k}"><span class="en">${en}</span> <span class="he">${he}</span></button>`).join("")}</div><p class="ad-at" dir="auto"></p><div class="ad-panel she-panel"></div>`;
+      const say = () => { $(".ad-at", body).textContent = `Goes in ${nameAt()}`; }, near = { get items() { return S.items; }, get auto() { return S.auto; }, get key() { return S.key; }, near: () => S.items.slice(0, pos) };
+      const put = async (x) => {
+        mark(); const n = S.items.length, res = sheetAdd(S, x); if (res === "there") { HIST.pop(); undoBtn(); return "there"; }
+        if (S.off) S.off = S.off.filter((z) => z !== offKey(x)); if (S.skip && x.k === "dt") S.skip = S.skip.filter((z) => z !== x.id);
+        if (res === "added" && S.items.length > n) { const [y] = S.items.splice(S.items.length - 1, 1); S.items.splice(pos, 0, y); pos++; }
+        save(); await sheetLoad([x]).catch(() => {}); drawList(); say(); return res;
+      };
+      const show = (k) => {
+        if (k === "h" || k === "n") { closeAllDialogs(); addBox(pos, k); return; }
+        if (k !== "dv") addBox.last = k; $$(".ad-tabs button", body).forEach((b) => b.setAttribute("aria-selected", b.dataset.tab === k)); const old = $(".ad-panel", body), panel = old.cloneNode(false); old.replaceWith(panel); if (k === "dv") $(".ad-at", body).textContent = IN_PLACE; else say();
+        if (k === "p") pesukimPanel(panel, near, async (x) => { const res = await put(x); if (res === "there") { toast(`${shRangeEn(x)} is already on the sheet`); return false; } toast(res === "joined" ? "Joined to the pesukim already on it" : `Added ${shRangeEn(x)}`); return true; });
+        else if (k === "c") mefPanel(panel, near, async (x) => { if ((await put(x)) === "there") { toast("That is already on the sheet"); return false; } toast(isPart(x) ? "Added — those words" : "Added"); return true; });
+        else if (k === "o") { const again = () => ownForm(panel, null, "Add · הוספה", async (v) => { if ((await put(v)) === "there") { toast("That is already on the sheet"); return; } toast("Added"); again(); }, "", { mef: false }); again(); }
+        else if (k === "dt") dtPanel(panel, { has: (id) => sheetHas(S, { k: "dt", id }), sug: () => sheetSuggest(S), add: (id) => put({ k: "dt", id }), off: (id) => { const i = S.items.findIndex((x) => x.k === "dt" && x.id === id); if (i < 0) return; mark(); S.items.splice(i, 1); if (i < pos) pos--; if (S.auto) S.skip = [...new Set([...(S.skip || []), id])]; save(); drawList(); say(); toast("Taken off the sheet"); } });
+        else if (k === "dv") {
+          panel.innerHTML = `<p class="pk-hint">מחפש…</p>`;
+          dvSourceItems(dFrom).then(async (l) => {
+            await sheetLoad(l).catch(() => {}); if (!panel.isConnected) return;
+            const draw = () => { panel.innerHTML = l.length ? l.map((x, i) => { const on = onSheet(x); return `<button type="button" class="ad-src${on ? " in" : ""}" data-n="${i}"${on ? " disabled" : ""}><span class="ad-t" dir="rtl">${sheetItemBrief(x)}</span><span class="ad-p">${on ? "✓" : "＋"}</span></button>`; }).join("") : `<p class="empty">No sources or quotations in it.</p>`; }; draw();
+            panel.onclick = async (e) => { const b = e.target.closest("[data-n]"); if (!b) return; const n = +b.dataset.n; pos = placeIn(l, n); if ((await put(Object.assign({}, l[n]))) !== "there") toast("Added, in its place"); draw(); $(".ad-at", body).textContent = IN_PLACE; };
+          }).catch(() => { panel.innerHTML = `<p class="empty">Couldn’t read the dvar Torah’s sources just now.</p>`; });
+        }
+      };
+      $(".ad-tabs", body).addEventListener("click", (e) => { const b = e.target.closest("[data-tab]"); if (b) show(b.dataset.tab); }); show(tab);
+    }
+    const IN_PLACE = "Each goes in its place, in the order of the dvar Torah";
+    // (where the n-th of the dvar Torah's sources belongs: after the nearest one before it that is on the sheet)
+    const placeIn = (l, n) => { for (let i = n - 1; i >= 0; i--) { const at = S.items.findIndex((z) => same2(z, l[i])); if (at >= 0) return at + 1; } return 0; };
+    const same2 = (z, y) => offKey(z) === offKey(y) || overP(z, y) || sameDaf(z, y) || (z.k === "n" && y.k === "n" && z.q && y.q && (z.q.includes(y.q) || y.q.includes(z.q)));
+    const overP = (x, y) => x.k === "p" && y.k === "p" && x.s === y.s && !isPart(x) && !isPart(y) && (([a, b], [c, e]) => a <= e && c <= b)(pSpan(x), pSpan(y));
+    const onSheet = (y) => S.items.some((z) => same2(z, y) || (z.k === "n" && z.loc && (itemKey(z.loc) === itemKey(y) || overP(z.loc, y))));
+    // (sources that came into the dvar Torah since: offered, once)
+    if (dFrom && (S.du || 0) < (dFrom.u || dFrom.t || 0)) dvSourceItems(dFrom).then(async (l) => {
+      const seen = (x) => (S.off || []).includes(offKey(x)) || onSheet(x), fresh = l.filter((x) => !seen(x)), box = $(".sh-newsrc", app), did = () => { S.du = dFrom.u || dFrom.t || Date.now(); saveSheets(S); box.hidden = true; }; if (!box || !box.isConnected) return; if (!fresh.length) { if (S.id) did(); return; }
+      await sheetLoad(fresh).catch(() => {}); box.hidden = false; box.innerHTML = `<span>${fresh.length} ${fresh.length === 1 ? "source" : "sources"} in the dvar Torah ${fresh.length === 1 ? "isn’t" : "aren’t"} here: <bdi dir="rtl">${esc(fresh.slice(0, 3).map((x) => { const d = sheetItemData(x, false) || {}; return d.loc || htmlToText(d.html || "").slice(0, 30); }).filter(Boolean).join(" · "))}${fresh.length > 3 ? "…" : ""}</bdi></span><button type="button" class="nw-add">＋ Add</button><button type="button" class="nw-x" aria-label="Dismiss">✕</button>`;
+      box.onclick = (e) => {
+        if (e.target.closest(".nw-x")) { did(); return; } if (!e.target.closest(".nw-add")) return; mark(); let first = -1;
+        for (const x of fresh) { const to = placeIn(l, l.indexOf(x)); S.items.splice(to, 0, Object.assign({ id: x.k === "n" ? newId() : undefined }, x)); if (first < 0 || to < first) first = to; }
+        did(); save(); drawList(); flash(first); toast("Added, each in its place");
+      };
+    }).catch(() => {});
+    // ── the bar
+    const moreMenu = (b) => {
+      const hasP = sheetContext(S).ps.size > 0, nums = S.from ? !S.nonum : !!S.num;
+      popMenu(b, [
+        { t: "Number the sources", he: "מספרים", on: nums, run: () => { own(); if (S.from) { if (nums) S.nonum = 1; else delete S.nonum; } else if (nums) delete S.num; else S.num = 1; save(); drawList(); } },
+        hasP && !S.from && { t: "“Our parsha”", he: "פרשתנו", on: !!ourpOf(S), run: () => ourMenu(b) },
+        dFrom && { t: "Sources of the dvar Torah", he: "מדבר התורה", sub: "Every one there is, to put back or add", run: () => addBox(S.items.length, "dv") },
+        dFrom && { t: "Make it again from the dvar Torah", he: "מחדש", sub: "What you wrote on it yourself is kept", confirm: "Make it again? Tap again", run: async () => { mark(); const h = HIST[HIST.length - 1]; if (!(await srcRemake(S, dFrom))) { toast("No sources or quoted words in it"); return; } delete S.was; await sheetLoad(S.items); drawList(); if (HIST[HIST.length - 1] !== h) HIST.push(h); undoBtn(); toast("Made again from the dvar Torah", { label: "Undo", run: () => { $("#toast").classList.remove("show"); undo(); } }); } },
+        "-",
+        S.id && S.auto ? { t: "Undo all my edits", he: "חזרה לאוטומטי", red: 1, sub: "The sheet made by itself again", confirm: "Undo all your edits? Tap again", run: () => { sheets = sheets.filter((x) => x.id !== S.id); saveSheets(); toast("Back to the automatic sheet"); renderSheetPage({ view: "sheet", auto: S.auto, key: S.key }); } }
+          : S.id && { t: "Delete the sheet", he: "מחיקה", red: 1, confirm: "Delete it? Tap again", run: () => { sheets = sheets.filter((x) => x.id !== S.id); saveSheets(); toast(S.from ? "Source sheet deleted" : "Sheet deleted"); location.hash = S.from ? `#dvar-${S.from}` : "#sheets"; } },
+      ].filter((y, i, l) => y && !(y === "-" && !l[i + 1])));
+    };
+    /* "our Parsha", in this sheet only */
+    const ourMenu = (b) => { const cur = ourpOf(S), p0 = [...sheetContext(S).ps].map(parshaById).filter(Boolean)[0], set = (v) => () => { if (v) OURP[ourpKey(S)] = v; else delete OURP[ourpKey(S)]; store.set("ourp", OURP); OURP_NOW = ourpFor(S); drawList(); };
+      popMenu(b, [{ t: "As written", sub: "Nothing changed", on: !cur, run: set(0) }, { t: `“Parshat ${p0 ? p0.en : "…"}” → “our Parsha”`, sub: `and פרשת ${p0 ? p0.he : "…"} → פרשתנו`, on: cur === 1, run: set(1) }, { t: `…and “${p0 ? p0.en : "…"}” by itself too`, sub: "Every mention of the parsha’s name", on: cur === 2, run: set(2) }], `Our parsha <span class="he">פרשתנו</span> <small class="mm">in this sheet only</small>`); };
+    page.addEventListener("click", (e) => {
+      const t = e.target, on = (q) => t.closest(q); let b;
+      if ((b = on(".sb-add"))) { const k = nearCard(); addBox(k); return; }
+      if (on(".sb-undo")) { undo(); return; }
+      if ((b = on(".sb-en"))) { own(); S.noEn = !S.noEn; b.setAttribute("aria-pressed", String(!S.noEn)); save(); drawList(); return; }
+      if ((b = on(".sb-exp"))) { clearTimeout(saveT); if (S.id) saveSheets(S); exportMenu(b, S); return; }
+      if ((b = on(".sb-more"))) { moreMenu(b); return; }
+      if ((b = on("[data-end]"))) { addBox(S.items.length, b.dataset.end); return; }
+      if (on(".sh-was")) { S.items = S.was; delete S.was; save(); sheetLoad(S.items).then(drawList); $(".sh-wasn", app).remove(); return; }
+      if (on(".sh-wasx")) { delete S.was; saveSheets(S); $(".sh-wasn", app).remove(); return; }
+      if ((b = on(".sh-gap button"))) { addBox(+b.dataset.at); return; }
+      const sec = on(".sh-it[data-i]"); if (!sec) return; const k = +sec.dataset.i;
+      if (on(".sh-x")) { takeOff(k); return; }
+      if ((b = on(".sh-dots"))) { cardMenu(b, k); return; }
+      if ((b = on(".sh-grip"))) { if (performance.now() - dragged > 350) moveMenu(b, k); return; }
+      if (on(".sh-todt")) { viewInDvar(S.from, srcItem(k)); return; }
+      if (on(".sh-addsrc")) { whereFrom(k); return; }
+      if (on(".sh-ok")) { clearTimeout(saveT); saveSheets(S); drawList(); return; }
+      if ((b = on("[data-nc], [data-nq]"))) {
+        const ed = $(".she-nin", sec); if (!ed) return;
+        if (b.dataset.nc) { if (!ed.contains(getSelection().anchorNode)) ed.focus(); document.execCommand(b.dataset.nc); } else { const ab = selOffsets(ed); if (!ab) { toast("Select the words to make a quote"); return; } if (toggleQuote(ed, ab[0], ab[1]) != null) reselect(ed, ab[0], ab[1]); }
+        noteSave(ed); return;
+      }
+      if (sec.classList.contains("editing") || on("a, button, [contenteditable=true], textarea") || document.body.classList.contains("copy-mode") || !on(".sh-src")) return;
+      const sl = getSelection(); if (sl && !sl.isCollapsed && sec.contains(sl.anchorNode)) return; openCard(e, sec, k);
+    });
+    ["pointerdown", "mousedown"].forEach((ev) => page.addEventListener(ev, (e) => { if (e.target.closest(".she-ntools")) e.preventDefault(); }));      // (a note's buttons keep the words selected in it)
+    // (＋ in the bar: after the source you're looking at)
+    const nearCard = () => { const lo = barLow() + 8; let k = 0; for (const c of $$(".sh-it[data-i]", list)) { if (c.getBoundingClientRect().top < Math.max(lo + 60, innerHeight * .5)) k = +c.dataset.i + 1; } return Math.min(k, S.items.length); };
+    // the name, the line under it, the headings: written in place
+    page.addEventListener("input", (e) => {
+      const t = e.target; if (t.matches(".sh-title")) { own(); S.title = t.textContent.replace(/\s+/g, " ").trim() || "Untitled sheet"; document.title = `${S.title} — דברי תורה`; save(true); }
+      else if (t.matches(".sh-subt")) { own(); S.sub = t.textContent.replace(/\s+/g, " ").trim(); if (!S.sub) t.textContent = ""; save(true); }
+      else if (t.matches(".sh-hin")) { const x = srcItem(+t.closest(".sh-it").dataset.i); if (x) { x.text = t.textContent.replace(/\s+/g, " ").trim(); if (!x.text) t.textContent = ""; save(true); if (aside) aside.draw(); } }
+    });
+    page.addEventListener("focusin", (e) => { if (e.target.matches(".sh-title, .sh-subt, .sh-hin")) mark(); });
+    page.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.matches(".sh-title, .sh-subt")) { e.preventDefault(); e.target.blur(); } });
+    page.addEventListener("paste", (e) => { if (!e.target.closest(".sh-title, .sh-subt, .sh-hin")) return; e.preventDefault(); const t = (e.clipboardData.getData("text/plain") || "").replace(/\s+/g, " "); document.execCommand("insertText", false, t); });
+    const onKey = (e) => { if (!page.isConnected) { document.removeEventListener("keydown", onKey); return; } const f = document.activeElement; if ((e.metaKey || e.ctrlKey) && e.code === "KeyZ" && !e.shiftKey && !(f && f.matches("input, textarea, [contenteditable=true]"))) { e.preventDefault(); undo(); } };
+    document.addEventListener("keydown", onKey);
+    if (dFrom) { const sel = $(".sh-from .dvar-ver", app); sel.addEventListener("change", () => { if (sel.value !== "__sheet") goNow(`#dvar-${dFrom.id}${sel.value ? "~" + sel.value : ""}`); }); }
+    drawList();
+    // back from editing a dvar Torah on it: the sheet where it was
+    if (SHEET_RET && SHEET_RET.hash === location.hash) { const g = SHEET_RET; SHEET_RET = null; const put = () => { const el = $(`.sh-dt[data-i="${g.idx}"]`, app) || $(`.sh-dt[data-id="${g.id}"]`, app); if (el) window.scrollTo(0, Math.max(0, el.getBoundingClientRect().top + scrollY - g.top)); }; put(); requestAnimationFrame(put); }
+    /* the sheet's outline (the owner, 20 Dec 2026: "add to each sheet an outline to jump to pesukim, meforshim and each dvar Torah") */
+    aside = dvAside(app, art, {
+      items: () => [...art.querySelectorAll(".sh-h, .sh-src, .sh-dt")],
+      labelOf: (el) => el.matches(".sh-h") ? [el.textContent.trim(), "as-h"] : el.matches(".sh-dt") ? [((el.querySelector(".sh-dt-t") || el).textContent || "").trim(), "as-dt"]
+        : [`${((el.querySelector(".sh-grip b") || {}).textContent || "")} ${((el.querySelector(".sh-badge") || {}).textContent || "").trim()} ${((el.querySelector(".sh-loc") || el.querySelector(".sh-brief") || {}).textContent || "").trim().slice(0, 40)}`.trim(), el.matches(".sh-p") ? "as-p" : "as-c"],
+    });
+    if (SHEET_EDIT && SHEET_EDIT === S.id) { SHEET_EDIT = null; const T = $(".sh-title", app); T.focus({ preventScroll: true }); const rg = document.createRange(); rg.selectNodeContents(T); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(rg); }
+  }
+  // (a selection's two ends out to the ends of their words)
+  function wholeWords(g) {
+    const L = /[\p{L}\p{M}\p{N}'’"״׳־-]/u; let n = g.startContainer, i = g.startOffset; if (n.nodeType === 3 && L.test(n.data[i] || "")) { while (i > 0 && L.test(n.data[i - 1])) i--; g.setStart(n, i); }
+    n = g.endContainer; i = g.endOffset; if (n.nodeType === 3 && i > 0 && L.test(n.data[i - 1])) { while (i < n.data.length && L.test(n.data[i])) i++; g.setEnd(n, i); }
   }
   /* suggestions while editing a sheet (the owner, 11 Dec 2026: "other divrei Torah that quote a possuk or mefaresh
      from that parsha"): what the sheet is about — its parshiot (its divrei Torah's tags, its pesukim and comments, an
@@ -3704,166 +4062,27 @@
     // (a topic shared outranks everything else)
     return out.sort((a, b) => (b.why.some((w) => w.r === "tp") ? 1 : 0) - (a.why.some((w) => w.r === "tp") ? 1 : 0) || b.sc - a.sc || byDv(a.d, b.d)).slice(0, max);
   }
-  // editing a sheet: its name and note at the top, each item with ↑ ↓ ✕, headings and notes written in place, things
-  // added at the end — saved as you go
-  function sheetEdit(sh, gen) {
-    const app = $("#app");
-    // (on an edited automatic sheet, a dvar Torah you take off isn't offered back as "belongs here")
-    const unskip = (id) => { if (sh.skip) sh.skip = sh.skip.filter((x) => x !== id); };
-    let saveT = 0; const save = () => { clearTimeout(saveT); saveT = setTimeout(() => { sh.u = Date.now(); saveSheets(sh); const st = $(".sh-saved", app); if (st) { st.textContent = "Saved"; setTimeout(() => { if (st.textContent === "Saved") st.textContent = ""; }, 1500); } }, 400); };
-    const itemHTML = (x, i) => {
-      const n = sh.items.length;
-      const ctl = `<span class="she-ctl"><button type="button" data-act="up" aria-label="Move up"${i ? "" : " disabled"}>↑</button><button type="button" data-act="down" aria-label="Move down"${i < n - 1 ? "" : " disabled"}>↓</button><button type="button" data-act="del" aria-label="Remove">✕</button></span>`;
-      if (x.k === "o") return `<div class="she-it" data-i="${i}"><div class="she-b" dir="rtl">${sheetItemBrief(x)}</div><button type="button" class="she-loc" data-own="edit">✎</button>${ctl}</div>`;
-      if (x.k === "h") return `<div class="she-it she-h" data-i="${i}"><input type="text" class="she-hin" value="${esc(x.text || "")}" placeholder="A heading" dir="auto" aria-label="Heading">${ctl}</div>`;
-      if (x.k === "n") return `<div class="she-it she-n" data-i="${i}"><div class="she-nw"><div class="she-ntools" role="toolbar" aria-label="Note formatting"><button type="button" data-nc="bold" aria-label="Bold"><b>B</b></button><button type="button" data-nc="italic" aria-label="Italic"><i>I</i></button><button type="button" data-nc="underline" aria-label="Underline"><u>U</u></button><button type="button" data-nq="sel" title="Quote — red and bold; again to take it off (⌘⌥Q)">${iconQuote}</button></div>
-          <div class="she-nin dv-rich" contenteditable="true" dir="auto" data-ph="A note — write anything here" role="textbox" aria-multiline="true" aria-label="Note">${x.html || ""}</div><button type="button" class="she-loc" data-own="loc">${x.loc ? `מקור: <bdi dir="rtl">${esc(oLoc(x.loc)[1])}</bdi> ✎` : "＋ Where it’s from"}</button></div>${ctl}</div>`;
-      return `<div class="she-it" data-i="${i}"><div class="she-b"${x.k === "dt" ? "" : ` dir="rtl"`}>${sheetItemBrief(x)}</div>${ctl}</div>`;
+  /* ── the divrei Torah to put on a sheet: those that belong with it first (the same topic, parsha, sources …), then all of them with
+     the search and the filters. Tapped again, one is taken off (the owner, 22 Dec 2026) ── */
+  function dtPanel(panel, o) {
+    const F = SHEET_DF, all = divrei.slice().sort(byDv);
+    const pick = (d, why) => {
+      const inIt = o.has(d.id), tags = why ? [] : [...dvThemes(d).map((id) => themeOf(id).name), ...dvChag(d).map((c) => (chagOf(c) || [])[1]), ...dvMef(d).map((m) => `Explains ${(mefOf(m) || [])[1]}`), dvHak(d) ? "Hakdama" : ""].filter(Boolean);
+      return `<button type="button" class="she-pick${inIt ? " in" : ""}" data-dt="${d.id}" aria-pressed="${inIt}" title="${inIt ? "On the sheet — tap again to take it off" : "Add it to the sheet"}"><b dir="auto">${esc(dvTitle(d))}</b><small dir="auto">${esc(why || [dvRabbisOf(d).join(" · "), onLabel(d.on)[0]].filter(Boolean).join(" · "))}</small>${tags.length ? `<span class="she-tags">${tags.map((t) => `<span class="dc-tag" dir="auto">${esc(t)}</span>`).join("")}</span>` : ""}<span class="she-pk">${inIt ? "✓" : "＋"}</span></button>`;
     };
-    const draw = () => {
-      app.innerHTML = `<div class="saved-page">${savedTabs("dt")}${dtSub(sh.from ? "dt" : "sh")}
-          <div class="sheet sheet-edit">
-            <div class="dvar-top"><a href="${sh.from ? `#dvar-${sh.from}` : "#sheets"}" class="dvar-back">← ${sh.from ? "Dvar Torah" : "Sheets"}</a><span class="sh-saved" aria-live="polite"></span><button type="button" class="dv-save sh-done">Done</button></div>
-            <input type="text" class="dv-title sh-title-in" value="${esc(sh.title)}" placeholder="The sheet’s name  שם הדף" dir="auto" aria-label="The sheet’s name">
-            <input type="text" class="sh-sub-in" value="${esc(sh.sub || "")}" placeholder="A line under it (for whom, when…) — if you like" dir="auto" aria-label="A line under the name">
-            <div class="she-list">${sh.items.map(itemHTML).join("") || `<p class="empty">Empty — add things below.</p>`}</div>
-            <div class="she-add"><span class="tb-l">Add</span>
-              ${sh.from ? `<button type="button" data-add="p">＋ Pesukim</button><button type="button" data-add="c">＋ Meforash</button><button type="button" data-add="o">＋ Gemara or another source</button><button type="button" data-add="n">＋ Note</button>` : `<button type="button" data-add="dt">＋ Dvar Torah</button><button type="button" data-add="p">＋ Pesukim</button><button type="button" data-add="c">＋ Meforash</button><button type="button" data-add="o">＋ Gemara or another source</button><button type="button" data-add="h">＋ Heading</button><button type="button" data-add="n">＋ Note</button>`}</div>
-            <div class="she-panel" hidden></div>
-            <div class="she-sug"></div>
-          </div></div>`;
-      wireNotes(); drawSug();
+    const draws = () => { const hits = all.filter((d) => onMatches(d, F) && dvTextMatch(d, F.q)); return hits.length ? `<div class="sp-count">${hits.length} of ${all.length}</div>` + hits.map((d) => pick(d)).join("") : `<p class="empty">${all.length ? "Nothing matches." : "No divrei Torah yet."}</p>`; };
+    // (by why: the same topic, the same parsha, the same sources … — each under its strongest reason)
+    const sug = () => { const l = o.sug(); return l.length ? `<details class="ad-sug"${F.q ? "" : " open"}><summary>Suggested <span class="he">הצעות</span> <small>${l.length}</small></summary>${SUG_WHY.map(([r, en, he]) => { const g = l.filter((x) => x.r === r); return g.length ? `<div class="she-sgh">${esc(en)} <span class="he">${esc(he)}</span></div>${g.map(({ d, why }) => pick(d, why.slice(0, 3).map((w) => w.t).join(" · "))).join("")}` : ""; }).join("")}</details>` : ""; };
+    const open = () => {
+      panel.innerHTML = `${sug()}<input type="search" class="she-q" value="${esc(F.q)}" placeholder="Search — title, text, Rabbi, theme…  חיפוש" aria-label="Search your divrei Torah" autocomplete="off">${dvFiltersHTML(F, all, false)}<div class="she-picks">${draws()}</div>`;
+      const redraw = () => { $(".she-picks", panel).innerHTML = draws(); }; dvFiltersWire(panel, F, redraw, open);
+      let t = 0; $(".she-q", panel).addEventListener("input", (ev) => { F.q = ev.target.value; clearTimeout(t); t = setTimeout(redraw, 150); });
     };
-    // suggested divrei Torah, each with ＋
-    const drawSug = () => {
-      const box = $(".she-sug", app); if (!box) return;
-      const list = sh.from ? [] : sheetSuggest(sh);
-      // (by why: the same topic, the same parsha, the same sources … the same sefer — each under its strongest reason)
-      box.innerHTML = list.length ? `<div class="she-sh">Suggested divrei Torah <span class="he">הצעות</span></div>` + SUG_WHY.map(([r, en, he]) => {
-        const g = list.filter((x) => x.r === r); if (!g.length) return "";
-        return `<div class="she-sgh">${esc(en)} <span class="he">${esc(he)}</span></div><div class="she-grid">` + g.map(({ d, why }) => `<button type="button" class="she-pick she-sg" data-sg="${d.id}" title="Add it to the sheet"><b dir="auto">${esc(dvTitle(d))}</b><small dir="auto">${esc(why.slice(0, 3).map((w) => w.t).join(" · "))}</small><span>＋</span></button>`).join("") + `</div>`;
-      }).join("") : "";
-    };
-    // the notes are small editors of their own (wired again whenever the list is redrawn)
-    const noteSave = (ed) => { sh.items[+ed.closest(".she-it").dataset.i].html = sanitizeRich(ed.innerHTML); save(); };
-    const wireNotes = () => $$(".she-nin", app).forEach((ed) => {
-      if (ed.dataset.w) return; ed.dataset.w = "1";
-      wireRichEditor(ed, () => {}); ed.addEventListener("input", () => noteSave(ed));
-      // its Hebrew quoted by itself (as in a dvar Torah) after a paste and when you leave it
-      ed.addEventListener("paste", () => setTimeout(() => { if (settings.qMarks && quoteMarks(ed)) noteSave(ed); }, 0));
-      ed.addEventListener("blur", () => { if (settings.qMarks && quoteMarks(ed)) noteSave(ed); });
-    });
-    const drawList = () => { $(".she-list", app).innerHTML = sh.items.map(itemHTML).join("") || `<p class="empty">Empty — add things below.</p>`; wireNotes(); };
-    draw();
-    app.oninput = (e) => {
-      if (e.target.matches(".sh-title-in")) { sh.title = e.target.value.trim() || "Untitled sheet"; document.title = `${sh.title} — דברי תורה`; save(); }
-      else if (e.target.matches(".sh-sub-in")) { sh.sub = e.target.value.trim(); save(); }
-      else if (e.target.matches(".she-hin")) { sh.items[+e.target.closest(".she-it").dataset.i].text = e.target.value; save(); }
-    };
-    // a note's own buttons keep the words selected in it
-    app.onpointerdown = app.onmousedown = (e) => { if (e.target.closest(".she-ntools, .she-loc")) e.preventDefault(); };
-    app.onclick = (e) => {
-      const nb = e.target.closest("[data-nc], [data-nq]");
-      if (nb) {
-        const ed = $(".she-nin", nb.closest(".she-it")); if (!ed) return;
-        if (nb.dataset.nc) { if (!ed.contains(getSelection().anchorNode)) ed.focus(); document.execCommand(nb.dataset.nc); }
-        else if (nb.dataset.nq === "he") { if (!quoteHebrew(ed, true)) toast("No Hebrew here that isn't a quote already"); }
-        else { const ab = selOffsets(ed); if (!ab) { toast("Select the words to make a quote"); return; } if (toggleQuote(ed, ab[0], ab[1]) != null) reselect(ed, ab[0], ab[1]); }
-        noteSave(ed); return;
-      }
-      if (e.target.closest(".sh-done")) { app.oninput = app.onclick = app.onpointerdown = app.onmousedown = null; SHEET_EDIT = null; clearTimeout(saveT); sh.u = Date.now(); saveSheets(sh); renderSheetPage(sh.auto ? { auto: sh.auto, key: sh.key } : { id: sh.id }); return; }
-      const sg = e.target.closest("[data-sg]");
-      if (sg) { unskip(sg.dataset.sg); if (sheetAdd(sh, { k: "dt", id: sg.dataset.sg }) !== "there") save(); drawList(); drawSug(); toast("Added to the sheet"); return; }
-      // where a note or quotation is from; your own source, written or changed
-      const ownPanel = (title) => {
-        const panel = $(".she-panel", app); panel.hidden = false; panel.onclick = (ev) => { if (ev.target.closest(".she-px")) panel.hidden = true; };
-        panel.innerHTML = `<div class="she-ph">${title}<button type="button" class="she-px" aria-label="Close">×</button></div><div class="own-box"></div>`;
-        setTimeout(() => panel.scrollIntoView({ block: "nearest" }), 0);
-        return $(".own-box", panel);
-      };
-      const ob = e.target.closest("[data-own]");
-      if (ob) {
-        const x = sh.items[+ob.closest(".she-it").dataset.i];
-        if (ob.dataset.own === "edit") {
-          // (a passage of Gemara, a Rashi or a Tosfos: its words are there to change, on this sheet)
-          ownForm(ownPanel(dafLink(x) ? oLoc(x)[1] : "The source"), x, "Save", (v) => {
-            const i = sh.items.indexOf(x); if (i < 0) return; const same = v.sf === x.sf && +v.daf === +x.daf && (v.am || "a") === (x.am || "a");
-            if (same && offKey(v) === offKey(x) && JSON.stringify(oPick(v)) === JSON.stringify(oPick(x))) { $(".she-panel", app).hidden = true; return; }
-            if (same) for (const f of ["gx", "dq"]) if (x[f]) v[f] = x[f];
-            sh.items[i] = v; save(); sheetLoad([v]).then(draw);
-          });
-        }
-        else {
-          const box = ownPanel("Where it’s from"); box.innerHTML = `<div class="own"><div class="own-loc"></div><button type="button" class="own-ok">Save</button></div>`;
-          const loc = locForm($(".own-loc", box), x.loc, { tanach: true, like: htmlToText(x.html || "") });
-          $(".own-ok", box).addEventListener("click", (ev) => { ev.stopPropagation(); const w = loc.take(); if (w) x.loc = w; else delete x.loc; save(); draw(); });
-        }
-        return;
-      }
-      const a = e.target.closest("[data-act]");
-      if (a) {
-        const i = +a.closest(".she-it").dataset.i, act = a.dataset.act;
-        if (act === "del") { const [x] = sh.items.splice(i, 1); if (sh.auto && x && x.k === "dt") sh.skip = [...new Set([...(sh.skip || []), x.id])]; srcOff(sh, x); }
-        else { const j = act === "up" ? i - 1 : i + 1; if (j < 0 || j >= sh.items.length) return; [sh.items[i], sh.items[j]] = [sh.items[j], sh.items[i]]; }
-        save(); draw(); const it = $(`.she-it[data-i="${act === "up" ? i - 1 : act === "down" ? i + 1 : Math.min(i, sh.items.length - 1)}"]`, app); if (it) it.scrollIntoView({ block: "nearest" }); return;
-      }
-      const ad = e.target.closest("[data-add]"); if (!ad) return;
-      const panel = $(".she-panel", app), k = ad.dataset.add;
-      if (k === "h" || k === "n") {
-        sh.items.push(k === "h" ? { k: "h", id: newId(), text: "" } : { k: "n", id: newId(), html: "" }); save(); draw();
-        const last = $(`.she-it[data-i="${sh.items.length - 1}"] ${k === "h" ? ".she-hin" : ".she-nin"}`, app); if (last) { last.focus(); last.scrollIntoView({ block: "center" }); }
-        return;
-      }
-      panel.hidden = false;
-      if (k === "o") {
-        ownForm(ownPanel("Add a source"), null, "Add", (v) => { if (sheetAdd(sh, v) === "there") { toast("That is already on the sheet"); return; } save(); panel.hidden = true; sheetLoad([v]).then(() => { if (panel.isConnected) drawList(); }); toast("Added"); });
-        return;
-      }
-      if (k === "dt") {
-        // the divrei Torah filters — themes, parsha, sefer, festival, meforash, Rabbi, introductions — and the search
-        const F = SHEET_DF, all = divrei.slice().sort(byDv);
-        const draws = () => {
-          const hits = all.filter((d) => onMatches(d, F) && dvTextMatch(d, F.q));
-          return hits.length ? `<div class="sp-count">${hits.length} of ${all.length}</div>` + hits.map((d) => {
-            const inIt = sheetHas(sh, { k: "dt", id: d.id }), tags = [...dvThemes(d).map((id) => themeOf(id).name), ...dvChag(d).map((c) => (chagOf(c) || [])[1]), ...dvMef(d).map((m) => `Explains ${(mefOf(m) || [])[1]}`), dvHak(d) ? "Hakdama" : ""].filter(Boolean);
-            return `<button type="button" class="she-pick${inIt ? " in" : ""}" data-dt="${d.id}" aria-pressed="${inIt}" title="${inIt ? "On the sheet — tap again to take it off" : "Add it to the sheet"}"><b dir="auto">${esc(dvTitle(d))}</b><small dir="auto">${esc([dvRabbisOf(d).join(" · "), onLabel(d.on)[0]].filter(Boolean).join(" · "))}</small>${tags.length ? `<span class="she-tags">${tags.map((t) => `<span class="dc-tag" dir="auto">${esc(t)}</span>`).join("")}</span>` : ""}<span class="she-pk">${inIt ? "✓" : "＋"}</span></button>`;
-          }).join("") : `<p class="empty">${all.length ? "Nothing matches." : "No divrei Torah yet."}</p>`;
-        };
-        const open = () => {
-          panel.innerHTML = `<div class="she-ph">Add divrei Torah <span class="he">הוספת דברי תורה</span><button type="button" class="she-px" aria-label="Close">×</button></div>
-            <input type="search" class="she-q" value="${esc(F.q)}" placeholder="Search — title, text, Rabbi, theme…  חיפוש" aria-label="Search your divrei Torah" autocomplete="off">
-            ${dvFiltersHTML(F, all, false)}<div class="she-picks">${draws()}</div>`;
-          const redraw = () => { $(".she-picks", panel).innerHTML = draws(); };
-          dvFiltersWire(panel, F, redraw, open);
-          let t = 0; $(".she-q", panel).addEventListener("input", (ev) => { F.q = ev.target.value; clearTimeout(t); t = setTimeout(redraw, 150); });
-        };
-        open();
-        panel.onclick = (ev) => {
-          if (ev.target.closest(".she-px")) { panel.hidden = true; return; }
-          const b = ev.target.closest("[data-dt]"); if (!b) return;
-          const pk = $(".she-pk", b);
-          if (b.classList.contains("in")) {
-            // (on the sheet already: tapped again, taken off — the owner, 22 Dec 2026: "when you add to sheet, tapping it
-            //  again should remove it"; off an automatic sheet it stays off)
-            const i = sh.items.findIndex((x) => x.k === "dt" && x.id === b.dataset.dt);
-            if (i >= 0) { const [x] = sh.items.splice(i, 1); if (sh.auto && x) sh.skip = [...new Set([...(sh.skip || []), x.id])]; save(); }
-            b.classList.remove("in"); b.setAttribute("aria-pressed", "false"); b.title = "Add it to the sheet"; if (pk) pk.textContent = "＋";
-            drawList(); drawSug(); toast("Taken off the sheet"); return;
-          }
-          unskip(b.dataset.dt); if (sheetAdd(sh, { k: "dt", id: b.dataset.dt }) !== "there") save();
-          b.classList.add("in"); b.setAttribute("aria-pressed", "true"); b.title = "On the sheet — tap again to take it off"; if (pk) pk.textContent = "✓";
-          drawList(); drawSug();
-        };
-      } else if (k === "c") mefPanel(panel, sh, async (x) => {
-        const res = sheetAdd(sh, x);
-        if (res === "there") { toast("That is already on the sheet"); return false; }
-        save(); await sheetLoad([x]); drawList(); drawSug(); toast(isPart(x) ? "Added — those words" : "Added"); return true;
-      });
-      else if (k === "p") pesukimPanel(panel, sh, async (x) => {
-        const res = sheetAdd(sh, x);
-        if (res === "there") { toast(`${shRangeEn(x)} is already on the sheet`); return false; }
-        save(); await sheetLoad([x]); drawList(); drawSug(); toast(res === "joined" ? "Joined to the pesukim already on it" : `Added ${shRangeEn(x)}`); return true;
-      });
+    open();
+    panel.onclick = async (ev) => {
+      const b = ev.target.closest("[data-dt]"); if (!b) return; const id = b.dataset.dt, on = b.classList.contains("in");
+      if (on) o.off(id); else await o.add(id);
+      $$(`[data-dt="${id}"]`, panel).forEach((x) => { x.classList.toggle("in", !on); x.setAttribute("aria-pressed", String(!on)); $(".she-pk", x).textContent = on ? "＋" : "✓"; });
     };
   }
   /* ── adding pesukim to a sheet (the owner, 12 Dec 2026: "improve searching for pesukim with dropdowns, in sheets"):
@@ -3876,7 +4095,7 @@
     const B = (s) => book(s), V = (s, c) => B(s).verses[c - 1] || 1;
     // where to start
     let st = null;
-    const lastP = [...(sh.items || [])].reverse().find(isP);
+    const lastP = [...((sh.near && sh.near()) || sh.items || [])].reverse().map((x) => (x.k === "n" && x.loc ? x.loc : x)).find(isP);
     if (lastP) { const e = { c: lastP.c2 || lastP.c, v: lastP.v2 || lastP.v }, n = nextPasuk(lastP.s, e.c, e.v); st = n.c <= B(lastP.s).verses.length ? { s: lastP.s, c: n.c, v: n.v } : { s: lastP.s, c: e.c, v: e.v }; }
     else if (PK.s && INDEX.books[PK.s.s]) st = PK.s;
     else if (sh.auto === "parsha") { const p = parshaById(sh.key); if (p) st = { s: p.range[0], c: p.range[1], v: p.range[2] }; }
@@ -3993,7 +4212,7 @@
      select in it, or Cancel ── */
   const MK = { s: null, c: 1, v: 1, cid: "rashi" };
   function mefPanel(panel, sh, add) {
-    const lastC = [...(sh.items || [])].reverse().find((x) => x.k === "c" || isP(x));
+    const lastC = [...((sh.near && sh.near()) || sh.items || [])].reverse().map((x) => (x.k === "n" && x.loc ? x.loc : x)).find((x) => x.k === "c" || isP(x));
     if (lastC) Object.assign(MK, { s: lastC.s, c: lastC.c, v: lastC.v });
     else if (!MK.s) { const p = sh.auto === "parsha" ? parshaById(sh.key) : null, l = store.get("last", null); Object.assign(MK, p ? { s: p.range[0], c: p.range[1], v: p.range[2] } : l && INDEX.books[l.s] ? { s: l.s, c: l.c || 1, v: l.v || 1 } : { s: "genesis", c: 1, v: 1 }); }
     const comms = (s) => COMMENTARIES.filter((cm) => (INDEX.comm[cm.id] || []).includes(s));
@@ -4008,7 +4227,7 @@
       <form class="she-pf mk-f"><input type="search" class="mk-q" placeholder="דיבור המתחיל, or English words" aria-label="Words of the comment" autocomplete="off" enterkeyhint="search" dir="auto"></form>
       <div class="mk-res" aria-live="polite"></div>`;
     const $p = (q) => $(q, panel), sS = $p(".mk-s"), sC = $p(".mk-c"), sV = $p(".mk-v"), sM = $p(".mk-m");
-    let seq = 0;
+    let seq = 0, fseq = 0;                                    // (the comments, and the search: each counted for itself — choosing a meforash started both, and the first gave up)
     const opt = (n, at) => Array.from({ length: n }, (_, i) => `<option value="${i + 1}"${i + 1 === at ? " selected" : ""}>${plainGem(i + 1)}</option>`).join("");
     const draw = async () => {
       const B = book(MK.s), cs = comms(MK.s);
@@ -4026,12 +4245,12 @@
     };
     const show = (c, v, i) => popFor({ k: "c", cid: MK.cid, s: MK.s, c, v, i }, { label: "Add", part: true, run: async (part) => { const x = Object.assign({ k: "c", cid: MK.cid, s: MK.s, c, v, i }, part); if (await add(x)) draw(); } });
     const find = async () => {
-      const q = $p(".mk-q").value.trim(), res = $p(".mk-res"), my = ++seq;
+      const q = $p(".mk-q").value.trim(), res = $p(".mk-res"), my = ++fseq;
       if (q.replace(/[^\p{L}]/gu, "").length < 2) { res.innerHTML = ""; return; }
       const { he, en } = findSplit(q), RX = findRes(he, en), m = commMeta(MK.cid);
       res.innerHTML = `<p class="pk-hint">מחפש…</p>`;
       const [H, E] = await Promise.all([he ? srchGet(`data/search/c/${MK.cid}/${MK.s}.json`) : null, en && m.enDir ? srchGet(commEnUrl(MK.cid, MK.s), true) : null]);
-      if (my !== seq) return;
+      if (my !== fseq) return;
       const out = [], chs = H || E || [];
       for (let ci = 0; ci < chs.length; ci++) for (let vi = 0; vi < (chs[ci] || []).length; vi++) (chs[ci][vi] || []).forEach((_, i) => {
         const th = H ? ((H[ci] || [])[vi] || [])[i] || "" : "", te = E ? (((E[ci] || [])[vi] || [])[i] || "") : "";
@@ -4103,10 +4322,11 @@
      want included in the export") */
   function sheetPartLabel(x) {
     if (x.k === "h") return ["Heading", "כותרת", x.text || "(empty)"];
-    if (x.k === "n") return ["Note", "הערה", (textOfRich(x.html || "").trim().replace(/\s+/g, " ").slice(0, 70)) || "(empty)"];
+    if (x.k === "n" && !x.loc) return [x.q ? "Quotation" : "Note", x.q ? "ציטוט" : "הערה", (textOfRich(x.html || "").trim().replace(/\s+/g, " ").slice(0, 70)) || "(empty)"];
     if (x.k === "dt") { const d = divrei.find((y) => y.id === x.id); return ["Dvar Torah", "דבר תורה", d ? dvTitle(dvAsVer(d, x.vk)) : "(deleted)"]; }
     const it = sheetItemData(x, false);
     const where = it ? `${it.badge && x.k !== "p" ? it.badge + " " : ""}${it.loc || it.ref || ""}`.trim() : x.k === "p" ? shRangeEn(x) : `${x.cid || ""} ${x.s} ${x.c}:${x.v}`;
+    if (x.k === "n" || x.k === "o") return [x.k === "n" ? "Quotation" : "Source", x.k === "n" ? "ציטוט" : "מקור", where];
     if (x.k === "p") return [isPart(x) ? "Words of a pasuk" : "Pesukim", isPart(x) ? "מילים מפסוק" : "פסוקים", where];
     if (x.k === "i") return ["Hakdama", "הקדמה", where];
     return [isPart(x) ? "Words of a meforash" : "Meforash", "מפרש", where];
@@ -4125,7 +4345,7 @@
         <div class="shp-all"><button type="button" data-all="1">All</button><button type="button" data-all="0">None</button></div>
         <div class="shp-list">${parts.map((x, i) => { const [ke, kh, t] = sheetPartLabel(x); return `<label class="shp-it shp-k-${x.k}"><input type="checkbox" data-pi="${i}" checked><span class="shp-k">${esc(ke)} <span class="he">${esc(kh)}</span></span><span class="shp-t" dir="auto">${esc(t)}</span></label>`; }).join("")}</div></details></div>` : ""}
       <div class="sx-col sx-right">
-      <label class="sh-pop-o"><input type="checkbox" class="sh-en" ${(sh.from ? sh.noEn : settings.sheetEn === false) ? "" : "checked"}> With the English of pesukim and meforshim</label>
+      <label class="sh-pop-o"><input type="checkbox" class="sh-en" ${(sh.from || sh.noEn != null ? sh.noEn : settings.sheetEn === false) ? "" : "checked"}> With the English of pesukim and meforshim</label>
       <label class="sh-pop-o sh-pop-eco" title="The same layout in black only — no colours, no shading, no boxes — for Print, the PDF, the web page and Word"><input type="checkbox" class="sh-eco" ${settings.sheetEco ? "checked" : ""}> Eco print — no colours, no boxes <span class="he">חסכוני</span></label>
       <div class="sh-pop-l">
         <button type="button" data-x="edit"><span>Edit in Word or Google Docs</span><small>${navigator.canShare ? "Pick Word or Docs in the list that opens" : "A Word document, ready to open in Word or Google Docs"} — colours, blocks and styles kept</small></button>
@@ -4469,10 +4689,12 @@
     const h = [`<h1 dir="auto">${esc(sh.title)}</h1>`];
     if (sh.he) h.push(`<p class="sub" dir="rtl">${esc(sh.he)}</p>`);
     if (sh.sub) h.push(`<p class="sub" dir="auto">${esc(sh.sub)}</p>`);
-    h.push(`<hr class="head-rule">`);
+    h.push(`<hr class="head-rule">`); const nums = sheetNums(sh); let at = -1;
     for (const x of sh.items || []) {
+      at++;
       const it = sheetItemData(x, withEn); if (!it) continue;
       if (it.kind === "h") { h.push(`<h2 dir="auto">${esc(it.text)}</h2>`); continue; }
+      if (it.kind === "n" && x.q && htmlToText(it.html)) { h.push(`<div class="src-block pas"><p class="ref" dir="rtl">${nums[at] ? `<span class="sn">${nums[at]}.</span> ` : ""}<span class="badge">ציטוט</span></p>${saidRows(it.html, true).map((y, k, l) => `<div class="row${k === l.length - 1 ? " last" : ""}">${y.he ? `<p class="he" dir="rtl">${y.he}</p>` : ""}${y.en ? `<p class="en" dir="ltr">${y.en}</p>` : ""}</div>`).join("")}</div>`); continue; }
       if (it.kind === "n") { if (htmlToText(it.html)) { const nb = richHolder(sanitizeRich(it.html)); nb.querySelectorAll(".qt").forEach((q) => { q.className = "q"; }); nb.querySelectorAll(".nq").forEach((q) => q.replaceWith(...q.childNodes)); h.push(`<div class="note">${nb.innerHTML}</div>`); } continue; }
       if (it.kind === "dt") {
         const d = it.d, [oe] = onLabel(d.on), meta = [rabbisOut(d).join(" · "), oe].filter(Boolean).join(" — ");
@@ -4490,7 +4712,7 @@
         else h.push(`<div class="dvt"><p class="kind-l">Dvar Torah · דבר תורה</p><h3 dir="auto">${esc(dvTitleOut(d))}</h3>${meta ? `<p class="meta" dir="auto">${esc(meta)}</p>` : ""}<div class="dt">${body.innerHTML}</div></div>`);
         continue;
       }
-      let s = `<p class="ref" dir="rtl"><span class="badge">${esc(it.badge || "")}</span> ${esc(it.loc || it.ref)}<span class="refen"> · ${esc(it.refEn)}</span></p>`;
+      let s = `<p class="ref" dir="rtl">${nums[at] ? `<span class="sn">${nums[at]}.</span> ` : ""}<span class="badge">${esc(it.badge || "")}</span> ${esc(it.loc || it.ref)}${it.refEn && it.refEn !== (it.loc || it.ref) ? `<span class="refen"> · ${esc(it.refEn)}</span>` : ""}</p>`;
       it.rows.forEach((r, k) => { s += `<div class="row${k === it.rows.length - 1 ? " last" : ""}"><p class="he" dir="rtl">${r.n ? `<span class="num">${esc(r.n)}</span> ` : ""}${inlineOnly(r.he)}</p>` + (r.en ? `<p class="en" dir="ltr">${it.kind === "c" ? enLeadHTML(r.en, "drop") : r.en}</p>` : "") + `</div>`; });
       h.push(`<div class="src-block ${it.rashi ? "gem-src " : ""}${it.kind === "p" || (it.kind[0] === "o" && !it.rashi) ? "pas" : `comm${settings.rashiScript !== false ? " rashi" : ""}`}">${s}</div>`);
     }
@@ -4516,6 +4738,7 @@
     .sheet-doc .src-block { border: 0.75pt solid #ddd2bd; border-right: 3pt solid #7b2d26; border-radius: 8pt; background: #fbf8f1; margin: 0 0 10pt; overflow: hidden; break-inside: avoid; page-break-inside: avoid; }
     .sheet-doc .src-block.comm { border-right-color: #a5813b; background: #fbf6ea; }
     .sheet-doc .ref { margin: 0; padding: 4pt 10pt; background: #efe7d6; border-bottom: 0.75pt solid #ddd2bd; color: #7b2d26; font-weight: 700; font-family: "Frank Ruhl Libre", "Noto Serif Hebrew", serif; font-size: 12pt; }
+    .sheet-doc .sn { color: #a5813b; font-weight: 700; margin-left: 4pt; }
     .sheet-doc .badge { display: inline-block; background: #7b2d26; color: #fff; border-radius: 9pt; padding: 0 7pt; font-size: 10pt; font-weight: 700; margin-left: 4pt; }
     .sheet-doc .comm .badge { background: #a5813b; }
     .sheet-doc .refen { font-family: "EB Garamond", "Tanach Hebrew", "Noto Serif Hebrew", Georgia, serif; font-weight: 400; color: #8a7e6f; font-size: 10pt; }
@@ -6028,7 +6251,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       if (s2 === sig) return; sig = s2;
       aside.innerHTML = `<button type="button" class="dv-as-t" aria-expanded="false"><span class="dv-as-ic">☰</span><span class="dv-as-l">Contents <span class="he">תוכן</span></span></button><ol class="dv-as-list">${hs.map((h, k) => { const [tx, cl] = labelOf(h); return `<li${cl ? ` class="${cl}"` : ""}><button type="button" data-k="${k}" dir="${lineDir(tx)}">${esc(tx.slice(0, 80))}</button></li>`; }).join("")}</ol>`;
     };
-    const top = () => (parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--topbar-h")) || 56) + (($(".dvar-edit .dvar-top, .dvar-view .dvar-top") || {}).offsetHeight || 0) + 12;
+    const top = () => (parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--topbar-h")) || 56) + (($(".dvar-edit .dvar-top, .dvar-view .dvar-top, .sheet-page .sb-bar") || {}).offsetHeight || 0) + 12;
     aside.addEventListener("click", (e) => {
       const t = e.target.closest(".dv-as-t"); if (t) { const on = !aside.classList.contains("open"); aside.classList.toggle("open", on); t.setAttribute("aria-expanded", on); return; }
       const b = e.target.closest("[data-k]"); if (!b) return;
@@ -8193,10 +8416,14 @@ ${d.text.slice(0, 16000)}`;
   /* a source of your own (the owner, 28 Dec 2026: "allow adding your own sources and adding the location of them
      (including dafim of Gemara) also to quotes"): {k:"o", sf (one of the sefarim) or name (as you typed it), daf and am
      (a masechet) or at (anywhere else in it), he, en} */
+  // (a sefer known only by its name: what kind it is, as far as the name tells)
+  const nameBadge = (t) => (!t ? "מקור" : /רמב["״]ם|הלכות|הל['׳]|שו["״]ע|שולחן ערוך|משנה ברורה|(?<![א-ת])טור(?![א-ת])|סימן|סי['׳]|שו["״]ת|Rambam|Hilch|Shulchan|Mishnah? Berurah|Siman/i.test(t) ? "הלכה" : /מדרש|תנחומא|ילקוט|ספרי|ספרא|מכילתא|פסיקתא|Midrash|Tanchuma|Yalkut/i.test(t) ? "מדרש" : /זוהר|Zohar/i.test(t) ? "קבלה" : "מקור");
   const oName = (x) => { const f = x.sf && sfOf(x.sf); return f ? [f.en + (f.au ? ` — ${f.au}` : ""), f.he + (f.au ? ` — ${f.au}` : "")] : [x.name || "Source", x.name || "מקור"]; };
   const GLANE = { r: ["Rashi", "רש״י"], t: ["Tosfos", "תוספות"], rashbam: ["Rashbam", "רשב״ם"], mefaresh: ["Mefaresh", "מפרש"] };
   const oLane = (x) => (x.ln && x.ln[0] !== "g" ? GLANE[x.by] || GLANE[x.ln[0]] || null : null);
   const oLoc = (x) => {
+    if (x.k === "c" || x.k === "i") return srcLabel(x);
+    if (x.k === "p" && x.c2 && x.c2 !== x.c) return [`${refEn(x.s, x.c, x.v)}–${x.c2}:${x.v2}`, `${refTag(x.s, x.c, x.v)}–${plainGem(x.c2)}:${plainGem(x.v2)}`];
     if (x.k === "p") return [`${refEn(x.s, x.c, x.v)}${x.v2 && x.v2 !== x.v ? `–${x.v2}` : ""}`, `${refTag(x.s, x.c, x.v)}${x.v2 && x.v2 !== x.v ? `–${plainGem(x.v2)}` : ""}`];
     if (x.also && x.also.length) { const l = [Object.assign({}, x, { also: null }), ...x.also].map(oLoc); return [l.map((y) => y[0]).join(" · "), l.map((y, i) => (i ? y[1].replace(/^גמרא /, "") : y[1])).join(" · ")]; }      // (the same words in two places)
     let [e, h] = oName(x);
@@ -8207,7 +8434,7 @@ ${d.text.slice(0, 16000)}`;
     }
     return x.at ? [`${e} ${x.at}`, `${h} ${x.at}`] : [e, h];
   };
-  const oPick = (x) => { const o = { k: "o" }; for (const f of ["sf", "name", "daf", "am", "at", "he", "en", "ln", "w", "dh", "by", "gk", "also"]) if (x[f] && !(Array.isArray(x[f]) && !x[f].length)) o[f] = x[f]; return o; };
+  const oPick = (x) => { const o = { k: "o" }; for (const f of ["sf", "name", "daf", "am", "at", "he", "en", "ln", "w", "dh", "by", "gk", "also", "cut", "noEn"]) if (x[f] && !(Array.isArray(x[f]) && !x[f].length)) o[f] = x[f]; return o; };
   /* the words of a daf that a dvar Torah brings — the piece of Gemara its words are in, the whole Rashi or Tosfos — are
      read from the Gemara itself when they're wanted, not kept with it (GEMW); your translation with them, or Sefaria's */
   const GEMW = new Map(), gemKey = (x) => `${x.sf}|${x.daf}${x.am || "a"}|${x.ln || ""}|${(x.w || []).join("-")}`;
@@ -8225,13 +8452,13 @@ ${d.text.slice(0, 16000)}`;
   const GKIND = { g: ["Gemara", "גמרא"], m: ["Mishnah", "משנה"], b: ["Braisa", "ברייתא"] };
   const GEMX = () => fetchJSON("data/gemara/index.json");
   function locForm(box, init, opt = {}) {
-    const st = { g: "", sf: null, at: "", name: "", add: false, picked: false, sd: "", m: "", daf: 0, am: "", ln: "", w: null, dh: "", by: "", gk: "", also: [], s: "", c: 0, v: 0, v2: 0 };
+    const st = { g: "", sf: null, at: "", name: "", add: false, picked: false, sd: "", m: "", daf: 0, am: "", ln: "", w: null, dh: "", by: "", gk: "", also: [], s: "", c: 0, v: 0, v2: 0, cid: "", ci: 0 };
     let X = null;                                             // (the masechtot by seder, with their dapim)
     const sdOf = (m) => ((X && X.sedarim.find((y) => y.m.includes(m))) || {}).id || "";
     const fromO = (o) => { const m = /^b-(.+)$/.exec(o.sf || ""); return m && m[1] !== "shekalim" ? m[1] : ""; };
     const setAll = (o) => {
       if (!o) return; const m = fromO(o);
-      if (o.k === "p") Object.assign(st, { g: "T", s: o.s, c: o.c, v: o.v, v2: o.v2 && (o.c2 || o.c) === o.c ? o.v2 : 0 });
+      if (o.k === "p" || o.k === "c") Object.assign(st, { g: "T", s: o.s, c: o.c, v: o.v, v2: o.k === "p" && o.v2 && (o.c2 || o.c) === o.c ? o.v2 : 0, cid: o.k === "c" ? o.cid : "", ci: o.i || 0 });
       else if (m) Object.assign(st, { g: "b", m, daf: +o.daf || 0, am: o.daf ? o.am || "" : "", ln: o.ln || "", w: o.w || null, dh: o.dh || "", by: o.by || "", gk: o.gk || "", also: (o.also || []).map((y) => ({ m: fromO(y), daf: +y.daf, am: y.am || "" })) });
       else { const f = o.sf && sfOf(o.sf); Object.assign(st, { sf: o.sf || null, name: o.name || "", add: !f && !!o.name, g: f ? (f.g === "b" ? "bo" : f.g) : o.name ? "u" : "", at: o.at || (o.daf ? `${plainGem(o.daf)}${o.am === "b" ? ":" : "."}` : "") }); }
     };
@@ -8243,6 +8470,7 @@ ${d.text.slice(0, 16000)}`;
     const q = $(".lf-q", box), hits = $(".lf-hits", box), gs = $(".lf-g", box), inn = $(".lf-in", box), nw = $(".lf-new", box), is = $(".lf-is", box), al = $(".lf-also", box), kd = $(".lf-kind", box), wd = $(".lf-words", box);
     const place = (y) => ({ sf: `b-${y.m}`, daf: y.daf, am: y.am || "a" }), full = (y) => !!(y.m && y.daf && y.am);
     const get = () => {
+      if (st.g === "T" && st.cid && st.s && st.c && st.v) return { k: "c", cid: st.cid, s: st.s, c: st.c, v: st.v, i: st.ci };
       if (st.g === "T") return st.s && st.c && st.v ? Object.assign({ k: "p", s: st.s, c: st.c, v: st.v }, st.v2 > st.v ? { c2: st.c, v2: st.v2 } : {}) : null;
       if (st.g === "b") { if (!st.m || !st.daf) return null; const o = place(st), also = st.also.filter(full).map(place); if (st.ln && st.ln !== "g") Object.assign(o, { ln: st.ln }, st.dh ? { dh: st.dh } : {}, st.by ? { by: st.by } : {}); else { if (st.w) o.w = st.w; if (st.gk) o.gk = st.gk; } if (also.length) o.also = also; return o; }
       const name = st.add ? st.name.replace(/\s+/g, " ").trim() : ""; if (!st.sf && !name) return null;
@@ -8272,7 +8500,17 @@ ${d.text.slice(0, 16000)}`;
         const V = st.s ? book(st.s).verses : [], n = V[st.c - 1] || 0, o = (v, t, on) => `<option value="${v}"${on ? " selected" : ""}>${esc(t)}</option>`, L = (k, w, z, on) => o("", w, !on) + Array.from({ length: z }, (_, i) => o(i + 1, plainGem(i + 1), i + 1 === on)).join("");
         inn.innerHTML = `<select data-x="s" class="lf-m" aria-label="Sefer">${o("", "ספר", !st.s)}${seferOptions()}</select><select data-x="c" aria-label="Perek"${st.s ? "" : " disabled"}>${L("c", "פרק", V.length, st.c)}</select><select data-x="v" aria-label="Pasuk"${st.c ? "" : " disabled"}>${L("v", "פסוק", n, st.v)}</select><select data-x="v2" aria-label="To pasuk"${st.v ? "" : " disabled"}>${o("", "עד", !st.v2)}${Array.from({ length: Math.max(0, n - st.v) }, (_, i) => o(st.v + 1 + i, plainGem(st.v + 1 + i), st.v + 1 + i === st.v2)).join("")}</select>`;
         if (st.s) $("[data-x=s]", inn).value = st.s;
-        inn.onchange = (e) => { const k = e.target.dataset.x, v = e.target.value; if (k === "s") { st.s = v; st.c = st.v = st.v2 = 0; if (v && book(v).verses.length === 1) st.c = 1; } else if (k === "c") { st.c = +v; st.v = st.v2 = 0; } else if (k === "v") { st.v = +v; st.v2 = 0; } else st.v2 = +v; drawIn(); };
+        // (the pasuk itself, or a meforash on it — and which of his comments there — the owner, 30 Dec 2026)
+        if (opt.mef && st.s) {
+          const l = COMMENTARIES.filter((cm) => (INDEX.comm[cm.id] || []).includes(st.s)); if (st.cid && !l.some((cm) => cm.id === st.cid)) st.cid = "";
+          inn.insertAdjacentHTML("beforeend", `<select data-x="cid" class="lf-m" aria-label="The pasuk itself, or a meforash on it">${o("", "הפסוק עצמו", !st.cid)}${l.map((cm) => o(cm.id, cmHe(cm, st.s), cm.id === st.cid)).join("")}</select>`);
+          if (st.cid && st.c && st.v) { const at0 = `${st.cid}:${st.s}:${st.c}:${st.v}`; Promise.all([loadComm(st.cid, st.s).catch(() => null), loadSec(st.cid, st.s)]).then(([D]) => {
+            if (`${st.cid}:${st.s}:${st.c}:${st.v}` !== at0 || !inn.isConnected || $("[data-x=ci]", inn)) return; const cl = D ? cList(st.cid, st.s, st.c, st.v, D) : [];
+            if (!cl.length) { is.textContent = `אין ${cmHe(commMeta(st.cid), st.s)} על הפסוק הזה`; return; } if (!cl.some(([, i]) => i === st.ci)) st.ci = cl[0][1];
+            if (cl.length > 1) inn.insertAdjacentHTML("beforeend", `<select data-x="ci" class="lf-m" aria-label="Dibbur hamatchil">${cl.map(([h, i]) => { let dh = htmlToText(commParts(h, "").heDH).trim() || htmlToText(h); dh = dh.replace(/[\u0591-\u05c7]/g, ""); return o(i, "ד״ה " + dh.slice(0, 34) + (dh.length > 34 ? "…" : ""), i === st.ci); }).join("")}</select>`); said();
+          }); }
+        }
+        inn.onchange = (e) => { const k = e.target.dataset.x, v = e.target.value; if (k === "cid") { st.cid = v; st.ci = 0; st.v2 = 0; } else if (k === "ci") { st.ci = +v; said(); return; } else if (k === "s") { st.s = v; st.c = st.v = st.v2 = 0; if (v && book(v).verses.length === 1) st.c = 1; } else if (k === "c") { st.c = +v; st.v = st.v2 = 0; } else if (k === "v") { st.v = +v; st.v2 = 0; } else st.v2 = +v; if (k !== "cid") st.ci = 0; drawIn(); };
       } else if (st.g === "b") {
         if (!X) { inn.innerHTML = `<span class="lf-wait">טוען…</span>`; GEMX().then((x) => { X = x; if (st.m) st.sd = sdOf(st.m); for (const y of st.also) y.sd = sdOf(y.m); if (box.isConnected) drawIn(); }).catch(() => { inn.innerHTML = `<span class="lf-wait">The Gemara couldn’t be loaded — check the connection</span>`; }); return; }
         if (st.m && !st.sd) st.sd = sdOf(st.m); gemRow(inn, st, false); drawAlso(); drawWords();
@@ -8330,7 +8568,7 @@ ${d.text.slice(0, 16000)}`;
     q.addEventListener("input", () => {
       const v = q.value.trim(), r = v ? sfSearch(v, 6) : [], top = r[0];
       if (top && top.best >= 3.8) { choose(top.f.id, top.at); st.byQ = true; }
-      else if (st.byQ || (st.g !== "b" && st.g !== "T")) { if (st.byQ && st.g === "b") Object.assign(st, { m: "", sd: "", daf: 0, am: "", ln: "", w: null, dh: "", by: "", gk: "", also: [] }); st.byQ = false; st.sf = null; st.add = !!v; st.name = v; st.at = ""; if (!st.picked) st.g = v ? "u" : ""; }
+      else if (st.byQ || (st.g !== "b" && st.g !== "T") || (v.length > 2 && !r.length)) { if (!st.byQ && (st.g === "b" || st.g === "T")) { Object.assign(st, { m: "", sd: "", daf: 0, am: "", ln: "", w: null, dh: "", by: "", gk: "", also: [], s: "", c: 0, v: 0, v2: 0, cid: "" }); st.picked = false; } if (st.byQ && st.g === "b") Object.assign(st, { m: "", sd: "", daf: 0, am: "", ln: "", w: null, dh: "", by: "", gk: "", also: [] }); st.byQ = false; st.sf = null; st.add = !!v; st.name = v; st.at = ""; if (!st.picked) st.g = v ? "u" : ""; }
       hits.innerHTML = r.filter((x) => x.f.id !== st.sf && x.f.id !== `b-${st.m}`).map((x) => `<button type="button" data-sf="${x.f.id}">${esc(x.f.he)}</button>`).join("");
       drawKind(); drawIn();
     });
@@ -8358,14 +8596,14 @@ ${d.text.slice(0, 16000)}`;
       ${hint ? `<p class="pk-hint">${esc(hint)}</p>` : ""}
       <button type="button" class="own-ok">${esc(okLabel)}</button></div>`;
     const tx = $(".own-tx", box), wb = $(".own-w", box), he = $(".own-he", box), en = $(".own-en", box); let open = own, rows = [], filled = null;
-    const fit = (v) => { const place = !!v && (v.k === "p" || (/^b-/.test(v.sf || "") && !!dafLink(Object.assign({ k: "o" }, v)))); if (v && v.k === "p") { tx.hidden = wb.hidden = true; return; } wb.hidden = !place || open; tx.hidden = place && !open; };
-    const loc = locForm($(".own-loc", box), init, { tanach: opt.tanach !== false, words: true, onChange: (v) => setTimeout(() => fit(v), 0), onWords: (l) => { rows = l; if (open && filled != null && he.value === filled) { he.value = filled = htmlToText(l.map((r) => r.he).join(" ")).trim(); en.value = htmlToText(l.map((r) => r.en).filter(Boolean).join(" ")).trim(); } } });
+    const fit = (v) => { const place = !!v && (v.k === "p" || v.k === "c" || (/^b-/.test(v.sf || "") && !!dafLink(Object.assign({ k: "o" }, v)))); if (v && (v.k === "p" || v.k === "c")) { tx.hidden = wb.hidden = true; return; } wb.hidden = !place || open; tx.hidden = place && !open; };
+    const loc = locForm($(".own-loc", box), init, { tanach: opt.tanach !== false, mef: opt.mef, words: true, onChange: (v) => setTimeout(() => fit(v), 0), onWords: (l) => { rows = l; if (open && filled != null && he.value === filled) { he.value = filled = htmlToText(l.map((r) => r.he).join(" ")).trim(); en.value = htmlToText(l.map((r) => r.en).filter(Boolean).join(" ")).trim(); } } });
     // (writing them: begun from the words there are)
     wb.addEventListener("click", (e) => { e.stopPropagation(); open = true; if (!he.value.trim() && rows.length) { he.value = filled = htmlToText(rows.map((r) => r.he).join(" ")).trim(); en.value = htmlToText(rows.map((r) => r.en).filter(Boolean).join(" ")).trim(); } fit(loc.get()); he.focus(); });
     $(".own-ok", box).addEventListener("click", (e) => {
       e.stopPropagation();
       const w = loc.take(); if (!w) { toast("Say where it’s from first"); loc.focus(); return; }
-      if (w.k === "p") { onOk(w); return; }
+      if (w.k === "p" || w.k === "c") { onOk(w); return; }
       const h = open || tx.hidden === false ? he.value.trim() : "", n = open || tx.hidden === false ? en.value.trim() : "", same = filled != null && h === filled;       // (its words as they are there: not kept twice)
       onOk(oPick(Object.assign({}, w, same ? {} : { he: h, en: n })));
     });
@@ -8486,17 +8724,19 @@ ${d.text.slice(0, 16000)}`;
     if (!t.confirm || confirmInline(b, t.confirm)) t.run();
     return true;
   }
-  // (a quotation on a source sheet: its own pop up)
+  // (a quotation on a source sheet: its own pop up — its source at its head when it has one, to be opened from there)
   function notePopup(x, tools) {
-    closeDvarPopup();
+    closeDvarPopup(); const d = sheetItemData(x, true) || {}, src = !!(x.loc && d.badge), at = src && (x.loc.k !== "o" || dafLink(x.loc)), first = settings.linkOpen === "full" ? "full" : "split";
+    const btn = (k) => `<button type="button" class="sp-go${k === "split" ? " sp-beside" : " sp-full"}${first === k ? " sp-first" : ""}" data-open="${k}">${k === "split" ? iconSplit : iconFull}<span>${k === "split" ? "Open beside" : "Full screen"}</span></button>`;
     const pop = document.createElement("div"); pop.className = "dt-pop src-pop"; pop.setAttribute("role", "dialog"); pop.setAttribute("aria-label", "Quotation");
-    pop.innerHTML = `<div class="dtp-card sp-card"><button type="button" class="dtp-x" aria-label="Close">${iconX}</button><div class="sp-head" dir="rtl"><span class="sh-badge">ציטוט</span></div>
-      <div class="sp-body dvar-body">${x.html || ""}</div><div class="sp-acts"><button type="button" class="sp-go sp-copy">${iconCopy}<span>Copy</span></button></div>${toolsHTML(tools)}</div>`;
+    pop.innerHTML = `<div class="dtp-card sp-card"><button type="button" class="dtp-x" aria-label="Close">${iconX}</button><div class="sp-head" dir="rtl"><span class="sh-badge">${esc(src ? d.badge : "ציטוט")}</span>${src ? `<span class="sp-loc">${esc(d.loc || d.ref || "")}</span>${d.refEn && d.refEn !== d.loc ? `<span class="sp-refen" dir="ltr">${esc(d.refEn)}</span>` : ""}` : ""}</div>
+      <div class="sp-body${src ? "" : " dvar-body"}">${src ? d.rows.map((r) => `<div class="sp-row${r.said ? " sp-said" : ""}">${r.n ? `<span class="sp-n">${esc(r.n)}</span>` : ""}${r.he ? `<div class="sp-he" dir="rtl" lang="he">${r.he}</div>` : ""}${r.en ? `<div class="sp-en" dir="ltr">${r.en}</div>` : ""}</div>`).join("") : x.html || ""}</div><div class="sp-acts"><button type="button" class="sp-go sp-copy">${iconCopy}<span>Copy</span></button>${at ? (first === "split" ? btn("split") + btn("full") : btn("full") + btn("split")) : ""}</div>${toolsHTML(tools)}</div>`;
     document.body.append(pop);
     pop.addEventListener("click", (e) => {
       if (e.target === pop || e.target.closest(".dtp-x")) { closeDvarPopup(); return; }
       if (toolTap(e, tools)) return;
-      if (e.target.closest(".sp-copy")) writeClipboard({ html: x.html || "", plain: htmlToText(x.html || "").trim() }).then((ok) => toast(ok ? "Copied" : "Couldn't reach the clipboard"));
+      const o = e.target.closest("[data-open]"); if (o) { closeDvarPopup(); splitOpen(x.loc.k === "o" ? dafLink(x.loc) : x.loc, { full: o.dataset.open === "full" }); return; }
+      if (e.target.closest(".sp-copy")) { const t = htmlToText(x.html || "").trim(); writeClipboard(src ? { html: `<p dir="rtl"><b>${esc(d.ref || d.loc)}</b></p>${x.html || ""}`, plain: `${d.ref || d.loc}\n\n${t}` } : { html: x.html || "", plain: t }).then((ok) => toast(ok ? "Copied" : "Couldn't reach the clipboard")); }
     });
   }
   // to a place in Tanach, with ← Back to where you were
@@ -9853,6 +10093,7 @@ ${d.text.slice(0, 16000)}`;
   const iconKeys = svgI("M3 7h18v10H3zM7 10.5h.5M10.5 10.5h.5M14 10.5h.5M17.5 10.5h.5M8 14h8", 19);
   const iconSearch = svgI("M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM20 20l-4.8-4.8", 17);
   const iconShare = svgI("M12 3v12M7.5 7.5 12 3l4.5 4.5M5 12v8h14v-8", 17);
+  const iconCheck = `<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>`;
   const iconPlus = svgI("M12 5v14M5 12h14", 17);
   const iconTrash = svgI("M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6", 17);
   const iconUp = svgI("M6 15l6-6 6 6", 18);
@@ -12028,7 +12269,7 @@ ${d.text.slice(0, 16000)}`;
      position is taken off and put back (a sticky bar made ordinary for a moment, a fixed one hidden for a moment, in
      the same instant — nothing is drawn in between), and the page is moved by a pixel and back, so their place is
      worked out afresh. Done when the page is shown again (and twice more as it settles), and when a scroll stops. */
-  const STICKY_BARS = ".dvar-edit .dvar-top, .sheet-edit .dvar-top, .dvar-view .dvar-top", FIXED_BARS = ".dv-jump:not([hidden])";
+  const STICKY_BARS = ".dvar-edit .dvar-top, .sheet-page .sb-bar, .dvar-view .dvar-top", FIXED_BARS = ".dv-jump:not([hidden])";
   function refixBars(nudge) {
     const st = $$(STICKY_BARS), fx = $$(FIXED_BARS); if (!st.length && !fx.length) return;
     st.forEach((el) => { el.style.position = "relative"; });
@@ -14394,7 +14635,7 @@ ${d.text.slice(0, 16000)}`;
     else if (readerState) {
       $$(".verse[data-s]").forEach((r) => syncMarks(r.dataset.s, +r.dataset.c, +r.dataset.v));
       $$(".rrow.cu").forEach((r) => { const d = r.dataset, on = isCommFav(d.cid, d.s, +d.c, +d.v, +d.i); $$(".c-fav", r).forEach((b) => b.classList.toggle("on", on)); });
-    } else if (!$("#app .dvar-edit") && !$("#app .sheet-edit") && keys.some((k) => (SHOWS[(current && current.view) || "home"] || "").split(" ").includes(k))) redrawInPlace();    // (never while writing a dvar Torah or a sheet)
+    } else if (!$("#app .dvar-edit") && !$("#app .sh-it.editing") && !document.body.classList.contains("sh-drag") && keys.some((k) => (SHOWS[(current && current.view) || "home"] || "").split(" ").includes(k))) redrawInPlace();    // (never while writing a dvar Torah or a sheet)
   }
   /* what each page shows of what is kept: anything else brought in changes nothing on it, and it isn't drawn again (where you
      are reading comes in from your other devices all the time, and each time the page was drawn again under you) */
