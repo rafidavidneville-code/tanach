@@ -3809,3 +3809,20 @@ body.split-on.split-tb:not(.split-full) .gs-body { max-height: max(116px, calc((
   #sheetBox { align-items: flex-end; padding: 0; } .sheet-box { width: 100%; max-height: 92dvh; border-radius: 18px 18px 0 0; } .sheet-box .dialog-body { padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px)); } .ad-tabs button { padding: 7px 13px; } .ad-tabs .en { display: none; } .ad-tabs .he { font-size: 1.02rem; margin: 0; } .sh-addsrc .en { display: none; }
 }
 @media print { .sb-bar, .sh-gap, .sh-end, .sh-acts, .sh-grip svg, .sh-newsrc, .sh-from, .sh-autonote, .sh-addsrc, .sh-cut, .she-ntools, .sh-subt:empty, .sh-nk { display: none !important; } .sheet-page .sh-it { margin: 0 0 12px; } }
+/* ── highlighting words in a dvar Torah as on the daf (the owner, 30 Dec 2026) ── */
+html.hl-on :is(.dvar-view .dvar-h1, .dvar-body):not([contenteditable="true"]) { -webkit-user-select: none !important; user-select: none !important; -webkit-touch-callout: none; cursor: text; }
+html.hl-on [contenteditable="true"], html.hl-on [contenteditable="true"] * { -webkit-user-select: text !important; user-select: text !important; }
+/* writing one: the browser's own selection, drawn by the site */
+#dvText::selection, #dvText *::selection { background: transparent; } ::highlight(edsel) { background-color: color-mix(in srgb, var(--accent) 24%, transparent); }
+@supports not selector(::highlight(x)) { #dvText::selection, #dvText *::selection { background: color-mix(in srgb, var(--accent) 24%, transparent); } }
+.ed-ov { z-index: 5; }
+.hl-ov { position: absolute; left: 0; top: 0; width: 0; height: 0; margin: 0 !important; padding: 0 !important; z-index: 4; pointer-events: none; direction: ltr; } .hl-ov[hidden] { display: none; }
+.hl-ov .hlx, .hl-ov .hly { inset: 0 auto auto 0; } .hl-ov .hlx i { border-radius: 1px; } .hl-ov .hly i { pointer-events: auto; } .hl-ov.off .hly i { pointer-events: none; }
+.hly i[data-side="r"]::after { left: 22px; right: auto; border-radius: 0 50% 50% 50%; } .hly i[data-side="l"]::after { left: auto; right: 22px; border-radius: 50% 0 50% 50%; }
+.gem-bub.en { font-family: var(--f-en); font-size: 1.35rem; }
+body.hl-picking, body.hl-picking * { cursor: text !important; } body.hl-picking :is(.hl-bar, .gem-strip) { visibility: hidden; }
+.hl-bar { bottom: calc(14px + env(safe-area-inset-bottom)); z-index: 41; } body.pages-mode .hl-bar, body[data-view="daf"] .hl-bar { bottom: calc(68px + env(safe-area-inset-bottom)); } .hl-bar.over { z-index: 96; bottom: calc(14px + env(safe-area-inset-bottom)); }
+@media print { .hl-ov, .hl-bar { display: none !important; } }
+/* what is typed in: the browser's own, in the same colour — on an iPad its colour and its handles go by the caret's */
+::selection { background: color-mix(in srgb, var(--accent) 24%, transparent); }
+:is(input, textarea, [contenteditable="true"]) { caret-color: var(--accent); }

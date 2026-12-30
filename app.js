@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "a8aeae0b8c6e";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "088d73f48357";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -447,7 +447,7 @@
   let routeTok = 0, routedOnce = false;
   async function route() {
     if (!INDEX) return;                     // index still loading: boot() routes when it's ready
-    const tok = ++routeTok; VISIT = Date.now() - jumpAt < 1500 ? { t: Date.now(), from: null } : null; jumpAt = 0;
+    const tok = ++routeTok; VISIT = Date.now() - jumpAt < 1500 ? { t: Date.now(), from: null } : null; jumpAt = 0; HL.clear();
     // (a dvar Torah's side list, ↓ and marks belong to its page)
     $$(".dv-aside, .dv-jump, .dv-pick-ov").forEach((x) => x.remove()); document.body.classList.remove("has-dv-aside");
     if (window.CSS && CSS.highlights) ["dvsearch", "dvsearchcur", "dvautoq"].forEach((k) => CSS.highlights.delete(k));
@@ -7043,7 +7043,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
        the browser's is made clear (CSS), so there is only ever one, the same everywhere */
     const caretEl = document.createElement("div"); caretEl.className = "dv-caret"; caretEl.hidden = true; caretEl.setAttribute("aria-hidden", "true");
     $(".dvar-edit", app).append(caretEl);
-    let caretRaf = 0;
+    let caretRaf = 0, edSelOn = null;
     const caretBox = (r) => {
       const rs = r.getClientRects(); if (rs.length) { const x = rs[rs.length - 1]; if (x.height) return { x: x.left, y: x.top, h: x.height }; }
       const n = r.startContainer, o = r.startOffset;
@@ -7096,13 +7096,62 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
        the cursor drawn again where the words now wrap (the owner, 21 Dec 2026: "Cursor changes line when changing from
        full screen to split or changes size") */
     if (window.ResizeObserver) {
-      const caretRo = new ResizeObserver(() => { if (!caretEl.isConnected) { caretRo.disconnect(); return; } caretSoon(); });
+      const caretRo = new ResizeObserver(() => { if (!caretEl.isConnected) { caretRo.disconnect(); return; } caretSoon(); if (edSelOn) edSelOn(); });
       caretRo.observe(ed); if (caretEl.parentElement && caretEl.parentElement !== ed) caretRo.observe(caretEl.parentElement);
     }
     if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener("loadingdone", () => { if (caretEl.isConnected) caretSoon(); });
+    /* what is highlighted while writing: the browser's own selection, drawn as on the daf — in red, with a bubble at each end to draw it by and
+       the word under the finger over it. (An iPad colours a selection, and its handles, in the caret's colour, which is clear here, the caret
+       being the site's own: nothing of it was to be seen.) */
+    const edSel = (() => {
+      const el = document.createElement("div"); el.className = "hl-ov ed-ov no-copy"; el.hidden = true; el.setAttribute("aria-hidden", "true"); el.innerHTML = `<div class="hly"><i data-h="0"></i><i data-h="1"></i></div>`; $(".dvar-edit", app).append(el);
+      const H = [...el.querySelectorAll("i")], can = window.CSS && CSS.highlights && typeof Highlight !== "undefined"; let raf = 0, drag = null, roll = 0;
+      const range = () => { const s = getSelection(); if (!s.rangeCount || s.isCollapsed) return null; const r = s.getRangeAt(0); return ed.contains(r.commonAncestorContainer) && String(r).trim() ? r : null; };
+      const rtlAt = (n, o) => { const t = n.nodeType === 3 ? n : null, ch = t ? t.data[Math.min(o, t.data.length - 1)] || "" : ""; return /[\u0590-\u05ff]/.test(ch) || (!/[A-Za-z0-9]/.test(ch) && getComputedStyle(n.nodeType === 1 ? n : n.parentElement).direction === "rtl"); };
+      // (an end of it, at the letter that is in it: never at the start of the line after, or the end of the one before)
+      const ends = (r) => {
+        const w = document.createTreeWalker(ed, NodeFilter.SHOW_TEXT), T = []; let n; while ((n = w.nextNode())) if (r.intersectsNode(n) && n.data.trim()) T.push(n); if (!T.length) return null;
+        const a = T[0], b = T[T.length - 1]; let i = a === r.startContainer ? r.startOffset : 0, j = b === r.endContainer ? r.endOffset : b.data.length; while (i < a.data.length - 1 && /\s/.test(a.data[i])) i++; while (j > 1 && /\s/.test(b.data[j - 1])) j--;
+        const box = (t, k) => { const q = document.createRange(); q.setStart(t, k); q.setEnd(t, Math.min(t.data.length, k + 1)); return q.getClientRects()[0]; }, p = box(a, Math.min(i, a.data.length - 1)), q = box(b, Math.max(0, j - 1)); if (!p || !q) return null;
+        const ra = rtlAt(a, i), rb = rtlAt(b, Math.max(0, j - 1)); return [{ x: ra ? p.right : p.left, y: p.bottom, h: p.height, side: ra ? "r" : "l", n: a, o: i }, { x: rb ? q.left : q.right, y: q.bottom, h: q.height, side: rb ? "l" : "r", n: b, o: j }];
+      };
+      function draw() {
+        raf = 0; if (!el.isConnected) return; const r = range(), E = r && ends(r); if (can) { if (E) CSS.highlights.set("edsel", new Highlight(r)); else CSS.highlights.delete("edsel"); }
+        el.hidden = !E; if (!E) return; const o = el.getBoundingClientRect();
+        E.forEach((e, k) => { H[k].dataset.side = e.side; H[k].style.left = (e.x - o.left).toFixed(1) + "px"; H[k].style.top = (e.y - o.top).toFixed(1) + "px"; H[k].style.setProperty("--h", e.h.toFixed(1) + "px"); }); el._E = E;
+      }
+      const soon = () => { if (!raf) raf = requestAnimationFrame(draw); };
+      // the word at a point: its two ends
+      const wordAt = (x, y) => {
+        el.classList.add("off");                               // (the bubbles themselves aren't in the way)
+        let n = null, o = 0; if (document.caretPositionFromPoint) { const p = document.caretPositionFromPoint(x, y); if (p) { n = p.offsetNode; o = p.offset; } } else if (document.caretRangeFromPoint) { const r = document.caretRangeFromPoint(x, y); if (r) { n = r.startContainer; o = r.startOffset; } }
+        el.classList.remove("off"); if (!n || !ed.contains(n)) return null; if (n.nodeType === 1) { n = n.childNodes[Math.min(o, n.childNodes.length - 1)] || n; while (n && n.nodeType === 1 && n.firstChild) n = n.firstChild; o = 0; } if (!n || n.nodeType !== 3 || !n.data) return null;
+        // (over the parts a word is in, bold or linked)
+        const L = richText(ed), k = offsetOf(ed, L.nodes, n, o); if (k == null) return null; const t = L.text, W = /[^\s\u05be]/; let a = Math.min(k, t.length), b = a; if (!W.test(t[a] || " ") && a && W.test(t[a - 1])) a--; if (!W.test(t[a] || " ")) return null; b = a; while (a > 0 && W.test(t[a - 1])) a--; while (b < t.length && W.test(t[b])) b++; return { a, b, L, t: t.slice(a, b) };
+      };
+      function bubble(q) {
+        let b = $("#hlBub"); if (!q || !drag || !drag.touch) { if (b) b.remove(); return; } if (!b) { b = document.createElement("div"); b.id = "hlBub"; b.setAttribute("aria-hidden", "true"); document.body.append(b); }
+        b.className = `gem-bub ${/[\u0590-\u05ff]/.test(q.t) ? "he" : "en"}`; b.textContent = q.t; const r = b.getBoundingClientRect(), y = drag.y - r.height - 46; b.style.left = Math.max(8, Math.min(innerWidth - r.width - 8, drag.x - r.width / 2)) + "px"; b.style.top = (y < 6 ? drag.y + 46 : y) + "px";
+      }
+      function step() {
+        if (!drag) return; const q = wordAt(drag.x - drag.dx, drag.y - drag.dy); if (!q) return; const f = drag.fix, a = Math.min(f.a, q.a), b = Math.max(f.b, q.b), r = rangeAt(ed, q.L.nodes, a, b); if (!r) return;
+        if (drag.at !== a + ":" + b) { drag.at = a + ":" + b; const s = getSelection(); s.removeAllRanges(); s.addRange(r); lastRange = r.cloneRange(); draw(); } bubble(q);
+        // (at the edge of what's seen the text goes on under it)
+        if (!roll) roll = requestAnimationFrame(function go() { roll = 0; if (!drag) return; const B = $("#app").getBoundingClientRect(), bar = $(".dvar-top", app), t = (bar ? bar.getBoundingClientRect().bottom : B.top) + 22, f2 = B.bottom - 26, d = drag.y < t ? drag.y - t : drag.y > f2 ? drag.y - f2 : 0; if (!d) return; const y0 = pageY(); pageBy(Math.max(-16, Math.min(16, d / 2.5))); if (Math.abs(pageY() - y0) < .5) return; step(); });
+      }
+      el.addEventListener("pointerdown", (e) => {
+        const h = e.target.closest("i"), E = el._E; if (!h || !E || e.button) return; e.preventDefault(); e.stopPropagation(); const k = +h.dataset.h, me = E[k], L = richText(ed), a = offsetOf(ed, L.nodes, E[0].n, E[0].o), b = offsetOf(ed, L.nodes, E[1].n, E[1].o); if (a == null || b == null) return;
+        // (the word at the other end stays; how far the finger is from the end it holds is kept, so the words can be seen over it)
+        const t = L.text, W = /[^\s\u05be]/; let x = k ? a : b - 1, y = x; while (x > 0 && W.test(t[x - 1])) x--; while (y < t.length && W.test(t[y])) y++;
+        drag = { fix: { a: x, b: y }, touch: e.pointerType !== "mouse", x: e.clientX, y: e.clientY, dx: e.clientX - (me.x + (me.side === "r" ? -3 : 3)), dy: e.clientY - (me.y - me.h / 2), at: "" }; toolAt = Date.now(); try { h.setPointerCapture(e.pointerId); } catch {} document.body.classList.add("hl-picking");
+      });
+      const mv = (e) => { if (!drag) return; e.preventDefault(); drag.x = e.clientX; drag.y = e.clientY; step(); }, up = () => { if (!drag) return; drag = null; bubble(null); document.body.classList.remove("hl-picking"); ed.focus({ preventScroll: true }); const r = lastRange, s = getSelection(); if (r && s.isCollapsed) { s.removeAllRanges(); s.addRange(r); } soon(); };
+      el.addEventListener("pointermove", mv); el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up); el.addEventListener("touchstart", (e) => { if (e.target.closest("i")) e.preventDefault(); }, { passive: false }); el.addEventListener("touchmove", (e) => { if (drag) e.preventDefault(); }, { passive: false }); el.addEventListener("mousedown", (e) => e.preventDefault());
+      return { soon, draw };
+    })(); edSelOn = edSel.soon;
     document.addEventListener("selectionchange", function keepRange() {
       if (!document.body.contains(ed)) { document.removeEventListener("selectionchange", keepRange); return; }
-      caretSoon(true);
+      caretSoon(true); edSel.soon();
       const sl = getSelection(); if (!sl.rangeCount || !ed.contains(sl.anchorNode)) return;
       if (sl.isCollapsed && Date.now() - toolAt < 700 && lastRange && !lastRange.collapsed) return;   // (a tap on the toolbar took the selection away: the words stay chosen)
       lastRange = sl.getRangeAt(0).cloneRange();
@@ -9456,7 +9505,7 @@ ${d.text.slice(0, 16000)}`;
     if (window.CSS && CSS.highlights) CSS.highlights.delete("dvaside");
     const s = getSelection(); if (s.rangeCount && !s.isCollapsed) return;                  // (something else chosen meanwhile)
     if (!r.startContainer.isConnected || !r.endContainer.isConnected || String(r) !== txt) return;
-    s.removeAllRanges(); s.addRange(r);
+    s.removeAllRanges(); if (!HL.put(r)) s.addRange(r);
   }
   new MutationObserver((ms) => {
     for (const m of ms) {
@@ -10941,6 +10990,7 @@ ${d.text.slice(0, 16000)}`;
     if (it.type === "pasuk") saveLast({ s: PG.slug, c: it.c, v: it.v }); else if (it.type === "haft") saveLast({ s: it.s, c: it.c, v: it.v, haft: true, pid: it.pid });
   }
   function pagerMove(animate = true) {
+    { const at = `${PG.idx}:${PG.page}`; if (PG.hlAt !== at) { PG.hlAt = at; HL.clear(); } }      // (another page: what was highlighted is let go)
     const flow = $("#pgFlow"); if (!flow) return;
     flow.style.transition = animate ? "" : "none";
     flow.style.transform = pgVert() ? "" : `translateX(${PG.page * (PG.W + PG_GAP)}px)`;
@@ -14188,7 +14238,8 @@ ${d.text.slice(0, 16000)}`;
 
   function unitsFromRange(range) {
     const units = new Map();
-    for (const part of $$(".cu-he, .cu-en")) {
+    const only = HL.parts(range);                         // (highlighted here: only the text it is in, not what lies between)
+    for (const part of only ? [...only] : $$(".cu-he, .cu-en")) {
       if (!range.intersectsNode(part) || !part.getClientRects().length) continue;
       const { frag, atStart } = partSelection(part, range);
       const txt = norm(frag.textContent);
@@ -14570,6 +14621,228 @@ ${d.text.slice(0, 16000)}`;
     await Promise.allSettled(jobs);
   }
 
+  /* ═════════ Highlighting words in a dvar Torah, as on the daf ═════════
+     (the owner, 30 Dec 2026: "You didn't carry over the same highlighting format to dts, it should be [red] and have the two bubbles on the
+     bottom that allow you to highlight more accurately"; he had asked for it everywhere the day before, and stopped it there). Reading a
+     dvar Torah, words are highlighted here and not by the browser: whole words, in the site's red, a round handle at each end and the word
+     under a finger over it. A finger is held a moment on a word, then drawn along; a mouse or a trackpad is pressed and drawn. While words
+     are highlighted, getSelection() gives them, so all that reads what's selected goes on as before. Writing one, it is the browser's own
+     selection, drawn the same way: edSel, in the editor. */
+  const HL = (() => {
+    // each text: [its pieces, what they follow one another in (each by itself, without it)]
+    const TX = [[".dvar-view .dvar-h1, .dvar-view .dvar-body", ".dvar-view"], [".dvar-body:not(.dvar-view .dvar-body)"]];
+    const ALL = TX.map((x) => x[0]).join(", "), BLOCK = /^(?:P|LI|H[1-6]|DIV|TD|TH|BLOCKQUOTE|PRE|DT|DD|SECTION|ARTICLE)$/;
+    const NOT = 'button, select, input, textarea, .no-copy, .footnote, sup.footnote-marker, [hidden], .csec, [contenteditable="true"], .cmp-src, .cmp-none';
+    const NOSTART = 'button, select, input, textarea, label, .no-copy, .v-num, .c-tools, [contenteditable="true"], .hl-bar, .gem-selbar, .topbar, .copybar, .cmp-src';
+    const nat = window.getSelection.bind(window), RP = new WeakMap(), LEAF = new WeakMap(), now = () => performance.now();
+    let P = null, drag = null, pickAt = 0, hold = null, ov = null, watchT = 0;      // P: { T, a: { f, i }, b: { f, i } } — the text, its first word and its last
+
+    /* ── the words of a text, as they lie on the page ── */
+    // a text's pieces, a paragraph each: { el, nodes: [{ n, a }], t }
+    function leafOf(el, nodes) {
+      const f = LEAF.get(el) || { el }; let a = 0; f.nodes = nodes.map((n) => { const x = { n, a }; a += n.data.length; return x; }); f.t = nodes.map((n) => n.data).join(""); f.g = null; LEAF.set(el, f); return f;
+    }
+    const whole = (f) => { let k = 0; for (const x of f.nodes) { if (!x.n.isConnected) return false; k += x.n.data.length; } return k === f.t.length && f.of === f.el.textContent.length; };
+    function leaves(T) {
+      const out = [];
+      for (const box of T.b1 ? [T.root] : T.root.querySelectorAll(T.b)) {
+        const had = T.boxes.get(box); if (had && had.length && had.every(whole)) { out.push(...had); continue; }
+        const by = new Map(), w = document.createTreeWalker(box, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.nodeType === 1 ? (n !== box && n.matches(NOT) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP) : n.data ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT) });
+        for (let n; (n = w.nextNode());) { let e = n.parentElement; while (e !== box && !BLOCK.test(e.tagName)) e = e.parentElement; if (by.has(e)) by.get(e).push(n); else by.set(e, [n]); }
+        const l = [...by].filter(([, ns]) => ns.some((n) => /\S/.test(n.data))).map(([e, ns]) => { const f = leafOf(e, ns); f.of = e.textContent.length; return f; }); T.boxes.set(box, l); out.push(...l);
+      }
+      return out;
+    }
+    // where its words are, from its own corner: { x, y (now), words: [{ i, a, b, L, R, q, rtl }], lines: [{ mid, L, R, w }], p }
+    function geo(f) {
+      const c = f.el.getBoundingClientRect(); if (!c.width && !c.height) return null;
+      if (f.g && Math.abs(f.g.w - c.width) < .6 && Math.abs(f.g.h - c.height) < .6) { f.g.x = c.left; f.g.y = c.top; return f.g; }
+      const words = [], lines = [], r = document.createRange(), cs = getComputedStyle(f.el), fs = parseFloat(cs.fontSize) || 18, lh = parseFloat(cs.lineHeight) || fs * 1.5; let k = 0, ln = null;
+      const at = (p) => { while (k && f.nodes[k].a > p) k--; while (k + 1 < f.nodes.length && f.nodes[k + 1].a <= p) k++; return [f.nodes[k].n, p - f.nodes[k].a]; };
+      for (const m of f.t.matchAll(/[^\s\u05be]+\u05be?/g)) {
+        if (!/[\p{L}\p{N}]/u.test(m[0])) continue; const b = m.index + m[0].length, s = at(m.index), e = at(b - 1); r.setStart(...s); r.setEnd(e[0], e[1] + 1); let q = r.getBoundingClientRect(); if (q.width < .5) continue;
+        if (q.height > Math.max(lh, fs) * 1.8) q = [...r.getClientRects()].find((z) => z.width > 1) || q;
+        const mid = (q.top + q.bottom) / 2 - c.top, L = q.left - c.left, R = q.right - c.left;
+        if (!ln || Math.abs(mid - ln.mid) > Math.max(lh * .42, 5)) { ln = { mid, L, R, w: [] }; lines.push(ln); }
+        const w = { i: words.length, a: m.index, b, L, R, q: ln, rtl: /[\u0590-\u05ff]/.test(m[0]) || (!/[A-Za-z]/.test(m[0]) && cs.direction === "rtl") }; words.push(w); ln.w.push(w); ln.L = Math.min(ln.L, L); ln.R = Math.max(ln.R, R);
+      }
+      const gaps = lines.slice(1).map((q, i) => q.mid - lines[i].mid).filter((d) => d > 4 && d < lh * 1.5).sort((x, y) => x - y), p = gaps.length ? gaps[gaps.length >> 1] : lh;
+      for (const q of lines) q.s = q.w.slice().sort((x, y) => x.L - y.L);
+      return (f.g = { x: c.left, y: c.top, w: c.width, h: c.height, words, lines, p });
+    }
+    // the word of this text nearest a point of the screen → { f, w, d: how far off }
+    function wordAt(T, X, Y) {
+      const seen = [], H = T.host || (T.host = hostOf(T.root.querySelector(T.b) || T.root)), v = H === document.body ? { top: 0, bottom: innerHeight } : H.getBoundingClientRect();
+      for (const f of leaves(T)) { const c = f.el.getBoundingClientRect(); if (c.bottom < v.top - 90 || c.top > v.bottom + 90 || !c.height) continue; const g = geo(f); if (g && g.words.length) seen.push([f, g]); }
+      // (its columns: lines that lie over one another; past a line's end is still that line)
+      const cols = []; for (const [, g] of seen) for (const q of g.lines) { let L = g.x + q.L, R = g.x + q.R; for (let i = cols.length - 1; i >= 0; i--) if (cols[i][0] < R + 2 && L < cols[i][1] + 2) { L = Math.min(L, cols[i][0]); R = Math.max(R, cols[i][1]); cols.splice(i, 1); } cols.push([L, R]); }
+      let best = null, e = Infinity;
+      for (const [f, g] of seen) for (const q of g.lines) { const m = g.x + (q.L + q.R) / 2, C = cols.find((c) => m >= c[0] && m <= c[1]) || [g.x + q.L, g.x + q.R], dx = Math.max(0, C[0] - X, X - C[1]), dy = Math.abs(g.y + q.mid - Y), z = dy + dx * 6; if (z < e) { e = z; best = { f, g, q }; } }
+      if (!best) return null; const { f, g, q } = best; let w = null, d = Infinity; for (const y of q.w) { const z = Math.max(0, g.x + y.L - X, X - g.x - y.R); if (z < d) { d = z; w = y; } }
+      return { f, w, d: Math.hypot(Math.max(0, g.x + q.L - X, X - g.x - q.R), Math.max(0, Math.abs(g.y + q.mid - Y) - g.p / 2)) };
+    }
+    function textsAt(t) {
+      const out = []; for (const [b, r] of TX) { const root = t.closest(r || b); if (root && (!r || root.querySelector(b))) out.push({ b, b1: !r, root, boxes: new WeakMap() }); } return out;
+    }
+    function near(t, x, y, lim) { let best = null; for (const T of textsAt(t)) { const q = wordAt(T, x, y); if (q && q.d <= lim && (!best || q.d < best.d)) best = Object.assign(q, { T }); } return best; }
+    // what it scrolls in: the page, or a box of its own
+    function hostOf(el) { for (let p = el; p && p !== document.body && p !== document.documentElement; p = p.parentElement) { if (p.matches(".pg-viewport")) return p; const cs = getComputedStyle(p); if (/auto|scroll/.test(cs.overflowY) || cs.position === "fixed") return p; } return document.body; }
+
+    /* ── what is highlighted ── */
+    const live = () => !!P && P.a.f.nodes.length > 0 && P.a.f.nodes[0].n.isConnected && P.b.f.nodes[0].n.isConnected && !!geo(P.a.f) && !!geo(P.b.f) && !!P.a.f.g.words[P.a.i] && !!P.b.f.g.words[P.b.i];
+    function span() { const l = leaves(P.T), a = l.indexOf(P.a.f), b = l.indexOf(P.b.f); if (a < 0 || b < a) return []; return l.slice(a, b + 1).map((f, k) => { const g = geo(f); return { f, g, i: k ? 0 : P.a.i, j: k === b - a ? P.b.i : g ? g.words.length - 1 : -1 }; }).filter((x) => x.g && x.j >= x.i); }
+    function set(T, s, e) { const l = leaves(T), a = l.indexOf(s.f), b = l.indexOf(e.f), on = a < b || (a === b && s.i <= e.i); P = { T, a: on ? s : e, b: on ? e : s }; draw(); }
+    const pt = (f, p, end) => { let x = f.nodes[0]; for (const y of f.nodes) if (y.a < p || (!end && y.a === p)) x = y; return [x.n, p - x.a]; };
+    function cut(f, g, i, j) { const r = document.createRange(); r.setStart(...pt(f, g.words[i].a)); r.setEnd(...pt(f, g.words[j].b, true)); return r; }
+    function range() { const A = P.a.f, B = P.b.f, r = document.createRange(); r.setStart(...pt(A, A.g.words[P.a.i].a)); r.setEnd(...pt(B, B.g.words[P.b.i].b, true)); RP.set(r, new Set(span().map((x) => x.f.el.closest(".cu-he, .cu-en")).filter(Boolean))); return r; }
+    const text = () => span().map(({ f, g, i, j }) => f.t.slice(g.words[i].a, g.words[j].b)).join("\n");
+    const told = () => document.dispatchEvent(new Event("selectionchange"));
+    function clear(quiet) { if (drag) { cancelAnimationFrame(drag.raf); drag = null; bubble(null); document.body.classList.remove("hl-picking"); } if (!P) return; P = null; drop(); bar(false); clearInterval(watchT); if (!quiet) told(); }
+    // words chosen by the site itself (put back after a popup closes): taken when they are in one of these texts
+    function put(r) {
+      const p = r.startContainer.nodeType === 3 ? r.startContainer.parentElement : r.startContainer; if (!p || !p.closest || !p.closest(ALL)) return false;
+      for (const T of textsAt(p)) { const l = leaves(T), of = (n) => l.find((f) => f.nodes.some((x) => x.n === n)), A = of(r.startContainer), B = of(r.endContainer); if (!A || !B) continue; const ga = geo(A), gb = geo(B); if (!ga || !gb) return false;
+        const pa = A.nodes.find((x) => x.n === r.startContainer).a + r.startOffset, pb = B.nodes.find((x) => x.n === r.endContainer).a + r.endOffset, i = ga.words.findIndex((w) => w.b > pa), j = gb.words.length - 1 - gb.words.slice().reverse().findIndex((w) => w.a < pb); if (i < 0 || !gb.words[j]) return false;
+        set(T, { f: A, i }, { f: B, i: j }); pickAt = now(); bar(true); told(); return true; }
+      return false;
+    }
+
+    /* ── drawn: a band along each line, over the words, and the two handles ── */
+    function drop() { if (ov) { ov.el.remove(); ov = null; } }
+    function draw() {
+      if (!P) { drop(); return; } if (!live()) { if (ov) ov.el.hidden = true; return; }
+      const host = P.T.host || (P.T.host = hostOf(P.a.f.el));
+      if (!ov || ov.host !== host || !ov.el.isConnected) {
+        drop(); if (host !== document.body && getComputedStyle(host).position === "static") host.style.position = "relative";
+        const el = document.createElement("div"); el.className = "hl-ov no-copy"; el.setAttribute("aria-hidden", "true"); el.innerHTML = `<div class="hlx"></div><div class="hly"><i data-h="0"></i><i data-h="1"></i></div>`; host.append(el); ov = { host, el, x: el.firstChild, y: el.lastChild };
+      }
+      ov.el.hidden = false; const o = ov.el.getBoundingClientRect(), out = [];
+      for (const { g, i, j } of span()) for (const q of g.lines) {
+        if (q.w[0].i > j || q.w[q.w.length - 1].i < i) continue; let run = null;
+        for (const w of q.s) { if (w.i < i || w.i > j) { run = null; continue; } if (run) run[1] = Math.max(run[1], w.R); else out.push((run = [w.L, w.R, q.mid, g])); }
+      }
+      while (ov.x.children.length < out.length) ov.x.append(document.createElement("i"));
+      [...ov.x.children].forEach((el, n) => { const b = out[n]; if (!b) { el.style.display = "none"; return; } const [L, R, mid, g] = b; el.style.cssText = `left:${(g.x + L - 1 - o.left).toFixed(1)}px;top:${(g.y + mid - g.p / 2 - o.top).toFixed(1)}px;width:${(R - L + 2).toFixed(1)}px;height:${g.p.toFixed(1)}px`; });
+      [P.a, P.b].forEach((x, n) => { const g = x.f.g, w = g.words[x.i], right = w.rtl === !n, el = ov.y.children[n]; el.dataset.side = right ? "r" : "l"; el.style.left = (g.x + (right ? w.R + 1 : w.L - 1) - o.left).toFixed(1) + "px"; el.style.top = (g.y + w.q.mid + g.p / 2 - o.top).toFixed(1) + "px"; el.style.setProperty("--h", g.p.toFixed(1) + "px"); });
+      const g = P.a.f.g, w = g.words[P.a.i], h = P.b.f.g, z = h.words[P.b.i]; ov.at = [g.x + w.L - o.left, g.y + w.q.mid - o.top, h.x + z.L - o.left, h.y + z.q.mid - o.top];
+    }
+    // (kept on its words if the page under it moves — letters arriving, something opening above; let go when they are gone)
+    function watch() {
+      clearInterval(watchT); let gone = 0;
+      watchT = setInterval(() => {
+        if (!P) { clearInterval(watchT); return; } if (drag) return; if (!live()) { if (ov) ov.el.hidden = true; if (++gone > 3) clear(); return; } gone = 0; if (!ov || !ov.el.isConnected || ov.el.hidden) { draw(); return; }
+        const o = ov.el.getBoundingClientRect(), g = P.a.f.g, w = g.words[P.a.i], h = P.b.f.g, z = h.words[P.b.i], q = [g.x + w.L - o.left, g.y + w.q.mid - o.top, h.x + z.L - o.left, h.y + z.q.mid - o.top]; if (q.some((v, i) => Math.abs(v - ov.at[i]) > 1)) draw();
+      }, 260);
+    }
+    // the word a finger is on, over it, where it can be seen
+    function bubble(q) {
+      let b = $("#hlBub"); if (!q || !drag || !drag.touch) { if (b) b.remove(); return; } if (!b) { b = document.createElement("div"); b.id = "hlBub"; b.setAttribute("aria-hidden", "true"); document.body.append(b); }
+      const t = q.f.t.slice(q.w.a, q.w.b), he = /[\u0590-\u05ff]/.test(t); b.className = `gem-bub ${he ? "he" : "en"}`; b.textContent = t; const r = b.getBoundingClientRect(), y = drag.y - r.height - 46;
+      b.style.left = Math.max(8, Math.min(innerWidth - r.width - 8, drag.x - r.width / 2)) + "px"; b.style.top = (y < 6 ? drag.y + 46 : y) + "px";
+    }
+
+    /* ── drawing it ── */
+    function begin(x, y, T, s, touch, off) { if (!drag && P) bar(false); drag = { T, s, x, y, dx: off ? off[0] : 0, dy: off ? off[1] : 0, touch, raf: 0 }; document.body.classList.add("hl-picking"); move(x, y); }
+    function move(x, y) {
+      if (!drag) return; drag.x = x; drag.y = y; const q = wordAt(drag.T, x - drag.dx, y - drag.dy); if (!q) return; set(drag.T, drag.s, { f: q.f, i: q.w.i }); bubble(q);
+      // (at the edge of what's seen, the text goes on under it)
+      if (!drag.raf) drag.raf = requestAnimationFrame(function roll() {
+        if (!drag) return; drag.raf = 0; const H = drag.T.host, page = H === document.body, v = page ? { top: A_top(), bottom: innerHeight } : H.getBoundingClientRect(), t = v.top + 24, f = v.bottom - 24, d = drag.y < t ? drag.y - t : drag.y > f ? drag.y - f : 0; if (!d || (H.matches(".pg-viewport") && !pgVert())) return;
+        const at = () => (page ? scrollY : H.scrollTop), y0 = at(), n = Math.max(-16, Math.min(16, d / 2.5)); if (page) window.scrollBy(0, n); else H.scrollTop += n; if (Math.abs(at() - y0) < .5) return;
+        const q2 = wordAt(drag.T, drag.x - drag.dx, drag.y - drag.dy); if (q2) set(drag.T, drag.s, { f: q2.f, i: q2.w.i }); drag.raf = requestAnimationFrame(roll);
+      });
+    }
+    const A_top = () => { const c = $("#copybar"), t = $(".topbar"); return Math.max(t ? t.getBoundingClientRect().bottom : 0, c && !c.hidden && !PG ? c.getBoundingClientRect().bottom : 0); };
+    function end() { if (!drag) return; cancelAnimationFrame(drag.raf); drag = null; bubble(null); pickAt = now(); document.body.classList.remove("hl-picking"); if (!P) return; draw(); watch(); bar(true); told(); }
+    // where a handle is taken hold of: how far from the end it moves, so the words stay to be seen over the finger
+    function grip(h, x, y) { const last = +h.dataset.h, e = last ? P.b : P.a, g = geo(e.f), w = g.words[e.i], r = h.dataset.side === "r"; return { s: last ? P.a : P.b, off: [x - (g.x + (r ? w.R - 2 : w.L + 2)), y - (g.y + w.q.mid)] }; }
+    const at0 = (e) => (e.target instanceof Element ? e.target : null);
+    // a mouse, a trackpad
+    document.addEventListener("pointerdown", (e) => {
+      if (e.pointerType === "touch" || (e.pointerType === "pen" && "ontouchstart" in window) || e.button || drag) return; const t = at0(e); if (!t) return;
+      const h = live() && t.closest(".hl-ov .hly i"), x0 = e.clientX, y0 = e.clientY; if (!h && (t.closest(NOSTART) || !textsAt(t).length)) return; if (h) e.preventDefault();
+      const g = h ? grip(h, x0, y0) : null, q = g ? null : near(t, x0, y0, 30); if (!g && !q) return;
+      if (g) begin(x0, y0, P.T, g.s, false, g.off);
+      else if (e.shiftKey && live() && q.T.b === P.T.b && q.T.root === P.T.root) { const l = leaves(P.T), n = (z) => l.indexOf(z.f) * 1e5 + z.i, c = { f: q.f, i: q.w.i }; begin(x0, y0, P.T, Math.abs(n(c) - n(P.a)) > Math.abs(n(c) - n(P.b)) ? P.a : P.b, false); }
+      const mv = (m) => { if (!(m.buttons & 1) && m.type !== "pointerup") { up(); return; } if (!drag) { if (Math.hypot(m.clientX - x0, m.clientY - y0) < 4) return; clear(true); begin(m.clientX, m.clientY, q.T, { f: q.f, i: q.w.i }, false); return; } move(m.clientX, m.clientY); };
+      const nodrag = (m) => m.preventDefault(), up = () => { for (const k of ["pointermove", "mousemove"]) window.removeEventListener(k, mv, true); for (const k of ["pointerup", "mouseup", "pointercancel"]) window.removeEventListener(k, up, true); window.removeEventListener("dragstart", nodrag, true); end(); };
+      for (const k of ["pointermove", "mousemove"]) window.addEventListener(k, mv, true); for (const k of ["pointerup", "mouseup", "pointercancel"]) window.addEventListener(k, up, true); window.addEventListener("dragstart", nodrag, true);
+    }, true);
+    document.addEventListener("dblclick", (e) => {
+      const t = at0(e); if (!t || !t.isConnected || t.closest(NOSTART)) return; const q = near(t, e.clientX, e.clientY, 12); if (!q) return; set(q.T, { f: q.f, i: q.w.i }, { f: q.f, i: q.w.i }); pickAt = now(); watch(); bar(true); told();
+    });
+    // a finger: held a moment
+    const off = () => { if (hold) { clearTimeout(hold.T); hold = null; } };
+    document.addEventListener("touchstart", (e) => {
+      off(); if (e.touches.length !== 1) { if (drag) end(); return; } const t = at0(e), k = e.touches[0], x = k.clientX, y = k.clientY; if (!t) return;
+      const h = live() && t.closest(".hl-ov .hly i"); if (h) { const g = grip(h, x, y); begin(x, y, P.T, g.s, true, g.off); return; }
+      if (t.closest(NOSTART) || !textsAt(t).length) return;
+      hold = { x, y, T: setTimeout(() => { hold = null; if (!t.isConnected) return; const q = near(t, x, y, 30); if (!q) return; clear(true); begin(x, y, q.T, { f: q.f, i: q.w.i }, true); }, 340) };
+    }, { capture: true, passive: true });
+    document.addEventListener("touchmove", (e) => {
+      const k = e.touches[0]; if (drag && drag.touch) { if (e.cancelable) e.preventDefault(); e.stopPropagation(); move(k.clientX, k.clientY); return; }
+      if (hold && Math.hypot(k.clientX - hold.x, k.clientY - hold.y) > 9) off();
+    }, { capture: true, passive: false });
+    for (const k of ["touchend", "touchcancel"]) document.addEventListener(k, (e) => { off(); if (!drag || !drag.touch) return; if (e.cancelable) e.preventDefault(); end(); }, { capture: true, passive: false });
+    document.addEventListener("contextmenu", (e) => { if (drag || hold) e.preventDefault(); }, true);
+    // a tap anywhere lets go of it — and does only that; what's pressed on a bar or in a popup still has the words
+    window.addEventListener("click", (e) => {
+      const t = at0(e); if (!t) return; if (now() - pickAt < 180 && !t.closest(".hl-bar")) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+      if (!P || t.closest(".hl-bar, .hl-ov, .copybar")) return; const txt = t.closest(ALL), c = t.closest("a, button, input, select, textarea, label, summary, [role=tab], [role=menuitem]");
+      if (c && !(txt && txt.contains(c))) { setTimeout(() => clear(), 0); return; }
+      clear(); if (txt || textsAt(t).length) { e.preventDefault(); e.stopImmediatePropagation(); }
+    }, true);
+    document.addEventListener("focusin", (e) => { const t = at0(e); if (P && t && t.matches('input, textarea, [contenteditable="true"]')) clear(); });
+    window.addEventListener("resize", () => { if (P) requestAnimationFrame(draw); });
+
+    /* ── the keys ── */
+    document.addEventListener("keydown", (e) => {
+      const t = at0(e); if (!t || t.closest('input, textarea, select, [contenteditable="true"]')) return; const cmd = (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey;
+      if (cmd && e.code === "KeyA" && $(".dvar-view .dvar-body") && !$(".dt-pop")) { const T = textsAt($(".dvar-view .dvar-body")).find((x) => !x.b1 && x.root.matches(".dvar-view")), l = leaves(T).filter((f) => { const g = geo(f); return g && g.words.length; }); if (l.length) { e.preventDefault(); const z = l[l.length - 1]; set(T, { f: l[0], i: 0 }, { f: z, i: z.g.words.length - 1 }); pickAt = now(); watch(); bar(true); told(); } return; }
+      if (!live()) return;
+      if (cmd && e.code === "KeyC") { e.preventDefault(); e.stopImmediatePropagation(); copy(); return; }
+      if (e.key === "Escape") { clear(); e.preventDefault(); e.stopImmediatePropagation(); return; }
+      if (e.shiftKey && /^Arrow(Left|Right)$/.test(e.key)) {
+        const l = leaves(P.T), w = P.b.f.g.words[P.b.i], on = (e.key === "ArrowLeft") === w.rtl; let { f, i } = P.b;
+        if (on) { if (i + 1 < f.g.words.length) i++; else { const n = l[l.indexOf(f) + 1]; if (n && geo(n) && n.g.words.length) { f = n; i = 0; } } } else if (f !== P.a.f || i > P.a.i) { if (i) i--; else { const n = l[l.indexOf(f) - 1]; if (n && geo(n)) { f = n; i = n.g.words.length - 1; } } }
+        P.b = { f, i }; draw(); bar(true); told(); e.preventDefault(); e.stopImmediatePropagation();
+      }
+    }, true);
+
+    /* ── what's done with it ── */
+    // (words of a dvar Torah, a note, a translation: as they are, a paragraph each)
+    function plainOut() {
+      const h = [], t = []; for (const { f, g, i, j } of span()) { const d = document.createElement("div"); d.append(cut(f, g, i, j).cloneContents()); d.querySelectorAll(NOT).forEach((x) => x.remove()); const s = d.textContent.replace(/\s+/g, " ").trim(); if (!s) continue; const li = !!f.el.closest("li"); h.push(`<p dir="${lineDir(s)}">${li ? "• " : ""}${inlineOnly(d.innerHTML)}</p>`); t.push((li ? "• " : "") + s); }
+      return { html: h.join(""), plain: t.join("\n") };
+    }
+    const refused = () => { toast(PG ? "האנגלית מועתקת רק עם כל הדיבור המתחיל, או ביטוי מהסרגל" : "A meforash's English is copied only with the whole comment, or a phrase from the bar"); };
+    function copy() {
+      if (!live()) return; if (P.a.f.el.closest(".cm-pop .cmp-en")) { refused(); return; } const r = selectionInContent(fake) ? range() : null;
+      if (!r) { const x = plainOut(); writeClipboard(x).then((ok) => { toast(ok ? "Copied" : "Couldn't reach the clipboard"); if (ok) clear(); }); return; }
+      const go = () => { const b = buildBlocks(unitsFromRange(r)); if (!b.length && b.enRefused) { refused(); return; } copyBlocks(b); clear(); };
+      if (readerState && !copyReady(readerState.slug)) preloadForCopy().then(go); else go();
+    }
+    function bar(on) {
+      let b = $("#hlBar"); const pop = P && P.a.f.el.closest(".dt-pop");
+      // (nothing over a popup that takes what's highlighted itself, nor beside the copy bar)
+      if (!on || !live() || (pop && ($(".cmp-act, .sp-ok", pop) || pop.matches(".cm-linking"))) || (copyMode && !pop && !$("#copybar").hidden)) { if (b) b.remove(); return; }
+      if (!b) { b = document.createElement("div"); b.id = "hlBar"; b.className = "gem-selbar hl-bar"; b.setAttribute("role", "toolbar"); b.setAttribute("aria-label", "The words highlighted"); document.body.append(b); b.addEventListener("pointerdown", (e) => e.preventDefault());
+        b.addEventListener("click", (e) => { const k = e.target.closest("[data-hl]"); if (!k) return; e.stopPropagation(); if (k.dataset.hl === "copy") { copy(); return; } const items = picksItems(range()); if (items.length) sheetMenu(k, items); }); }
+      const src = !!selectionInContent(fake) && !P.a.f.el.closest(".cmp-en"); b.classList.toggle("over", !!pop); b.innerHTML = `<button type="button" class="main" data-hl="copy">${iconCopy} <span class="he">העתקה</span><small>Copy</small></button>${src ? `<button type="button" data-hl="sheet">＋ <span class="he">לדף מקורות</span><small>Sheet</small></button>` : ""}`;
+    }
+    document.addEventListener("beforecopy", (e) => { if (live()) e.preventDefault(); });
+    document.addEventListener("copy", (e) => { if (e.defaultPrevented || pendingCopy || !live() || selectionInContent(fake) || P.a.f.el.closest(".cm-pop .cmp-en")) return; const x = plainOut(); e.clipboardData.setData("text/html", x.html); e.clipboardData.setData("text/plain", x.plain); e.preventDefault(); toast("Copied"); });
+
+    /* ── for all that asks what is selected ── */
+    const native = (k) => (...a) => { clear(); return nat()[k](...a); };
+    const fake = { rangeCount: 1, isCollapsed: false, type: "Range", get anchorNode() { return range().startContainer; }, get anchorOffset() { return range().startOffset; }, get focusNode() { return range().endContainer; }, get focusOffset() { return range().endOffset; },
+      getRangeAt: () => range(), toString: () => text(), removeAllRanges: () => clear(), empty: () => clear(), collapseToStart: () => clear(), collapseToEnd: () => clear(), containsNode: (n) => range().intersectsNode(n),
+      addRange: (r) => { clear(true); if (!put(r)) nat().addRange(r); }, collapse: native("collapse"), setBaseAndExtent: native("setBaseAndExtent"), selectAllChildren: native("selectAllChildren"), extend: native("extend"), modify: native("modify"), deleteFromDocument: () => {} };
+    window.getSelection = () => (P && live() ? fake : nat());
+    document.documentElement.classList.add("hl-on");
+    return { clear, put, copy, parts: (r) => RP.get(r) || null, clone: (r) => { const q = r.cloneRange(); if (RP.has(r)) RP.set(q, RP.get(r)); return q; }, get on() { return live(); }, get busy() { return !!drag; }, _: { near, wordAt, textsAt, leaves, geo, span, get P() { return P; } } };
+  })();
+
   /* selection tracking (so the Copy button works even if a tap collapses the selection) */
   let savedRange = null, clearTimer = null, copyBtnDownAt = 0;
   function selectionInContent(sel) {
@@ -14580,7 +14853,7 @@ ${d.text.slice(0, 16000)}`;
   document.addEventListener("selectionchange", () => {
     if (!copyMode) return;
     const r = selectionInContent(window.getSelection());
-    if (r) { clearTimeout(clearTimer); savedRange = r.cloneRange(); updateCopyBar(); }
+    if (r) { clearTimeout(clearTimer); savedRange = HL.clone(r); updateCopyBar(); }
     else {
       clearTimeout(clearTimer);
       clearTimer = setTimeout(() => { if (Date.now() - copyBtnDownAt > 800) { savedRange = null; updateCopyBar(); } }, 350);
@@ -16794,7 +17067,7 @@ ${d.text.slice(0, 16000)}`;
     if (!location.hash || location.hash === "#") history.replaceState(null, "", location.pathname + location.search + chapterHash(ORDER[0], 1));
   }
   // for checking the phrase matching from tests (no effect on the page)
-  window.__tanachDebug = { STILL, get gem() { return GEM && GEM._; }, cloudTookIn, openSource, cHold, dvSourceItems, sheetItemData, sheetLoad, textOfRich, refindSources, yoText, yoNow, enUnits, enBetween, enOfPart, enEnds, enOfWords, findSources, gemRefs, gemFind, gemMef, srcPopup, commParts, commUnits, splitPhrases, alignPhrases, alignComment, sentencesOf, extractDH, heComm, boldSeq, unB, loadLex, lexMatrix, setLexW: (w) => { LEX_W = w; } };
+  window.__tanachDebug = { STILL, get hl() { return HL; }, get gem() { return GEM && GEM._; }, cloudTookIn, openSource, cHold, dvSourceItems, sheetItemData, sheetLoad, textOfRich, refindSources, yoText, yoNow, enUnits, enBetween, enOfPart, enEnds, enOfWords, findSources, gemRefs, gemFind, gemMef, srcPopup, commParts, commUnits, splitPhrases, alignPhrases, alignComment, sentencesOf, extractDH, heComm, boldSeq, unB, loadLex, lexMatrix, setLexW: (w) => { LEX_W = w; } };
   async function boot() {
     applySettings();
     wireChrome(); wireSplitBtn(); splitSize();
