@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "167989348957";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "02505b2deb2b";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -10684,7 +10684,9 @@ ${d.text.slice(0, 16000)}`;
     const { text } = textNodes(t), { map } = normMap(text, NH);
     for (const [a, b] of ranges.slice().reverse()) {
       if (a >= map.length || b - 1 >= map.length || b <= a) continue;
-      wrapRange(t, map[a], map[b - 1] + 1, () => { const sp = document.createElement("span"); sp.className = "pq"; return sp; });
+      let e = map[b - 1] + 1; while (/[\u0591-\u05bd\u05bf\u05c1\u05c2\u05c4\u05c5\u05c7]/.test(text[e] || "")) e++;      // (with the last letter's own nikud, and the ׳ of ה׳)
+      if (/['׳]/.test(text[e] || "") && !/[א-ת]/.test(text[e + 1] || "") && /(?:^|[^א-ת\u0591-\u05c7])[בלכומש]?[הד]$/.test(text.slice(Math.max(0, e - 4), e))) e++;
+      wrapRange(t, map[a], e, () => { const sp = document.createElement("span"); sp.className = "pq"; return sp; });
     }
     return t.innerHTML;
   }

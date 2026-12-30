@@ -346,7 +346,7 @@
     // a stage's translation: yours, or Sefaria's
     async function enStage(st) {
       if (st.en || !st.sf) return st.en || ""; const out = [];
-      for (const p of st.ps) if (p.l === "g") out.push(sefIn(segsOf(await amudData(st.m, p.d)), await enData(st.m, p.d), p.a, p.b));
+      for (const p of st.so || st.ps) if (p.l === "g") out.push(sefIn(segsOf(await amudData(st.m, p.d)), await enData(st.m, p.d), p.a, p.b));
       return out.filter(Boolean).join(" ");
     }
     async function renderDaf(r) {
@@ -943,6 +943,11 @@
       walk(box, false); out = out.replace(/\s+/g, " ").trim(); return out ? `<b>${out}</b>` : "";
     }
     const enOf = (p) => literal(rawEn(p));
+    /* the two of them, a tap away over the translation itself: מילולי, only the words in bold; ביאור, all of it (the owner, 30 Dec
+       2026: "Did you ever attempt to create the seperation between the literal and explanation in sefaria's translation" — it
+       was there, but only as a switch in the settings) */
+    const lxBtns = (p) => (opt("en") && /[^\s.,;:!?()[\]"'“”‘’–—-]/.test(rawEn(p).replace(/<b>[\s\S]*?<\/b>/g, "").replace(/<[^>]*>|&[a-z#0-9]+;/g, ""))
+      ? `<span class="gs-lx" role="group" aria-label="How much of the translation">${[["lit", "מילולי", "Only the literal words", !opt("expl")], ["exp", "ביאור", "With the explanation", opt("expl")]].map(([k, he, en, on]) => `<button type="button" class="he${on ? " on" : ""}" data-do="${k}" aria-pressed="${!!on}" title="${en}">${he}</button>`).join("")}</span>` : "");
     const isSef = (p) => (p.st ? !p.st.en && !!p.st.sf : p.sf !== undefined);
     const STAR = (on) => `<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z" fill="${on ? "currentColor" : "none"}" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>`;
     function act(p, bring) {
@@ -950,7 +955,7 @@
       $$(".gem .on-piece").forEach((x) => x.classList.remove("on-piece")); $$(".gem .rel").forEach((x) => x.classList.remove("rel"));
       cur.act = p; const st = p.st, t = st && typeOf(st.ty); ready([p]);
       if (viewOf() === "text" && (cur.tab || "g") !== p.l[0]) tab(p.l[0]);
-      const els = p.whole ? [laneEl(p.l)] : $$(`.gem [data-k="${p.key}"]`); els.forEach((x) => { x.classList.add("on-piece"); x.style.setProperty("--c", t ? t.c : "var(--gold)"); });
+      const els = p.whole ? [laneEl(p.l)] : (st ? cur.pieces[p.l].filter((x) => x.st && x.st.id === st.id) : [p]).flatMap((x) => $$(`.gem [data-k="${x.key}"]`)); els.forEach((x) => { x.classList.add("on-piece"); x.style.setProperty("--c", t ? t.c : "var(--gold)"); });
       const rel = opt("link") ? relOf(p) : [];
       if (p.l !== "g" && opt("link")) light(p.l); else unlight();
       rel.forEach((l) => { const x = laneEl(l); if (x) x.classList.add("rel"); });
@@ -961,7 +966,7 @@
       const grp = (k, nm) => { const l = rel.filter((x) => x[0] === k); return l.length ? `<button type="button" class="gs-relb he" data-rel="${l[0]}">${nm}${l.length > 1 ? ` ${l.length}` : ""}</button>` : ""; };
       bar.style.setProperty("--c", t ? t.c : "var(--gold)");
       bar.innerHTML = `<div class="gs-body">
-          <div class="gs-top"><button type="button" class="gs-type${t ? "" : " none"}" data-do="edit" title="${t ? "Change it" : "Choose what it is"}">${t ? typeName(t) : `<span class="he">${p.l === "g" ? "שלב" : laneName(p.l)}</span>`}</button>${p.l !== "g" && t ? `<span class="gs-lane he">${laneName(p.l)}</span>` : ""}${more}${divided(p.l) ? `<button type="button" class="gs-relb" data-do="one" title="Take its stages away: one big stage again, with all its translations">↺ <span class="he">שלב אחד</span></button>` : ""}${grp("r", "רש״י")}${grp("t", "תוספות")}
+          <div class="gs-top"><button type="button" class="gs-type${t ? "" : " none"}" data-do="edit" title="${t ? "Change it" : "Choose what it is"}">${t ? typeName(t) : `<span class="he">${p.l === "g" ? "שלב" : laneName(p.l)}</span>`}</button>${p.l !== "g" && t ? `<span class="gs-lane he">${laneName(p.l)}</span>` : ""}${more}${divided(p.l) ? `<button type="button" class="gs-relb" data-do="one" title="Take its stages away: one big stage again, with all its translations">↺ <span class="he">שלב אחד</span></button>` : ""}${grp("r", "רש״י")}${grp("t", "תוספות")}${lxBtns(p)}
             <span class="gs-tools"><button type="button" data-do="fav" class="${st && st.fav ? "on" : ""}" aria-pressed="${!!(st && st.fav)}" aria-label="Favourite" title="Favourite">${STAR(st && st.fav)}</button><button type="button" data-do="copy" aria-label="Copy" title="Copy">${A.icons.copy}</button><button type="button" data-do="edit" aria-label="Edit" title="Edit">✎</button><button type="button" data-do="x" aria-label="Close" title="Close">✕</button></span></div>
           ${opt("en") ? (en ? `<div class="gs-en" dir="auto">${en}${isSef(p) ? ` <span class="gs-src">Sefaria</span>` : ""}</div>` : rawEn(p) ? `<p class="gs-none off">Only an explanation here</p>` : `<button type="button" class="gs-none" data-do="edit">＋ Write a translation</button>`) : ""}
         </div>`;
@@ -1004,6 +1009,7 @@
       const b = e.target.closest("[data-do]"); if (!b) return;
       const k = b.dataset.do;
       if (k === "x") closeStrip();
+      else if (k === "lit" || k === "exp") { setOpt("expl", k === "exp"); redraw("expl"); }
       else if (k === "one") await unstage([{ l: p.l, a: 0, b: 1e9 }]);
       else if (k === "edit") editor(p);
       else if (k === "fav") { const y = ($(".gs-en", $("#gemStrip")) || {}).scrollTop || 0, st = p.st ? Object.assign({}, p.st) : blank(p); if (st.fav) delete st.fav; else st.fav = Date.now(); await write([st]); await loadStages(); paint(); if (cur.act == null) { const q = (cur.pieces[p.l] || []).find((x) => x.a === p.a); if (q) act(q); } const e2 = $("#gemStrip .gs-en"); if (e2 && y) e2.scrollTop = y; toast(st.fav ? "Added to favourites" : "Taken out of favourites"); }
@@ -1147,6 +1153,15 @@
     const overlap = (p, q) => p.l === q.l && p.a < q.b && q.a < p.b;
     // (a stage made over others takes their place — the owner, 29 Dec 2026: "should delete all stages that are included in the
     // highlight (even if only part) and replace (only the highlighted words)": every one it touches goes, whole)
+    /* …and one it takes only part of stays, on the rest of its words, with all the translation it had (the owner, 30 Dec 2026:
+       "When you make a stage on part of a stage that already exists, move all the translation that was previously in the stage
+       to the remaining part of that stage"). so: whose words Sefaria's translation of it is of, now that it has fewer */
+    function restOf(s, q) {
+      const ps = s.ps.flatMap((p) => (p.d !== cur.d || !overlap(p, q) ? [p] : [{ d: p.d, l: p.l, a: p.a, b: Math.min(p.b, q.a) }, { d: p.d, l: p.l, a: Math.max(p.a, q.b), b: p.b }].filter((x) => x.b > x.a)));
+      return ps.length ? Object.assign({}, s, { ps }, s.sf && !s.en ? { so: s.so || s.ps } : {}) : null;
+    }
+    // several cut at once → { puts: what is left of each, dels: what is to be taken out }
+    function cutDown(l, q) { const puts = [], dels = []; for (const s of l) { const r = restOf(s, q); if (!r) dels.push(s); else { puts.push(r); if (homeOf(r) !== homeOf(s)) dels.push(s); } } return { puts, dels }; }
     const under = (part, not) => cur.stages.filter((s) => (!not || !not.has(s.id)) && s.ps.some((p) => p.d === cur.d && overlap(p, part)));
     // written, with a way back
     /* unstaging (the owner, 29 Dec 2026: "When you highlight a section of text there should be an upstage button that removes all
@@ -1195,8 +1210,8 @@
       const t = take([q]), whole = t.ps.filter((p) => !p.part && !(prev.st && p.st && p.st.id === prev.st.id)), a = Math.min(q.a, ...whole.map((p) => p.a)), b = Math.max(t.end || !t.ps.length ? q.b : 0, t.end ? t.ps[t.ps.length - 1].b : q.b);
       const { o, sts } = await asOne([prev, ...whole]), here = { d: cur.d, l: "g", a, b };
       const ps = fuse([...(prev.st ? prev.st.ps : [{ d: prev.d || cur.d, l: "g", a: prev.a, b: prev.b }]), here, ...whole.flatMap((p) => (p.st ? p.st.ps : []))]);
-      const st = Object.assign({ id: prev.st ? prev.st.id : newId(), m: cur.m, t: prev.st ? prev.st.t : Date.now() }, o, { ps }), gone = under(here, new Set(sts.map((x) => x.id)));
-      await commit([st], [...gone, ...sts].filter((x) => x.id !== st.id), ps.some((p) => p.d !== cur.d) ? `One stage now, from ${dafHe(ps[0].d)} to ${dafHe(ps[ps.length - 1].d)}` : "One stage now", st.id, [...sts, ...gone]);
+      const st = Object.assign({ id: prev.st ? prev.st.id : newId(), m: cur.m, t: prev.st ? prev.st.t : Date.now() }, o, { ps }), gone = under(here, new Set(sts.map((x) => x.id))), left = cutDown(gone.filter((x) => x.id !== st.id), here);
+      await commit([st, ...left.puts], [...left.dels, ...sts].filter((x) => x.id !== st.id), ps.some((p) => p.d !== cur.d) ? `One stage now, from ${dafHe(ps[0].d)} to ${dafHe(ps[ps.length - 1].d)}` : "One stage now", st.id, [...sts, ...gone]);
     }
     /* the popup: the words, your translation — the literal in bold, the explanation in grey between — and what kind of
        stage it is. Tapping the kind saves it. */
@@ -1326,14 +1341,14 @@
       const inside = part ? (cur.pieces[q.l] || []).filter((x) => (x.st || x.sf !== undefined) && x.a >= q.a && x.b <= q.b) : p && !st && p.sf !== undefined ? [p] : [];      // (stages wholly in the words highlighted are joined into this one)
       const ins = [...new Map(inside.filter((x) => x.st).map((x) => [x.st.id, x.st])).values()], uniq = inside.filter((x, i) => !x.st || inside.findIndex((y) => y.st && y.st.id === x.st.id) === i);
       let ty = st ? st.ty : ins.length === 1 ? ins[0].ty : "", en = p && !part ? rawEn(p) : uniq.map(rawEn).filter(Boolean).join(" ");
-      // (stages the words take only part of: they'll go when this one is saved; their translation is there for the asking)
-      const cutSt = part ? under(q, new Set(ins.map((x) => x.id))) : [], had = cutSt.map((x) => x.en).filter(Boolean).join(" ");
+      // (stages the words take only part of: they stay on the rest of their words, with their translation)
+      const cutSt = part ? under(q, new Set(ins.map((x) => x.id))) : [];
       const start = tidy(en), sefs = (st ? isSef(p) : uniq.length && uniq.every(isSef)) ? start : null, more = !en && q.l === "g" && cur.sf ? sefIn(cur.segs, cur.sf, q.a, q.b) : "", ov = document.createElement("div"); ov.className = "gem-ed"; ov.setAttribute("role", "dialog"); ov.setAttribute("aria-modal", "true"); ov.setAttribute("aria-label", st ? "Edit the stage" : "A new stage");
       ov.innerHTML = `<div class="ge-card">
         <div class="ge-head"><b>${st || (p && (p.whole || p.sf !== undefined)) ? "Translation" : inside.length > 1 ? "Join into one stage" : "New stage"}</b><span class="he">${esc(q.l === "g" ? nameHe(cur.m, cur.d) : refOf(q.l))}</span><button type="button" class="ge-x" aria-label="Close">✕</button></div>
         <div class="ge-he he" dir="rtl" lang="he"></div>
         <div class="ge-pu"><span class="ge-pu-h">Tap the Hebrew to change its punctuation, or for <b>bold</b>, <i>italics</i>, <u>underline</u> <small>⌘B ⌘I ⌘U</small></span><button type="button" class="ge-pu-r" hidden>↺ As it was</button></div>
-        <div class="ge-modes" role="group" aria-label="What you are writing"><button type="button" data-mode="l"><b>Literal</b><span class="he">מילולי</span></button><button type="button" data-mode="x"><span class="x">Explanation</span><span class="he">ביאור</span></button></div>${sefs ? `<span class="ge-src">Sefaria — change it, and it's yours</span>` : had ? `<button type="button" class="ge-more">＋ What you had here</button>` : more ? `<button type="button" class="ge-more">＋ Sefaria's here</button>` : ""}
+        <div class="ge-modes" role="group" aria-label="What you are writing"><button type="button" data-mode="l"><b>Literal</b><span class="he">מילולי</span></button><button type="button" data-mode="x"><span class="x">Explanation</span><span class="he">ביאור</span></button></div>${sefs ? `<span class="ge-src">Sefaria — change it, and it's yours</span>` : more ? `<button type="button" class="ge-more">＋ Sefaria's here</button>` : ""}
         <div class="ge-in" contenteditable="true" dir="auto" role="textbox" aria-multiline="true" aria-label="Your translation" data-ph="Write the literal words first. Then put the cursor between them, tap Explanation, and fill in."></div>
         <div class="ge-tl"><span>Kind of stage <span class="he">סוג השלב</span></span><button type="button" class="ge-types">✎ Edit kinds</button></div>
         <div class="ge-ty">${typeChips(ty)}</div>
@@ -1378,14 +1393,14 @@
         if (p && p.whole && !html && !kind) return;
         // (joined with one that runs over a daf: the whole of it)
         const s = Object.assign({ id: newId(), m: cur.m, ty: kind, t: now }, own, { ps: fuse([{ d: cur.d, l: q.l, a: q.a, b: q.b }, ...(cutSt.length ? [] : ins.flatMap((x) => x.ps))]) }), fav = Math.max(0, ...ins.map((x) => x.fav || 0)); if (fav) s.fav = fav;
-        const gone = under(q, new Set(ins.map((x) => x.id))); await commit([s], [...gone, ...ins], cutSt.length ? `Stage made, in place of ${gone.length + ins.length === 1 ? "the one that was there" : `the ${gone.length + ins.length} that were there`}` : inside.length > 1 ? "Joined into one stage" : p && !part ? "Saved" : "Stage made", s.id, [...ins, ...gone]);
+        const gone = under(q, new Set(ins.map((x) => x.id))), left = cutDown(gone, q); await commit([s, ...left.puts], [...left.dels, ...ins], left.puts.some((x) => x.en || x.sf) ? "Stage made — the translation that was there is on the rest of its stage" : left.puts.length ? "Stage made" : inside.length > 1 ? "Joined into one stage" : p && !part ? "Saved" : "Stage made", s.id, [...ins, ...gone]);
       };
       ov.addEventListener("click", async (e) => {
         if (e.target === ov || e.target.closest(".ge-x")) { if (changed() && !confirmInline($(".ge-x", ov), "Close without saving?")) return; clearTimeout(dT); draft(null); closeEditor(); return; }
         const c = e.target.closest("[data-ty]"); if (c) { save(c.dataset.ty === ty && st ? "" : c.dataset.ty); return; }
         if (e.target.closest(".ge-save")) { save(ty); return; }
         if (e.target.closest(".ge-link") && before) { clearTimeout(dT); draft(null); closeEditor(); await link(before, q); return; }
-        if (e.target.closest(".ge-more")) { inp.innerHTML = (empty() ? "" : inp.innerHTML + " ") + (had || more); e.target.closest(".ge-more").remove(); inp.classList.remove("is-empty"); mark(); jot(); inp.focus(); return; }
+        if (e.target.closest(".ge-more")) { inp.innerHTML = (empty() ? "" : inp.innerHTML + " ") + more; e.target.closest(".ge-more").remove(); inp.classList.remove("is-empty"); mark(); jot(); inp.focus(); return; }
         if (e.target.closest(".ge-types")) { typesPanel(() => { $(".ge-ty", ov).innerHTML = typeChips(ty); }); return; }
         const del = e.target.closest(".ge-del"); if (del && confirmInline(del, "Tap again to remove")) { clearTimeout(dT); draft(null); closeEditor(); await commit([], [st], "Stage removed"); return; }
         if (e.target.closest(".ge-unlink")) { closeEditor(); const rest = Object.assign({}, st, { ps: st.ps.filter((x) => x.d !== cur.d) }); await commit([rest], homeOf(rest) !== homeOf(st) ? [st] : [], "Unlinked"); }
