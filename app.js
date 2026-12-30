@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "b4a8fbaf7611";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "6abb16839b58";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -3707,7 +3707,7 @@
   }
   /* the English of some words of a comment, or of a passage: only what says them — or nothing, when they can't be found in it */
   function enOfWords(cd, said) {
-    if (!cd || !cd.he || !cd.en) return ""; const q = srcBare(said).split(" ").filter(Boolean); if (q.length < 2) return ""; let U = []; try { U = commUnits(cd.he, cd.en).map((u) => ({ he: u.he, en: u.html || esc(u.en || "") })); } catch { return ""; }
+    if (!cd || !cd.he || !cd.en) return ""; const q = srcBare(said).split(" ").filter(Boolean); if (q.length < 2) return ""; let U = cd.u || []; if (!U.length) try { U = commUnits(cd.he, cd.en).map((u) => ({ he: u.he, en: u.html || esc(u.en || "") })); } catch { return ""; }
     // (where they are in it, in letters)
     const he = U.map((u) => u.he).join(" "), W = []; let c = 0; for (const m of he.matchAll(/\S+/g)) { const n = heCount(m[0]); for (const w of srcBare(m[0]).split(" ").filter(Boolean)) W.push([w, c, c + n]); c += n; }
     let best = null; const N = q.length; for (let i = 0; i < W.length; i++) { if (!q.slice(0, 3).some((w) => wNear(w, W[i][0]))) continue; const win = W.slice(i, i + N + Math.ceil(N / 4) + 1); let k = 0, last = -1, hit = 0; for (const w of q) { let j = k; while (j < win.length && j < k + 4 && !wNear(w, win[j][0])) j++; if (j < win.length && j < k + 4) { hit++; last = j; k = j + 1; } } if (hit && (!best || hit > best.hit)) best = { hit, a: win[0][1], b: win[last][2] }; }
@@ -3726,6 +3726,8 @@
       const y = x.loc, d = sheetItemData(x.whole ? Object.assign({}, y, { cut: x.cut, noEn: x.noEn }) : y, withEn), [e, h] = oLoc(y), kind = y.k === "p" ? "p" : y.k === "c" || y.k === "i" ? "c" : "o";
       const L = d || { kind, ref: `(${h})`, refEn: e, badge: { p: "פסוק", c: "מפרש", o: "מקור" }[kind], loc: h, rows: [] }; let rows = saidRows(x.html, !(x.whole && L.rows.length)); const auto = x.own && !x.ed && !x.whole && withEn;
       if (auto && y.k === "o" && y.w && rows.length && !rows.some((z) => z.en)) { const t = L.rows.concat(y.to && y.w ? (sheetItemData(Object.assign({}, y, y.to, { to: null }), true) || { rows: [] }).rows : []).map((z) => z.en).filter(Boolean).join(" "); if (t) rows[rows.length - 1].en = t; }
+      // (words quoted from a Rashi or a Tosfos that has an English: the bits of it that say them)
+      else if (auto && y.k === "o" && /^[rt]\d/.test(y.ln || "") && L.rows[0] && L.rows[0].en && !rows.some((z) => z.en)) { const he = htmlToText(L.rows[0].he), said = rows.map((z) => htmlToText(z.he)).join(" "), G = GEMW.get(gemKey(y)) || {}, t = heCount(said) > heCount(he) * .85 ? L.rows[0].en : G.by === "b" ? "" : enOfWords({ he, en: L.rows[0].en, u: G.u }, said); if (t) rows[rows.length - 1].en = t; }
       else if (auto && y.k === "c" && L.rows[0] && L.rows[0].en && !rows.some((z) => z.en)) { const t = enOfWords(commData(y), rows.map((z) => htmlToText(z.he)).join(" ")); if (t) rows[rows.length - 1].en = t; }
       else if (auto && y.k === "p" && L.rows.length === 1 && L.rows[0].en && !rows.some((z) => z.en)) { const t = enOfWords(L.rows[0], rows.map((z) => htmlToText(z.he)).join(" ")); if (t) rows[rows.length - 1].en = t; }      // (a mishnah of Avot)
       if (x.cut && !x.whole) rows = cutRows(rows, x.cut).map((z) => (withEn || !z.he ? z : { he: z.he, en: "" }));

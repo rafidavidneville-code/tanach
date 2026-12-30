@@ -33,7 +33,7 @@
        or, where he didn't write, the Bartenura (t); its pages, a few mishnayot of a perek each, are 2a, 2b … inside, and shown and
        addressed by perek and mishnah (#mishnah-peah-2-3) */
     /* …and the Tosefta too (tools/build_tosefta.py; the owner, 30 Dec 2026: "Do you have all of the Toseftas added as well?"): a masechet of it
-       is "tosefta-peah", a page a perek, addressed by perek and halacha (#tosefta-peah-2-3), with nothing beside it and no English but yours */
+       is "tosefta-peah", a page a perek, addressed by perek and halacha (#tosefta-peah-2-3), with nothing beside it; its English is Sefaria's volunteers', on over half of it, and on Berakhot Eliyahu Gurevich's */
     const TO = (m) => /^tosefta-/.test(m || ""), MI = (m) => /^mishnah-/.test(m || "") || TO(m), dirOf = (m) => (MI(m) ? `data/${m.slice(0, 7)}/${m.slice(8)}` : "data/gemara/" + m);
     const index = () => (IDX ? Promise.resolve(IDX) : idxP || (idxP = Promise.all([getJSON("data/gemara/index.json"), getJSON("data/mishnah/index.json").catch(() => null), getJSON("data/tosefta/index.json").catch(() => null)]).then(([d, mi, to]) => {
       const add = (x, k0) => { for (const k in x.m) d.m[k0 + k] = Object.assign(x.m[k], { mi: k }); return x.sedarim.map((s) => Object.assign({}, s, { m: s.m.map((k) => k0 + k) })); };
@@ -51,7 +51,7 @@
       if (!files.has(u)) {
         // (its long dashes short ones — the owner, 30 Dec 2026: "dashes are way to long shorten")
         files.set(u, getJSON(u).then((x) => { if (!/\/en\//.test(u)) for (const y of Object.values(x)) if (y && y.g) y.g = y.g.map((h) => (h ? h.replace(/\s*—\s*/g, " – ") : h)); return x; }).catch((e) => { files.delete(u); throw e; }));
-        for (const k of files.keys()) { if (files.size <= 8) break; if (k !== u) files.delete(k); }
+        for (const k of files.keys()) { if (files.size <= 12) break; if (k !== u) files.delete(k); }
       }
       return (await files.get(u))[d];
     }
@@ -62,7 +62,28 @@
     /* (the owner, 29 Dec 2026: "the bold should be in the literal and all of it bold and unbold should be in the explanation ;
        everything should be the same font/ colour as if the user typed it himself": its words in italics — transliterated
        ones, which came out lighter and in another font — are as the words around them) */
-    const enData = (m, d) => (TO(m) ? Promise.resolve([]) : amudData(m + "/en", d, m)).then((l) => (l || []).map((x) => (x ? x.replace(/<\/?(?:i|em)>/g, "") : x)));
+    const enData = (m, d) => (TO(m) && !M(m).tr ? Promise.resolve([]) : amudData(m + "/en", d, m)).then((l) => (l || []).map((x) => (x ? x.replace(/<\/?(?:i|em)>/g, "") : x)));
+    /* the English of a Rashi and a Tosfos, where there is one (tools/build_cen.py; the owner, 30 Dec 2026: "If you can find a Rashi and
+       Tosfos translation on safaria") → { t0: [whose, its html], r3: …} of an amud. In it, beside <b> and <i>: <q data-w="a-b"> the Hebrew
+       each bit of it is of, with its letters in the comment; <sup title="…"> a note; <aside><h5>Overview</h5>… what R. Piekarski says before
+       and after the Tosfos itself; <cite> his "Tosfos asks:"; <dfn> the dibbur hamatchil where bold isn't what the words say */
+    const cenData = async (m, d) => { const l = M(m) && M(m).cen; return (l && l.includes(fileNo(m, d)) && (await amudData(m + "/cen", d, m))) || {}; };
+    const WHO = { p: "R. Ephraim Piekarski", b: "Jan Buckler", s: "Sefaria volunteers" };
+    // only its words: for a copy, a sheet, writing your own
+    const bareEn = (h) => (!h || !/<(?:aside|q|sup|cite)\b/.test(h) ? h || "" : h.replace(/<aside>[\s\S]*?<\/aside>/g, "<br>").replace(/<q\b[^>]*>[\s\S]*?<\/q>/g, " ").replace(/<sup\b[^>]*>[\s\S]*?<\/sup>/g, "").replace(/<\/?cite>/g, "").replace(/\s*<br>(?:\s|<br>)*/g, "<br>").replace(/^(?:<br>|\s)+|(?:<br>|\s)+$/g, "").replace(/ {2,}/g, " "));
+    const dfnB = (h) => String(h || "").replace(/<(\/?)dfn>/g, "<$1b>"), noB = (h) => !/<(?:b|strong)\b/i.test(h || "");
+    // (to be written over: where nothing in it is bold, all of it is what the words say)
+    const edEn = (h) => (h && noB(h) ? `<b>${h.replace(/<\/?dfn>/g, "")}</b>` : h || "");
+    // the bits of it, each with the letters of the comment it is of → [{ a, b, he, en }]
+    const bitsOf = (h) => { const out = []; for (const x of h.replace(/<aside>[\s\S]*?<\/aside>|<cite>[\s\S]*?<\/cite>/g, "").split(/(?=<q\b)/)) { const q = /^<q(?: data-w="(\d+)-(\d+)")?>([\s\S]*?)<\/q>([\s\S]*)$/.exec(x); if (q && q[1]) out.push({ a: +q[1], b: +q[2], he: q[3], en: bareEn(q[4]) }); else if (q && out.length) out[out.length - 1].en += " " + bareEn(q[4]); } return out; };
+    // the English of just the letters a–b of a comment
+    async function cenPart(m, d, l, a, b) {
+      const c = (await cenData(m, d).catch(() => ({})))[l], x = ((await amudData(m, d))[l[0]] || [])[+l.slice(1)]; if (!c || !x) return "";
+      const he = commHTML(x).replace(/<[^>]*>/g, ""), n = (he.match(/[א-ת]/g) || []).length, all = bareEn(c[1]); if (b - a >= n * .85) return all;
+      const on = bitsOf(c[1]).filter((u) => Math.min(u.b, b) - Math.max(u.a, a) > Math.min(u.b - u.a, b - a) * .3); if (on.length) return on.map((u) => u.en).join(" ");
+      if (c[0] === "b") return all;                                       // (his goes far round what the words say: no telling which of it is of these)
+      try { return (await A.enOfPart(he, all, a, b)) || ""; } catch { return ""; }
+    }
     /* the pesukim the Gemara quotes on an amud, by its letters (tools/build_gempq.py) → [{ a, b, s, c, v, v2 }] — a masechet's
        are loaded once; not there, the daf is as it is without them */
     const PQ = new Map();
@@ -456,9 +477,9 @@
     // Sefaria's stages and translation, always there (the owner, 29 Dec 2026: "Remove toggle for sefaria translation it should always be on")
     async function sefFill() {
       const c = cur; if (!c) return;
-      let sf = null; try { [sf] = await Promise.all([enData(c.m, c.d), runOver(c).catch(() => {})]); } catch { return; }
+      let sf = null, cen = {}; try { [sf, cen] = await Promise.all([enData(c.m, c.d), cenData(c.m, c.d).catch(() => ({})), runOver(c).catch(() => {})]); } catch { return; }
       const o = {}; for (const st of c.stages) if (st.sf && !st.en) o[st.id] = await enStage(st).catch(() => "");
-      if (cur === c) { c.sf = sf; c.sfen = o; }
+      if (cur === c) { c.sf = sf; c.cen = cen; c.sfen = o; }
     }
     // Sefaria's words for the letters a–b of an amud: of each piece most of which is in them, or which they lie in
     const sefIn = (S, sf, a, b) => S.map(([x, y], i) => { const n = Math.min(y, b) - Math.max(x, a); return n > 0 && sf[i] && (n * 2 >= y - x || n * 2 > b - a) ? sf[i] : ""; }).filter(Boolean).join(" ");
@@ -476,7 +497,7 @@
     // a stage's translation: yours, or Sefaria's
     async function enStage(st) {
       if (st.en || !st.sf) return st.en || ""; const out = [];
-      for (const p of st.so || st.ps) if (p.l === "g") out.push(sefIn(segsOf(await amudData(st.m, p.d)), await enData(st.m, p.d), p.a, p.b));
+      for (const p of st.so || st.ps) if (p.l === "g") out.push(sefIn(segsOf(await amudData(st.m, p.d)), await enData(st.m, p.d), p.a, p.b)); else { const c = (await cenData(st.m, p.d))[p.l]; if (c && !out.includes(c[1])) out.push(c[1]); }
       return out.filter(Boolean).join(" ");
     }
     async function renderDaf(r) {
@@ -488,7 +509,7 @@
       try { await index(); place(); if (!M(r.m) || !has(r.m, num(r.d || "0a"))) { app0.innerHTML = `<div class="gem"><p class="empty">${TO(r.m) ? "There is no such halacha in the Tosefta." : MI(r.m) ? "There is no such mishnah." : "There is no such daf."}</p></div>`; return; } data = await amudData(r.m, r.d); }
       catch { app0.innerHTML = `<div class="gem"><p class="empty">This daf couldn’t be loaded — check the connection and try again.</p></div>`; return; }
       const now = A.current(); if (now.view !== "daf" || now.m !== r.m || now.d !== r.d) return;
-      cur = { m: r.m, d: r.d, data, segs: segsOf(data), sf: null, sfen: {}, keys: [], stages: [], pu: {}, pieces: {}, act: null, tab: (A.keptTab && A.keptTab()) || "" };
+      cur = { m: r.m, d: r.d, data, segs: segsOf(data), sf: null, cen: {}, sfen: {}, keys: [], stages: [], pu: {}, pieces: {}, act: null, tab: (A.keptTab && A.keptTab()) || "" };
       await loadStages(); if (!cur || cur.d !== r.d) return;
       const me = cur, sfp = sefFill(); let late = false;
       const pqp = pqOf(r.m, r.d).then((l) => { me.pq = l; if (cur === me && $(".gem .daf")) paintPq(); }).catch(() => {});
@@ -510,7 +531,7 @@
       });
       if (drafted()) setTimeout(() => { if (cur && cur.d === r.d) redraft(); }, 120);
       // the next amud ready
-      const n = num(r.d) + 1; if (has(r.m, n)) { amudData(r.m, amud(n)).catch(() => {}); enData(r.m, amud(n)).catch(() => {}); }
+      const n = num(r.d) + 1; if (has(r.m, n)) { amudData(r.m, amud(n)).catch(() => {}); enData(r.m, amud(n)).catch(() => {}); cenData(r.m, amud(n)).catch(() => {}); }
     }
     const AA = `<svg viewBox="0 0 26 20" width="25" height="19" aria-hidden="true"><path d="M2 17L7.6 3h1L14.2 17M4 12.4h8.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M23.6 9.6V17M23.6 13.3a3.2 3.7 0 1 1-6.4 0 3.2 3.7 0 0 1 6.4 0z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`;
     // the divrei Torah that bring something of this amud (as beside a pasuk): a scroll — tap for them
@@ -1109,34 +1130,36 @@
     }
     /* a piece's translation: yours, or Sefaria's; as it's shown, without the explanation when that's turned off (the owner,
        29 Dec 2026: "add toggle to turn off explanation") — only the literal words, in bold */
-    const rawEn = (p) => { if (p.st) return p.st.en || (p.st.sf && cur.sfen[p.st.id]) || ""; if (p.sf === undefined || !cur.sf) return ""; const { pv, nx } = runOf(p); return [pv && pv.en, cur.sf[p.sf], nx && nx.en].filter(Boolean).join(" "); };
-    function literal(h) {
-      if (opt("expl") || !h) return h || ""; const box = document.createElement("div"); box.innerHTML = h; let out = "";
+    const cenOf = (l) => (l && l !== "g" && cur && cur.cen && cur.cen[l]) || null;
+    const isSef = (p) => (p.st ? !p.st.en && !!p.st.sf : p.l === "g" ? p.sf !== undefined : !!cenOf(p.l));
+    const allEn = (p) => { if (p.st) return p.st.en || (p.st.sf && cur.sfen[p.st.id]) || ""; if (p.l !== "g") return (cenOf(p.l) || [])[1] || ""; if (p.sf === undefined || !cur.sf) return ""; const { pv, nx } = runOf(p); return [pv && pv.en, cur.sf[p.sf], nx && nx.en].filter(Boolean).join(" "); };
+    const rawEn = (p) => bareEn(allEn(p));
+    function literal(h, sef) {
+      h = bareEn(h); if (opt("expl") || !h || (sef && noB(h))) return h; const box = document.createElement("div"); box.innerHTML = h; let out = "";
       const walk = (n, b) => { for (const x of n.childNodes) { if (x.nodeType === 3) { if (b) out += esc(x.data); continue; } const t = x.tagName; if (t === "BR") { if (b) out += " "; continue; } const bb = b || /^(B|STRONG)$/.test(t); if (bb && !b && out && !/\s$/.test(out)) out += " "; if (t === "I" && b) { out += "<i>"; walk(x, b); out += "</i>"; } else walk(x, bb); } };
       walk(box, false); out = out.replace(/\s+/g, " ").trim(); return out ? `<b>${out}</b>` : "";
     }
-    const enOf = (p) => literal(rawEn(p));
+    const enOf = (p) => literal(rawEn(p), isSef(p));
     /* (all of it is on the page, what explains in spans of its own, and a class says whether they show: so going from one to the
        other is at once — the owner, 30 Dec 2026: "prevent lag when switching between them") */
     function laid(h) {
       const box = document.createElement("div"); box.innerHTML = h || ""; const gap = () => { const s = document.createElement("span"); s.className = "ls"; s.textContent = " "; return s; };
-      const go = (n) => { for (const x of [...n.childNodes]) { if (x.nodeType === 3) { if (!x.data) continue; const s = document.createElement("span"); s.className = "x"; x.replaceWith(s, gap()); s.append(x); } else if (x.tagName === "BR") x.after(gap()); else if (!/^(?:B|STRONG)$/.test(x.tagName)) go(x); } };
+      const go = (n) => { for (const x of [...n.childNodes]) { if (x.nodeType === 3) { if (!x.data) continue; const s = document.createElement("span"); s.className = "x"; x.replaceWith(s, gap()); s.append(x); } else if (x.tagName === "BR") x.after(gap()); else if (/^(?:Q|DETAILS)$/.test(x.tagName)) x.after(gap()); else if (!/^(?:B|STRONG|SUP)$/.test(x.tagName)) go(x); } };
       go(box); return { html: box.innerHTML, b: !!box.querySelector("b, strong") };
     }
-    let lxT = 0;
+    let lxT = 0, tall = false;                                          // (tall: a long Tosfos read in a box most of the page high, until it's made small again)
     function setLit(lit) {
       settings.gem = Object.assign({}, G(), { expl: !lit }); const bar = $("#gemStrip"), en = bar && $(".gs-en", bar);
       if (bar) $$(".gs-lx button", bar).forEach((b) => { const on = (b.dataset.do === "lit") === lit; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); });
-      if (en) { en.classList.toggle("lit", lit); en.scrollTop = 0; requestAnimationFrame(() => { if (en.isConnected) en.classList.toggle("long", en.scrollHeight > 96); }); }
+      if (en) { en.classList.toggle("lit", lit && !en.classList.contains("all")); en.scrollTop = 0; requestAnimationFrame(() => { if (en.isConnected) en.classList.toggle("long", en.scrollHeight > 96); }); }
       clearTimeout(lxT); lxT = setTimeout(saveSettings, 700);                      // (kept, and sent to your other devices, once you've settled on one)
     }
-    const enBy = (m) => (MI(m) ? { ss: "R. Silverstein", ku: "Kulp" }[M(m).tr] || "Sefaria" : "Sefaria");        // (whose English it is: the Mishnah's isn't all Koren's)
+    const enBy = (m) => (TO(m) ? { gu: "E. Gurevich", vo: WHO.s }[M(m).tr] || "" : MI(m) ? { ss: "R. Silverstein", ku: "Kulp" }[M(m).tr] || "Sefaria" : "Sefaria");        // (whose English it is: the Mishnah's isn't all Koren's)
     /* the two of them, a tap away over the translation itself: מילולי, only the words in bold; ביאור, all of it (the owner, 30 Dec
        2026: "Did you ever attempt to create the seperation between the literal and explanation in sefaria's translation" — it
        was there, but only as a switch in the settings) */
-    const lxBtns = (p) => (opt("en") && /[^\s.,;:!?()[\]"'“”‘’–—-]/.test(rawEn(p).replace(/<b>[\s\S]*?<\/b>/g, "").replace(/<[^>]*>|&[a-z#0-9]+;/g, ""))
+    const lxBtns = (p) => (opt("en") && !(isSef(p) && noB(rawEn(p))) && /[^\s.,;:!?()[\]"'“”‘’–—-]/.test(rawEn(p).replace(/<b>[\s\S]*?<\/b>/g, "").replace(/<[^>]*>|&[a-z#0-9]+;/g, ""))
       ? `<span class="gs-lx" role="group" aria-label="How much of the translation">${[["lit", "מילולי", "Only the literal words", !opt("expl")], ["exp", "ביאור", "With the explanation", opt("expl")]].map(([k, he, en, on]) => `<button type="button" class="he${on ? " on" : ""}" data-do="${k}" aria-pressed="${!!on}" title="${en}">${he}</button>`).join("")}</span>` : "");
-    const isSef = (p) => (p.st ? !p.st.en && !!p.st.sf : p.sf !== undefined);
     const STAR = (on) => `<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z" fill="${on ? "currentColor" : "none"}" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>`;
     function act(p, bring) {
       if (!cur) return; closeSel();
@@ -1149,18 +1172,19 @@
       rel.forEach((l) => { const x = laneEl(l); if (x) x.classList.add("rel"); });
       let bar = $("#gemStrip"); if (!bar) { bar = document.createElement("div"); bar.id = "gemStrip"; bar.className = "gem-strip"; bar.setAttribute("aria-live", "polite"); document.body.append(bar); bar.addEventListener("click", stripTap); }
       document.body.classList.add("gem-open");
-      const L = opt("en") ? laid(rawEn(p)) : { html: "" }, en = L.html, n = num(cur.d);
+      const sf = isSef(p), L = opt("en") ? laid(allEn(p).replace(/<aside><h5>(.*?)<\/h5>/g, "<details><summary>$1</summary>").replace(/<\/aside>/g, "</details>")) : { html: "" }, en = L.html, n = num(cur.d);
       const over = runOf(p), more = over.pv || over.nx ? [over.pv && ["מתחיל בדף ", over.pv.p.d, "pz"], over.nx && ["ממשיך בדף ", over.nx.p.d, "p0"]].filter(Boolean).map(([t, d, at]) => `<a class="gs-over he" href="${hash(cur.m, d)}-${at}">${t}${dafHe(d)}</a>`).join("") : st && st.ps.length > 1 ? st.ps.filter((x) => x.d !== cur.d).map((x) => `<a class="gs-over he" href="${hash(cur.m, x.d)}-${st.id}">${num(x.d) > n ? "ממשיך ב" : "מתחיל ב"}דף ${dafHe(x.d)}</a>`).join("").replace(/ב(?:דף) (?=[^<]*:)/g, MI(cur.m) ? "ב־" : "$&").replace(/דף פרק/g, "פרק") : "";
       const grp = (k, nm) => { const l = rel.filter((x) => x[0] === k); return l.length ? `<button type="button" class="gs-relb he" data-rel="${l[0]}">${nm}${l.length > 1 ? ` ${l.length}` : ""}</button>` : ""; };
       bar.style.setProperty("--c", t ? t.c : "var(--gold)");
       bar.innerHTML = `<div class="gs-body">
           <div class="gs-top"><button type="button" class="gs-type${t ? "" : " none"}" data-do="edit" title="${t ? "Change it" : "Choose what it is"}">${t ? typeName(t) : `<span class="he">${p.l === "g" ? "שלב" : laneName(p.l)}</span>`}</button>${p.l !== "g" && t ? `<span class="gs-lane he">${laneName(p.l)}</span>` : ""}${more}${divided(p.l) ? `<button type="button" class="gs-relb" data-do="one" title="Take its stages away: one big stage again, with all its translations">↺ <span class="he">שלב אחד</span></button>` : ""}${grp("r", pageNm(cur.m, cur.data)[1])}${grp("t", pageNm(cur.m, cur.data)[2])}${lxBtns(p)}
-            <span class="gs-tools"><button type="button" data-do="fav" class="${st && st.fav ? "on" : ""}" aria-pressed="${!!(st && st.fav)}" aria-label="Favourite" title="Favourite">${STAR(st && st.fav)}</button><button type="button" data-do="copy" aria-label="Copy" title="Copy">${A.icons.copy}</button><button type="button" data-do="edit" aria-label="Edit" title="Edit">✎</button><button type="button" data-do="x" aria-label="Close" title="Close">✕</button></span></div>
-          ${opt("en") ? (en ? `<div class="gs-en${opt("expl") ? "" : " lit"}${L.b ? "" : " nob"}" dir="auto">${en}${isSef(p) ? ` <span class="gs-src">${enBy(cur.m)}</span>` : ""}</div>` : `<button type="button" class="gs-none" data-do="edit">＋ Write a translation</button>`) : ""}
+            <span class="gs-tools"><button type="button" data-do="fav" class="${st && st.fav ? "on" : ""}" aria-pressed="${!!(st && st.fav)}" aria-label="Favourite" title="Favourite">${STAR(st && st.fav)}</button><button type="button" data-do="copy" aria-label="Copy" title="Copy">${A.icons.copy}</button><button type="button" data-do="edit" aria-label="Edit" title="Edit">✎</button><button type="button" class="gs-tall" data-do="tall" aria-label="Larger" title="Larger" aria-pressed="${tall}">⤢</button><button type="button" data-do="x" aria-label="Close" title="Close">✕</button></span></div>
+          ${opt("en") ? (en ? `<div class="gs-en${sf && !L.b ? " all" : `${opt("expl") ? "" : " lit"}${L.b ? "" : " nob"}`}" dir="${sf ? "ltr" : "auto"}">${en}${sf ? ` <span class="gs-src">${p.l === "g" ? enBy(cur.m) : WHO[(cenOf(p.l) || [])[0]] || "Sefaria"}</span>` : ""}</div>` : `<button type="button" class="gs-none" data-do="edit">＋ Write a translation</button>`) : ""}
         </div>`;
       feet();
       // (longer than the box: it scrolls there, under its row of buttons, which stays)
-      const enEl = $(".gs-en", bar); if (enEl) { enEl.classList.toggle("long", enEl.scrollHeight > 96); A.longBox(enEl); }
+      bar.classList.toggle("tall", tall); const enEl = $(".gs-en", bar), size = () => { enEl.classList.toggle("long", enEl.scrollHeight > 96); bar.classList.toggle("can", tall || enEl.scrollHeight > enEl.clientHeight + 30); };
+      if (enEl) { size(); A.longBox(enEl); $$("details", enEl).forEach((x) => x.addEventListener("toggle", () => { size(); enEl.dispatchEvent(new Event("scroll")); })); }
       if (enEl && /\d:\d/.test(enEl.textContent)) { const t = enEl.textContent; A.pasukRefs(t).then((l) => { if (!enEl.isConnected || enEl.textContent !== t || $(".gref", enEl)) return; for (const x of l) wrapText(enEl, x.a, x.b, "gref", pqAttr(x)); }).catch(() => {}); }
       (p.l !== "g" ? refsIn(tx(heOf(p)), cur.m) : Promise.resolve([...new Map((cur.pq || []).filter((x) => x.a >= p.a && x.b <= p.b).map((x) => [`${x.s}:${x.c}:${x.v}`, { k: "p", s: x.s, c: x.c, v: x.v, he: A.refTag(x.s, x.c, x.v) }])).values()].slice(0, 12))).then((l) => {
         if (!l.length || !cur || cur.act !== p || !bar.isConnected || $(".gs-refs", bar)) return;
@@ -1194,16 +1218,18 @@
       const rl = e.target.closest("[data-rel]"); if (rl) { const q = (cur.pieces[rl.dataset.rel] || [])[0]; if (q) act(q, true); return; }
       const pq = e.target.closest("[data-pq]"); if (pq) { openPq(pq); return; }
       const rf = e.target.closest("[data-ref]"); if (rf) { A.openRef($("#gemStrip")._refs[+rf.dataset.ref]); return; }
+      const nt = e.target.closest("sup[title]"); if (nt) { const z = nt.nextSibling; if (z && z.nodeType === 1 && z.classList.contains("gs-fn")) z.remove(); else { const x = document.createElement("span"); x.className = "gs-fn"; x.dir = "auto"; x.textContent = nt.title; nt.after(x); } return; }
       const b = e.target.closest("[data-do]"); if (!b) return;
       const k = b.dataset.do;
       if (k === "x") closeStrip();
+      else if (k === "tall") { tall = !tall; const bar = $("#gemStrip"), en = $(".gs-en", bar); bar.classList.toggle("tall", tall); b.setAttribute("aria-pressed", String(tall)); if (en) en.dispatchEvent(new Event("scroll")); }
       else if (k === "lit" || k === "exp") setLit(k === "lit");
       else if (k === "one") await unstage([{ l: p.l, a: 0, b: 1e9 }]);
       else if (k === "edit") editor(p);
       else if (k === "fav") { const y = ($(".gs-en", $("#gemStrip")) || {}).scrollTop || 0, st = p.st ? Object.assign({}, p.st) : blank(p); if (st.fav) delete st.fav; else st.fav = Date.now(); await write([st]); await loadStages(); paint(); if (cur.act == null) { const q = (cur.pieces[p.l] || []).find((x) => x.a === p.a); if (q) act(q); } const e2 = $("#gemStrip .gs-en"); if (e2 && y) e2.scrollTop = y; toast(st.fav ? "Added to favourites" : "Taken out of favourites"); }
       else if (k === "copy") copyPieces([p], opt("en") ? "stages" : "he");
     }
-    const blank = (p) => Object.assign({ id: newId(), m: cur.m, ty: "", en: "", ps: fuse([{ d: cur.d, l: p.l, a: p.a, b: p.b }, ...runPs(p)]), t: Date.now() }, p.sf !== undefined ? { sf: 1 } : {});
+    const blank = (p) => Object.assign({ id: newId(), m: cur.m, ty: "", en: "", ps: fuse([{ d: cur.d, l: p.l, a: p.a, b: p.b }, ...runPs(p)]), t: Date.now() }, isSef(p) ? { sf: 1 } : {});
     // (⌘C on what's highlighted — Safari has no "copy" where nothing of its own is — and, with nothing chosen on the page, the keys that scroll)
     document.addEventListener("keydown", (e) => {
       if (!cur || !$(".gem .daf") || $(".gem-ed") || e.altKey || !e.target.closest || e.target.closest("input, textarea, [contenteditable=true], select")) return; const s = getSelection();
@@ -1291,15 +1317,15 @@
       if (l === "g") return nameHe(cur.m, cur.d); const x = cur.data[l[0]][+l.slice(1)], dh = htmlToText(x[1] || "").replace(/[.:]$/, "").split(/\s+/).slice(0, 6).join(" "); return `${laneName(l)} ${nameHe(cur.m, cur.d)}${dh ? ` ד״ה ${dh}` : ""}`; };
     const enOut = (en) => en.replace(/<b>/g, "\u0001").replace(/<\/b>/g, "\u0002").replace(/<br\s*\/?>/g, "\u0003").split(/(\u0001[^\u0002]*\u0002)/).map((x) => (x[0] === "\u0001" ? `<b>${x.slice(1, -1)}</b>` : x.trim() ? `<span style="color:#7a7a7a">${x}</span>` : x)).join("").replace(/\u0003/g, "<br>");
     const refSt = (p) => { const { pv, nx } = runOf(p); if (pv || nx) return `${nameHe(cur.m, pv ? pv.p.d : cur.d)}–${dafHe(nx ? nx.p.d : cur.d)}`; const l = p.st && p.st.ps.length > 1 && p.l === "g" ? p.st.ps : null; if (MI(cur.m)) { if (!l || l[0].d === l[l.length - 1].d) return refOf(p.l, p); const x = pgOf(cur.m, l[0].d), y = pgOf(cur.m, l[l.length - 1].d); return `${masHe(cur.m)} ${plainGem(x[0])}:${plainGem(x[1])}–${y[0] !== x[0] ? plainGem(y[0]) + ":" : ""}${plainGem(y[2])}`; } return l && l[0].d !== l[l.length - 1].d ? `${nameHe(p.st.m, l[0].d)}–${dafHe(l[l.length - 1].d)}` : refOf(p.l); };
-    const heP = (t) => `<p dir="rtl" style="text-align:right">${t}</p>`, enP = (t) => `<p dir="ltr" style="text-align:left">${enOut(t)}</p>`;
+    const heP = (t) => `<p dir="rtl" style="text-align:right">${t}</p>`, enP = (t) => `<p dir="ltr" style="text-align:left">${t}</p>`;
     async function copyPieces(ps, how) {
       const seen = new Set(), l = ps.filter((p) => { const k = p.st ? p.st.id : `${p.l}:${p.a}`; if (seen.has(k)) return false; seen.add(k); return true; });
-      const rows = []; for (const p of l) rows.push({ he: p.part ? heOf(p) : await heFull(p), en: enOf(p), l: p.l });
+      const rows = []; for (const p of l) { const en = enOf(p); rows.push({ he: p.part ? heOf(p) : await heFull(p), en, out: isSef(p) && noB(en) ? dfnB(en) : enOut(en), l: p.l }); }
       const ref = MI(cur.m) && l.length > 1 && l.every((p) => p.l === "g") ? refOf("g", { a: Math.min(...l.map((p) => p.a)), b: Math.max(...l.map((p) => p.b)) }) : [...new Set(l.map((p) => (l.length > 1 && p.l !== "g" ? `${laneName(p.l)} ${nameHe(cur.m, cur.d)}` : refSt(p))))].join("; ");
       let html = "", plain = "";
       if (how === "he") { const t = rows.map((r) => r.he).join(" "); html = heP(`${hx(t)} (${esc(ref)})`); plain = `${tx(t)} (${ref})`; }
-      else if (how === "blocks") { const t = rows.map((r) => r.he).join(" "), e = rows.map((r) => r.en).filter(Boolean); html = heP(`${hx(t)} (${esc(ref)})`) + (e.length ? enP(e.join(" ")) : ""); plain = `${tx(t)} (${ref})` + (e.length ? "\n\n" + e.map(htmlToText).join(" ") : ""); }
-      else { html = rows.map((r, i) => heP(hx(r.he) + (i === rows.length - 1 ? ` (${esc(ref)})` : "")) + (r.en ? enP(r.en) : "")).join(""); plain = rows.map((r, i) => tx(r.he) + (i === rows.length - 1 ? ` (${ref})` : "") + (r.en ? "\n" + htmlToText(r.en) : "")).join("\n\n"); }
+      else if (how === "blocks") { const t = rows.map((r) => r.he).join(" "), e = rows.map((r) => r.en).filter(Boolean); html = heP(`${hx(t)} (${esc(ref)})`) + (e.length ? enP(rows.map((r) => r.out).filter(Boolean).join(" ")) : ""); plain = `${tx(t)} (${ref})` + (e.length ? "\n\n" + e.map(htmlToText).join(" ") : ""); }
+      else { html = rows.map((r, i) => heP(hx(r.he) + (i === rows.length - 1 ? ` (${esc(ref)})` : "")) + (r.en ? enP(r.out) : "")).join(""); plain = rows.map((r, i) => tx(r.he) + (i === rows.length - 1 ? ` (${ref})` : "") + (r.en ? "\n" + htmlToText(r.en) : "")).join("\n\n"); }
       await give({ html, plain, t: `${ref} · ${tx(rows[0].he)}` }, how === "he" ? "Copied — the Hebrew only" : how === "blocks" ? "Copied — the Hebrew, then the English" : rows.length > 1 ? "Copied stage by stage" : "Copied");
     }
     const wordsOut = (parts) => { const t = parts.map((p) => heOf(p)).join(" "), ref = parts.length > 1 ? `${laneName(parts[0].l)} ${nameHe(cur.m, cur.d)}` : refOf(parts[0].l, { a: parts[0].a, b: parts[parts.length - 1].b }); return { html: heP(`${hx(t)} (${esc(ref)})`), plain: `${tx(t)} (${ref})`, t: `${ref} · ${tx(t)}` }; };
@@ -1367,7 +1393,7 @@
       for (const q of parts) {
         const on = touched(q); if (!canUn(q)) continue; const { o, sts } = await asOne(on), here = { d: cur.d, l: q.l, a: on[0].a, b: on[on.length - 1].b }; n += on.length; gone.push(...sts);
         const block = Object.assign({ id: newId(), m: cur.m, t: Date.now() }, o, { ty: "", un: 1, ps: fuse([here, ...sts.flatMap((s) => s.ps)]) });
-        if (!o.en && q.l === "g") block.sf = 1;                       // (with nothing of yours in it: Sefaria's translation of all of it)
+        if (!o.en && (q.l === "g" || cenOf(q.l))) block.sf = 1;                       // (with nothing of yours in it: Sefaria's translation of all of it)
         if (!o.en && q.l !== "g" && !o.fav && on.length === cur.pieces[q.l].length) continue;      // (a whole Rashi with nothing written is one stage by itself)
         puts.push(block); if (!open) open = block.id;
       }
@@ -1389,8 +1415,8 @@
        yours */
     async function asOne(ps) {
       const seen = new Set(), out = [], own = ps.some((p) => p.st && p.st.en), sts = [];
-      for (const p of ps) { if (p.st) { if (seen.has(p.st.id)) continue; seen.add(p.st.id); sts.push(p.st); } out.push(p.st ? await enStage(p.st) : p.en !== undefined ? p.en : p.sf !== undefined && cur.sf ? cur.sf[p.sf] : ""); }
-      const o = { ty: (sts.find((x) => x.ty) || {}).ty || "", en: own ? tidy(out.filter(Boolean).join(" ")) : "" }; if (!own && ps.some((p) => p.sf !== undefined || (p.st && p.st.sf))) o.sf = 1; const fav = Math.max(0, ...sts.map((x) => x.fav || 0)); if (fav) o.fav = fav;
+      for (const p of ps) { if (p.st) { if (seen.has(p.st.id)) continue; seen.add(p.st.id); sts.push(p.st); } out.push(p.st ? bareEn(await enStage(p.st)) : p.en !== undefined ? p.en : p.l !== "g" ? edEn(await cenPart(cur.m, cur.d, p.l, p.a, p.b)) : p.sf !== undefined && cur.sf ? cur.sf[p.sf] : ""); }
+      const o = { ty: (sts.find((x) => x.ty) || {}).ty || "", en: own ? tidy(out.filter(Boolean).join(" ")) : "" }; if (!own && ps.some((p) => p.sf !== undefined || isSef(p))) o.sf = 1; const fav = Math.max(0, ...sts.map((x) => x.fav || 0)); if (fav) o.fav = fav;
       return { o, sts };
     }
     /* what's highlighted goes on from the stage before: all of it one stage, with one translation — the same whichever part you
@@ -1528,12 +1554,12 @@
     function editor(p, part, left) {
       closeEditor();
       const st = p && p.st, q = part || { l: p.l, a: p.a, b: p.b };
-      const inside = part ? (cur.pieces[q.l] || []).filter((x) => (x.st || x.sf !== undefined) && x.a >= q.a && x.b <= q.b) : p && !st && p.sf !== undefined ? [p] : [];      // (stages wholly in the words highlighted are joined into this one)
+      const inside = part ? (cur.pieces[q.l] || []).filter((x) => (x.st || isSef(x)) && x.a >= q.a && x.b <= q.b) : p && !st && isSef(p) ? [p] : [];      // (stages wholly in the words highlighted are joined into this one)
       const ins = [...new Map(inside.filter((x) => x.st).map((x) => [x.st.id, x.st])).values()], uniq = inside.filter((x, i) => !x.st || inside.findIndex((y) => y.st && y.st.id === x.st.id) === i);
-      let ty = st ? st.ty : ins.length === 1 ? ins[0].ty : "", en = p && !part ? rawEn(p) : uniq.map(rawEn).filter(Boolean).join(" ");
+      let ty = st ? st.ty : ins.length === 1 ? ins[0].ty : "", edOf = (x) => (isSef(x) ? edEn(rawEn(x)) : rawEn(x)), en = p && !part ? edOf(p) : uniq.map(edOf).filter(Boolean).join(" ");
       // (stages the words take only part of: they stay on the rest of their words, with their translation)
       const cutSt = part ? under(q, new Set(ins.map((x) => x.id))) : [];
-      const start = tidy(en), sefs = (st ? isSef(p) : uniq.length && uniq.every(isSef)) ? start : null, more = !en && q.l === "g" && cur.sf ? sefIn(cur.segs, cur.sf, q.a, q.b) : "", ov = document.createElement("div"); ov.className = "gem-ed"; ov.setAttribute("role", "dialog"); ov.setAttribute("aria-modal", "true"); ov.setAttribute("aria-label", st ? "Edit the stage" : "A new stage");
+      const start = tidy(en), sefs = (st ? isSef(p) : uniq.length && uniq.every(isSef)) ? start : null, more = en ? "" : edEn(bareEn(q.l !== "g" ? (cenOf(q.l) || [])[1] : cur.sf ? sefIn(cur.segs, cur.sf, q.a, q.b) : "")), ov = document.createElement("div"); ov.className = "gem-ed"; ov.setAttribute("role", "dialog"); ov.setAttribute("aria-modal", "true"); ov.setAttribute("aria-label", st ? "Edit the stage" : "A new stage");
       ov.innerHTML = `<div class="ge-card">
         <div class="ge-head"><b>${st || (p && (p.whole || p.sf !== undefined)) ? "Translation" : inside.length > 1 ? "Join into one stage" : "New stage"}</b><span class="he">${esc(refOf(q.l, q))}</span><button type="button" class="ge-x" aria-label="Close">✕</button></div>
         <div class="ge-he he" dir="rtl" lang="he"></div>
@@ -1590,7 +1616,7 @@
         // (Sefaria's words, not changed, stay Sefaria's: only the kind is kept)
         const same = sefs !== null && html === sefs, own = same ? { en: "", sf: 1 } : { en: html };
         if (st) { const s = Object.assign({}, st, { ty: kind }); delete s.sf; await commit([Object.assign(s, own)], [], "Saved", st.id); return; }
-        if (p && p.whole && !html && !kind) return;
+        if (p && p.whole && (!html || same) && !kind) return;
         // (joined with one that runs over a daf: the whole of it)
         const s = Object.assign({ id: newId(), m: cur.m, ty: kind, t: now }, own, { ps: fuse([{ d: cur.d, l: q.l, a: q.a, b: q.b }, ...(cutSt.length ? [] : ins.flatMap((x) => x.ps)), ...uniq.filter((x) => !x.st).flatMap(runPs)]) }), fav = Math.max(0, ...ins.map((x) => x.fav || 0)); if (fav) s.fav = fav;
         const gone = under(q, new Set(ins.map((x) => x.id))), left = cutDown(gone, q); await commit([s, ...left.puts], [...left.dels, ...ins], left.puts.some((x) => x.en || x.sf) ? "Stage made — the translation that was there is on the rest of its stage" : left.puts.length ? "Stage made" : inside.length > 1 ? "Joined into one stage" : p && !part ? "Saved" : "Stage made", s.id, [...ins, ...gone]);
@@ -1600,7 +1626,7 @@
         const c = e.target.closest("[data-ty]"); if (c) { save(c.dataset.ty === ty && st ? "" : c.dataset.ty); return; }
         if (e.target.closest(".ge-save")) { save(ty); return; }
         if (e.target.closest(".ge-link") && before) { clearTimeout(dT); draft(null); closeEditor(); await link(before, q); return; }
-        if (e.target.closest(".ge-more")) { inp.innerHTML = (empty() ? "" : inp.innerHTML + " ") + more; e.target.closest(".ge-more").remove(); inp.classList.remove("is-empty"); if (!opt("expl")) mode = "l"; else mode = "x"; show(); view(); mark(); jot(); inp.focus(); return; }
+        if (e.target.closest(".ge-more")) { const t = (q.l !== "g" && edEn(await cenPart(at.m, at.d, q.l, q.a, q.b))) || more; if (!$(".ge-more", ov)) return; inp.innerHTML = (empty() ? "" : inp.innerHTML + " ") + t; $(".ge-more", ov).remove(); inp.classList.remove("is-empty"); if (!opt("expl")) mode = "l"; else mode = "x"; show(); view(); mark(); jot(); inp.focus(); return; }
         if (e.target.closest(".ge-types")) { typesPanel(() => { $(".ge-ty", ov).innerHTML = typeChips(ty); }); return; }
         const del = e.target.closest(".ge-del"); if (del && confirmInline(del, "Tap again to remove")) { clearTimeout(dT); draft(null); closeEditor(); await commit([], [st], "Stage removed"); return; }
         if (e.target.closest(".ge-unlink")) { closeEditor(); const rest = Object.assign({}, st, { ps: st.ps.filter((x) => x.d !== cur.d) }); await commit([rest], homeOf(rest) !== homeOf(st) ? [st] : [], "Unlinked"); }
@@ -1707,7 +1733,7 @@
       const bare = (t) => t.replace(stripN, "").toLowerCase();
       for (const st of l) {
         try {
-          const p = st.ps[0], data = await amudData(st.m, p.d), he = await heParts(st), en = literal(await enStage(st).catch(() => ""));
+          const p = st.ps[0], data = await amudData(st.m, p.d), he = await heParts(st), en = literal(await enStage(st).catch(() => ""), !st.en);
           const lane = p.l === "g" ? "" : laneNm(p.l, data, st.m), t = typeOf(st.ty), mn = MI(st.m) && (p.l === "g" ? mnOf(st.m, p.d, data, p.a, p.b) : (() => { const v = mnAt(data, data[p.l[0]][+p.l.slice(1)][0]); return [pgOf(st.m, p.d)[0], v, v]; })());
           out.push({ st, he, en, lane, t, ref: mn ? `${masHe(st.m)} ${pgHe(mn)}` : nameHe(st.m, p.d), refEn: mn ? `${TO(st.m) ? "Tosefta" : "Mishnah"} ${M(st.m).en} ${pgEn(mn)}` : nameEn(st.m, p.d), href: `${hash(st.m, p.d)}-${st.id}`,
             txt: bare(`${tx(he)} ${htmlToText(en || "")} ${nameHe(st.m, p.d)} ${nameEn(st.m, p.d)} ${t ? t.he + " " + t.en : ""} ${lane}`) });
@@ -1744,18 +1770,18 @@
     async function words(m, d, ln, w, all) {
       await index(); const data = await amudData(m, d), pu = await puOf(m, d), li = /^([rt])(\d+)$/.exec(ln || "");
       if (li) {
-        const x = data[li[1]][+li[2]]; if (!x) return null; const st = await mine(m, d, ln, 0, 1e9);
-        return { he: show(commHTML(x), true, pu[ln]).replace(/<b class="dh">/, "<b>").replace(/ class="hf"/g, ""), en: st ? literal(await enStage(st)) : "" };
+        const x = data[li[1]][+li[2]]; if (!x) return null; const st = await mine(m, d, ln, 0, 1e9), c = st ? null : (await cenData(m, d).catch(() => ({})))[ln];
+        return { he: show(commHTML(x), true, pu[ln]).replace(/<b class="dh">/, "<b>").replace(/ class="hf"/g, ""), en: st ? literal(await enStage(st)) : c ? dfnB(literal(c[1], true)) : "", u: c ? bitsOf(c[1]) : null, by: c ? c[0] : "" };
       }
-      if (/^[rt]$/.test(ln || "")) return all ? { rows: data[ln].map((x, i) => ({ ln: ln + i, mn: mnAt(data, x[0]), dh: dhShort(x), by: x[3] || "", he: show(commHTML(x), true, pu[ln + i]).replace(/<b class="dh">/, "<b>").replace(/ class="hf"/g, ""), en: "" })) } : { he: "", en: "" };
+      if (/^[rt]$/.test(ln || "")) { const cen = all ? await cenData(m, d).catch(() => ({})) : {}, cn = (k) => (cen[k] ? dfnB(literal(cen[k][1], true)) : ""); return all ? { rows: data[ln].map((x, i) => ({ ln: ln + i, mn: mnAt(data, x[0]), dh: dhShort(x), by: x[3] || "", he: show(commHTML(x), true, pu[ln + i]).replace(/<b class="dh">/, "<b>").replace(/ class="hf"/g, ""), en: cn(ln + i) })) } : { he: "", en: "" }; }
       if (!w && !all) return { he: "", en: "" };
       const el = document.createElement("div"); el.innerHTML = laneOf(data, pu, "g"); const L = letters(el);
       const cut = (a, b) => { const s = atStart(L, a), e = atEnd(L, Math.min(b, L.n)); if (!s || !e) return ""; const r = document.createRange(); r.setStart(s.t, s.o); while (r.startOffset && /["״“(\[]/.test(s.t.data[r.startOffset - 1])) r.setStart(s.t, r.startOffset - 1); r.setEnd(e.t, e.o); return hx(rangeText(r).replace(/\s+/g, " ").trim()); };
-      if (all) { const S = segsOf(data), sf = await enData(m, d).catch(() => null); return { rows: S.map((g, i) => ({ w: [g[0], g[1]], mn: mnAt(data, i), gk: whatIs(data, i), he: cut(g[0], g[1]), en: sf ? literal(sefIn(S, sf, g[0], g[1])) : "" })).filter((x) => x.he) }; }
+      if (all) { const S = segsOf(data), sf = await enData(m, d).catch(() => null); return { rows: S.map((g, i) => ({ w: [g[0], g[1]], mn: mnAt(data, i), gk: whatIs(data, i), he: cut(g[0], g[1]), en: sf ? literal(sefIn(S, sf, g[0], g[1]), true) : "" })).filter((x) => x.he) }; }
       const a = w[0], b = Math.min(w[1], L.n), he = cut(a, b); if (!he) return { he: "", en: "" };
       const st = await mine(m, d, "g", a, b), sf = st ? null : await enData(m, d).catch(() => null);
       const S = segsOf(data), gk = whatIs(data, S.findIndex((g) => g[1] > a));
-      return { he, gk, en: st ? literal(await enStage(st)) : sf ? literal(await enPart(m, d, a, b)) : "" };
+      return { he, gk, en: st ? literal(await enStage(st)) : sf ? literal(await enPart(m, d, a, b), true) : "" };
     }
     // some mishnayot of a perek (or w: some words of the page they are on)
     async function mishnah(m, p, v, v2, w) {
@@ -2165,7 +2191,7 @@
       gather: gatherMode,
       leave() { document.body.classList.remove("gem-gather"); closeStrip(); closeSel(); closeEditor(); closeView(); cur = null; }, cur: () => cur, title: () => (cur ? nameHe(cur.m, cur.d) : ""),
       settingsChanged() { if (cur && $(".gem .daf")) { const at = topWord(); draw(); putWord(at); } },
-      types, _: { enData, inGem, mishYomi, mishSpan, layout, wordsOn, wordAt, setPick, topWord, letters, readSel, pickAB: (l, a, b) => { closeSel(); if (!l) return; const k = l[0], W = wordsOn(k), on = W ? W.words.filter((w) => w.l === l && w.a < b && a < w.b) : []; if (on.length) { setPick(k, on[0].i, on[on.length - 1].i); selBar(); } }, editor, act, tidy, seq, dapimIn, take, link, pieceBefore, literal, enOf, fromText, sections, seek, beside2, atomsOf, laneAt, words, whence, inLane, look, matchDH, wordsOf, enPlace, alike, whatIs, amudData, clearOwn, ownStages, get gather() { return gather; } },
+      types, _: { enData, cenData, cenPart, bitsOf, get now() { return cur; }, inGem, mishYomi, mishSpan, layout, wordsOn, wordAt, setPick, topWord, letters, readSel, pickAB: (l, a, b) => { closeSel(); if (!l) return; const k = l[0], W = wordsOn(k), on = W ? W.words.filter((w) => w.l === l && w.a < b && a < w.b) : []; if (on.length) { setPick(k, on[0].i, on[on.length - 1].i); selBar(); } }, editor, act, tidy, seq, dapimIn, take, link, pieceBefore, literal, enOf, fromText, sections, seek, beside2, atomsOf, laneAt, words, whence, inLane, look, matchDH, wordsOf, enPlace, alike, whatIs, amudData, clearOwn, ownStages, get gather() { return gather; } },
     };
   };
 })();

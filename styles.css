@@ -3637,6 +3637,18 @@ body.gem-gather .toast { top: calc(var(--topbar-h) + 62px) !important; }
 .gs-en.lit.nob::before { content: "Only an explanation here"; font-style: italic; }
 .ge-in.lit .x { display: none; } .ge-in.lit b::after, .ge-in.lit strong::after { content: " "; }
 .ge-in.lit:not(.is-empty):not(:has(b, strong))::before { content: attr(data-ph); color: var(--ink-3); opacity: .8; font-size: .98rem; pointer-events: none; float: left; height: 0; }
+/* the English of a Rashi or a Tosfos: the Hebrew of each bit over it, his introductions folded away, notes a tap away */
+.gs-en.lit :is(q, sup, details, cite, .gs-fn) { display: none; }
+.gs-en q { display: block; direction: rtl; quotes: none; margin: 9px 0 1px; font-family: var(--f-he); font-size: 1.04em; line-height: 1.5; color: var(--ink-2); } .gs-en q:first-child { margin-top: 0; }
+.gs-en q::before, .gs-en q::after { content: none; }
+.gs-en dfn, .gf-en dfn { font-style: normal; font-weight: 600; color: var(--ink); } .gs-en.all { color: var(--ink-2); } .gs-en cite { font-style: normal; font-size: .9em; color: var(--ink-3); }
+.gs-en sup { padding: 0 3px; color: var(--accent); font-family: var(--f-ui); font-size: .68em; line-height: 1; cursor: pointer; }
+.gs-fn { display: block; font-weight: 400; margin: 3px 0 5px; padding: 5px 10px 6px; border-radius: 9px; background: var(--paper-2); color: var(--ink-2); font-size: .9em; line-height: 1.45; }
+.gs-en details { margin: 7px 0 3px; } .gs-en summary { width: fit-content; padding: 2px 11px 3px; border: 1px solid var(--rule); border-radius: 999px; font-family: var(--f-ui); font-size: .76em; color: var(--accent); cursor: pointer; list-style: none; } .gs-en summary::-webkit-details-marker { display: none; } .gs-en details[open] > summary { margin-bottom: 5px; background: var(--paper-2); }
+@media (max-width: 560px) { .gem-strip.can .gs-tools button { width: 27px; } .gem-strip.can .gs-lx button { padding: 2px 8px 3px; } .gem-strip.can .gs-top { gap: 5px; } }
+/* a long one, in a box most of the page high */
+.gs-tools .gs-tall { display: none; } .gem-strip.can .gs-tools .gs-tall { display: grid; } .gem-strip.tall .gs-tall { color: var(--accent); }
+.gem-strip.tall .gs-body { max-height: calc(100dvh - var(--topbar-h, 56px) - 128px - env(safe-area-inset-bottom)); }
 .gs-lx { display: inline-flex; border: 1px solid var(--rule); border-radius: 999px; overflow: hidden; }
 .gs-lx button { border: 0; background: none; padding: 2px 11px 3px; font-size: .95rem; color: var(--ink-3); cursor: pointer; } .gs-lx button + button { border-inline-start: 1px solid var(--rule); } .gs-lx button.on { background: var(--accent); color: #fff; }
 .gs-tools { margin-inline-start: auto; display: inline-flex; }
