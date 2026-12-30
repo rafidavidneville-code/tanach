@@ -196,6 +196,8 @@
 
     /* ───────── the Gemara page: sedarim, masechtot ───────── */
     const YOMI = [["berakhot", 63], ["shabbat", 156], ["eruvin", 104], ["pesachim", 120], ["shekalim", 21], ["yoma", 87], ["sukkah", 55], ["beitzah", 39], ["rosh-hashanah", 34], ["taanit", 30], ["megillah", 31], ["moed-katan", 28], ["chagigah", 26], ["yevamot", 121], ["ketubot", 111], ["nedarim", 90], ["nazir", 65], ["sotah", 48], ["gittin", 89], ["kiddushin", 81], ["bava-kamma", 118], ["bava-metzia", 118], ["bava-batra", 175], ["sanhedrin", 112], ["makkot", 23], ["shevuot", 48], ["avodah-zarah", 75], ["horayot", 13], ["zevachim", 119], ["menachot", 109], ["chullin", 141], ["bekhorot", 60], ["arakhin", 33], ["temurah", 33], ["keritot", 27], ["meilah", 36], ["niddah", 72]];
+    // (Dirshu's Amud Yomi, from 1 Cheshvan 5784 — 16 October 2023 — by its amudim in each masechet: tools/build_yomi.mjs)
+    const AMUD = "berakhot:125|shabbat:312|eruvin:207|pesachim:240|shekalim:42|yoma:173|sukkah:110|beitzah:78|rosh-hashanah:67|taanit:59|megillah:61|moed-katan:55|chagigah:51|yevamot:242|ketubot:222|nedarim:180|nazir:130|sotah:96|gittin:178|kiddushin:162|bava-kamma:236|bava-metzia:235|bava-batra:350|sanhedrin:224|makkot:46|shevuot:96|avodah-zarah:150|horayot:25|zevachim:238|menachot:217|chullin:281|bekhorot:119|arakhin:65|temurah:65|keritot:54|meilah:41|kinnim:6|tamid:17|middot:8|niddah:143".split("|").map((x) => x.split(":")).map(([m, n]) => [m, +n]);
     // the daf of the day (the 14th cycle began on 5 January 2020) → [masechet, daf] or null where the Bavli has no Gemara
     function yomi(ymd) {
       let n = Math.round((Date.parse(ymd + "T12:00:00Z") - Date.parse("2020-01-05T12:00:00Z")) / 864e5) % 2711; if (n < 0) return null;
@@ -212,6 +214,45 @@
     }
     // its name: נגעים יב:ג–ד; over a perek's end, יב:ז–יג:א; over a masechet's, both by name
     const mishSpan = ([[m, p, v], [m2, p2, v2]]) => [["he", plainGem], ["en", String]].map(([l, g]) => `${M(m)[l]} ${g(p)}:${g(v)}${m2 !== m ? ` · ${M(m2)[l]} ${g(p2)}:${g(v2)}` : `–${p2 !== p ? g(p2) + ":" : ""}${g(v2)}`}`);
+    /* a schedule of your own in the Gemara, by dapim or amudim, and in the Mishnah, by mishnayot or perakim (app.js, "learning every day") */
+    const YT = {};
+    function yomiText(k) {
+      if (YT[k]) return YT[k]; const mi = k === "mish"; if (mi && !IDX.mish) return null;
+      const L = mi ? IDX.mish.flatMap((x) => x.m) : IDX.sedarim.flatMap((x) => x.m), sed = mi ? IDX.mish : IDX.sedarim, C = {};
+      // (each masechet's places in a unit, and how many come before it)
+      const cells = { daf: (m) => { const a = num(M(m).from) >> 1, z = num(M(m).to) >> 1; return Array.from({ length: z - a + 1 }, (_, i) => ({ m, n: Math.max((a + i) * 2, num(M(m).from)) })); }, am: (m) => { const a = num(M(m).from), z = num(M(m).to); return Array.from({ length: z - a + 1 }, (_, i) => ({ m, n: a + i })); },
+        mn: (m) => M(m).pg.flatMap(([p, a, b]) => Array.from({ length: b - a + 1 }, (_, i) => ({ m, p, v: a + i }))), pk: (m) => [...new Set(M(m).pg.map((x) => x[0]))].map((p) => ({ m, p, v: 1 })) };
+      const all = (u) => C[u] || (C[u] = (() => { const l = [], at = {}; for (const m of L) { at[m] = l.length; l.push(...cells[u](m)); } l.at0 = at; return l; })());
+      const units = mi ? [{ id: "mn", he: "משניות", n: 2 }, { id: "pk", he: "פרקים", n: 1 }] : [{ id: "daf", he: "דפים", n: 1 }, { id: "am", he: "עמודים", n: 1 }], U = (u) => (cells[u] && units.some((x) => x.id === u) ? u : units[0].id);
+      const index = (u, p) => { const l = all(U(u)), a = p && l.at0[p.m]; if (a == null) return 0; let i = a; for (let j = a; j < l.length && l[j].m === p.m; j++) { const x = l[j]; if (mi ? x.p < p.p || (x.p === p.p && x.v <= (p.v || 1)) : x.n <= p.n || (U(u) === "daf" && x.n >> 1 === p.n >> 1)) i = j; else break; } return i; };
+      const one = (u, x) => (mi ? (u === "pk" ? [plainGem(x.p), String(x.p)] : [`${plainGem(x.p)}:${plainGem(x.v)}`, `${x.p}:${x.v}`]) : u === "daf" ? [plainGem((x.n >> 1) + 1), String((x.n >> 1) + 1)] : [dafHe(amud(x.n), x.m), amud(x.n)]);
+      const link = (u, x) => (mi ? mishHash([x.m, x.p, x.v]) : hash(x.m, amud(x.n)));
+      const label = (u, i, j) => {
+        u = U(u); const l = all(u), a = l[i], b = l[j], pre = mi && u === "pk" ? ["פרק ", ""] : ["", ""], [h, e] = one(u, a), [h2, e2] = one(u, b), same = a.m === b.m; if (mi && u === "mn" && same) { const [x, y] = mishSpan([[a.m, a.p, a.v], [b.m, b.p, b.v]]); return { he: i === j ? `${M(a.m).he} ${h}` : x, en: i === j ? `${M(a.m).en} ${e}` : y, h: link(u, a), at: a }; }
+        return { he: `${M(a.m).he} ${pre[0]}${h}${i === j ? "" : same ? `–${h2}` : ` – ${M(b.m).he} ${pre[0]}${h2}`}`, en: `${M(a.m).en} ${e}${i === j ? "" : same ? `–${e2}` : ` – ${M(b.m).en} ${e2}`}`, h: link(u, a), at: a };
+      };
+      const lastOf = (u, ms) => { const l = all(u), m = ms[ms.length - 1], a = l.at0[m]; let i = a; while (i + 1 < l.length && l[i + 1].m === m) i++; return i; };
+      const T = {
+        name: mi ? ["Mishnah Yomi", "משנה יומית"] : ["Daf Yomi", "דף היומי"], page: mi ? "Mishnah’s home page" : "Gemara’s home page",
+        kinds: mi ? [{ id: "std", en: "Mishnah Yomi", he: "משנה יומית", sub: "Two mishnayot a day, all of Shas" }] : [{ id: "std", en: "Daf Yomi", he: "דף היומי", sub: "A daf a day, with everybody" }, { id: "amud", en: "Amud Yomi", he: "עמוד היומי", sub: "An amud a day: Dirshu’s cycle" }],
+        units, total: (u) => all(U(u)).length, index, place: (u, i) => { const l = all(U(u)); return Object.assign({}, l[Math.max(0, Math.min(l.length - 1, i))]); }, label,
+        ends: (u, i) => { u = U(u); const m = all(u)[i].m, sd = sed.find((x) => x.m.includes(m)); return [[M(m).he, lastOf(u, [m])], [`סדר ${sd.he}`, lastOf(u, sd.m)], [mi ? "ששה סדרי משנה" : "הש״ס", all(u).length - 1]].map(([he, n]) => ({ he, i: n })).filter((x, k, l) => !k || x.i !== l[k - 1].i); },
+        sels: (u, p) => {
+          u = U(u); const o = [{ l: "Masechet", v: p.m, g: sed.map((x) => [x.he, x.m.map((m) => [m, M(m).he])]) }], l = all(u).filter((x) => x.m === p.m);
+          if (!mi) o.push({ l: u === "daf" ? "Daf" : "Amud", v: p.n, g: [["", l.map((x) => [x.n, one(u, x)[0]])]] });
+          else { o.push({ l: "Perek", v: p.p, g: [["", [...new Set(l.map((x) => x.p))].map((x) => [x, plainGem(x)])]] }); if (u === "mn") o.push({ l: "Mishnah", v: p.v, g: [["", l.filter((x) => x.p === p.p).map((x) => [x.v, plainGem(x.v)])]] }); }
+          return o;
+        },
+        pick: (u, p, k, v) => (!k ? Object.assign({}, all(U(u))[all(U(u)).at0[v]]) : mi ? (k === 1 ? { m: p.m, p: +v, v: 1 } : { m: p.m, p: p.p, v: +v }) : { m: p.m, n: +v }),
+        std: (id, ymd) => {
+          if (mi) { const x = mishYomi(ymd); if (!x) return null; const [he, en] = mishSpan(x), [m, p, v] = x[0]; return { he, en, h: mishHash(x[0]), at: { m, p, v } }; }
+          if (id === "amud") { let n = Math.round((Date.parse(ymd + "T12:00:00Z") - Date.parse("2023-10-16T12:00:00Z")) / 864e5) % 5406; if (n < 0) return null; for (const [m, len] of AMUD) { if (n >= len) { n -= len; continue; } if (!M(m) || !M(m).from || m === "shekalim") return null; const x = Math.min(num(M(m).from) + n, num(M(m).to)); return { he: nameHe(m, amud(x)), en: nameEn(m, amud(x)), h: hash(m, amud(x)), at: { m, n: x } }; } return null; }
+          const y = yomi(ymd); if (!y || !M(y[0])) return null; const d = y[0] === "tamid" && y[1] === 25 ? "25b" : y[1] + "a"; return { he: nameHe(y[0], d), en: nameEn(y[0], d), h: hash(y[0], d), at: { m: y[0], n: num(d) } };
+        },
+      };
+      T.kinds.push({ id: "own", en: "My own", he: "לוח שלי", sub: mi ? "As many mishnayot or perakim a day as you like, from wherever you like" : "As many dapim or amudim a day as you like, from wherever you like" });
+      return (YT[k] = T);
+    }
     const lastDaf = (mi) => { const l = store.get(mi ? "mishlast" : "gemlast", null); return l && IDX.m[l.m] && has(l.m, num(l.d)) ? l : null; };
     const bookmarks = () => store.get("gembm", []).filter((x) => x && IDX.m[x.m]);
     /* all of Shas on one screen (the owner, 29 Dec 2026: "To much space with Gemara Home Screen"): where you were and the daf
@@ -228,15 +269,15 @@
       const seder = (s) => `<section class="gh-sed"><h2><span class="he">${esc(s.he)}</span><small>${esc(s.en)}</small></h2>${s.m.map((m) => `<button type="button" class="gh-m${MI(m) && !miOn() ? " mi" : ""}" data-m="${m}"><span class="he">${esc(M(m).he)}${MI(m) && !miOn() ? ` <i>משנה</i>` : ""}</span><span class="en">${esc(M(m).en)}</span></button>`).join("")}</section>`;
       app().innerHTML = `<div class="home gem-home"></div>`; const root = $(".gem-home");
       const draw = () => {
-        const mi = !!IDX.mish && miOn(), last = lastDaf(mi), y = mi ? null : yomi(A.today()), my = mi ? mishYomi(A.today()) : null, yd = y && (y[0] === "tamid" && y[1] === 25 ? "25b" : y[1] + "a");
+        const mi = !!IDX.mish && miOn(), last = lastDaf(mi), yk = mi ? "mish" : "daf", yo = A.yomi.card(yk, yomiText(yk));
         const he = (m, d) => (mi ? `${M(m).he} ${dafHe(d, m)}` : nameHe(m, d)), en = (m, d) => (mi ? nameEn(m, d).replace(/^Mishnah /, "") : nameEn(m, d)), bm = bookmarks().filter((x) => MI(x.m) === mi).sort((a, b) => (b.t || 0) - (a.t || 0));
         document.title = `${mi ? "Mishnah" : "Gemara"} — דברי תורה`; root.classList.toggle("mish", mi);
         root.innerHTML = `${IDX.mish ? `<div class="gh-mode"><span class="gh-tabs" role="group" aria-label="Gemara or Mishnah">${[[0, "גמרא", "Gemara"], [1, "משנה", "Mishnah"]].map(([k, h, e]) => `<button type="button" data-mi="${k}" class="${mi === !!k ? "on" : ""}" aria-pressed="${mi === !!k}"><span class="he">${h}</span><span class="en">${e}</span></button>`).join("")}</span></div>` : ""}
-        ${last || y || my ? `<div class="gh-top">${last ? card("Continue", he(last.m, last.d), en(last.m, last.d), last.h || hash(last.m, last.d)) : ""}${y ? card("Daf Yomi", nameHe(y[0], yd), nameEn(y[0], yd), hash(y[0], yd)) : ""}${my ? card("Mishnah Yomi", ...mishSpan(my), mishHash(my[0])) : ""}</div>` : ""}
+        ${last || yo ? `<div class="gh-top">${last ? card("Continue", he(last.m, last.d), en(last.m, last.d), last.h || hash(last.m, last.d)) : ""}${yo}</div>` : ""}
         ${bm.length ? `<div class="gh-bms" aria-label="Bookmarks">${A.icons.bookmark}${bm.map((x) => `<span class="gem-bm"><a href="${hash(x.m, x.d)}" title="${esc(nameEn(x.m, x.d))}"><span class="he">${esc(he(x.m, x.d))}</span></a><button type="button" data-unbm="${x.m}|${x.d}" aria-label="Remove the bookmark">✕</button></span>`).join("")}</div>` : ""}
         <div class="gh-shas${IDX.mish ? " all" : ""}">${(IDX.mish ? [[0], [1], [2, 3], [4], [5]] : [[0, 1], [2], [3], [4, 5]]).map((l) => `<div class="gh-col">${l.map((i) => sedAll()[i]).filter(Boolean).map(seder).join("")}</div>`).join("")}</div>`;
       };
-      draw();
+      draw(); for (const k of IDX.mish ? ["daf", "mish"] : ["daf"]) A.yomi.wire(root, k, yomiText(k), draw);
       root.addEventListener("click", (e) => {
         const m = e.target.closest("[data-m]"); if (m) { openPick(m.dataset.m, true); return; }
         const q = e.target.closest("[data-mi]"); if (q) { const on = q.dataset.mi === "1"; if (on === miOn()) return; setDev("mi", on); if (/^#(?:gemara|mishnah)$/.test(location.hash)) history.replaceState(history.state, "", on ? "#mishnah" : "#gemara"); draw(); $(`[data-mi="${on ? 1 : 0}"]`, root).focus({ preventScroll: true }); return; }
@@ -266,8 +307,8 @@
       const showAll = () => {
         ov._m = null; $(".gp-mi", ov).innerHTML = ov._home ? "" : miSeg(); $("[data-back]", ov).hidden = true; $("[data-tan]", ov).hidden = !PANE; title.innerHTML = IDX.mish && !ov._home ? "" : `<span class="he">${miOn() ? "משנה" : "גמרא"}</span>`;
         // (the daf of the day and your bookmarks; then all of Shas, a line or two for each seder)
-        const mi = !!IDX.mish && miOn(), my = mi ? mishYomi(A.today()) : null, y = mi ? null : yomi(A.today()), q = (m, d, s) => `<a class="pk-q" href="${hash(m, d)}" title="${esc(nameEn(m, d))}">${s ? `<small>${s}</small>` : A.icons.bookmark}${esc(nameHe(m, d))}</a>`;
-        const bm = bookmarks().filter((x) => MI(x.m) === mi).sort((a, b) => (b.t || 0) - (a.t || 0)).slice(0, 6), quick = (my ? `<a class="pk-q" href="${mishHash(my[0])}" title="Mishnah Yomi — ${esc(mishSpan(my)[1])}"><small>משנה יומית</small>${esc(mishSpan(my)[0])}</a>` : "") + (y ? q(y[0], y[0] === "tamid" && y[1] === 25 ? "25b" : y[1] + "a", "דף היומי") : "") + bm.map((x) => q(x.m, x.d)).join("");
+        const mi = !!IDX.mish && miOn(), yk = mi ? "mish" : "daf", y = (settings.yomi || {})[yk] && settings.yomi[yk].off ? null : A.yomi.now(yk, yomiText(yk)), q = (m, d, s) => `<a class="pk-q" href="${hash(m, d)}" title="${esc(nameEn(m, d))}">${s ? `<small>${s}</small>` : A.icons.bookmark}${esc(nameHe(m, d))}</a>`;
+        const bm = bookmarks().filter((x) => MI(x.m) === mi).sort((a, b) => (b.t || 0) - (a.t || 0)).slice(0, 6), quick = (y && !y.later ? `<a class="pk-q" href="${y.h}" title="${esc(y.en)}"><small>${mi ? "משנה יומית" : "דף היומי"}</small>${esc(y.he)}</a>` : "") + bm.map((x) => q(x.m, x.d)).join("");
         body.innerHTML = `${quick ? `<div class="pk-quick he">${quick}</div>` : ""}<div class="gp-all he" dir="rtl">${sedAll().map((s) => `<div class="gp-row"><b>${esc(s.he)}</b><div>${s.m.map((x) => `<button type="button" class="gp-m${cur && cur.m === x ? " current" : ""}${MI(x) && !miOn() ? " mi" : ""}" data-m="${x}" title="${esc(M(x).en)}${MI(x) && !miOn() ? " — Mishnah" : ""}">${esc(M(x).he)}</button>`).join("")}</div></div>`).join("")}</div>`;
         body.scrollTop = 0;
       };
@@ -2066,7 +2107,7 @@
     }
 
     return {
-      renderHome, renderDaf, openPick, words,
+      renderHome, renderDaf, openPick, words, yomiText,
       // how an amud opens, for the home page
       opening: async (m, d) => { await index(); if (!M(m) || !has(m, num(d))) return null; const x = await amudData(m, d); return { he: nameHe(m, d), en: nameEn(m, d), t: x.g.slice(0, 6).join(" ").replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim().slice(0, 220) }; }, alike, fromText, sections, index, sync, settingsHTML, settingsWire, favourites, favCard, unfav, allStages, bookmarks, lastDaf, nameHe, nameEn, hash, hashOf: (m, d) => (IDX && M(m) && d && has(m, num(d)) ? hash(m, d) : ""), pageAt, dafHe, has: (m, d) => !!IDX && has(m, num(d)), yomi,
       gather: gatherMode,
