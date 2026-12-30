@@ -994,10 +994,10 @@ body.pages-mode .back-pill { display: none; }
 .pg-tools .pg-bm.on svg path, .pg-tools .pg-fav.on svg path { fill: currentColor; }
 .pg-head .he a { color: inherit; text-decoration: none; border-bottom: 1px dotted currentColor; }
 /* haftarah pages */
-.pg-haft-head { border-bottom: 1px solid var(--rule); padding-bottom: 4px; margin-bottom: 4px; }
-.pg-haft-head .haft-title { direction: rtl; }
-.pg-haft-head .haft-src { justify-content: flex-start; direction: rtl; }
-.pg-haft-head .haft-opts { margin: 4px 0; }
+.pg-haft-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 16px; direction: rtl; border-bottom: 1px solid var(--rule); padding-bottom: 4px; margin-bottom: 4px; }
+.pg-haft-head .haft-title { direction: rtl; margin: 0; }
+.pg-haft-head .haft-src { display: inline-flex; justify-content: flex-start; direction: rtl; margin: 0; }
+.pg-haft-head .haft-opts { margin: 0; }
 /* top bar in Pages: the parsha in its own label */
 .top-parsha {
   flex-shrink: 0; font-size: .95rem; color: var(--ink-2); white-space: nowrap;

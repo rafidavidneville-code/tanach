@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "656966f3fd59";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "5afe83895383";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -10287,7 +10287,9 @@ ${d.text.slice(0, 16000)}`;
     wirePager();
     pagerShow(PG.idx, 0);
     // back here (the back button), or the site reloaded when you came back to it: the very page you were on
-    const keep = pendingPgSpot && pendingPgSpot.slug === slug ? pendingPgSpot.spot : takePgPlace(slug);
+    // — never when a pasuk was asked for: a haftarah's pesukim have one address, and the one you'd been on last came up in place of the one
+    // you tapped (the owner, 30 Dec 2026: "Clicking on a possuk sometimes opens the wrong possuk in pages")
+    const keep = pendingPgSpot && pendingPgSpot.slug === slug ? pendingPgSpot.spot : r.asked || r.pgHaftAt ? null : takePgPlace(slug);
     pendingPgSpot = null;
     if (keep && !pendingComment) {
       const ki = PG.items.findIndex((it) => sameItem(it, keep.ident));
@@ -10338,9 +10340,7 @@ ${d.text.slice(0, 16000)}`;
     const chips = opts.length > 1 ? `<div class="haft-opts" role="group">${opts.map((o) =>
       `<button type="button" class="haft-opt ${o.id === choice ? "on" : ""}" data-opt="${o.id}" data-pid="${p.id}"><span class="he">${esc(o.he)}</span></button>`).join("")}</div>` : "";
     return `<div class="pg-haft-head">
-        <div class="haft-title"><span class="he">הפטרת ${esc(p.he)}${opt.id !== "reg" ? ` · ${esc(opt.he)}` : ""}</span></div>
-        ${it.first ? chips : ""}
-        ${haftSrcHTML(opt, true)}
+        <span class="haft-title"><span class="he">הפטרת ${esc(p.he)}${opt.id !== "reg" ? ` · ${esc(opt.he)}` : ""}</span></span>${haftSrcHTML(opt, true)}${it.first ? chips : ""}
       </div>${haftMarkHTML(it.mark, true)}`;
   }
 
@@ -10523,23 +10523,20 @@ ${d.text.slice(0, 16000)}`;
     $("#pgCount").textContent = PG.pages > 1 ? `${PG.page + 1} / ${PG.pages}` : "";
     clearTimeout(PG.saveT); PG.saveT = setTimeout(() => { savePgPlace(); pgRead(); }, 250);
     $$(".pg-btn[data-go='-1']").forEach((x) => (x.disabled = pgNextIdx(-1) < 0 && !nbBook(PG.slug, -1)));
-    const np = pgParshaEnd();
+    const last = pgParshaEnd();
     $$(".pg-btn[data-go='1']").forEach((x) => {
-      x.disabled = pgNextIdx(1) < 0 && !nbBook(PG.slug, 1);
-      x.classList.toggle("np", !!np);
-      const lbl = np ? `<span class="pg-w">לפרשת </span>${esc(np.he)}` : `<span class="pg-w">הפסוק </span>הבא`;
-      if (x.dataset.lbl !== lbl) { x.dataset.lbl = lbl; x.innerHTML = lbl + `<svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true"><path d="M6.5 2L3.5 5l3 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`; x.title = np ? `On to Parashat ${np.en}` : "Next pasuk (↓)"; }
+      x.disabled = last || (pgNextIdx(1) < 0 && !nbBook(PG.slug, 1));
+      const lbl = last ? "סוף הפרשה" : `<span class="pg-w">הפסוק </span>הבא`;
+      if (x.dataset.lbl !== lbl) { x.dataset.lbl = lbl; x.innerHTML = lbl + (last ? "" : `<svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true"><path d="M6.5 2L3.5 5l3 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`); x.title = last ? "The end of the parsha" : "Next pasuk (↓)"; }
     });
   }
-  /* in the Torah, the last page of a parsha (its haftarah's, when it's shown): the parsha that comes next — Pages
-     doesn't run on into it by itself; the bottom button takes you there */
+  /* in the Torah, is this the parsha's last pasuk (its haftarah's, when it's shown)? Pages doesn't go on into the next parsha, by a swipe or by
+     the button, whichever of the pasuk's pages you're on (the owner, 30 Dec 2026: "You shouldn't be able to go to next parsha through pages by
+     just clicking next possuk I've said this before"): another parsha is chosen at the top */
   function pgParshaEnd() {
-    if (!PG || book(PG.slug).section !== "torah" || PG.page < PG.pages - 1) return null;
-    const here = pgParshaOf(PG.items[PG.idx]); if (!here) return null;
-    const i = pgNextIdx(1);
-    if (i >= 0 && pgParshaOf(PG.items[i]) === here) return null;
-    const P = INDEX.parshiot, k = P.findIndex((x) => x.id === here);
-    return P[k + 1] || null;
+    if (!PG || book(PG.slug).section !== "torah") return false;
+    const here = pgParshaOf(PG.items[PG.idx]); if (!here) return false;
+    const i = pgNextIdx(1); return i < 0 || pgParshaOf(PG.items[i]) !== here;
   }
   /* the next (or previous) pasuk's place in the list — introductions are left out (they open from their button) */
   function pgNextIdx(dir, from = PG.idx) {
@@ -10626,9 +10623,9 @@ ${d.text.slice(0, 16000)}`;
     const p = parshiotAt(PG.slug, it.c, it.v)[0]; return p ? p.id : null;
   }
   function pagerStep(dir, swipe) {
-    if (!PG) return;
+    if (!PG) return; if (dir > 0 && pgParshaEnd()) { toast("סוף הפרשה"); return; }
     if (dir > 0 && PG.page < PG.pages - 1) { PG.page++; pagerMove(); return; }
-    if (dir > 0) { const np = pgParshaEnd(); if (np) { pagerMove(); toast(`סוף הפרשה · לפרשת ${np.he} בכפתור למטה`); return; } }
+    if (dir > 0 && pgParshaEnd()) { pagerMove(); toast("סוף הפרשה"); return; }
     if (dir < 0 && PG.page > 0) { PG.page--; pagerMove(); return; }
     // a swipe back stops at the start of the parsha (the buttons still go on back)
     if (swipe && dir < 0 && book(PG.slug).section === "torah") {
@@ -12587,7 +12584,9 @@ ${d.text.slice(0, 16000)}`;
     return before ? ["אלו ואלו ממשיכים כאן", "Both go on here"] : prev === "s" ? ["אשכנזים מתחילים כאן", "Ashkenazim begin here"] : ["ספרדים מתחילים כאן", "Sephardim begin here"];
   }
   const haftJoin = (rs, f) => rs.map(f).join(" + ");
-  // under the haftarah's name: its places, and how the Sephardi one stands to it (`he`: Pages, all in Hebrew)
+  // under the haftarah's name: its places, and how the Sephardi one stands to it. `he`: Pages — all in Hebrew, and on one line with its
+  // name, without the choice between them (the owner, 30 Dec 2026: "Ashkenazi sefardi toggle doesn't need its own line in pages it should
+  // be removed, at the moment its ruining formatting"): that is made in Scroll
   function haftSrcHTML(o, he) {
     const link = (rg) => `<a href="${chapterHash(rg[0], rg[1], rg[2])}" title="Open in ${esc(book(rg[0]).en)}">${he ? "" : `<span>${esc(rangeEn(rg))}</span> · `}<span class="he">${esc(rangeHe(rg))}</span> ↗</a>`;
     const row = (rs) => rs.map(link).join(`<span class="plus">+</span>`), on = settings.sephHaft, rel = on && o.s && o.s.length ? haftRel(o) : null;
@@ -12626,6 +12625,7 @@ ${d.text.slice(0, 16000)}`;
       if (!done.has(rg[0])) { done.add(rg[0]); loadPlace(rg[0]); }
     }
   }
+    if (he) { const s = rel && rel.kind === "diff" && settings.haftCustom === "s", who = (t, c) => `<span class="haft-who${c || ""}"><span class="he">${t}</span></span>`; return `<span class="haft-src">${rel || (on && o.s && !o.s.length) ? who(s ? "לספרדים" : "לאשכנזים", s ? " s" : "") : ""}${row(s ? o.s : o.a || [])}${rel && rel.kind !== "diff" ? who("לספרדים", " s") + row(o.s) : ""}</span>`; }
   function preloadHaftarot() {
     const done = new Set();
     for (const el of $$(".reader .haftarah")) preloadParshaHaftarot(findP(el.dataset.p), done);
@@ -15212,14 +15212,14 @@ ${d.text.slice(0, 16000)}`;
       // an introduction, from its button
       if (pos.intro) {
         const p = pos.parsha && findP(pos.parsha);
-        current = p ? { view: "chapter", slug, c: p.range[1], v: p.range[2], pgIntro: { key: null, parsha: p.id } }
-          : { view: "chapter", slug, c: 1, v: null, pgIntro: { key: "sefer" } };
+        current = p ? { view: "chapter", slug, c: p.range[1], v: p.range[2], pgIntro: { key: null, parsha: p.id }, asked: true }
+          : { view: "chapter", slug, c: 1, v: null, pgIntro: { key: "sefer" }, asked: true };
         suppressOpen = true; return renderReader(current);
       }
       if (pos.haft && pos.pid) {
         const p = findP(pos.pid);
         current = { view: "chapter", slug, c: p.range[3], v: null, pgHaft: pos.pid, pgHaftAt: pos.at || { s: pos.s, c: pos.c, v: pos.v } };
-      } else current = { view: "chapter", slug, c: pos.c, v: pos.v };
+      } else current = { view: "chapter", slug, c: pos.c, v: pos.v, asked: true };
       suppressOpen = true; return renderReader(current);
     } else {
       // Pages → Scroll: back where Pages was opened from — or, if you've gone on to another pasuk, that pasuk at the
