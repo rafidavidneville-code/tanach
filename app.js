@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "3f335f4674fb";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "274e18058ce1";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -430,6 +430,9 @@
       const b = book(m[1]); const c = +m[2]; const v = m[3] ? +m[3] : null;
       if (c >= 1 && c <= b.verses.length) return { view: "chapter", slug: m[1], c, v: v && v <= b.verses[c - 1] ? v : null };
     }
+    // (a comment: #genesis-49-22~rashi-1 — the address a copied link to a meforash has)
+    m = s.match(/^(.+?)-(\d+)-(\d+)~([a-z]+)-(\d+)$/);
+    if (m && INDEX.books[m[1]] && +m[3] > 0 && +m[3] <= (book(m[1]).verses[+m[2] - 1] || 0)) return { view: "chapter", slug: m[1], c: +m[2], v: +m[3], cm: ((INDEX.comm || {})[m[4]] || []).includes(m[1]) ? { cid: m[4], i: +m[5] } : null };
     if (INDEX.books[s]) return { view: "chapter", slug: s, c: 1, v: null };
     return { view: "notfound" };
   }
@@ -453,6 +456,10 @@
     // (the pane is never Home — Home has no top bar, and the pane's bar would vanish with it)
     if (PANE && parseRoute(location.hash).view === "home") { let h = ""; try { h = localStorage.getItem("tanach:splitat") || ""; } catch {} history.replaceState(null, "", location.pathname + location.search + (h && h !== "#" ? h : chapterHash(ORDER[0], 1))); }
     let r = parseRoute(location.hash);
+    if (r.cm !== undefined) {
+      if (r.cm) { pendingComment = { cid: r.cm.cid, s: r.slug, c: r.c, v: r.v, i: r.cm.i }; settings.view = r.cm.cid === "rashi" ? "scroll" : "pages"; saveSettings(); }
+      r = { view: "chapter", slug: r.slug, c: r.c, v: r.v }; history.replaceState(null, "", location.pathname + location.search + chapterHash(r.slug, r.c, r.v));
+    }
     if (r.view === "parsha" && r.p.moed && settings.view === "pages") { settings.view = "scroll"; saveSettings(); }     // (a festival's haftarah is read in Scroll; a pasuk of it, tapped, in Pages)
     if (r.haft && r.hat && !settings.haftarah && !r.p.moed) { r = { view: "chapter", slug: r.hat.s, c: r.hat.c, v: r.hat.v }; history.replaceState(null, "", location.pathname + location.search + chapterHash(r.slug, r.c, r.v)); }   // (haftarot turned off: its pasuk in Nach)
     { const a = $("#app"); if (a) a.oninput = a.onclick = a.onpointerdown = a.onmousedown = null; }   // (a sheet's editor's handlers)
@@ -1371,7 +1378,7 @@
     let lastA = Infinity;
     /* (a whole passage of Gemara found by its words, with nothing saying where it's from: as a quotation, not underlined from end to end,
        with its place after it — after the last of its lines) */
-    const long = new Set(), ends = new Map(); { let root = null, end = null; const put = () => { if (root) ends.set(end, oLoc(oPick(root))[1].replace(/^גמרא /, "")); }; for (const x of (src || []).slice().sort((p, q) => p.a - q.a)) { if (x.k !== "o" || !x.qt) continue; if (x.cont) { if (root && x.sf === root.sf && x.a - end.b < 1500) { long.add(x); end = x; } continue; } put(); root = end = null; if (x.b - x.a > 90) { long.add(x); root = end = x; } } put(); }
+    const long = new Set(), ends = new Map(); { let run = []; const put = () => { if (run.reduce((n, x) => n + x.b - x.a, 0) > 90) { for (const x of run) long.add(x); ends.set(run[run.length - 1], oLoc(oPick(run[0]))[1].replace(/^גמרא /, "")); } run = []; }; for (const x of (src || []).slice().sort((p, q) => p.a - q.a)) { if (x.k !== "o" || !x.qt) continue; if (x.cont) { if (run.length && x.sf === run[0].sf && x.a - run[run.length - 1].b < 1500) run.push(x); continue; } put(); run = [x]; } put(); }
     for (const [x, n] of order) {
       if (x.b > lastA) continue;                                                  // overlaps a later one
       lastA = x.a; let tail = ends.get(x);
@@ -2604,7 +2611,7 @@
           for (const z of ((r && r.zones) || []).concat(gzones)) for (const l of [found, qspans, named]) for (let k = l.length - 1; k >= 0; k--) if (l[k].a < z.b && z.a < l[k].b) { if (l === found && inBr(l[k])) l[k].in = 1; else l.splice(k, 1); }
           for (const g of (r && r.links) || gems) {
             // (a bracket with a pasuk and a daf: each its own)
-            for (const f of found) { if (f.k !== "p" || !f.ref || !(f.a < g.b && g.a < f.b)) continue; if (f.bare || g.lean) { f.gone = true; continue; } const a0 = f.a0 != null ? f.a0 : f.a; if (a0 < g.a) { f.b = g.a; while (f.b > a0 && /[\s,;.:–—-]/.test(text[f.b - 1])) f.b--; } else { f.a = g.b; while (f.a < a0 && /[\s,;.:–—-]/.test(text[f.a])) f.a++; } }
+            for (const f of found) { if (f.k !== "p" || !f.ref || !(f.a < g.b && g.a < f.b) || (g.qt && f.a >= g.a && f.b <= g.b)) continue; if (f.bare || g.lean) { f.gone = true; continue; } const a0 = f.a0 != null ? f.a0 : f.a; if (a0 < g.a) { f.b = g.a; while (f.b > a0 && /[\s,;.:–—-]/.test(text[f.b - 1])) f.b--; } else { f.a = g.b; while (f.a < a0 && /[\s,;.:–—-]/.test(text[f.a])) f.a++; } }
             const to = g.to ? { daf: parseInt(g.to.d, 10), am: g.to.d.slice(-1), w: g.to.w } : null;
             const mi = /^mishnah-(.+)$/.exec(g.m), mn = mi && (g.at || g.mn); if (mi && !mn) continue;
             const x = Object.assign(mi ? { k: "o", sf: "m-" + mi[1], at: `${plainGem(mn[0])}:${plainGem(mn[1])}${mn[2] > mn[1] ? "–" + plainGem(mn[2]) : ""}`, a: g.a, b: g.b, ref: !g.qt } : { k: "o", sf: "b-" + g.m, daf: parseInt(g.d, 10), am: g.am || g.w || /\d/.test(g.ln || "") ? g.d.slice(-1) : undefined, a: g.a, b: g.b, ref: !g.qt }, g.ln && g.ln !== "g" ? { ln: g.ln } : {}, g.w ? { w: g.w } : {}, g.dhe ? { dh: g.dhe } : {}, g.by ? { by: g.by } : {}, g.qt ? { quote: true, qt: 1 } : {}, g.ws ? { ws: g.ws } : {}, g.tr ? { tr: g.tr } : {}, g.wx ? { wx: g.wx } : {}, to ? { to } : {}, g.cont ? { cont: 1 } : {});
@@ -2643,7 +2650,8 @@
       if (x.s) found.push({ k: "c", cid: x.cid || "midrash", s: x.s, c: x.c, v: x.v, i: x.i, a: x.a, b: x.b, ref: true });
     }
     // one link per stretch of text: a link made by hand first; a comment over the pasuk it is on; the longer over the shorter
-    const auto = found.filter((f) => !rejected.has(`${srcKey(f)}|${text0.slice(f.a, f.b)}`));
+    const auto = notOff(found, text0, rejected);
+    if (auto.length < found.length) for (const f of auto) { const z = f.in && gzones.find((z) => z.a <= f.a && f.b <= z.b); if (z && !auto.some((g) => g.k === "o" && ((g.a < z.b && z.a < g.b) || (g.ws || []).some(([a, b]) => a < z.b && z.a < b)))) delete f.in; }
     auto.sort((x, y) => x.a - y.a || (y.b - y.a) - (x.b - x.a));
     for (let k = auto.length - 1; k >= 0; k--) { const f = auto[k]; if (!f.ref && f.k === "p" && auto.some((g) => g !== f && g.k === "o" && g.qt && g.a <= f.a && f.b <= g.b && g.b - g.a > (f.b - f.a) * 1.6)) auto.splice(k, 1); }
     const out = keep.map((x) => Object.assign({}, x));
@@ -2812,6 +2820,71 @@
     }
     return out;
   }
+  /* ── a link taken off, copied, pasted (the owner, 30 Dec 2026: "Unlinking meforshim doesn’t work, clicking on a link should allow you to copy,
+     edit or remove it") ──
+     One taken off was remembered by its words exactly as they stood, with the comma or the quotation mark beside them — which a link takes in only
+     afterwards — so nearly every quotation of a meforash was found again a moment later. Now it's remembered as a place, by the letters alone:
+     "*|its words|what is before|what is after"; nothing is linked there by itself, to that source or to another. (Those from before are
+     "its source|its words", and count wherever those words are linked to it.) */
+  const bareWords = (t) => String(t || "").replace(/[\u0591-\u05bd\u05bf-\u05c7]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const offNote = (text, x) => `*|${bareWords(text.slice(x.a, x.b))}|${bareWords(text.slice(Math.max(0, x.a - 90), x.a)).slice(-28).trim()}|${bareWords(text.slice(x.b, x.b + 90)).slice(0, 28).trim()}`;
+  function offPlaces(text, rejected) {
+    const E = [...rejected].filter((e) => typeof e === "string" && e.includes("|")); if (!E.length) return [];
+    let t = " "; const map = [0], LET = /[\p{L}\p{N}]/u, out = [];
+    for (let i = 0; i < text.length; i++) { const c = text[i]; if (c >= "\u0591" && c <= "\u05c7" && c !== "\u05be") continue; if (LET.test(c)) { t += c; map.push(i); } else if (!t.endsWith(" ")) { t += " "; map.push(i); } }
+    if (!t.endsWith(" ")) { t += " "; map.push(text.length); }
+    for (const e of E) {
+      const p = e.split("|"), one = p[0] === "*", w = one ? p[1] : bareWords(p.slice(1).join("|")); if (!w) continue;
+      const hits = []; for (let i = t.indexOf(` ${w} `); i >= 0; i = t.indexOf(` ${w} `, i + 1)) hits.push(i); if (!hits.length) continue;
+      const z = (i) => ({ a: map[i + 1], b: map[i + w.length] + 1, k: one ? null : p[0] }); if (!one) { out.push(...hits.map(z)); continue; }
+      // (words that stand in it more than once: the ones with the same words round them)
+      const B = p[2] || "", A = p[3] || "", sc = (i) => { const l = t.slice(Math.max(0, i - 40), i).trim(), r = t.slice(i + w.length + 2, i + w.length + 42).trim(); let n = 0, m = 0; while (n < B.length && n < l.length && l[l.length - 1 - n] === B[B.length - 1 - n]) n++; while (m < A.length && m < r.length && r[m] === A[m]) m++; return n + m; };
+      const best = hits.map((i) => [sc(i), i]).sort((x, y) => y[0] - x[0])[0]; if (hits.length === 1 || best[0] > 3 || !(A || B)) out.push(z(best[1]));
+    }
+    return out;
+  }
+  const notOff = (found, text, rejected) => {
+    const Z = offPlaces(text, rejected); if (!Z.length) return found;
+    // (a reference in brackets goes only when it is the one taken off; words quoted, when they're most of them)
+    const LET = /[\p{L}\p{N}]/u; return found.filter((f) => !Z.some((z) => {
+      if (z.k && srcKey(f) !== z.k) return false; let a = f.a, b = f.b; while (a < b && !LET.test(text[a])) a++; while (b > a && !LET.test(text[b - 1])) b--;
+      const ov = Math.min(b, z.b) - Math.max(a, z.a), L = b - a, M = z.b - z.a; return ov > 0 && (f.ref ? ov >= L * .6 && ov >= M * .6 : ov >= Math.min(L, M) * .5); }));
+  };
+  // (a passage of Gemara goes on round the brackets in it, and from line to line: its pieces are one link)
+  const wholeLink = (src, x) => {
+    if (x.k !== "o" || !x.qt) return [x]; let out = null, run = [];
+    for (const y of src.filter((y) => y.k === "o" && y.qt).sort((p, q) => p.a - q.a)) { if (y.cont && run.length && y.sf === run[0].sf && y.a - run[run.length - 1].b < 1500) run.push(y); else run = [y]; if (y === x) out = run; }
+    return out || [x];
+  };
+  // (…and a pasuk's bracket in a passage that is no longer linked is a source of its own again)
+  const withoutLinks = (src, all) => { const Z = all.filter((z) => z.k === "o" && z.qt), a = Math.min(...Z.map((z) => z.a)), b = Math.max(...Z.map((z) => z.b)); return src.filter((y) => !all.includes(y)).map((y) => { if (!y.in || !(y.a >= a && y.b <= b)) return y; const o = Object.assign({}, y); delete o.in; return o; }); };
+  const srcOnly = (x) => x.k === "o" ? oPick(x) : x.k === "d" ? { k: "d", id: x.id } : x.k === "i" ? { k: "i", s: x.s, cid: x.cid, key: x.key, parsha: x.parsha || null, c: x.c || null, t: x.t } : x.k === "c" ? { k: "c", s: x.s, c: x.c, v: x.v, cid: x.cid, i: x.i } : Object.assign({ k: "p", s: x.s, c: x.c, v: x.v }, x.more ? { more: x.more } : {});
+  /* a source's address on the site, and the source an address is of. A link that is copied is its words with this address: pasted over words in a
+     dvar Torah it links them, pasted between them it comes in linked, and in Word or a message it opens the place */
+  const linkHash = (x) => x.k === "d" ? `#dvar-${x.id}` : x.k === "o" ? dafLink(x) || "" : !x.s ? "" : x.k === "c" ? `${chapterHash(x.s, x.c, x.v)}~${x.cid}-${x.i || 0}` : chapterHash(x.s, x.c || 1, x.k === "i" ? null : x.v || null);
+  function srcOfUrl(u) {
+    const m = /^(https?:\/\/[^\s#]+)#(\S+)$/.exec(String(u || "").trim()); if (!m || (m[1] !== location.origin + location.pathname && !/^https:\/\/rafidavidneville-code\.github\.io\/tanach\//.test(m[1]))) return null;
+    const r = parseRoute("#" + m[2]), w = /^w(\d+)x(\d+)$/.exec(r.at || "");
+    if (r.view === "chapter" && r.v) return r.cm ? { k: "c", cid: r.cm.cid, s: r.slug, c: r.c, v: r.v, i: r.cm.i } : { k: "p", s: r.slug, c: r.c, v: r.v };
+    if (r.view === "parsha" && (r.hat || r.v)) return r.hat ? { k: "p", s: r.hat.s, c: r.hat.c, v: r.hat.v } : { k: "p", s: r.p.range[0], c: r.c, v: r.v };
+    if (r.view === "daf") return r.pm ? { k: "o", sf: "m-" + r.m.slice(8), at: `${plainGem(r.pm[0])}:${plainGem(r.pm[1])}` } : Object.assign({ k: "o", sf: "b-" + r.m, daf: parseInt(r.d, 10), am: r.d.slice(-1) }, /^[rt]\d+$/.test(r.at || "") ? { ln: r.at } : w ? { w: [+w[1], +w[2]] } : {});
+    return r.view === "dvar" && divrei.some((d) => d.id === r.id) ? { k: "d", id: r.id } : null;
+  }
+  const linkWords = (t) => String(t || "").replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "").replace(/\s+/g, " ").trim().replace(/[\s,;:.]+$/, "");
+  function copyLink(x, words) {
+    const w = linkWords(words) || srcLabel(x)[1], h = linkHash(x), url = h ? location.origin + location.pathname + h : "";
+    return writeClipboard({ html: `<a${url ? ` href="${esc(url)}"` : ""} data-dtl="${esc(JSON.stringify(srcOnly(x)))}">${esc(w)}</a>`, plain: url ? `${w}${w.length > 60 ? "\n" : " "}${url}` : w }).then((ok) => toast(ok ? "Link copied — paste it over words to link them" : "Couldn't reach the clipboard"));
+  }
+  // what's on the clipboard, when it is one link of the site and nothing else → { x, words }
+  function linkOfClip(cd) {
+    if (!cd) return null; const h = cd.getData("text/html") || "", t = (cd.getData("text/plain") || "").trim(); let x = null, words = "";
+    if (/<a\s/i.test(h)) {
+      const root = new DOMParser().parseFromString(h, "text/html").body, as = root.querySelectorAll("a"), flat = (n) => n.textContent.replace(/\s+/g, " ").trim();
+      if (as.length === 1 && flat(root) === flat(as[0])) { try { x = as[0].dataset.dtl ? JSON.parse(as[0].dataset.dtl) : null; } catch {} if (!x || !/^[pcoid]$/.test(x.k)) x = srcOfUrl(as[0].getAttribute("href")); words = flat(as[0]); if (/^https?:/.test(words)) words = ""; }
+    }
+    if (!x && /^https?:\S+$/.test(t)) x = srcOfUrl(t);
+    if (x && x.k !== "o" && x.k !== "d" && !INDEX.books[x.s]) x = null; return x ? { x, words } : null;
+  }
   const srcKey = (x) => (x.k === "o" ? `o:${x.sf || x.name}:${x.daf || ""}${x.am || ""}:${x.at || ""}${x.ln && x.ln[0] !== "g" ? ":" + x.ln : ""}` : x.k === "d" ? `d:${x.id}` : x.k === "i" ? `i:${x.cid}:${x.s}:${x.key}` : x.k === "c" ? `c:${x.cid}:${x.s}:${x.c}:${x.v}:${x.i}` : `p:${x.s}:${x.c}:${x.v || ""}`);
   function srcLabel(x) {
     if (x.k === "o") return oLoc(x);
@@ -2838,12 +2911,26 @@
       return `<div class="dt-srow"><a href="#" class="dt-open" data-n="${n}">${srcLabelHTML(x)}</a>
         ${x.v ? `<button type="button" class="fc-star ${f ? "on" : ""}" data-favsrc="${n}" aria-pressed="${f}" aria-label="${f ? "Remove from favourites" : "Add to favourites"}" title="${f ? "In your favourites" : "Add to favourites"}">${iconStar}</button>` : ""}</div>`; }).join("");
   }
-  function wireDvarSources(root, d) {
+  /* own: whose links they are — the dvar Torah, or a version of it — so that one can be edited or removed right here, without going into
+     the editor (the owner, 30 Dec 2026: "clicking on a link should allow you to copy, edit or remove it"): { doc, whole (what is saved with
+     it), draw(), edit(x, the link's place on the page) } */
+  function wireDvarSources(root, d, own = null) {
+    const textOf = () => richText(richHolder(d.html || plainToRich(d.text || ""))).text;
+    const toolsFor = (x) => x.a == null ? null : Object.assign([
+      { label: "Copy link", icon: iconLinkP, run: () => copyLink(x, textOf().slice(x.a, x.b)) },
+      own && { label: "Edit", icon: iconPen, run: () => { closeDvarPopup(); own.edit(x, $(`.dt-src[data-n="${d.src.indexOf(x)}"]`, root)); } },
+      own && { label: "Remove", icon: iconUnlink, run: () => {
+        closeDvarPopup(); const D = own.doc, l = wholeLink(D.src || [], x), t = textOf(), was = { src: D.src, rej: D.rej || [] }, y = scrollY;
+        const put = (z) => { Object.assign(D, z); own.whole.u = Date.now(); if (D !== own.whole) D.u = own.whole.u; saveDivrei(); own.draw(); window.scrollTo(0, y); };
+        put({ src: withoutLinks(D.src || [], l), rej: [...new Set([...(D.rej || []), ...l.map((z) => offNote(t, z))])].slice(-300) });
+        toast("Link removed", { label: "Undo", run: () => { $("#toast").classList.remove("show"); put(was); } });
+      } },
+    ].filter(Boolean), { seg: true });
     root.addEventListener("click", (e) => {
       const o = e.target.closest(".dt-src, .dt-open");
       // (the owner, 13 Dec 2026: "clicking on links to pesukim or meforshim should open the pop up for that meforash or
       // pasuk … when clicking divrei Torah links the dvar Torah preview pop up should come up")
-      if (o) { e.preventDefault(); const x = d.src[+o.dataset.n]; if (x && x.k === "d") { dvarPopup([x.id], true); return; } if (x) srcPopup(x, { words: x.k === "c" && x.a != null ? richText(richHolder(d.html || plainToRich(d.text || ""))).text.slice(x.a, x.b) : null }); return; }
+      if (o) { e.preventDefault(); const x = d.src[+o.dataset.n]; if (x && x.k === "d") { dvarPopup([x.id], true, toolsFor(x)); return; } if (x) srcPopup(x, { words: x.k === "c" && x.a != null ? textOf().slice(x.a, x.b) : null, tools: toolsFor(x) }); return; }
       const fb = e.target.closest("[data-favsrc]");
       if (fb) {
         const x = d.src[+fb.dataset.favsrc];
@@ -3334,7 +3421,7 @@
     return got;
   }
   /* (raised when the way sources are found, or a source sheet is made of them, changes: what was made before is made again) */
-  const LINKS_V = 15, SHEET_V = 10;
+  const LINKS_V = 16, SHEET_V = 11;
   /* made again from the dvar Torah: its sources as they are in it now, with what you put on the sheet yourself — headings,
      your notes, your own sources, your wording for a pasuk or a comment — kept where it was */
   async function srcRemake(sh, d0, keepOld = true) {
@@ -3859,13 +3946,14 @@
     function wireCards() {
       $$(".she-nin", list).forEach(wireNote);
       $$(".sh-dt", list).forEach((sec) => {
-        const body = $(".dvar-body", sec), d = divrei.find((x) => x.id === sec.dataset.id); if (!body || !d) return; wireDvarSources(sec, d);
+        const body = $(".dvar-body", sec), d = divrei.find((x) => x.id === sec.dataset.id); if (!body || !d) return;
+        const vx = S.items[+sec.dataset.i], ver = vx && vx.vk ? dvVerOf(d, vx.vk) : null, shc = () => ({ id: d.id, vk: ver ? ver.id : null, sheet: S.id || null, auto: S.auto || null, key: S.key || null, stitle: S.title || "", idx: +sec.dataset.i, back: location.hash, top: Math.round(sec.getBoundingClientRect().top) });
+        wireDvarSources(sec, ver ? dvAsVer(d, ver.id) : d, { doc: ver || d, whole: d, draw: () => drawList(), edit: (x, el) => { const b = el && el.getBoundingClientRect(), y = b && b.top > 60 && b.top < innerHeight - 60 ? b.top : 140; DV_SHEET = shc(); DV_GOTO = { id: d.id, pl: el ? dvPlaceOf(body, el.firstChild || el, 0) : null, y, edit: true, link: { key: srcKey(x), a: x.a } }; goNow(`#dvar-edit-${d.id}`); } });
         body.addEventListener("click", (e) => {
           if (e.defaultPrevented || e.target.closest("a, button, input, select, .dt-src, .dt-open, [data-favsrc], .no-copy, sup")) return;
           const sl = getSelection(); if (sl && !sl.isCollapsed && body.contains(sl.anchorNode)) return;
           let [node, off] = caretAt(e); if (!node || !body.contains(node)) { node = e.target; off = 0; }
-          const x = S.items[+sec.dataset.i];
-          DV_SHEET = { id: d.id, vk: x && x.vk && dvVerOf(d, x.vk) ? x.vk : null, sheet: S.id || null, auto: S.auto || null, key: S.key || null, stitle: S.title || "", idx: +sec.dataset.i, back: location.hash, top: Math.round(sec.getBoundingClientRect().top) };
+          DV_SHEET = shc();
           DV_GOTO = { id: d.id, pl: dvPlaceOf(body, node, off), y: e.clientY, edit: true }; goNow(`#dvar-edit-${d.id}`);
         });
       });
@@ -5637,7 +5725,8 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
             return from.length ? `<h2 class="dvar-sh">Linked from <span class="he">מקושר מ־</span></h2><div class="dvar-srcs">${from.map((y) => `<div class="dt-srow"><a href="#dvar-${y.id}" class="dt-from"><bdi class="sl-t" dir="${lineDir(dvTitle(y))}">${esc(dvTitle(y))}</bdi>${dvRabbisOf(y).length ? `<bdi class="sl-r" dir="${lineDir(dvRabbisOf(y).join(" · "))}">${esc(dvRabbisOf(y).join(" · "))}</bdi>` : ""}</a></div>`).join("")}</div>` : ""; })()}
         </article>
       </div>`;
-    wireDvarSources($(".dvar", app), d); dvBackBar();
+    // (its links, or this version's: edited in the editor, with the pop up for linking up at once, and back here after)
+    wireDvarSources($(".dvar", app), d, { doc: V || d0, whole: d0, draw: () => renderDvarPage(id, vk), edit: (x, el) => { const b = el && el.getBoundingClientRect(), y = b && b.top > 60 && b.top < innerHeight - 60 ? b.top : 140; toEdit(el ? dvPlaceOf($(".dvar-body", app), el.firstChild || el, 0) : null, y, false, { key: srcKey(x), a: x.a }); } }); dvBackBar();
     if (!V) refreshSummary(d);
     { const sel = $(".dvar-ver", app); if (sel) sel.addEventListener("change", () => { if (sel.value === "__sheet") { openSrcSheet(d0, d).then((ok) => { if (!ok) sel.value = V ? V.id : ""; }); return; } goNow(`#dvar-${id}${sel.value ? "~" + sel.value : ""}`); }); }
     { const del = $(".dvar-verdel", app); if (del) del.addEventListener("click", () => {
@@ -5659,10 +5748,10 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     document.addEventListener("keydown", keyF);
     dvAside(app, body);
     // tapping the text: the editor, the cursor where you tapped, that line where it was on the screen
-    const toEdit = (pl, y, title) => {
+    const toEdit = (pl, y, title, link) => {
       // (a version: editing it, as from its sheet)
       if (V) { const sh = V.sheet ? sheets.find((x) => x.id === V.sheet) : null; DV_SHEET = { id, vk: V.id, sheet: V.sheet || null, auto: sh && sh.auto || null, key: sh && sh.key || null, stitle: V.stitle || "", idx: sh ? (sh.items || []).findIndex((y2) => y2.k === "dt" && y2.vk === V.id) : -1, back: location.hash, top: 80 }; }
-      DV_GOTO = { id, pl, y, edit: true, title }; goNow(`#dvar-edit-${id}`);
+      DV_GOTO = { id, pl, y, edit: true, title, link }; goNow(`#dvar-edit-${id}`);
     };
     body.addEventListener("click", (e) => {
       if (e.defaultPrevented || e.target.closest("a, button, input, select, .dt-src, .dt-open, [data-favsrc], .no-copy, sup")) return;
@@ -6257,8 +6346,8 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     ["ind", "M:BracketRight", "More indent", "הזחה", "para", '[data-ind="1"]'], ["outd", "M:BracketLeft", "Less indent", "פחות הזחה", "para", '[data-ind="-1"]'],
     ["para", "A:KeyP", "The paragraph box", "תיבת הפסקה", "para", '.dv-tab[data-tab="fmt"]'],
     ["table", "A:KeyT", "Insert a table", "טבלה", "table", '[data-tbl="new"]'], ["row", "A:ArrowDown", "A row below (in a table)", "שורה", "table", '[data-tbl="row"]'], ["col", "A:ArrowRight", "A column after (in a table)", "עמודה", "table", '[data-tbl="col"]'],
-    ["link", "A:KeyL", "Link the selected words", "קישור", "links", ".dv-linksel"], ["unlink", "A:KeyK", "Take the link off", "הסרת קישור", "links", ".dv-unlink"],
-    ["openlink", "A:Enter", "Open the link the cursor is in", "פתיחת הקישור", "links", null], ["chlink", "AS:KeyK", "Change the link the cursor is in", "שינוי הקישור", "links", null],
+    ["link", "A:KeyL", "Link the selected words", "קישור", "links", ".dv-linksel"], ["unlink", "A:KeyK", "Remove the link", "הסרת קישור", "links", ".dv-unlink"],
+    ["openlink", "A:Enter", "Open the link the cursor is in", "פתיחת הקישור", "links", null], ["chlink", "AS:KeyK", "Edit the link the cursor is in", "שינוי הקישור", "links", null],
     ["hebrew", "A:KeyH", "The Hebrew box", "תיבת העברית", "hebrew", '.dv-tab[data-tab="he"]'], ["tlit", "A:KeyA", "Transliterations — into Hebrew letters", "תעתיק לעברית", "hebrew", ".dv-tlit"],
     ["repl", "A:KeyR", "Replace", "החלפה", "hebrew", ".dv-repl"],
     ["untl", "A:KeyZ", "Revert transliterations — back to English letters", "חזרה לאותיות לועזיות", "hebrew", ".dv-untl"], ["dict", "A:KeyD", "Your dictionary", "המילון שלך", "hebrew", ".dv-dict"],
@@ -6859,7 +6948,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       const r = sl.getRangeAt(0), L = richText(ed), a = offsetOf(ed, L.nodes, r.startContainer, r.startOffset), b = offsetOf(ed, L.nodes, r.endContainer, r.endOffset);
       return a == null ? null : [a, b == null ? a : b];
     };
-    const snapNow = () => ({ html: ed.innerHTML, src: src.slice(), mentions: mentions.slice(), qspans: qspans.slice(), caret: caretAt() });
+    const snapNow = () => ({ html: ed.innerHTML, src: src.slice(), mentions: mentions.slice(), qspans: qspans.slice(), rej: [...rejected], caret: caretAt() });
     const histBtns = () => { if (!ed.isConnected) return; $(".dv-undo", app).disabled = !hist.length && !(curSnap && curSnap.html !== ed.innerHTML); $(".dv-redo", app).disabled = !fut.length; };
     const commit = () => {
       clearTimeout(histT); if (lightT) settle();
@@ -6868,7 +6957,11 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       hist.push(curSnap); if (hist.length > 300) hist.shift(); fut = []; curSnap = snapNow(); histBtns();
     };
     function commitSoon() { clearTimeout(histT); histT = setTimeout(commit, 600); const u = $(".dv-undo", app); if (u && curSnap) u.disabled = false; }
+    /* a link made, changed or taken off, the words as they were: a step of its own for ⌘Z, and a search for sources that was under way
+       (which knows nothing of it, and would put things back) given up and made again */
+    const linkStep = (f) => { commit(); const was = snapNow(); f(); edits++; clearTimeout(timer); timer = setTimeout(detect, 1400); hist.push(was); if (hist.length > 300) hist.shift(); fut = []; curSnap = snapNow(); histBtns(); };
     const restore = (sn) => {
+      if (sn.rej) { rejected.clear(); for (const x of sn.rej) rejected.add(x); }
       ed.innerHTML = sn.html; src = sn.src.slice(); mentions = sn.mentions.slice(); qspans = sn.qspans.slice(); fixIsoDirs(ed); live = richText(ed);
       if (sn.caret) { const r = rangeAt(ed, live.nodes, sn.caret[0], sn.caret[1]); if (r) { ed.focus(); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(r); } }
       dirty = true; upd(); clearTimeout(timer); timer = setTimeout(detect, 1400); showFound(); histBtns(); autoSoon();
@@ -6888,7 +6981,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       para: () => showTab(DV_TAB === "fmt" ? null : "fmt"), hebrew: () => showTab(DV_TAB === "he" ? null : "he"), keys: () => showTab(DV_TAB === "keys" ? null : "keys"),
       table: () => press('[data-tbl="new"]'), row: () => { if (!cellHere()) { toast("Put the cursor in a table first"); return; } press('[data-tbl="row"]'); }, col: () => { if (!cellHere()) { toast("Put the cursor in a table first"); return; } press('[data-tbl="col"]'); },
       link: () => { if ($(".dv-linksel", app).disabled) { toast("Select the words to link first"); return; } press(".dv-linksel"); }, unlink: () => unlinkSel(),
-      openlink: () => { const x = linkHere(); if (x) openSrc(x); }, chlink: () => { const x = linkHere(); if (!x) return; if (document.activeElement === ed) ed.blur(); openPicker(x.a, x.b, x.k === "c" ? { k: "c", cid: x.cid, s: x.s, c: x.c, v: x.v } : x.k === "p" ? { s: x.s, c: x.c, v: x.v } : { k: x.k }); },
+      openlink: () => { const x = linkHere(); if (x) openSrc(x); }, chlink: () => { const x = linkHere(); if (x) editLink(x); },
       tlit: () => press(".dv-tlit"), untl: () => press(".dv-untl"), dict: () => press(".dv-dict"), repl: () => press(".dv-repl"),
       file: () => { const i = $(".dv-file input", app); if (i) i.click(); },
       find: () => dvFind.open(), undo: () => undo(), redo: () => redo(), save: () => press(".dv-save-top"),
@@ -7284,9 +7377,9 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       return ++sheetTok;
     };
     const sheetLive = (tok) => tok === sheetTok && !panel.hidden && document.body.contains(panel);
-    let pickAB = null, pickH = 0;                           // (the words being linked, kept in sight)
+    let pickAB = null, pickH = 0, linkRet = null;           // (the words being linked, kept in sight; where to go when it's done)
     const closePanel = () => {
-      pickAB = null;
+      pickAB = null; if (linkRet) { const f = linkRet; linkRet = null; setTimeout(f, 0); }
       unpopPanel();
       sheetTok++; panel.hidden = true; panel.innerHTML = ""; panel.style.bottom = panel.style.maxHeight = "";
       panel.onclick = panel.onchange = panel.oninput = panel.onkeydown = null;
@@ -7309,12 +7402,25 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     /* taking links off (the owner, 16 Dec 2026: "allow for the removal of a link entirely or removal of multiple links when
        highlighting a section of text"): the links the selection touches, or the one the cursor is in — not found again */
     const dropLinks = (list) => {
-      fresh();
-      for (const y of list) if (!y.m) rejected.add(`${srcKey(y)}|${live.text.slice(y.a, y.b)}`);
-      src = src.filter((y) => !list.includes(y));
+      fresh(); const n = list.length, all = [...new Set(list.flatMap((x) => wholeLink(src, x)))];
+      linkStep(() => { for (const y of all) rejected.add(offNote(live.text, y)); src = withoutLinks(src, all); });
       showFound(); upd(); paint(); autoSoon();
-      toast(list.length > 1 ? `${list.length} links taken off` : "Link taken off");
+      toast(n > 1 ? `${n} links removed` : "Link removed", { label: "Undo", run: () => { $("#toast").classList.remove("show"); if (ed.isConnected) undo(); } });
       const ub = $(".dv-unlink", tools); if (ub) ub.hidden = true;
+    };
+    // these words linked to x, in place of whatever they were part of — which stays on the words either side
+    const putLink = (x, a, b) => {
+      const t = live.text, rest = [];
+      for (const y of src) {
+        if (!(y.a < b && a < y.b)) { rest.push(y); continue; }
+        // what is left of it either side, if it is words (not a space or a bracket)
+        for (const [p0, p1] of [[y.a, a], [b, y.b]]) {
+          let p = p0, q = p1; while (p < q && /[\s,.;:()\[\]"“”״׳'־-]/.test(t[p])) p++; while (q > p && /[\s,.;:()\[\]"“”״׳'־-]/.test(t[q - 1])) q--;
+          if (q > p && /[\p{L}\d]/u.test(t.slice(p, q))) rest.push(Object.assign({}, y, { a: p, b: q, q: t.slice(p, q), m: 1 }));
+        }
+      }
+      linkStep(() => { src = rest.concat([Object.assign({}, x, { a, b, m: 1, q: t.slice(a, b) })]).sort((p, q) => p.a - q.a); mentions = mentions.filter((y) => !(y.a < b && a < y.b)); });
+      showFound(); upd(); paint(); autoSoon();
     };
     // (the link the cursor or the selection is in)
     const linkHere = () => {
@@ -7349,7 +7455,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       }
       const t = live.text, near = src.filter((x) => x.b <= a && x.v).sort((x, y) => y.b - x.b)[0] || src.find((x) => x.v);
       const TAG = !!pre.tag, pHead = () => (TAG ? "Add a pasuk or a dibbur hamatchil" : `Link “${esc(t.slice(a, b).slice(0, 90))}” to…`);
-      const P = { k: pre.cid ? "c" : pre.k || "p", s: pre.s || (near && near.s) || sef.value || "genesis", c: pre.c || (near && near.c) || numOf($("#dvPerek").value) || 1, v: pre.v || (near && near.v) || numOf($("#dvPasuk").value) || 1, cid: pre.cid || "rashi", i: null, key: null, list: [], o: pre.o || null };
+      const P = { k: pre.cid ? "c" : pre.k || "p", s: pre.s || (near && near.s) || sef.value || "genesis", c: pre.c || (near && near.c) || numOf($("#dvPerek").value) || 1, v: pre.v || (near && near.v) || numOf($("#dvPasuk").value) || 1, cid: pre.cid || "rashi", i: pre.i != null ? pre.i : null, key: null, list: [], o: pre.o || null };
       const commsOf = (s) => COMMENTARIES.filter((cm) => (INDEX.comm[cm.id] || []).includes(s));
       const introsOf = (s) => COMMENTARIES.filter((cm) => cm.introDir && INDEX.intros && (INDEX.intros[cm.id] || []).includes(s));
       let seq = 0;
@@ -7667,19 +7773,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
         else if (P.k === "o") { if (!P.o) return; x = Object.assign({}, P.o, { a, b, m: 1 }); }
         else if (P.k === "i") { const sec = P.list.find((y) => y.key === P.key); if (!sec) return; x = { k: "i", s: P.s, cid: P.cid, key: sec.key, parsha: sec.parsha || null, c: sec.c || null, t: [sec.en || "Introduction", sec.he || "הקדמה"], a, b, m: 1 }; }
         else { if ($(".dvp-c", panel)) readCV(); if (P.k === "c" && P.i == null) return; x = P.k === "c" ? { k: "c", s: P.s, c: P.c, v: P.v, cid: P.cid, i: P.i, a, b, m: 1 } : { k: "p", s: P.s, c: P.c, v: P.v, a, b, m: 1 }; }
-        x.q = live.text.slice(a, b);
-        const t = live.text, rest = [];
-        for (const y of src) {
-          if (!(y.a < b && a < y.b)) { rest.push(y); continue; }
-          // what is left of it either side, if it is words (not a space or a bracket)
-          for (const [p0, p1] of [[y.a, a], [b, y.b]]) {
-            let p = p0, q = p1; while (p < q && /[\s,.;:()\[\]"“”״׳'־-]/.test(t[p])) p++; while (q > p && /[\s,.;:()\[\]"“”״׳'־-]/.test(t[q - 1])) q--;
-            if (q > p && /[\p{L}\d]/u.test(t.slice(p, q))) rest.push(Object.assign({}, y, { a: p, b: q, q: t.slice(p, q), m: 1 }));
-          }
-        }
-        src = rest.concat([x]).sort((p, q) => p.a - q.a);
-        mentions = mentions.filter((y) => !(y.a < b && a < y.b));
-        closePanel(); showFound(); upd(); paint(); autoSoon(); toast("Linked");
+        closePanel(); putLink(x, a, b); toast("Linked");
       };
       let typing = 0;
       panel.oninput = (e) => { if (e.target.matches(".dvp-c, .dvp-v")) { clearTimeout(typing); typing = setTimeout(() => { readCV(); P.i = null; drawShow(); }, 450); } };
@@ -7740,9 +7834,9 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       const sl = getSelection(); let c = null; try { c = caretBox(sl.getRangeAt(0)); } catch {}
       if (!c) return hideChip();
       chipFor = x;
-      openChip.innerHTML = `<button type="button" class="ol-open">↗ <span>${esc(x.k === "o" ? srcLabel(x)[1] : x.k === "d" ? "The dvar Torah" : x.k === "c" ? cmEn(commMeta(x.cid), x.s) : refHe(x.s, x.c, x.v))}</span></button><button type="button" class="ol-edit" title="Link these words to something else (${esc(keyLabel(scKey("chlink")))})">Change</button><button type="button" class="ol-un" title="Take the link off (${esc(keyLabel(scKey("unlink")))})">Unlink</button>`;
+      openChip.innerHTML = `<button type="button" class="ol-open"><span aria-hidden="true">↗</span> <span class="ol-t" dir="auto">${esc(srcLabel(x)[1])}</span></button><button type="button" class="ol-copy" title="Copy the link — paste it over other words, or anywhere">${iconCopy}<span>Copy</span></button><button type="button" class="ol-edit" title="Link these words to something else (${esc(keyLabel(scKey("chlink")))})">${iconPen}<span>Edit</span></button><button type="button" class="ol-un" title="Remove the link (${esc(keyLabel(scKey("unlink")))})">${iconUnlink}<span>Remove</span></button>`;
       $(".ol-open", openChip).title = `Open it (${keyLabel(scKey("openlink"))})`;
-      const many = linksInSel(x).length; if (many > 1) $(".ol-un", openChip).textContent = `Unlink all ${many}`;
+      const many = linksInSel(x).length; if (many > 1) $(".ol-un > span", openChip).textContent = `Remove all ${many}`;
       openChip.hidden = false;
       const box = openChip.parentElement.getBoundingClientRect(), w = openChip.offsetWidth;
       const left = Math.max(4, Math.min(box.width - w - 4, c.x - box.left - w / 2));
@@ -7752,9 +7846,14 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     openChip.addEventListener("click", (e) => {
       const x = chipFor; hideChip(); if (!x) return;
       if (e.target.closest(".ol-un")) { dropLinks(linksInSel(x)); return; }
-      if (e.target.closest(".ol-edit")) { if (document.activeElement === ed) ed.blur(); openPicker(x.a, x.b, x.k === "c" ? { k: "c", cid: x.cid, s: x.s, c: x.c, v: x.v } : x.k === "p" ? { s: x.s, c: x.c, v: x.v } : x.k === "o" ? { k: "o", o: oPick(x) } : { k: x.k }); return; }
+      if (e.target.closest(".ol-copy")) { fresh(); copyLink(x, live.text.slice(x.a, x.b)); return; }
+      if (e.target.closest(".ol-edit")) { editLink(x); return; }
       openSrc(x);
     });
+    // what the words are linked to, changed (ret: come for that from the dvar Torah's page, and back to it after)
+    const editLink = (x, ret) => { if (document.activeElement === ed) ed.blur(); openPicker(x.a, x.b, x.k === "c" ? { k: "c", cid: x.cid, s: x.s, c: x.c, v: x.v, i: x.i } : x.k === "p" ? { s: x.s, c: x.c, v: x.v } : x.k === "o" ? { k: "o", o: oPick(x) } : { k: x.k }); if (ret) linkRet = ret; };
+    // (which link was tapped: by where the finger was — the iPad puts the cursor at the word's edge, outside a link of one word)
+    const linkAt = (x, y) => { for (const s of src) { const r = rangeAt(ed, live.nodes, s.a, s.b); if (r) for (const b of r.getClientRects()) if (x >= b.left - 1 && x <= b.right + 1 && y >= b.top - 1 && y <= b.bottom + 1) return s; } return null; };
     ed.addEventListener("keydown", hideChip); ed.addEventListener("blur", () => setTimeout(() => { if (!openChip.contains(document.activeElement)) hideChip(); }, 150));
     window.addEventListener("scroll", () => { if (chipFor) hideChip(); }, { passive: true });
     ed.addEventListener("click", (e) => {
@@ -7765,7 +7864,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       const at = offsetOf(ed, live.nodes, sel.anchorNode, sel.anchorOffset); if (at == null) return;
       const m = mentions.find((x) => at >= x.a && at <= x.b);
       if (m) { hideChip(); openPicker(m.a, m.b, m.kind === "c" ? { cid: m.cid } : {}); return; }
-      const x = src.find((y) => at > y.a && at < y.b);
+      const x = linkAt(e.clientX, e.clientY) || src.find((y) => at > y.a && at < y.b);
       if (!x) { hideChip(); return; }
       if (e.metaKey || e.ctrlKey) { hideChip(); openSrc(x); return; }
       showChip(x);
@@ -7774,7 +7873,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     box.addEventListener("click", (e) => {
       if (lightT) settle();
       const r = e.target.closest(".dv-rm");
-      if (r) { const x = src[+r.dataset.n]; if (!x.m) rejected.add(`${srcKey(x)}|${live.text.slice(x.a, x.b)}`); src.splice(+r.dataset.n, 1); showFound(); upd(); return; }
+      if (r) { const x = src[+r.dataset.n]; if (x) dropLinks([x]); return; }
       const l = e.target.closest(".dv-linkm");
       if (l) { const x = mentions[+l.dataset.n]; openPicker(x.a, x.b, x.kind === "c" ? { cid: x.cid } : {}); }
     });
@@ -8161,7 +8260,17 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     // (nothing turns into Hebrew by itself as you type or paste — your dictionary is used when you tap Transliterations,
     //  for all of them at once: the owner, 18 Dec 2026)
     let pasteAt = null;
-    $(".dvar-edit", app).addEventListener("paste", (e) => { if (ed.contains(e.target)) { const c = caretAt(); pasteAt = c ? Math.min(c[0], c[1]) : null; } }, true);
+    $(".dvar-edit", app).addEventListener("paste", (e) => {
+      if (!ed.contains(e.target)) return;
+      const c = caretAt(); pasteAt = c ? Math.min(c[0], c[1]) : null;
+      const L = c ? linkOfClip(e.clipboardData) : null, over = L && c[0] !== c[1]; if (!L || (!over && !L.words)) return;
+      e.preventDefault(); e.stopPropagation(); pasteAt = null; fresh();
+      if (over) { const [a, b] = selAB || [Math.min(c[0], c[1]), Math.max(c[0], c[1])]; putLink(L.x, a, b); toast(`Linked to ${srcLabel(L.x)[1]}`); return; }
+      document.execCommand("insertText", false, L.words); fresh();
+      let e1 = caretAt(), a = e1 ? e1[0] - L.words.length : -1; if (a < 0 || live.text.slice(a, a + L.words.length) !== L.words) return;
+      try { if (isolatePasted(a, a + L.words.length)) { const N = richText(ed), q = rangeAt(ed, N.nodes, e1[0] + 2, e1[0] + 2); if (q) { const sl = getSelection(); sl.removeAllRanges(); sl.addRange(q); } changed(); } } catch {}
+      fresh(); const i = live.text.indexOf(L.words, Math.max(0, a - 2)); if (i >= 0 && i <= a + 3) putLink(L.x, i, i + L.words.length); commit();
+    }, true);
     // quoting the Hebrew by itself: after a paste (the paste handler has put it in by then), a file, and on saving
     // (all the Hebrew isn't quoted by itself any more — only the sources' words, as they're found; but what is in
     //  quotation marks is, if Quotes ▸ Always is on: the owner, 21 Dec 2026)
@@ -8247,9 +8356,10 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       const onv = { s: sef.value || "", ps: ptags.slice(), bk: bkTags(), c: numOf(perekEl.value), v: numOf(pasukEl.value), th: ths.slice(), chag: chags.slice(), mef: mefs.slice(), sf: sfs.map((x) => (x.at ? { id: x.id, at: x.at } : { id: x.id })), at: ats.slice(), intro: introEl.checked };
       Object.keys(onv).forEach((k) => { if (!onv[k] || (Array.isArray(onv[k]) && !onv[k].length)) delete onv[k]; });
       const qs2 = remapSrc(live.text, text, qspans).map((x) => ({ a: x.a, b: x.b }));
-      return { title: titleEl.value.trim(), rabbis: rabbis.slice(), on: onv, html, text, src: s2, qs: qs2, rej: [...rejected], fv: partly ? LINKS_V - 1 : LINKS_V, hq: 1, tl: tlog.slice(-400) };
+      return { title: titleEl.value.trim(), rabbis: rabbis.slice(), on: onv, html, text, src: s2, qs: qs2, rej: [...rejected].slice(-300), fv: partly ? LINKS_V - 1 : LINKS_V, hq: 1, tl: tlog.slice(-400) };
     };
-    const sigOf = (r) => JSON.stringify([r.title, r.rabbis, r.on, r.html]);
+    // (its links by hand and the ones taken off too: with the words as they were, taking one off wasn't saved — 30 Dec 2026)
+    const sigOf = (r) => JSON.stringify([r.title, r.rabbis, r.on, r.html, r.rej, (r.src || []).filter((x) => x.m).map((x) => `${srcKey(x)} ${x.a} ${x.b}`)]);
     const hhmm = (t) => new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
     // (the bar's own word for it is short — "Saved 23:40", "Not saved yet" — so it always fits and never moves the bar;
     //  the whole of it is at the end of the text)
@@ -8437,6 +8547,8 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
           const put = () => { const b = rectOfRange(r); if (b) window.scrollTo(0, Math.max(0, b.top + scrollY - g.y)); };
           put(); requestAnimationFrame(() => { put(); caretSoon(false); });
         }
+        const x = g.link && (src.find((y) => srcKey(y) === g.link.key && Math.abs(y.a - g.link.a) < 4) || src.find((y) => srcKey(y) === g.link.key));
+        if (x) setTimeout(() => { if (ed.isConnected) editLink(x, () => { if (ed.isConnected) $(".dvar-back", app).click(); }); }, 60);
       }
     } else if (DV_GOTO && DV_GOTO.edit) DV_GOTO = null;
     if (shvBox) {
@@ -8505,7 +8617,7 @@ ${d.text.slice(0, 16000)}`;
   }
   document.addEventListener("click", (e) => { const b = e.target.closest(".ds-make"); if (!b) return; const d = divrei.find((x) => x.id === b.dataset.id); if (d) makeSummary(d); });
   /* the popup from a pasuk's chip: each dvar Torah on it — title, Rabbis, what it's on, its summary — and a way in */
-  function dvarPopup(ids, full) {
+  function dvarPopup(ids, full, tools) {
     closeDvarPopup();
     const ds = ids.map((id) => divrei.find((x) => x.id === id)).filter(Boolean); if (!ds.length) return;
     // (from a link in another dvar Torah: every tag it has — what it's on (its parshiot, festival: the line above),
@@ -8531,11 +8643,11 @@ ${d.text.slice(0, 16000)}`;
             <div class="dvar-sum" data-id="${d.id}"></div>
             ${d.summary ? "" : `<div class="dtp-open dv-prev">${dvPreviewHTML(d, 520)}</div>`}
             <a class="dtp-go" href="#dvar-${d.id}">Read the dvar Torah →</a>
-          </div>`; }).join("")}
+          </div>`; }).join("")}${toolsHTML(tools)}
       </div>`;
     document.body.append(pop);
     ds.forEach((d) => refreshSummary(d));
-    pop.addEventListener("click", (e) => { if (e.target === pop || e.target.closest(".dtp-x") || e.target.closest(".dtp-go") || e.target.closest(".dc-tag[href]")) closeDvarPopup(); });
+    pop.addEventListener("click", (e) => { if (toolTap(e, tools)) return; if (e.target === pop || e.target.closest(".dtp-x") || e.target.closest(".dtp-go") || e.target.closest(".dc-tag[href]")) closeDvarPopup(); });
   }
   /* a pasuk, a meforash or an introduction linked in a dvar Torah or a sheet: its words (Hebrew and English) in a popup,
      and from there beside what you're reading (the split pane) or full screen — which comes first is a setting */
@@ -8857,7 +8969,7 @@ ${d.text.slice(0, 16000)}`;
   const mishAt = (at) => { const l = String(at || "").replace(/פרק|משנה|משניות|perek|mishnah?/gi, " ").match(/\d+|[א-ת]{1,3}(?:["״][א-ת])?/g) || [], n = l.slice(0, 3).map((x) => (/\d/.test(x) ? +x : parseGematria(x))); return n[0] ? [n[0], n[1] || 1, n[2] > (n[1] || 1) ? n[2] : n[1] || 1] : null; };
   const dafLink = (it) => (it && it.k === "o" && /^m-/.test(it.sf || "") ? (mishAt(it.at) ? `#mishnah-${it.sf.slice(2)}-${mishAt(it.at).slice(0, 2).join("-")}` : null) : it && it.k === "o" && /^b-/.test(it.sf || "") && it.sf !== "b-shekalim" && +it.daf ? `#gemara-${it.sf.slice(2)}-${+it.daf}${it.am === "b" ? "b" : "a"}${/^[rt]\d*$/.test(it.ln || "") ? "-" + it.ln : it.w ? `-w${it.w[0]}x${it.w[1]}` : ""}` : null);
   function closeDvarPopup() { $$(".dt-pop").forEach((x) => x.remove()); }
-  const toolsHTML = (tools) => tools ? `<div class="sp-acts sp-tools">${tools.map((t, i) => `<button type="button" class="sp-go" data-tool="${i}">${esc(t.label)}</button>`).join("")}</div>` : "";
+  const toolsHTML = (tools) => tools ? `<div class="sp-acts sp-tools${tools.seg ? " sp-seg" : ""}">${tools.map((t, i) => `<button type="button" class="sp-go" data-tool="${i}">${t.icon ? `${t.icon}<span>${esc(t.label)}</span>` : esc(t.label)}</button>`).join("")}</div>` : "";
   function toolTap(e, tools) {
     const b = tools && e.target.closest("[data-tool]"); if (!b) return false;
     const t = tools[+b.dataset.tool];
@@ -11588,7 +11700,7 @@ ${d.text.slice(0, 16000)}`;
       if (!linking) { box.hidden = true; paintPend(); return; }
       box.hidden = false;
       const h = pend.h, e = pend.e;
-      box.innerHTML = !h && !e ? `<span class="cp-t">Select Hebrew words, then the English for them — they're linked as soon as you've picked both. Tap a coloured phrase to change or unlink it.</span>`
+      box.innerHTML = !h && !e ? `<span class="cp-t">Select Hebrew words, then the English for them — they're linked as soon as you've picked both. Tap a coloured phrase to copy, edit or remove it.</span>`
         : h && !e ? `<span class="cp-t"><span class="he">${esc(h.t)}</span> — now select its English</span><button type="button" class="cp-stage" title="These words have no English: read them as a stage of their own">No English (a stage)</button><button type="button" class="cp-x" aria-label="Clear">×</button>`
         : `<span class="cp-t">“${esc(e.t)}” — now select its Hebrew</span><button type="button" class="cp-x" aria-label="Clear">×</button>`;
       paintPend();
@@ -11905,25 +12017,29 @@ ${d.text.slice(0, 16000)}`;
       if (!myPairs[key].length) delete myPairs[key];
       saveMyPairs(); pop._changed = true; redraw();
     };
-    /* a linked phrase tapped while linking: what it links, in words (no code), and Edit link · Unlink · Close (the owner,
-       16 Dec 2026: "the unlinking phrase pop up looks very ugly with visible code — create option to edit link, even if
-       just marked as stage") */
+    /* a linked phrase tapped: what it links, in words (no code), and Copy · Edit · Remove (the owner, 16 Dec 2026: "the unlinking phrase
+       pop up looks very ugly with visible code — create option to edit link, even if just marked as stage"; 30 Dec 2026: "clicking on a link
+       should allow you to copy, edit or remove it" — before, only while linking; otherwise the tap went straight to writing, which is a
+       button here now). One whose English you retyped shows the published words too, and goes back to them. */
     document.addEventListener("keydown", function mtKey(e) {
       if (!pop.isConnected) { document.removeEventListener("keydown", mtKey, true); return; }
       if (keyOf(e) !== "A:KeyL") return;              // (⌥L — the owner, 20 Dec 2026: "change link shortcut to alt L")
       e.preventDefault(); e.stopPropagation(); SC_LAST = Date.now();
       const lb = $(".cmp-linkbtn", pop); if (lb) lb.click();
     }, true);
-    function showPair(pr) {
+    function showPair(pr, tap) {
       $(".cmp-sub", pop)?.remove();
       $$("mark.pair.on", pop).forEach((x) => x.classList.remove("on"));
       $$(`mark.pair[data-pid="${pr.id}"]`, pop).forEach((x) => x.classList.add("on"));
-      const enT = htmlToText(pairMine(pr) || pr.et || "").trim(), sub = document.createElement("div");
-      sub.className = "cmp-sub"; sub.setAttribute("role", "dialog"); sub.setAttribute("aria-label", "This link");
+      const enT = htmlToText(pairMine(pr) || pr.et || "").trim(), ed = pairEdited(pr), orig = ed ? pairOrig(pr) : "", sub = document.createElement("div");
+      sub.className = "cmp-sub"; sub.setAttribute("role", "dialog"); sub.setAttribute("aria-label", "This link"); sub._tap = tap || null;
       sub.innerHTML = `<div class="cs-card">
+          <button type="button" class="cs-close cs-x" aria-label="Close">${iconX}</button>
           <div class="cs-he he" dir="rtl">${esc(htmlToText(pr.ht))}</div>
-          <div class="cs-row"><span class="cs-l">${pr.stage ? "A stage" : "Linked to"}</span><span class="cs-t${enT ? "" : " cs-none"}" dir="ltr">${enT ? esc(enT) : "No English — read as a stage of its own"}</span></div>
-          <div class="cs-acts"><button type="button" class="cs-editlink" data-pid="${pr.id}">✎ Edit link</button><button type="button" class="cs-unlink" data-pid="${pr.id}">Unlink</button><button type="button" class="cs-close">Close</button></div>
+          <div class="cs-row"><span class="cs-l">${ed ? "Your translation" : pr.stage ? "A stage" : "Linked to"}</span><span class="cs-t${enT ? "" : " cs-none"}" dir="ltr">${enT ? esc(enT) : "No English — read as a stage of its own"}</span></div>
+          ${ed ? `<div class="cs-row"><span class="cs-l">Original</span><span class="cs-t${orig ? "" : " cs-none"}" dir="ltr">${orig ? esc(orig) : "No published English was picked for these words."}</span></div>` : ""}
+          <div class="cs-seg"><button type="button" class="cs-copy" data-pid="${pr.id}">${iconCopy}<span>Copy</span></button><button type="button" class="cs-editlink" data-pid="${pr.id}">${iconPen}<span>Edit</span></button><button type="button" class="cs-unlink" data-pid="${pr.id}">${iconUnlink}<span>Remove</span></button></div>
+          ${tap || ed ? `<div class="cs-acts">${ed ? `<button type="button" class="cs-revert" data-pid="${pr.id}">↺ ${orig ? "Revert to the original" : "Remove mine"}</button>` : ""}${tap ? `<button type="button" class="cs-write">${tap.he ? "✎ Edit the Hebrew’s layout" : "✎ Write in the English"}</button>` : ""}</div>` : ""}
         </div>`;
       $(".cmp-card", pop).append(sub);
     }
@@ -11949,21 +12065,15 @@ ${d.text.slice(0, 16000)}`;
       new MutationObserver((m, o) => { if (!pop.isConnected) { o.disconnect(); document.removeEventListener("selectionchange", onPick); if (HLP) CSS.highlights.delete("addpick"); } }).observe(document.body, { childList: true });
     }
     let editPid = null;
-    function showEdited(pr) {
-      $(".cmp-sub", pop)?.remove();
-      $$("mark.pair.on", pop).forEach((x) => x.classList.remove("on"));
-      $$(`mark.pair[data-pid="${pr.id}"]`, pop).forEach((x) => x.classList.add("on"));
-      const orig = pairOrig(pr), sub = document.createElement("div");
-      sub.className = "cmp-sub"; sub.setAttribute("role", "dialog"); sub.setAttribute("aria-label", "Your translation of these words");
-      sub.innerHTML = `<div class="cs-card">
-          <div class="cs-he he" dir="rtl">${esc(pr.ht)}</div>
-          <div class="cs-row"><span class="cs-l">Your translation</span><span class="cs-t" dir="ltr">${esc(pairMine(pr) || "")}</span></div>
-          <div class="cs-row"><span class="cs-l">Original</span><span class="cs-t${orig ? "" : " cs-none"}" dir="ltr">${orig ? esc(orig) : "No published English was picked for these words."}</span></div>
-          <div class="cs-acts"><button type="button" class="cs-revert" data-pid="${pr.id}">↺ ${orig ? "Revert to the original" : "Remove mine"}</button><button type="button" class="cs-close">Close</button></div>
-        </div>`;
-      $(".cmp-card", pop).append(sub);
-      $(".cs-revert", sub).focus();
-    }
+    // the English, or the Hebrew (its layout), to be written in, with the cursor where it was tapped
+    const writeAt = (inEn, x, y) => {
+      const col = inEn ? enCol : heCol; let node = null, off = 0;
+      if (document.caretPositionFromPoint) { const cp = document.caretPositionFromPoint(x, y); if (cp) { node = cp.offsetNode; off = cp.offset; } }
+      else if (document.caretRangeFromPoint) { const r = document.caretRangeFromPoint(x, y); if (r) { node = r.startContainer; off = r.startOffset; } }
+      const at = node && col.contains(node) ? dvPlaceOf(col, node, off) : null;
+      if (inEn) { if (heEditing) { saveHe(); heEditing = false; drawHe(); paintHeBtns(); } editing = true; drawEn(at); }
+      else { if (editing) { saveEn(); editing = false; drawEn(); } heEditing = true; drawHe(); paintHeBtns(); const ed = $(".he-ed", heCol), r = ed && at ? dvRangeAt(ed, at) : null; if (r) { const s2 = getSelection(); s2.removeAllRanges(); s2.addRange(r); } }
+    };
     pop.addEventListener("click", (e) => {
       if (e.target === pop || e.target.closest(".dtp-x")) { closeDvarPopup(); return; }
       const scb = e.target.closest(".cmp-scope [data-sc]"); if (scb) { setScope(scb.dataset.sc); return; }
@@ -11985,20 +12095,22 @@ ${d.text.slice(0, 16000)}`;
       if (e.target.closest(".cmp-done")) { saveEn(); editing = false; showPub = false; drawEn(); return; }
       if (e.target.closest(".he-done")) { saveHe(); heEditing = false; redraw(); return; }
       // tap the English, or the Hebrew (its layout), and you're editing it there — as in a dvar Torah
+      if (!linking && !editing && !heEditing && !(ACT && ACT.part)) {
+        const mk = e.target.closest("mark.pair"), sl = getSelection(), pr = mk && !(sl && !sl.isCollapsed) ? pairs().find((x) => x.id === mk.dataset.pid) : null;
+        if (pr) { showPair(pr, { he: !!mk.closest(".cmp-he"), x: e.clientX, y: e.clientY }); return; }
+      }
+      if (e.target.closest(".cs-write")) { const sub = $(".cmp-sub", pop), t = sub && sub._tap; if (sub) sub.remove(); if (t) writeAt(!t.he, t.x, t.y); return; }
+      if (e.target.closest(".cs-copy")) {
+        const pr = pairs().find((x) => x.id === e.target.closest(".cs-copy").dataset.pid); if (!pr) return; const h = htmlToText(pr.ht).trim(), t = htmlToText(pairMine(pr) || pr.et || "").trim();
+        writeClipboard({ html: `<p dir="rtl">${esc(h)}</p>${t ? `<p dir="ltr">${esc(t)}</p>` : ""}`, plain: h + (t ? `\n${t}` : "") }).then((ok) => toast(ok ? "Copied" : "Couldn't reach the clipboard")); $(".cmp-sub", pop)?.remove(); return;
+      }
       if (!linking) {                                 // (a pasuk too — the owner, 20 Dec 2026)
         const inEn = e.target.closest(".cmp-en"), inHe = e.target.closest(".cmp-he");
         const writeEn = inEn && !editing && !e.target.closest("button, a, .cmp-src, .cmp-ta-tools");
         const writeHe = inHe && !heEditing && !e.target.closest("button, a, .he-tools, .he-acts");
         if (writeEn || writeHe) {
           const sl = getSelection(); if (sl && !sl.isCollapsed && (inEn || inHe).contains(sl.anchorNode)) return;   // (words being selected, to copy)
-          const col = writeEn ? enCol : heCol;
-          let node = null, off = 0;
-          if (document.caretPositionFromPoint) { const cp = document.caretPositionFromPoint(e.clientX, e.clientY); if (cp) { node = cp.offsetNode; off = cp.offset; } }
-          else if (document.caretRangeFromPoint) { const r = document.caretRangeFromPoint(e.clientX, e.clientY); if (r) { node = r.startContainer; off = r.startOffset; } }
-          const at = node && col.contains(node) ? dvPlaceOf(col, node, off) : null;
-          if (writeEn) { if (heEditing) { saveHe(); heEditing = false; drawHe(); paintHeBtns(); } editing = true; drawEn(at); }
-          else { if (editing) { saveEn(); editing = false; drawEn(); } heEditing = true; drawHe(); paintHeBtns(); const ed = $(".he-ed", heCol), r = ed && at ? dvRangeAt(ed, at) : null; if (r) { const s2 = getSelection(); s2.removeAllRanges(); s2.addRange(r); } }
-          return;
+          writeAt(writeEn, e.clientX, e.clientY); return;
         }
       }
       if (e.target.closest(".cmp-heedit")) { heEditing = !heEditing; if (heEditing) { linking = false; editing = false; drawEn(); drawBar(); } drawHe(); paintHeBtns(); return; }
@@ -12050,7 +12162,7 @@ ${d.text.slice(0, 16000)}`;
       // your edited phrase: its window — the original, and Revert
       if (e.target.closest(".cs-close") || e.target.classList.contains("cmp-sub")) { $(".cmp-sub", pop)?.remove(); return; }
       const ul = e.target.closest(".cs-unlink");
-      if (ul) { myPairs[key] = pairs().filter((x) => x.id !== ul.dataset.pid); if (!myPairs[key].length) delete myPairs[key]; saveMyPairs(); pop._changed = true; $(".cmp-sub", pop)?.remove(); redraw(); toast("Unlinked"); return; }
+      if (ul) { const was = pairs().find((x) => x.id === ul.dataset.pid); myPairs[key] = pairs().filter((x) => x.id !== ul.dataset.pid); if (!myPairs[key].length) delete myPairs[key]; saveMyPairs(); pop._changed = true; $(".cmp-sub", pop)?.remove(); redraw(); toast("Link removed", { label: "Undo", run: () => { $("#toast").classList.remove("show"); if (!was || (myPairs[key] || []).some((x) => x.id === was.id)) return; (myPairs[key] = myPairs[key] || []).push(Object.assign({}, was, { id: Date.now().toString(36) + "u", t: Date.now() })); saveMyPairs(); pop._changed = true; if (pop.isConnected) redraw(); } }); return; }
       const el2 = e.target.closest(".cs-editlink");
       if (el2) {
         const pr = pairs().find((x) => x.id === el2.dataset.pid); $(".cmp-sub", pop)?.remove(); if (!pr) return;
@@ -12073,7 +12185,7 @@ ${d.text.slice(0, 16000)}`;
       const mk = e.target.closest("mark.pair");
       if (mk) {
         const pr = pairs().find((x) => x.id === mk.dataset.pid); if (!pr) return;
-        if (pairEdited(pr)) { showEdited(pr); return; }
+        if (pairEdited(pr)) { showPair(pr); return; }
         if (linking) { showPair(pr); } else {
           // tap a linked phrase: its partner lights up (and the English for a typed one shows in the bar)
           $$("mark.pair.on", pop).forEach((x) => x.classList.remove("on"));
@@ -13552,7 +13664,7 @@ ${d.text.slice(0, 16000)}`;
   function enUnits(he, en, lit) {
     const H = htmlToText(he), T = en.replace(/<(?:b|strong)>/gi, B0).replace(/<\/(?:b|strong)>/gi, B1).replace(/<br\s*\/?>/gi, " ").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
     let on = false; const only = (t) => { let o = ""; for (const ch of t) { if (ch === B0) on = true; else if (ch === B1) on = false; else o += on || !/[\p{L}\d]/u.test(ch) ? ch : ""; } return o.replace(/\s+/g, " ").trim(); }, n = (t) => (t.match(/[\p{L}\d]/gu) || []).length;
-    let rows; if (lit && n(only(T)) > n(unB(T)) * .08) {
+    let rows; if (lit && litEn(en)) {
       const G = []; on = false; for (const s of splitPhrases(T, "en")) { const b = only(s); if (n(b) || !G.length) G.push({ f: [s], b }); else G[G.length - 1].f.push(s); } if (G.length > 1 && !n(G[0].b)) { G[1].f.unshift(...G[0].f); G.shift(); }
       let k = 0; rows = alignPhrases(splitPhrases(H, "he"), G.map((g) => g.b), true).map((r) => ({ he: r.he, en: r.en.flatMap(() => G[k++].f) }));
     } else rows = alignComment(H, T);
@@ -13567,6 +13679,9 @@ ${d.text.slice(0, 16000)}`;
     for (let i = 0; i < x.length; i++) { const c = x[i], o = c === "“" || (c === '"' && /[\s(\[—–]/.test(x[i - 1] || " ") && /\S/.test(x[i + 1] || " ")); if (o) d.push(c); else if ((c === "”" || c === '"') && !d.pop()) a = a || (c === '"' ? c : "“"); }
     if (a) t = t.replace(/^\s*(?:<b>)?/, "$&" + a); if (d.length) t = t.replace(/(?:<\/b>)?\s*$/, (d[0] === '"' ? '"' : "”") + "$&"); return t;
   }
+  // (is the bold in it the translation, and the rest what explains it? When it's a fair part of it — or, however long the explaining, nearly all
+  //  that isn't in square brackets: Rabbi Silverstein's Avos and Eduyos)
+  const litEn = (en) => { const n = (t) => (t.replace(/<[^>]+>/g, "").match(/[\p{L}\d]/gu) || []).length, b = n((en.match(/<b>[\s\S]*?<\/b>/g) || []).join("")); return b > n(en) * .08 || (b > 0 && /\[[^\]]{12,}\]/.test(en) && b >= n(en.replace(/\[[^\[\]]*(?:\[[^\[\]]*\][^\[\]]*)*\]/g, "")) * .8); };
   const enBetween = (U, p, q, gem) => pairQ(enCut(U, p, q, gem));
   /* (the owner, 30 Dec 2026: "only the quote/ text itself should be included"): the sentences before and after a piece of Gemara's
      translation in which none of it is translated — "Previously, the Gemara discussed…" — left out */
@@ -13587,8 +13702,9 @@ ${d.text.slice(0, 16000)}`;
     /* its English in clauses. Where the bold is the translation and the rest explains it (Sefaria's on the Gemara), only the bold counts for
        what a clause says and how far along it is, and a clause that only explains is left out at the ends */
     const runs = []; let bold = false; for (const x of U.slice(i0, i1 + 1).map((u) => u.en).filter(Boolean).join(" ").split(/(<\/?b>)/)) { if (x === "<b>") bold = true; else if (x === "</b>") bold = false; else if (x) runs.push([x, bold]); }
-    const amp = (t) => t.replace(/&amp;/g, "&\u0001\u0001\u0001\u0001"), T = runs.map((x) => amp(x[0])).join(""), B = [0]; for (const [t, bd] of runs) for (const ch of amp(t)) B.push(B[B.length - 1] + (bd && /[\p{L}\d]/u.test(ch) ? 1 : 0));
-    const lit = gem && B[T.length] > T.length * .06, C = [0]; for (const m of T.matchAll(/(?:[.,;:?!][”"’)\]]*|\)|\s[—–])\s+(?=\S)/g)) { const e = m.index + m[0].length, w = T[m.index] === "." ? (T.slice(0, m.index).match(/([^\s(\[“"]+)$/) || ["", ""])[1].toLowerCase() : ""; if (T[m.index] === "." && (w.length <= 1 || w.includes(".") || NO_BREAK.has(w))) continue; if (T.slice(C[C.length - 1], e).trim().split(/\s+/).length >= 2 && T.length - e > 6) C.push(e); } C.push(T.length); if (C.length < 3) return plain();
+    // (a quotation mark written &quot; is one mark, and none of its letters are the translation's)
+    const amp = (t) => t.replace(/&(amp|quot|lt|gt|nbsp|#39);/g, (e, k) => ({ amp: "&", quot: '"', lt: "<", gt: ">", nbsp: " " }[k] || "'") + "\u0001".repeat(e.length - 1)), T = runs.map((x) => amp(x[0])).join(""), B = [0]; for (const [t, bd] of runs) for (const ch of amp(t)) B.push(B[B.length - 1] + (bd && /[\p{L}\d]/u.test(ch) ? 1 : 0));
+    const lit = gem && (B[T.length] > T.length * .06 || litEn(U.map((u) => u.en).join(" "))), C = [0]; for (const m of T.matchAll(/(?:[.,;:?!][”"’)\]\u0001]*|\)|\s[—–])\s+(?=\S)/g)) { const e = m.index + m[0].length, w = T[m.index] === "." ? (T.slice(0, m.index).match(/([^\s(\[“"]+)$/) || ["", ""])[1].toLowerCase() : ""; if (T[m.index] === "." && (w.length <= 1 || w.includes(".") || NO_BREAK.has(w))) continue; if (T.slice(C[C.length - 1], e).trim().split(/\s+/).length >= 2 && T.length - e > 6) C.push(e); } C.push(T.length); if (C.length < 3) return plain();
     const far = lit ? (x) => B[x] / B[T.length] : (x) => x / T.length, told = (u, w) => { if (!lit) return T.slice(u, w); let o = ""; for (let x = u; x < w; x++) o += B[x + 1] > B[x] ? T[x] : /[^\p{L}\d]/u.test(T[x]) ? T[x] : " "; return o; };
     const E = C.slice(1).map((e, i) => told(C[i], e)), S = lexMatrix(H, E, gem), m = E.length, no = E.map((e) => lit && !/[\p{L}\d]/u.test(e));
     // (how each clause's words are shared among what is before it, the words themselves, and what is after)
@@ -13596,6 +13712,10 @@ ${d.text.slice(0, 16000)}`;
     let best = null; const f0 = heCount(H[0]) / all, f1 = (heCount(H[0]) + n) / all;
     for (let i = 0; i < m; i++) for (let j = i + 1; j <= m; j++) { if (no[i] || no[j - 1]) continue; const v = sh[0][i] + sh[1][j] - sh[1][i] + sh[2][m] - sh[2][j] - 3.2 * (Math.abs(far(C[i]) - f0) + Math.abs(far(C[j]) - f1)); if (!best || v > best.v) best = { v, i, j }; }
     if (!best) return plain();
+    // (a clause at either end that says none of these words — "He was wont to say:" — when what's left is as much as they come to)
+    const len = (i, j) => (lit ? B[C[j]] - B[C[i]] : (T.slice(C[i], C[j]).match(/[\p{L}\d]/gu) || []).length), want = (n / all) * len(0, m), says = (i, j) => S[1].slice(i, j).some((x) => x > .1), idle = (l) => no[l] || S[1][l] <= .1;
+    while (best.j - best.i > 1 && idle(best.i) && says(best.i + 1, best.j) && (no[best.i] || len(best.i + 1, best.j) >= want * .9)) best.i++;
+    while (best.j - best.i > 1 && idle(best.j - 1) && says(best.i, best.j - 1) && (no[best.j - 1] || len(best.i, best.j - 1) >= want * .9)) best.j--;
     // back to its letters, bold where it was
     const x0 = C[best.i], x1 = C[best.j]; let c = 0, out = ""; for (const [t, bd] of runs) { const L = amp(t).length, u = Math.max(0, x0 - c), w = Math.min(L, x1 - c); c += L; if (w > u && t.slice(u, w)) out += bd ? `<b>${t.slice(u, w)}</b>` : t.slice(u, w); }
     // (the end of a bracket that began before it, or the beginning of one that goes on after it: not half of it)
@@ -13603,7 +13723,7 @@ ${d.text.slice(0, 16000)}`;
   }
   // (a piece of Gemara's. A translation with no bold in it, that explains in square brackets — the Mishnah's: what's outside them is the translation)
   const enOfPart = async (he, en, p, q) => {
-    await loadLex(); const n = (t) => (t.replace(/<[^>]+>/g, "").match(/[\p{L}\d]/gu) || []).length, bold = (en.match(/<b>[\s\S]*?<\/b>/g) || []).join(""); if (n(bold) > n(en) * .08 || !/\[[^\]]{12,}\]/.test(en)) return enBetween(enUnits(he, en, true), p, q, true);
+    await loadLex(); if (litEn(en) || !/\[[^\]]{12,}\]/.test(en)) return enBetween(enUnits(he, en, true), p, q, true);
     const x = en.replace(/<\/?b>/g, "").split(/(\[[^\]]*\])/).map((t) => (t[0] === "[" ? t : t ? `<b>${t}</b>` : "")).join(""); return enBetween(enUnits(he, x, true), p, q, true).replace(/<\/?b>/g, "");
   };
   const lenOk = (hp, ep, r, tol) => { const hL = hp.reduce((t, x) => t + heLen(x), 0), eL = ep.reduce((t, x) => t + unB(x).length, 0); return Math.abs(Math.log((eL + 6) / (r * hL + 6))) < tol; };

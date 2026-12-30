@@ -184,6 +184,21 @@ def rambam(dh, x, M):                                                           
 
 def norm(h): return re.sub("[^a-z0-9]", "", re.sub(r"<[^>]+>", "", h or "").lower())
 BK = re.compile(r"\[([^\[\]]*(?:\[[^\[\]]*\][^\[\]]*)*)\]")
+# brackets left open, or never opened, in Rabbi Silverstein's translation as Sefaria has it, so that what explains was marked as the
+# mishnah's words (or the other way round): where each belongs. Nothing else of his is changed. (30 Dec 2026)
+SS_FIX = [
+    ("inherits Gehinnom.]", "inherits Gehinnom."), ("and your learning secondary. [I have found it written:", "and your learning secondary. I have found it written:"),
+    ("peace shall you judge in your gates.\"]", "peace shall you judge in your gates.\""), ("so that He void His will for your will.\" [As stated", "so that He void His will for your will.\" As stated"),
+    ("One who foresees what is to come, and, in consequence,", "One who foresees what is to come, [and, in consequence,"), ("(Some say that this is derived from the beginning of the verse", "[(Some say that this is derived from the beginning of the verse"),
+    ("his wisdom does not endure. For since it (his wisdom)", "his wisdom does not endure. [For since it (his wisdom)"), ("sixty years old for old age, viz.", "sixty years old for old age, [viz."),
+    ("unless it be greater in wisdom than that of the first]", "unless it be greater in wisdom [than that of the first]"), ("the needs of a second-tithe meal \u2014 Beth Shammai say:", "the needs of a second-tithe meal] \u2014 Beth Shammai say:"),
+    ("and also not scraped, scraping being decreed", "and also not scraped, [scraping being decreed"), ("And, similarly, if all the sheaves were two kabin", "[And, similarly, if all the sheaves were two kabin"),
+    ("the oleloth that they picked), and eat them", "the oleloth that they picked), [and eat them"), ("And [he testified about the morning", "And [he testified] about the morning"),
+    ("in a clean place.\" [(For R. Eliezer", "in a clean place.\" (For R. Eliezer"), ("And R. Gamliel holds that even though", "[And R. Gamliel holds that even though"),
+    ("on the strength of his testimony. R. Yehoshua testified", "on the strength of his testimony.] R. Yehoshua testified"),
+    ("and he is not hasty to answer, so that his answer", "and he is not hasty to answer, [so that his answer"), ("when Aaron refuted him, saying [If you have heard", "when Aaron refuted him, saying If you have heard"),
+    ("\"part of the day is like the whole day.\" And if he shaves", "\"part of the day is like the whole day.\"] And if he shaves")]
+SS_USED = collections.Counter()
 def english(h, how):
     """<b>what the words say</b> and what explains them between. Koren's is so already; the others put what they add in brackets"""
     h = re.sub(r"<sup[^>]*>.*?</sup>", "", h or "", flags=re.S)
@@ -192,6 +207,9 @@ def english(h, how):
         return re.sub(r"\s+", " ", h).strip()
     h = re.sub(r"<br\s*/?>", " ", h); h = re.sub(r"<[^>]+>", "", h); h = re.sub(r"\s+", " ", h).strip(); out, at = "", 0
     if not h: return ""
+    if how == "ss":
+        for a, b in SS_FIX:
+            if a in h: h = h.replace(a, b); SS_USED[a] += 1
     def lit(x): return "" if not x.strip() else (" " if x[:1] == " " else "") + "<b>" + x.strip() + "</b>" + (" " if x[-1:] == " " else "")
     for m in BK.finditer(h): out += lit(h[at:m.start()]) + "[" + m.group(1).strip() + "]"; at = m.end()
     return re.sub(r"\s+", " ", out + lit(h[at:])).strip()

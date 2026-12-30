@@ -1996,11 +1996,17 @@
         }
       }
       // which of the places named is each one's: said before it, or in brackets after it
+      /* (two that don't follow on word for word are two, not one, when they are of two mishnayot — "…" (אבות א:ב) "…" (אבות א:ו) — or each has
+         brackets of its own right after it) */
+      const inBr = (x) => links.find((y) => y.a >= x.b && y.a - x.b < 12 && y.m === x.m), apart = (p, x) => {
+        if (x.d === p.d && x.j0 <= p.j1 + 3) return false; if (inBr(p) && inBr(x) && inBr(p) !== inBr(x)) return true; if (!MI(x.m) || x.l !== "g") return false;
+        const u = mnOf(p.m, p.d, p.data, p.w[0], p.w[1]), v = mnOf(x.m, x.d, x.data, x.w[0], x.w[1]); return !!u && !!v && (u[0] !== v[0] || v[1] > u[2]);
+      };
       let last = null;
       for (const x of secs) {
         const between = (a, b) => text.slice(a, b), prev = last;
         // (it goes on from the one before: the next words of the amud, or the next amud's first)
-        const on = prev && prev.m === x.m && prev.l === x.l && (x.l === "g" || (prev.i === x.i && prev.d === x.d)) && !/[A-Za-z]{3}/.test(en.filter((z) => z.a >= prev.b && z.b <= x.a).reduce((t, z) => t.replace(text.slice(z.a, z.b), ""), between(prev.b, x.a))) && ((x.d === prev.d && x.j0 >= prev.j1 - 3) || num(x.d) === num(prev.d) + 1); last = x;
+        const on = prev && prev.m === x.m && prev.l === x.l && (x.l === "g" || (prev.i === x.i && prev.d === x.d)) && !/[A-Za-z]{3}/.test(en.filter((z) => z.a >= prev.b && z.b <= x.a).reduce((t, z) => t.replace(text.slice(z.a, z.b), ""), between(prev.b, x.a))) && ((x.d === prev.d && x.j0 >= prev.j1 - 3) || num(x.d) === num(prev.d) + 1) && !apart(prev, x); last = x;
         const ln = (y) => !y.ln || (/^[rt]\d+$/.test(y.ln) ? y.ln === x.l + x.i : y.ln === "rt" ? x.l !== "g" : (y.ln === "b" ? "r" : y.ln) === x.l), fits = (y) => y.m === x.m && Math.abs(num(y.d) - num(x.d)) <= (y.am ? 1 : 2) && ln(y) && !(y.ln && x.l === "g") && (x.l !== "g" || ofMn(y, x.m, x.d, x.data, x.w));
         const free = (y) => !secs.some((z) => z !== x && z.x === y && !(on && (z === prev || z.of === (prev.of || prev))));
         const bef = links.filter((y) => y.b <= x.a && fits(y) && free(y)).sort((u, v) => v.b - u.b)[0], aft = links.filter((y) => y.a >= x.b && fits(y) && free(y)).sort((u, v) => u.a - v.a)[0];

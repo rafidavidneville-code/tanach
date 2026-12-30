@@ -1679,6 +1679,10 @@ mark.pair.ed { text-decoration: underline dotted var(--accent); text-decoration-
 .cs-acts { display: flex; gap: 8px; flex-wrap: wrap; }
 .cs-acts button { border: 1px solid var(--rule); background: var(--card); color: var(--ink-2); border-radius: 999px; padding: 6px 14px; font: inherit; font-size: .9rem; cursor: pointer; }
 .cs-acts .cs-revert { background: var(--accent); border-color: var(--accent); color: #fff; }
+.cs-card { position: relative; } .cs-card .cs-x { position: absolute; top: 8px; left: 8px; width: 34px; height: 34px; display: grid; place-items: center; border: 0; background: none; color: var(--ink-3); cursor: pointer; } .cs-card .cs-he { padding-inline-end: 34px; }
+.cs-seg { display: flex; border: 1px solid var(--rule); border-radius: 12px; overflow: hidden; }
+.cs-seg button { flex: 1 1 0; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 42px; border: 0; background: var(--paper); color: var(--ink-2); font: inherit; font-size: .9rem; font-weight: 600; cursor: pointer; } .cs-seg svg { width: 16px; height: 16px; flex: none; }
+.cs-seg button + button { border-inline-start: 1px solid var(--rule); } .cs-seg .cs-unlink { color: #9b2c1f; } [data-theme="dark"] .cs-seg .cs-unlink { color: #e58a7d; }
 
 /* your Hebrew layout: the editor in the popup (paragraph breaks, punctuation, bold) */
 .cmp-acts .cmp-heedit, .cmp-acts .cmp-herev { font-family: var(--f-ui); }
@@ -2522,7 +2526,19 @@ body.split-tb.split-on:not(.split-full) :is(.dv-jump, .dv-aside) { bottom: calc(
 .dv-openlink:not([hidden]) { display: inline-flex; gap: 0; padding: 0; overflow: hidden; }
 .dv-openlink > button { border: 0; background: transparent; color: inherit; font: inherit; font-size: .82rem; padding: 5px 10px; cursor: pointer; white-space: nowrap; }
 .dv-openlink > button + button { border-inline-start: 1px solid color-mix(in srgb, currentColor 25%, transparent); }
-.dv-openlink .ol-open span { max-width: 14em; overflow: hidden; text-overflow: ellipsis; display: inline-block; vertical-align: bottom; }
+.dv-openlink .ol-open .ol-t { max-width: 15em; overflow: hidden; text-overflow: ellipsis; display: inline-block; vertical-align: bottom; font-family: var(--f-he); font-size: 1.05rem; line-height: 1.25; }
+/* (what can be done with a link: open, copy, edit, remove — the owner, 30 Dec 2026) */
+.dv-openlink > button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.dv-openlink > button svg { width: 15px; height: 15px; flex: none; }
+.dv-openlink .ol-un { color: #9b2c1f; } [data-theme="dark"] .dv-openlink .ol-un { color: #e58a7d; }
+@media (hover: none) { .dv-openlink > button { min-height: 40px; padding: 6px 13px; font-size: .9rem; } }
+@media (max-width: 600px) {
+  .dv-openlink:not([hidden]) { flex-wrap: wrap; width: min(330px, calc(100vw - 32px)); border-radius: 14px; }
+  .dv-openlink > button { flex: 1 1 0; }
+  .dv-openlink .ol-open { flex: 1 0 100%; border-bottom: 1px solid color-mix(in srgb, currentColor 25%, transparent); }
+  .dv-openlink .ol-open .ol-t { max-width: 17em; }
+  .dv-openlink > button.ol-copy { border-inline-start: 0; }
+}
 .dvar-edit .dvar-top .dv-side > .dv-unlink { height: 34px; min-width: 36px; padding: 0 8px; border: 1px solid var(--accent); border-radius: 10px; background: var(--card); color: var(--accent); }
 .dvar-edit .dvar-top .dv-side > .dv-unlink[hidden] { display: none; }
 /* suggestions when linking by hand */
@@ -3246,6 +3262,13 @@ html:has(body.split-on), html:has(body.split-on) body, html:has(body.pane), body
 /* ← and Edit stay under the top bar on a sheet (the owner, 28 Dec 2026) */
 
 .sp-tools { border-top: 1px solid var(--rule); padding-top: 8px; margin-top: 8px; flex-wrap: wrap; }
+.sp-tools .sp-go svg { width: 16px; height: 16px; flex: none; }
+/* (a link's own row: copy it, edit it, remove it) */
+.sp-tools.sp-seg { display: flex; flex-wrap: nowrap; gap: 0; border: 1px solid var(--rule); border-radius: 12px; padding: 0; margin-top: 10px; overflow: hidden; }
+.sp-seg .sp-go { flex: 1 1 0; justify-content: center; height: 42px; padding: 0 8px; border: 0; border-radius: 0; background: var(--paper); color: var(--ink-2); font-size: .88rem; white-space: nowrap; }
+.sp-seg .sp-go + .sp-go { border-inline-start: 1px solid var(--rule); }
+.sp-seg .sp-go:last-child { color: #9b2c1f; } [data-theme="dark"] .sp-seg .sp-go:last-child { color: #e58a7d; }
+@media (max-width: 430px) { .sp-acts:not(.sp-seg) { gap: 6px; } .sp-acts:not(.sp-seg) .sp-go { padding: 0 10px; font-size: .8rem; gap: 5px; } }
 .sheet .sh-note[data-i] { cursor: pointer; }
 ::highlight(bref) { color: var(--accent); text-decoration: underline; }
 /* the daf a meforash's words are from, after them; and on a daf that was only looked at, the way back to your own */
