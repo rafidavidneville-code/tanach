@@ -50,7 +50,7 @@ All of it, 61 masechtot (there is none on Avot, Tamid, Middot and Kinnim, and th
 - Hebrew: Vilna edition, from Mechon Mamre, via Sefaria (public domain). English, on 2,318 of its 4,062 halachos: Berakhot by Eliyahu Gurevich (Tosefta Online; no licence is stated), the rest by Sefaria's volunteers (CC0)
 
 ## Daily learning
-Tanach Yomi, Daf Yomi and Mishnah Yomi, each with a card on its own home page and a schedule to choose, or your own (`app.js`, "learning every day"). `data/yomi.json` — the days of Tanach Yomi (the sedarim of the Mesorah) and the amudim of Dirshu's Amud Yomi — is worked out with @hebcal/learning (BSD-2-Clause, © hebcal) by `tools/build_yomi.mjs`; the rest is counted on the site.
+Schedules of your own, as many as you like, for the Tanach, the Talmud, the Mishnah and the Tosefta (`app.js`, "learning every day"): how much a day and on which days, where and on what day it begins — by the Hebrew calendar or the civil one —, where it ends, and what happens then (it stops, begins again, or comes back every Hebrew year or month). A programme others are in the middle of is joined by choosing where it is up to today. Each has a card on its own home page.
 
 ## Sefarim Chitzonim
 - Makabim I and II, Hebrew: Isaac Seckel Fränkel, Ketuvim Acharonim (1830), public domain — via Sefaria

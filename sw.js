@@ -7,7 +7,7 @@
    background.
    Fonts: kept once fetched. */
 const SHELL = "tanach-shell-v11", DATA = "tanach-data", RECENT = "tanach-recent", FONTS = "tanach-fonts", SEARCH = "tanach-search";
-const SHELL_FILES = ["./", "index.html", "app.js", "gemara.js", "styles.css", "favicon.svg", "apple-touch-icon.png", "icon-192.png", "icon-512.png", "manifest.webmanifest", "data/index.json", "data/manifest.json", "data/lex.json", "data/shabbat-il.json", "data/yomi.json", "data/gemara/index.json", "fonts/tanach-hebrew.woff2"];
+const SHELL_FILES = ["./", "index.html", "app.js", "gemara.js", "styles.css", "favicon.svg", "apple-touch-icon.png", "icon-192.png", "icon-512.png", "manifest.webmanifest", "data/index.json", "data/manifest.json", "data/lex.json", "data/shabbat-il.json", "data/gemara/index.json", "fonts/tanach-hebrew.woff2"];
 const BASE = new URL("./", self.location).pathname;
 
 self.addEventListener("install", (e) => {

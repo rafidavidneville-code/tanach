@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "088d73f48357";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "14f79f7521b0";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -525,7 +525,7 @@
     if (r.view === "home") renderHome();
     else if (r.view === "tanach") renderTanach();
     else if (r.view === "haftarot") renderHaftarot();
-    else if (r.view === "gemara" || r.view === "daf") work = loadGem().then((g) => (tok === routeTok ? (r.view === "daf" ? g.renderDaf(r) : g.renderHome(r)) : null), () => { if (tok === routeTok) $("#app").innerHTML = `<div class="saved-page"><p class="empty">The Gemara couldn’t be loaded — check the connection and try again.</p></div>`; });
+    else if (r.view === "gemara" || r.view === "daf") work = loadGem().then((g) => (tok === routeTok ? (r.view === "daf" ? g.renderDaf(r) : g.renderHome(r)) : null), () => { if (tok === routeTok) $("#app").innerHTML = `<div class="saved-page"><p class="empty">The Talmud couldn’t be loaded — check the connection and try again.</p></div>`; });
     else if (r.view === "offline") renderOffline();
     else if (r.view === "favourites") work = renderFavPage();
     else if (r.view === "account") renderAccountPage();
@@ -572,7 +572,7 @@
       el.onload = () => {
         GEM = window.TanachGemara({
           $, $$, esc, settings, saveSettings: saveGemSet, toast, plainGem, store, writeClipboard, htmlToText, confirmInline, enOfPart, enEnds, PANE, openDialog, closeAllDialogs, beside, openSettings, setPicker, openPicker,
-          current: () => current || {}, today: () => hebCivil(), yomi: { card: yoCard, now: yoNow, wire: yoWire},
+          current: () => current || {}, today: () => hebCivil(), yomi: { cards: yoCards, add: yoAddBtn, first: yoFirst, wire: yoWire },
           setLabel: setPlace, shown: (m, d) => { if (PANE) paneDaf(m, d); }, visiting: gemVisiting, readDaf, still: whenStill, holding: () => STILL.on(), frameTop: () => { if (!PANE) return 0; try { return window.frameElement.getBoundingClientRect().top; } catch { return 0; } }, keptTab: () => { const t = KEPT && KEPT.hash === location.hash ? KEPT.tab : ""; if (KEPT) KEPT.tab = ""; return t; },
           dvarsOn: (m, d) => { const g = /^(?:mishnah|tosefta)-/.test(m) && GEM && GEM.pgOf(m, d); return g ? [...new Set(Array.from({ length: g[2] - g[1] + 1 }, (_, i) => dtIndex().get(`g:${m}:${g[0]}:${g[1] + i}`) || []).flat())] : dtIndex().get(`g:${m}:${d}`) || []; },
           copyBtn: copyBtnIs, barBottom: () => { const b = $(".topbar"); return b ? b.getBoundingClientRect().bottom : 0; },
@@ -689,7 +689,7 @@
     if (v === "divrei") return { hash, from: v, y: window.scrollY, label: "Back to divrei Torah" };
     if (v === "account") return { hash, from: v, y: window.scrollY, label: "Back to your account" };
     if (v === "sheet") return { hash, from: v, y: window.scrollY, label: "Back to the sheet" };
-    if (v === "daf") return { hash, from: v, y: pageY(), tab: (GEM && GEM.cur() && GEM.cur().tab) || "", label: `Back to ${(GEM && GEM.title()) || "the Gemara"}` };
+    if (v === "daf") return { hash, from: v, y: pageY(), tab: (GEM && GEM.cur() && GEM.cur().tab) || "", label: `Back to ${(GEM && GEM.title()) || "the Talmud"}` };
     if (v !== "chapter" && v !== "parsha") return null;
     // Scroll: the pasuk at the top of the screen and its height; Pages: the address already names the pasuk shown
     const row = readerState && settings.view === "scroll" && !PG ? topRow() : null;
@@ -983,7 +983,7 @@
         ${savedTabs("fav")}
         <div class="sp-search"><input type="search" id="spQ" value="${esc(F.q)}" placeholder="Search the Hebrew or English…  חיפוש" autocomplete="off" spellcheck="false" aria-label="Search your favourites"></div>
         <div class="sp-filters sp-compact">
-          ${chips("sec", [["", "All"], ...INDEX.sections.map((s) => [s.id, s.en, s.he]), ["gem", "Gemara", "גמרא"]])}
+          ${chips("sec", [["", "All"], ...INDEX.sections.map((s) => [s.id, s.en, s.he]), ["gem", "Talmud", "תלמוד"]])}
           ${chips("kind", [["", "Everything"], ["pasuk", "Pesukim", "פסוקים"], ["comm", "Meforshim", "מפרשים"], ["intro", "Introductions", "הקדמות"]])}
           ${chips("dvt", [["", "All favourites"], ["in", "In a dvar Torah", "בדבר תורה"], ["out", "Not in a dvar Torah"], ["alldt", "All dvar Torah sources", "כל מקורות דברי התורה"], ["src", `Dvar Torah sources not in favourites${extra.length ? ` (${extra.length})` : ""}`]])}
           <div class="sp-row sp-wrap">
@@ -1025,9 +1025,9 @@
       if (only) res.innerHTML = ""; else drawT();
       if (!only && Object.entries(F).some(([k, v]) => v && k !== "q" && !(k === "dvt" && v === "out"))) return;
       const q = (F.q || "").replace(/[\u0591-\u05c7]/g, "").toLowerCase().trim(), l = gems.filter((x) => !q || x.txt.includes(q));
-      if (!l.length) { if (only) res.innerHTML = `<p class="empty">${gems.length ? "Nothing matches." : "No stages of Gemara yet — tap one on the daf, and its star."}</p>`; return; }
+      if (!l.length) { if (only) res.innerHTML = `<p class="empty">${gems.length ? "Nothing matches." : "No stages of Talmud yet — tap one on the daf, and its star."}</p>`; return; }
       const e = $(".empty", res); if (e) e.remove();
-      res.insertAdjacentHTML("beforeend", `<div class="saved-group"><div class="group-label saved-label"><span class="en">Gemara<small>${l.length}</small></span><span class="he">גמרא</span></div><div class="fcards">${l.map(GEM.favCard).join("")}</div></div>`);
+      res.insertAdjacentHTML("beforeend", `<div class="saved-group"><div class="group-label saved-label"><span class="en">Talmud<small>${l.length}</small></span><span class="he">תלמוד</span></div><div class="fcards">${l.map(GEM.favCard).join("")}</div></div>`);
     };
     draw();
     let t = 0;
@@ -1386,7 +1386,7 @@
     let lastA = Infinity;
     /* (a whole passage of Gemara found by its words, with nothing saying where it's from: as a quotation, not underlined from end to end,
        with its place after it — after the last of its lines) */
-    const long = new Set(), ends = new Map(); { let run = []; const put = () => { if (run.reduce((n, x) => n + x.b - x.a, 0) > 90) { for (const x of run) long.add(x); ends.set(run[run.length - 1], oLoc(oPick(run[0]))[1].replace(/^גמרא /, "")); } run = []; }; for (const x of (src || []).slice().sort((p, q) => p.a - q.a)) { if (x.k !== "o" || !x.qt) continue; if (x.cont) { if (run.length && x.sf === run[0].sf && x.a - run[run.length - 1].b < 1500) run.push(x); continue; } put(); run = [x]; } put(); }
+    const long = new Set(), ends = new Map(); { let run = []; const put = () => { if (run.reduce((n, x) => n + x.b - x.a, 0) > 90) { for (const x of run) long.add(x); ends.set(run[run.length - 1], oLoc(oPick(run[0]))[1].replace(/^(?:גמרא|תלמוד) /, "")); } run = []; }; for (const x of (src || []).slice().sort((p, q) => p.a - q.a)) { if (x.k !== "o" || !x.qt) continue; if (x.cont) { if (run.length && x.sf === run[0].sf && x.a - run[run.length - 1].b < 1500) run.push(x); continue; } put(); run = [x]; } put(); }
     for (const [x, n] of order) {
       if (x.b > lastA) continue;                                                  // overlaps a later one
       lastA = x.a; let tail = ends.get(x);
@@ -1740,7 +1740,7 @@
   const SEFARIM = [
     ...MASECHTOT.split("|").flatMap((x) => { const [k, he, w] = x.split(":"), out = [];
       if (w.includes("m")) out.push(k === "avot" ? ["m-avot", "Pirkei Avot", "פרקי אבות", "m"] : [`m-${k}`, `Mishnah ${enName(k)}`, `משנה ${he}`, "m"]);
-      if (w.includes("b")) out.push([`b-${k}`, `Gemara ${enName(k)}`, `גמרא ${he}`, "b"]);
+      if (w.includes("b")) out.push([`b-${k}`, `Talmud ${enName(k)}`, `תלמוד ${he}`, "b"]);
       if (!/^(?:avot|tamid|middot|kinnim)$/.test(k)) for (const [t, h] of k === "kelim" ? [["-kamma", " בבא קמא"], ["-metzia", " בבא מציעא"], ["-batra", " בבא בתרא"]] : [["", ""]]) out.push([`t-${k}${t}`, `Tosefta ${enName(k + t)}`, `תוספתא ${he}${h}`, "to"]);
       return out; }),
     ["yerushalmi", "Talmud Yerushalmi", "תלמוד ירושלמי", "b"], ["tosefta", "Tosefta", "תוספתא", "b"], ["ein-yaakov", "Ein Yaakov", "עין יעקב", "b"],
@@ -1780,6 +1780,8 @@
     : (t || "").toLowerCase().replace(/[’'`ʼ.\-—]/g, " ").replace(/kh/g, "ch").replace(/([a-z])\1/g, "$1").replace(/(\w)(os|ot)\b/g, "$1ot").replace(/\b(gemara|talmud|mishnah?|bavli|masechet|maseches|tractate|rabbah?|midrash|sefer|the)\b/g, " ").replace(/\s+/g, " ").trim();
   /* the sefarim that fit what you typed, best first; "ברכות ב." / "Berachos 2a" — a sefer's name and then where in it */
   function sfSearch(q, lim = 40) {
+    // (it is called the Talmud here since 30 Dec 2026; typed as the Gemara it is found just the same)
+    q = String(q || "").replace(/(^|\s)gem[ao]r[ao](?=\s|$)/i, "$1talmud").replace(/(^|\s)ה?(?:גמרא|גמ['׳])(?=\s|$)/, "$1תלמוד");
     q = (q || "").replace(/\s+/g, " ").trim(); const all = sfAll();
     if (!q) return all.slice(0, lim).map((f) => ({ f, at: "" }));
     const kq = sfKey(q), out = [];
@@ -3743,7 +3745,7 @@
     if (x.k === "o") {
       const [e, h] = oLoc(x), f = x.sf && sfOf(x.sf), g = f && SF_GROUPS.find((y) => y[0] === f.g), br = (t) => esc(t || "").replace(/\n/g, "<br>");
       const G = x.he || x.en ? null : GEMW.get(gemKey(x)), rows = x.he || x.en ? [{ he: br(x.he), en: withEn || !x.he ? br(x.en) : "" }] : G && G.he ? [{ he: G.he, en: withEn ? G.en || "" : "" }] : [], L = oLane(x);
-      const h1 = /^b-/.test(x.sf || "") ? h.replace(/^גמרא /, "") : byMi(x) ? h.replace(/^(?:משנה|תוספתא) /, "") : h;
+      const h1 = /^b-/.test(x.sf || "") ? h.replace(/^(?:גמרא|תלמוד) /, "") : byMi(x) ? h.replace(/^(?:משנה|תוספתא) /, "") : h;
       return { kind: L ? "o sh-c" : "o", rashi: !!L, ref: `(${h1})`, refEn: e, badge: L ? L[1] : /^b-/.test(x.sf || "") ? GKIND[x.gk || (G && G.gk) || "g"][1] : g && g[0] !== "u" ? g[2] : nameBadge(x.name), loc: L ? h1.replace(`${L[1]} `, "על ") : h1, rows };
     }
     if (isPart(x) && (x.k === "p" || x.k === "c")) {
@@ -3936,10 +3938,10 @@
           <header class="sh-head"><h1 class="sh-title" dir="auto" contenteditable="true" role="textbox" aria-label="The sheet’s name" data-ph="The sheet’s name · שם הדף" enterkeyhint="done">${esc(S.title)}</h1>${S.he ? `<div class="sh-he-t">${esc(S.he)}</div>` : ""}
           <div class="sh-subt" dir="auto" contenteditable="true" role="textbox" aria-label="A line under the name" data-ph="A line under it — for whom, when" enterkeyhint="done">${esc(S.sub || "")}</div>
           ${dFrom ? `<div class="dvar-vers sh-from">${dvVersHTML(dFrom, "__sheet")}</div>` : ""}</header>
-          ${note ? `<p class="sh-autonote">${note}</p>` : ""}${S.was ? `<p class="sh-autonote sh-wasn">Gone over again from the dvar Torah: a passage of Gemara in its own words, with where it’s from. <button type="button" class="sh-was">↺ Put the old one back</button> <button type="button" class="sh-wasx" aria-label="Dismiss">✕</button></p>` : ""}
+          ${note ? `<p class="sh-autonote">${note}</p>` : ""}${S.was ? `<p class="sh-autonote sh-wasn">Gone over again from the dvar Torah: a passage of Talmud in its own words, with where it’s from. <button type="button" class="sh-was">↺ Put the old one back</button> <button type="button" class="sh-wasx" aria-label="Dismiss">✕</button></p>` : ""}
           <div class="sh-newsrc" hidden></div>
           <div class="sh-list"></div>
-          <div class="sh-end no-copy">${[S.from ? null : ["dt", "Divrei Torah", "דברי תורה"], ["p", "Pesukim", "פסוקים"], ["c", "Meforash", "מפרש"], ["o", "Gemara, any sefer", "גמרא, כל ספר"], ["h", "Heading", "כותרת"], ["n", "Note", "הערה"]].filter(Boolean).map(([k, en, he]) => `<button type="button" data-end="${k}">＋ ${en} <span class="he">${he}</span></button>`).join("")}</div>
+          <div class="sh-end no-copy">${[S.from ? null : ["dt", "Divrei Torah", "דברי תורה"], ["p", "Pesukim", "פסוקים"], ["c", "Meforash", "מפרש"], ["o", "Talmud, any sefer", "תלמוד, כל ספר"], ["h", "Heading", "כותרת"], ["n", "Note", "הערה"]].filter(Boolean).map(([k, en, he]) => `<button type="button" data-end="${k}">＋ ${en} <span class="he">${he}</span></button>`).join("")}</div>
         </article></div>`;
     const page = $(".sheet-page", app), art = $(".sheet", app), list = $(".sh-list", app);
     const gap = (k) => `<div class="sh-gap no-copy"><button type="button" data-at="${k}" title="Add something here" aria-label="Add something here">＋</button></div>`;
@@ -4115,7 +4117,7 @@
     // ── ＋
     function addBox(at, tab) {
       if (tab === "h" || tab === "n") { change(() => S.items.splice(at, 0, tab === "h" ? { k: "h", id: newId(), text: "" } : { k: "n", id: newId(), html: "" })); const c = cardAt(at), ed = c && $(".sh-hin, .she-nin", c); if (ed) { ed.focus({ preventScroll: true }); flash(at); } return; }
-      let pos = at; const body = sheetBox("Add to the sheet", "הוספה לדף", "ad-box"), tabs = [dFrom && ["dv", "From the dvar Torah", "מדבר התורה"], !S.from && ["dt", "Divrei Torah", "דברי תורה"], ["p", "Pesukim", "פסוקים"], ["c", "Meforash", "מפרש"], ["o", "Gemara, any sefer", "גמרא, כל ספר"], ["h", "Heading", "כותרת"], ["n", "Note", "הערה"]].filter(Boolean);
+      let pos = at; const body = sheetBox("Add to the sheet", "הוספה לדף", "ad-box"), tabs = [dFrom && ["dv", "From the dvar Torah", "מדבר התורה"], !S.from && ["dt", "Divrei Torah", "דברי תורה"], ["p", "Pesukim", "פסוקים"], ["c", "Meforash", "מפרש"], ["o", "Talmud, any sefer", "תלמוד, כל ספר"], ["h", "Heading", "כותרת"], ["n", "Note", "הערה"]].filter(Boolean);
       if (!tabs.some((t) => t[0] === tab)) tab = tabs.some((t) => t[0] === addBox.last) ? addBox.last : dFrom ? "p" : tabs[0][0];
       const nameAt = () => { const x = S.items[pos - 1], it = x && sheetItemData(x, false); return !x ? "at the top" : `after ${sheetNums(S)[pos - 1] || ""} ${it ? it.loc || it.text || (it.d ? dvTitle(it.d) : htmlToText(it.html || "").slice(0, 40)) : ""}`.replace(/\s+/g, " "); };
       body.innerHTML = `<div class="ad-tabs" role="tablist">${tabs.map(([k, en, he]) => `<button type="button" role="tab" data-tab="${k}"><span class="en">${en}</span> <span class="he">${he}</span></button>`).join("")}</div><p class="ad-at" dir="auto"></p><div class="ad-panel she-panel"></div>`;
@@ -5456,7 +5458,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     const ropts = `<option value="">כל הרבנים</option>` + rabbis.map((v) => `<option value="${esc(v)}">${esc(v)} (${all.filter((d) => dvRabbisOf(d).includes(v)).length})</option>`).join("");
     const topts = themeOptions(cnt((d, id) => dvThemes(d).includes(id)), "method"), popts = themeOptions(cnt((d, id) => dvThemes(d).includes(id)), "topic");
     return `<div class="sp-filters sp-compact" data-multi>
-          <div class="sp-chips" data-f="sec">${[["", "All"], ...INDEX.sections.map((s) => [s.id, s.en, s.he])].map(([v, en, he]) => `<button type="button" data-v="${v}" class="${F.sec === v ? "on" : ""}">${esc(en)}${he ? ` <span class="he">${esc(he)}</span>` : ""}</button>`).join("")}${nSf ? `<button type="button" data-v="sf" class="${F.sec === "sf" ? "on" : ""}" title="On a sefer beyond Tanach — Gemara, Mishnah, Midrash, Rambam …">Beyond Tanach <span class="he">ספרים נוספים</span> <small>${nSf}</small></button>` : ""}<button type="button" class="sp-tog${F.haft ? " on" : ""}" data-tog="haft" aria-pressed="${!!F.haft}" title="On a haftarah">Haftarot <span class="he">הפטרות</span>${nHaft ? ` <small>${nHaft}</small>` : ""}</button><button type="button" class="sp-tog${F.hak ? " on" : ""}" data-tog="hak" aria-pressed="${!!F.hak}" title="A hakdama — to a parsha or a sefer, or on a meforash's introduction (hakdama)">Hakdamot <span class="he">הקדמות</span>${nHak ? ` <small>${nHak}</small>` : ""}</button>${srcTog ? `<button type="button" class="sp-tog${F.src ? " on" : ""}" data-tog="src" aria-pressed="${!!F.src}" title="The divrei Torah with a source sheet — opens the source sheet">Source sheets <span class="he">דפי מקורות</span>${nSrc ? ` <small>${nSrc}</small>` : ""}</button>` : ""}${srcTog || nVer || F.ver ? `<button type="button" class="sp-tog${F.ver ? " on" : ""}" data-tog="ver" aria-pressed="${!!F.ver}" title="The divrei Torah you have another version of, made for a sheet">Other versions <span class="he">נוסחאות</span>${nVer ? ` <small>${nVer}</small>` : ""}</button>` : ""}</div>
+          <div class="sp-chips" data-f="sec">${[["", "All"], ...INDEX.sections.map((s) => [s.id, s.en, s.he])].map(([v, en, he]) => `<button type="button" data-v="${v}" class="${F.sec === v ? "on" : ""}">${esc(en)}${he ? ` <span class="he">${esc(he)}</span>` : ""}</button>`).join("")}${nSf ? `<button type="button" data-v="sf" class="${F.sec === "sf" ? "on" : ""}" title="On a sefer beyond Tanach — Talmud, Mishnah, Midrash, Rambam …">Beyond Tanach <span class="he">ספרים נוספים</span> <small>${nSf}</small></button>` : ""}<button type="button" class="sp-tog${F.haft ? " on" : ""}" data-tog="haft" aria-pressed="${!!F.haft}" title="On a haftarah">Haftarot <span class="he">הפטרות</span>${nHaft ? ` <small>${nHaft}</small>` : ""}</button><button type="button" class="sp-tog${F.hak ? " on" : ""}" data-tog="hak" aria-pressed="${!!F.hak}" title="A hakdama — to a parsha or a sefer, or on a meforash's introduction (hakdama)">Hakdamot <span class="he">הקדמות</span>${nHak ? ` <small>${nHak}</small>` : ""}</button>${srcTog ? `<button type="button" class="sp-tog${F.src ? " on" : ""}" data-tog="src" aria-pressed="${!!F.src}" title="The divrei Torah with a source sheet — opens the source sheet">Source sheets <span class="he">דפי מקורות</span>${nSrc ? ` <small>${nSrc}</small>` : ""}</button>` : ""}${srcTog || nVer || F.ver ? `<button type="button" class="sp-tog${F.ver ? " on" : ""}" data-tog="ver" aria-pressed="${!!F.ver}" title="The divrei Torah you have another version of, made for a sheet">Other versions <span class="he">נוסחאות</span>${nVer ? ` <small>${nVer}</small>` : ""}</button>` : ""}</div>
           <div class="sp-row sp-wrap">
             ${popts ? `<select data-f="tp" aria-label="Topic"><option value="">כל הנושאים</option>${popts}</select>` : ""}
             ${topts ? `<select data-f="th" aria-label="Method"><option value="">כל הדרכים</option>${topts}</select>` : ""}
@@ -6697,7 +6699,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
             <div class="tagbox" id="dvAt"><span class="tb-l">Pesukim &amp; dibburim <span class="he">פסוקים ודיבורים</span></span><span class="tb-tags"></span>
               <button type="button" class="dv-atadd">＋ פסוק או דיבור המתחיל</button></div>
             <div class="tagbox sf-tb" id="dvSf"><span class="tb-l">Sefarim <span class="he">ספרים</span></span><span class="tb-tags"></span>
-              <span class="sf-box"><input type="text" class="sf-in" placeholder="＋ ספר — גמרא, משנה, מדרש, רמב״ם…" dir="auto" autocomplete="off" autocapitalize="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="dvSfList" aria-autocomplete="list" aria-label="Add a sefer beyond Tanach that it is on — type to search; a name and then where in it (ברכות ב.) works too" enterkeyhint="done">
+              <span class="sf-box"><input type="text" class="sf-in" placeholder="＋ ספר — תלמוד, משנה, מדרש, רמב״ם…" dir="auto" autocomplete="off" autocapitalize="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="dvSfList" aria-autocomplete="list" aria-label="Add a sefer beyond Tanach that it is on — type to search; a name and then where in it (ברכות ב.) works too" enterkeyhint="done">
               <div class="sf-list" id="dvSfList" role="listbox" hidden></div></span><button type="button" class="dv-thman-b tm-open" data-tmk="sefer" title="Your sefarim — make, rename, who wrote them, delete (Your tags)" aria-label="Edit your sefarim">✎</button></div>
             <div class="tagbox dv-tk" id="dvTopics" data-kind="topic"><span class="tb-l">Topics <span class="he">נושאים</span></span><span class="tb-tags"></span>
               <select aria-label="Add a topic — or make a new one"></select>
@@ -7551,7 +7553,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
         dvFiltersWire(panel, F, redraw, drawDv);
         let tq = 0; $(".dvp-q", panel).addEventListener("input", (ev) => { F.q = ev.target.value; clearTimeout(tq); tq = setTimeout(redraw, 150); });
       };
-      const chipsHTML = (cms, ics) => `<div class="sp-chips"><button type="button" data-k="p" class="${P.k === "p" ? "on" : ""}">A pasuk <span class="he">פסוק</span></button><button type="button" data-k="c" class="${P.k === "c" ? "on" : ""}" ${cms.length ? "" : "disabled"}>A meforash <span class="he">מפרש</span></button><button type="button" data-k="i" class="${P.k === "i" ? "on" : ""}" ${ics.length ? "" : "disabled"}>An introduction <span class="he">הקדמה</span></button><button type="button" data-k="d" class="${P.k === "d" ? "on" : ""}" title="Another of your divrei Torah">A dvar Torah <span class="he">דבר תורה</span></button><button type="button" data-k="o" class="${P.k === "o" ? "on" : ""}" title="Any other sefer — a daf of Gemara …">Another source <span class="he">מקור אחר</span></button></div>`;
+      const chipsHTML = (cms, ics) => `<div class="sp-chips"><button type="button" data-k="p" class="${P.k === "p" ? "on" : ""}">A pasuk <span class="he">פסוק</span></button><button type="button" data-k="c" class="${P.k === "c" ? "on" : ""}" ${cms.length ? "" : "disabled"}>A meforash <span class="he">מפרש</span></button><button type="button" data-k="i" class="${P.k === "i" ? "on" : ""}" ${ics.length ? "" : "disabled"}>An introduction <span class="he">הקדמה</span></button><button type="button" data-k="d" class="${P.k === "d" ? "on" : ""}" title="Another of your divrei Torah">A dvar Torah <span class="he">דבר תורה</span></button><button type="button" data-k="o" class="${P.k === "o" ? "on" : ""}" title="Any other sefer — a daf of Talmud …">Another source <span class="he">מקור אחר</span></button></div>`;
       const drawAll = () => {
         if (P.k === "d") { drawDv(); return; }
         if (P.k === "o") {
@@ -7570,7 +7572,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
         const ms = P.k === "c" ? cms : P.k === "i" ? ics : [];
         panel.innerHTML = `<div class="dv-pick">
             <div class="dv-pq dvp-head"><span dir="auto">${pHead()}</span><button type="button" class="dvp-x dvp-xx" aria-label="Close">${iconX}</button></div>
-            <div class="sp-chips${TAG ? " dvp-tag" : ""}"><button type="button" data-k="p" class="${P.k === "p" ? "on" : ""}">A pasuk <span class="he">פסוק</span></button><button type="button" data-k="c" class="${P.k === "c" ? "on" : ""}" ${cms.length ? "" : "disabled"}>A meforash <span class="he">מפרש</span></button><button type="button" data-k="i" class="${P.k === "i" ? "on" : ""}" ${ics.length ? "" : "disabled"} title="${ics.length ? "A meforash's introduction to the sefer or to a parsha" : "No introductions on this sefer"}">An introduction <span class="he">הקדמה</span></button><button type="button" data-k="d" class="${P.k === "d" ? "on" : ""}" title="Another of your divrei Torah">A dvar Torah <span class="he">דבר תורה</span></button><button type="button" data-k="o" class="${P.k === "o" ? "on" : ""}" title="Any other sefer — a daf of Gemara …">Another source <span class="he">מקור אחר</span></button></div>
+            <div class="sp-chips${TAG ? " dvp-tag" : ""}"><button type="button" data-k="p" class="${P.k === "p" ? "on" : ""}">A pasuk <span class="he">פסוק</span></button><button type="button" data-k="c" class="${P.k === "c" ? "on" : ""}" ${cms.length ? "" : "disabled"}>A meforash <span class="he">מפרש</span></button><button type="button" data-k="i" class="${P.k === "i" ? "on" : ""}" ${ics.length ? "" : "disabled"} title="${ics.length ? "A meforash's introduction to the sefer or to a parsha" : "No introductions on this sefer"}">An introduction <span class="he">הקדמה</span></button><button type="button" data-k="d" class="${P.k === "d" ? "on" : ""}" title="Another of your divrei Torah">A dvar Torah <span class="he">דבר תורה</span></button><button type="button" data-k="o" class="${P.k === "o" ? "on" : ""}" title="Any other sefer — a daf of Talmud …">Another source <span class="he">מקור אחר</span></button></div>
             <div class="dv-prow"><select class="dvp-s" aria-label="Sefer">${seferOptions()}</select>${P.k !== "i" ? `<input class="dvp-c" inputmode="text" enterkeyhint="next" value="${P.c || ""}" aria-label="Perek" placeholder="Perek"><input class="dvp-v" inputmode="text" enterkeyhint="done" value="${P.v || ""}" aria-label="Pasuk" placeholder="Pasuk">` : ""}
               ${ms.length ? `<select class="dvp-m" aria-label="Meforash">${ms.map((cm) => `<option value="${cm.id}">${esc(cmHe(cm, P.s))}</option>`).join("")}</select>` : ""}</div>
             <div class="dvp-sugg"></div>
@@ -8728,11 +8730,11 @@ ${d.text.slice(0, 16000)}`;
     if (x.k === "c" || x.k === "i") return srcLabel(x);
     if (x.k === "p" && x.c2 && x.c2 !== x.c) return [`${refEn(x.s, x.c, x.v)}–${x.c2}:${x.v2}`, `${refTag(x.s, x.c, x.v)}–${plainGem(x.c2)}:${plainGem(x.v2)}`];
     if (x.k === "p") return [`${refEn(x.s, x.c, x.v)}${x.v2 && x.v2 !== x.v ? `–${x.v2}` : ""}`, `${refTag(x.s, x.c, x.v)}${x.v2 && x.v2 !== x.v ? `–${plainGem(x.v2)}` : ""}`];
-    if (x.also && x.also.length) { const l = [Object.assign({}, x, { also: null }), ...x.also].map(oLoc); return [l.map((y) => y[0]).join(" · "), l.map((y, i) => (i ? y[1].replace(/^גמרא /, "") : y[1])).join(" · ")]; }      // (the same words in two places)
+    if (x.also && x.also.length) { const l = [Object.assign({}, x, { also: null }), ...x.also].map(oLoc); return [l.map((y) => y[0]).join(" · "), l.map((y, i) => (i ? y[1].replace(/^(?:גמרא|תלמוד) /, "") : y[1])).join(" · ")]; }      // (the same words in two places)
     let [e, h] = oName(x);
     if (x.daf) {
       // (a Rashi or a Tosfos on it, by its dibbur hamatchil)
-      const L = oLane(x); if (L) { e = `${L[0]} on ${e.replace(/^Gemara /, "")}`; h = `${L[1]} ${h.replace(/^גמרא /, "")}`; }
+      const L = oLane(x); if (L) { e = `${L[0]} on ${e.replace(/^(?:Gemara|Talmud) /, "")}`; h = `${L[1]} ${h.replace(/^(?:גמרא|תלמוד) /, "")}`; }
       const am = (y) => `${plainGem(y.daf)}${y.am === "b" ? ":" : y.am ? "." : ""}`;      // (to: it goes on over the amud)
       return [`${e} ${x.daf}${x.am || ""}${x.to ? `–${x.to.daf}${x.to.am}` : ""}`, `${h} ${am(x)}${x.to ? `–${am(x.to)}` : ""}${L && x.dh ? ` ד״ה ${x.dh}` : ""}`];
     }
@@ -8756,7 +8758,7 @@ ${d.text.slice(0, 16000)}`;
      themselves, tapped in the amud as it is (or a Rashi or a Tosfos on it); for the Tanach, sefer, perek and pasuk. Any
      other sefer as before: from a list, or your own, which is then a sefer of yours and a tag (28 Dec 2026). Or type it.
      opt: tanach (pesukim too), words (choosing the words on the amud), like (words to look for in Shas) */
-  const GKIND = { g: ["Gemara", "גמרא"], m: ["Mishnah", "משנה"], b: ["Braisa", "ברייתא"] };
+  const GKIND = { g: ["Talmud", "תלמוד"], m: ["Mishnah", "משנה"], b: ["Braisa", "ברייתא"] };
   const GEMX = () => fetchJSON("data/gemara/index.json");
   function locForm(box, init, opt = {}) {
     const st = { g: "", sf: null, at: "", name: "", add: false, picked: false, sd: "", m: "", daf: 0, am: "", ln: "", w: null, dh: "", by: "", gk: "", also: [], s: "", c: 0, v: 0, v2: 0, cid: "", ci: 0 };
@@ -8770,7 +8772,7 @@ ${d.text.slice(0, 16000)}`;
       else { const f = o.sf && sfOf(o.sf); Object.assign(st, { sf: o.sf || null, name: o.name || "", add: !f && !!o.name, g: f ? (f.g === "b" ? "bo" : f.g) : o.name ? "u" : "", at: o.at || (o.daf ? `${plainGem(o.daf)}${o.am === "b" ? ":" : "."}` : "") }); }
     };
     setAll(init);
-    box.innerHTML = `<div class="lf"><div class="lf-row lf-r1" dir="rtl"><select class="lf-g" aria-label="Tanach, Gemara or another sefer"></select><input type="search" class="lf-q" dir="auto" autocomplete="off" aria-label="Or type where it is from" placeholder="או כתוב: שבת לא."></div>
+    box.innerHTML = `<div class="lf"><div class="lf-row lf-r1" dir="rtl"><select class="lf-g" aria-label="Tanach, Talmud or another sefer"></select><input type="search" class="lf-q" dir="auto" autocomplete="off" aria-label="Or type where it is from" placeholder="או כתוב: שבת לא."></div>
       <div class="lf-hits"></div><div class="lf-row lf-in" dir="rtl"></div>
       <input type="text" class="lf-new" dir="auto" placeholder="שם המקור · its name" aria-label="Its name" hidden>
       <div class="lf-also"></div><div class="lf-kind" hidden></div><div class="lf-words" hidden></div><div class="lf-is" aria-live="polite"></div></div>`;
@@ -8786,7 +8788,7 @@ ${d.text.slice(0, 16000)}`;
     const said = () => { const v = get(); is.textContent = v ? oLoc(v)[1] : ""; if (opt.onChange) opt.onChange(v); };
     const drawKind = () => {
       const o = (v, t) => `<option value="${v}">${esc(t)}</option>`;
-      gs.innerHTML = o("", "מאיפה?") + (opt.tanach ? o("T", "תנ״ך") : "") + o("b", "גמרא") + `<optgroup label="עוד">${SF_GROUPS.map(([g, , he]) => o(g === "b" ? "bo" : g, g === "b" ? "ירושלמי ועוד" : he)).join("")}</optgroup>`; gs.value = st.g;
+      gs.innerHTML = o("", "מאיפה?") + (opt.tanach ? o("T", "תנ״ך") : "") + o("b", "תלמוד") + `<optgroup label="עוד">${SF_GROUPS.map(([g, , he]) => o(g === "b" ? "bo" : g, g === "b" ? "ירושלמי ועוד" : he)).join("")}</optgroup>`; gs.value = st.g;
     };
     // seder, masechet, daf, amud
     const nums = (m) => { const M = X.m[m]; return [parseInt(M.from, 10), parseInt(M.to, 10), M.from.slice(-1), M.to.slice(-1)]; };
@@ -8819,7 +8821,7 @@ ${d.text.slice(0, 16000)}`;
         }
         inn.onchange = (e) => { const k = e.target.dataset.x, v = e.target.value; if (k === "cid") { st.cid = v; st.ci = 0; st.v2 = 0; } else if (k === "ci") { st.ci = +v; said(); return; } else if (k === "s") { st.s = v; st.c = st.v = st.v2 = 0; if (v && book(v).verses.length === 1) st.c = 1; } else if (k === "c") { st.c = +v; st.v = st.v2 = 0; } else if (k === "v") { st.v = +v; st.v2 = 0; } else st.v2 = +v; if (k !== "cid") st.ci = 0; drawIn(); };
       } else if (st.g === "b") {
-        if (!X) { inn.innerHTML = `<span class="lf-wait">טוען…</span>`; GEMX().then((x) => { X = x; if (st.m) st.sd = sdOf(st.m); for (const y of st.also) y.sd = sdOf(y.m); if (box.isConnected) drawIn(); }).catch(() => { inn.innerHTML = `<span class="lf-wait">The Gemara couldn’t be loaded — check the connection</span>`; }); return; }
+        if (!X) { inn.innerHTML = `<span class="lf-wait">טוען…</span>`; GEMX().then((x) => { X = x; if (st.m) st.sd = sdOf(st.m); for (const y of st.also) y.sd = sdOf(y.m); if (box.isConnected) drawIn(); }).catch(() => { inn.innerHTML = `<span class="lf-wait">The Talmud couldn’t be loaded — check the connection</span>`; }); return; }
         if (st.m && !st.sd) st.sd = sdOf(st.m); gemRow(inn, st, false); drawAlso(); drawWords();
       } else if ((st.g === "m" || st.g === "to") && !st.add) {
         // (the Mishnah, or the Tosefta: seder, masechet, perek, mishnah — and to which)
@@ -8859,7 +8861,7 @@ ${d.text.slice(0, 16000)}`;
     const drawWords = async () => {
       const on = st.g === "b" && full(st); kd.hidden = !on || (!!st.ln && st.ln !== "g"); wd.hidden = !on || !opt.words; if (!on) { wd.innerHTML = ""; return; }
       if (!opt.words) { drawGk(st.gk); return; }
-      const my = ++wN, lane = (st.ln || "g")[0], d = `${st.daf}${st.am}`; if (wd.dataset.of !== `${st.m} ${d} ${lane}`) { wd.dataset.of = `${st.m} ${d} ${lane}`; wd.innerHTML = `<div class="lf-lanes" role="tablist">${[["g", "גמרא"], ["r", "רש״י"], ["t", "תוספות"]].map(([k, h]) => `<button type="button" role="tab" data-lane="${k}" aria-selected="${k === lane}">${h}</button>`).join("")}</div><div class="lf-list"><p class="dv-note">טוען…</p></div>`; }
+      const my = ++wN, lane = (st.ln || "g")[0], d = `${st.daf}${st.am}`; if (wd.dataset.of !== `${st.m} ${d} ${lane}`) { wd.dataset.of = `${st.m} ${d} ${lane}`; wd.innerHTML = `<div class="lf-lanes" role="tablist">${[["g", "תלמוד"], ["r", "רש״י"], ["t", "תוספות"]].map(([k, h]) => `<button type="button" role="tab" data-lane="${k}" aria-selected="${k === lane}">${h}</button>`).join("")}</div><div class="lf-list"><p class="dv-note">טוען…</p></div>`; }
       let rows = []; try { rows = (await (await loadGem()).words(st.m, d, lane, null, true)).rows; } catch {} if (my !== wN || !wd.isConnected) return;
       const sel = (r) => (lane === "g" ? !!(st.w && r.w[0] >= st.w[0] && r.w[1] <= st.w[1]) : st.ln === r.ln);
       $(".lf-list", wd).innerHTML = rows.length ? rows.map((r, i) => `<button type="button" class="lf-p${sel(r) ? " on" : ""}" data-p="${i}" aria-pressed="${sel(r)}" dir="rtl">${r.he}</button>`).join("") : `<p class="dv-note">אין</p>`;
@@ -9283,7 +9285,7 @@ ${d.text.slice(0, 16000)}`;
     while ((m = LEAN.exec(t))) {
       const a = m.index, b = a + m[0].length; if (!(m[3] || m[5] || m[7]) || !free(a, b)) continue;
       const para = t.lastIndexOf("\n\n", a), prev = out.filter((x) => x.b <= a).sort((x, y) => y.b - x.b)[0], pas = Math.max(-1, ...oth.filter((x) => x <= a)), nm = names.filter((x) => x.b <= a && x.a > para && x.mark).sort((x, y) => y.b - x.b)[0];
-      const n = m[5] ? +m[5] : num(m[7]), hw = m[8] || "", tail = m[9] || "", df = !n && m[3] ? /^\s*(?:ו?ב?(?:משנה|מתני['׳]|גמרא|גמ['׳])\s+)?(?:דף|ד['׳])\s*([א-ת"״'׳]{1,6})(?![א-ת])(\s*[.:]|\s*,?\s*ע["״'׳]?[אב](?![א-ת]))?/.exec(tail) : null, dn = df ? num(df[1]) : 0;
+      const n = m[5] ? +m[5] : num(m[7]), hw = m[8] || "", tail = m[9] || "", df = !n && m[3] ? /^\s*(?:ו?ב?(?:משנה|מתני['׳]|גמרא|גמ['׳]|תלמוד)\s+)?(?:דף|ד['׳])\s*([א-ת"״'׳]{1,6})(?![א-ת])(\s*[.:]|\s*,?\s*ע["״'׳]?[אב](?![א-ת]))?/.exec(tail) : null, dn = df ? num(df[1]) : 0;
       if (!n && !m[3]) continue;                                                         // ("(פירוש: …)")
       if (mef) {
         if (/^\s*שם(?![א-ת])/.test(tail)) continue;                                      // ("(שם שם כט)": a pasuk's)
@@ -9337,7 +9339,7 @@ ${d.text.slice(0, 16000)}`;
       const inn = x.inbr ? "" : lane(inside); let ln = inn, m1;
       if (!ln) {
         // "רש״י (שבת פח.)", "רש״י ד״ה כפה (שבת פח.)", "Tosfos in Shabbos 88a"; a Tosfos further back in the sentence
-        const near = new RegExp(`(${LN_B}|${LN_T}|${LN_R})(['’]s?)?([\\s,.:;–—-]*(?:(?:on|in|to|there|ad|loc|al|על|שם|ב?מסכת|ב?מס['׳]|ב?גמרא|the\\s+Gemara(?:\\s+in)?|Maseches|Masechet|Mesechta|explains|says|writes|asks|כותב|אומר|מפרש|פירש|שואל|מקשה|ד["״]ה\\s+[^().\\n]{2,60}|s\\.?\\s?v\\.?\\s+[^().\\n]{2,60})[\\s,.:;]*)*)$`, "i").exec(before);
+        const near = new RegExp(`(${LN_B}|${LN_T}|${LN_R})(['’]s?)?([\\s,.:;–—-]*(?:(?:on|in|to|there|ad|loc|al|על|שם|ב?מסכת|ב?מס['׳]|ב?גמרא|ב?תלמוד|(?:the\\s+)?Talmud(?:\\s+in)?|the\\s+Gemara(?:\\s+in)?|Maseches|Masechet|Mesechta|explains|says|writes|asks|כותב|אומר|מפרש|פירש|שואל|מקשה|ד["״]ה\\s+[^().\\n]{2,60}|s\\.?\\s?v\\.?\\s+[^().\\n]{2,60})[\\s,.:;]*)*)$`, "i").exec(before);
         if (near) { ln = lane(near[1]); x.nb = near.index + (Math.max(line, x.a - 130)); }
         else { const far = new RegExp(`${LN_T}([^.!?\\n]{0,100})$`, "i").exec(before); if (far && !/gemara|גמרא|midrash|מדרש|rashi|רש["״]?י/i.test(far[1])) { ln = "t"; x.nb = far.index + Math.max(line, x.a - 130); } }
       }
@@ -10079,103 +10081,156 @@ ${d.text.slice(0, 16000)}`;
   }
 
   /* ───────── learning every day ─────────
-     Tanach Yomi, Daf Yomi and Mishnah Yomi (the owner, 30 Dec 2026: "Add adjustable schedule for Mishnah Yomi, daf Yomi and Tanach Yomi,
-     their cards should all be toggleable and only appear on the correct homescreen"): each by the calendar everybody learns it by, or by
-     one of your own — how much a day, on which days, and where you are up to today. Kept with the settings, so on all your devices:
-     settings.yomi = { tan, daf, mish }, each { off, k: which calendar, and for your own: u (the unit), n (how many a day), at (a place),
-     s (the day it was the place of), d (the days, Sunday to Shabbat: "1111100") }.
-     What there is to learn is a text T: kinds (its calendars), std(kind, day) → { he, en, h } | null, units, and the places in it counted
-     in a unit: total(u), index(u, place), place(u, i), label(u, i, j) → { he, en, h }, ends(u, i) → what is finished next, and the
-     dropdowns that choose a place: sels(u, place), pick(u, place, which, value). The Tanach's is here, the Gemara's and the Mishnah's
-     in gemara.js. */
-  const yoOf = (k) => Object.assign({}, (settings.yomi || {})[k]);
-  const yoPut = (k, o) => { settings.yomi = Object.assign({}, settings.yomi, { [k]: o }); saveGemSet(); };
+     Schedules of your own, as many as you like, for the Tanach, the Talmud, the Mishnah and the Tosefta (the owner, 30 Dec 2026: "Allow greater
+     customisation of settings eg joining a particular programme in the middle, basing it off a Hebrew date, also remove all the preset ones"; before
+     that, the same day: "Add adjustable schedule … their cards should all be toggleable and only appear on the correct homescreen"). Kept with the
+     settings, so on all your devices: settings.yomi = { list: [{ id, t: of what (tan, daf, mish, tos), nm: its name, u: the unit, n: how many a
+     day, d: the days, Sunday to Shabbat "1111100", s: the day it began, at: the place it began at, add: how many more it was ahead by, to: where it
+     ends (else the end of it all), ag: when it ends — "" it stops, "end" begins again, "year" every year on the Hebrew date it began, "month" every
+     Hebrew month —, cal: "c" its dates shown by the civil calendar, off: its card not shown }] }.
+     Where it is today is worked out from the day it began, so a programme others are in the middle of is joined by saying where it is today: the day
+     it must have begun is found (yoAim). What there is to learn is a text T: units, the places in it counted in a unit: total(u), index(u, place),
+     place(u, i), label(u, i, j) → { he, en, h }, ends(u, i) → what is finished next, and the dropdowns that choose a place: sels(u, place),
+     pick(u, place, which, value). The Tanach's is here, the others' in gemara.js. */
   const YO_DAY = [["Sunday", "ראשון"], ["Monday", "שני"], ["Tuesday", "שלישי"], ["Wednesday", "רביעי"], ["Thursday", "חמישי"], ["Friday", "שישי"], ["Shabbat", "שבת"]], yoDow = (ymd) => new Date(ymd + "T12:00:00Z").getUTCDay(), daysOn = (o) => (/^[01]{7}$/.test(o.d || "") && /1/.test(o.d) ? o.d : "1111111");
-  // how many days of learning there are from one day up to another (that one not counted), and the day that is n of them on
-  const yoSpan = (a, b, D) => { let n = Math.round((Date.parse(b + "T12:00:00Z") - Date.parse(a + "T12:00:00Z")) / 864e5); if (n <= 0) return 0; const w = Math.floor(n / 7), per = D.replace(/0/g, "").length; let k = w * per; for (let i = 0, x = yoDow(a); i < n % 7; i++) if (D[(x + i) % 7] === "1") k++; return k; };
+  const YO_T = [["tan", "Tanach", "תנ״ך", "תנ״ך יומי"], ["daf", "Talmud", "תלמוד", "דף יומי"], ["mish", "Mishnah", "משנה", "משנה יומית"], ["tos", "Tosefta", "תוספתא", "תוספתא יומית"]], yoKindOf = (t) => YO_T.find((x) => x[0] === t) || YO_T[0];
+  const dayDiff = (a, b) => Math.round((Date.parse(b + "T12:00:00Z") - Date.parse(a + "T12:00:00Z")) / 864e5);
+  // how many days of learning there are from one day up to another (that one not counted); the day that is n of them on; and n of them back
+  const yoSpan = (a, b, D) => { let n = dayDiff(a, b); if (n <= 0) return 0; const w = Math.floor(n / 7), per = D.replace(/0/g, "").length; let k = w * per; for (let i = 0, x = yoDow(a); i < n % 7; i++) if (D[(x + i) % 7] === "1") k++; return k; };
   const yoOn = (day, n, D) => { const per = D.replace(/0/g, "").length, w = Math.floor(n / per); let x = addDay(day, w * 7), k = n - w * per; while (D[yoDow(x)] !== "1") x = addDay(x, 1); while (k > 0) { x = addDay(x, 1); if (D[yoDow(x)] === "1") k--; } return x; };
-  const yoKind = (T, o) => (T.kinds.some((x) => x.id === o.k) ? o.k : T.kinds[0].id);
-  /* what there is to learn today — or, on a day off, on the next day there is: { he, en, h, day, later } */
-  function yoNow(k, T) {
-    const o = yoOf(k), today = hebCivil(), kind = yoKind(T, o);
-    if (kind !== "own") { for (let i = 0; i < 12; i++) { const day = addDay(today, i), x = T.std(kind, day); if (x) return Object.assign({ day, later: i > 0 }, x); } return null; }
-    const D = daysOn(o), N = T.total(o.u); let day = today; while (D[yoDow(day)] !== "1") day = addDay(day, 1);
-    const i = (T.index(o.u, o.at) + yoSpan(o.s || today, day, D) * o.n) % N, j = Math.min(N - 1, i + o.n - 1); return Object.assign({ day, later: day !== today, i, j }, T.label(o.u, i, j));
-  }
-  // your own, begun from wherever the calendar is today
-  function yoOwn(k, T) {
-    const o = yoOf(k); if (yoKind(T, o) === "own" && o.at) return o; const u = o.u && T.units.some((x) => x.id === o.u) ? o.u : T.units[0].id, now = yoNow(k, T);
-    return { k: "own", u, n: o.n || T.units.find((x) => x.id === u).n, d: o.d || "1111111", s: hebCivil(), at: (now && now.at) || T.place(u, 0) };
-  }
-  const yoName = (k, T) => { const o = yoOf(k), x = T.kinds.find((y) => y.id === yoKind(T, o)); return x.id === "own" ? T.name : [x.en, x.he]; };
-  function yoCard(k, T) {
-    if (yoOf(k).off) return ""; const x = yoNow(k, T); if (!x) return ""; const [en, he] = yoName(k, T);
-    return `<span class="gh-yo"><a class="gh-card" href="${x.h}"><small>${esc(en)}${x.later ? ` · ${YO_DAY[yoDow(x.day)][0]}` : ""}</small><span class="en">${esc(x.en)}</span><b class="he">${esc(x.he)}</b></a><button type="button" class="gh-set" data-yo="${k}" title="The schedule · לוח" aria-label="${esc(en)} — ${esc(he)}: the schedule">${iconSliders}</button></span>`;
-  }
-  // (the button on a card: the box, and the page drawn again as it changes — there, or in the Settings over it)
-  const YO_DRAW = {};
-  function yoWire(root, k, T, draw) { YO_DRAW[k] = () => { if (root.isConnected) draw(); }; root.addEventListener("click", (e) => { if (e.target.closest(`[data-yo="${k}"]`)) yoBox(k, T, draw); }); }
-  const yoDate = (ymd) => new Date(ymd + "T12:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
-  function yoBox(k, T, changed = () => {}) {
-    const body = sheetBox(T.name[0], T.name[1], "yo-box"), put = (o) => { yoPut(k, o); draw(); changed(); };
-    const draw = () => {
-      const o = yoOf(k), kind = yoKind(T, o), x = yoNow(k, T), own = kind === "own", D = daysOn(o), at = own && x ? T.place(o.u, x.i) : null, U = own ? T.units.find((y) => y.id === o.u) : null;
-      const sel = (s, n) => `<select data-pl="${n}" aria-label="${esc(s.l)}">${s.g.map(([g, l]) => { const h = l.map(([v, t]) => `<option value="${esc(String(v))}"${String(v) === String(s.v) ? " selected" : ""}>${esc(t)}</option>`).join(""); return g ? `<optgroup label="${esc(g)}">${h}</optgroup>` : h; }).join("")}</select>`;
-      body.innerHTML = `<div class="yo-now">${x ? `<small>${x.later ? `${YO_DAY[yoDow(x.day)][0]} <span class="he">יום ${YO_DAY[yoDow(x.day)][1]}</span>` : `Today <span class="he">היום</span>`}</small><b class="he">${esc(x.he)}</b><span class="en">${esc(x.en)}</span>` : "<small>Nothing today</small>"}</div>
-        <div class="yo-kinds" role="radiogroup" aria-label="Which schedule">${T.kinds.map((y) => `<button type="button" role="radio" aria-checked="${y.id === kind}" data-kind="${y.id}"><i></i><span class="yo-kt"><b class="he">${esc(y.he)}</b><small>${esc(y.sub)}</small></span></button>`).join("")}</div>
-        ${own ? `<div class="yo-own">
-          <div class="yo-row"><span class="yo-l">A day <span class="he">ביום</span></span><span class="yo-step"><button type="button" data-n="-1" aria-label="Less"${o.n < 2 ? " disabled" : ""}>−</button><b aria-live="polite">${o.n}</b><button type="button" data-n="1" aria-label="More">＋</button></span><select class="yo-u" aria-label="Of what">${T.units.map((y) => `<option value="${y.id}"${y.id === o.u ? " selected" : ""}>${esc(y.he)}</option>`).join("")}</select></div>
-          <div class="yo-row"><span class="yo-l">${x && x.later ? "Next" : "Today"} <span class="he">${x && x.later ? "הבא" : "היום"}</span></span><span class="yo-pl" dir="rtl">${T.sels(o.u, at).map(sel).join("")}</span></div>
-          <div class="yo-row"><span class="yo-l">Days <span class="he">ימים</span></span><span class="yo-days" dir="rtl">${"אבגדהוש".split("").map((c, i) => `<button type="button" data-d="${i}" class="${D[i] === "1" ? "on" : ""}" aria-pressed="${D[i] === "1"}" aria-label="${YO_DAY[i][0]}">${c}</button>`).join("")}</span></div>
-          ${x ? `<p class="yo-end">${T.ends(o.u, x.i).map((y) => `<span><b class="he">סיום ${esc(y.he)}</b> ${esc(yoDate(yoOn(x.day, Math.floor((y.i - x.i) / o.n), D)))}</span>`).join("")}</p>` : ""}</div>` : ""}
-        <label class="toggle yo-show"><span>Its card, on the ${esc(T.page)}</span><input type="checkbox"${o.off ? "" : " checked"}></label>`;
+  const yoBack = (day, n, D) => { const per = D.replace(/0/g, "").length, w = Math.floor(n / per); let x = addDay(day, -w * 7), k = n - w * per; while (k > 0) { x = addDay(x, -1); if (D[yoDow(x)] === "1") k--; } return x; };
+  /* the Hebrew calendar, both ways: { y, m, d } ⇄ "2026-12-30" — months counted from Nisan, 12 Adar, 13 Adar II. (By its arithmetic: the molad and
+     the postponements; 1 Tishrei 5787 was 12 September 2026) */
+  const HCAL = (() => {
+    const leap = (y) => (7 * y + 1) % 19 < 7, el = (y) => { const m = Math.floor((235 * y - 234) / 19), p = 12084 + 13753 * m, d = 29 * m + Math.floor(p / 25920); return (3 * (d + 1)) % 7 < 3 ? d + 1 : d; };
+    const ny = (y) => { const a = el(y - 1), b = el(y), c = el(y + 1); return b + (c - b === 356 ? 2 : b - a === 382 ? 1 : 0); }, N0 = ny(5787), Y0 = "2026-09-12", size = (y) => ny(y + 1) - ny(y);
+    const order = (y) => [7, 8, 9, 10, 11, 12, ...(leap(y) ? [13] : []), 1, 2, 3, 4, 5, 6], len = (y, m) => ([2, 4, 6, 10, 13].includes(m) ? 29 : m === 12 ? (leap(y) ? 30 : 29) : m === 8 ? (size(y) % 10 === 5 ? 30 : 29) : m === 9 ? (size(y) % 10 === 3 ? 29 : 30) : 30);
+    const HE = { 1: "ניסן", 2: "אייר", 3: "סיון", 4: "תמוז", 5: "אב", 6: "אלול", 7: "תשרי", 8: "חשון", 9: "כסלו", 10: "טבת", 11: "שבט", 12: "אדר", 13: "אדר ב׳" }, name = (y, m) => (m === 12 && leap(y) ? "אדר א׳" : HE[m]);
+    const of = (ymd) => { let n = dayDiff(Y0, ymd) + N0, y = 5787 + Math.floor((n - N0) / 365.25); while (ny(y) > n) y--; while (ny(y + 1) <= n) y++; n -= ny(y); for (const m of order(y)) { const l = len(y, m); if (n < l) return { y, m, d: n + 1 }; n -= l; } return null; };
+    // (30 of a month that has 29 that year: the day after its last; an Adar in a year with two: the second)
+    const to = ({ y, m, d }) => { if (m === 13 && !leap(y)) m = 12; let n = ny(y) - N0; for (const x of order(y)) { if (x === m) break; n += len(y, x); } return addDay(Y0, n + d - 1); };
+    const gem = (n) => { const t = plainGem(n); return t.length > 1 ? `${t.slice(0, -1)}״${t.slice(-1)}` : t + "׳"; }, text = (ymd) => { const x = of(ymd); return `${gem(x.d)} ${name(x.y, x.m)} ${gem(x.y % 1000)}`; };
+    // the last time a Hebrew date came round, up to a day: every year, or every month
+    const last = (s, day, how) => {
+      const a = of(s), b = of(day); if (how === "month") { let x = to({ y: b.y, m: b.m, d: Math.min(a.d, len(b.y, b.m)) }); if (x > day) { const p = of(addDay(to({ y: b.y, m: b.m, d: 1 }), -1)); x = to({ y: p.y, m: p.m, d: Math.min(a.d, len(p.y, p.m)) }); } return x < s ? s : x; }
+      const on = (y) => to({ y, m: a.m === 12 && !leap(a.y) && leap(y) ? 13 : a.m, d: a.d }); const x = on(b.y) <= day ? on(b.y) : on(b.y - 1); return x < s ? s : x;
     };
+    return { of, to, len, order, name, gem, text, last };
+  })();
+  // (before 30 Dec 2026 there was one of each kind, by a calendar everybody keeps or your own: your own are kept, the others are gone)
+  const yoAll = () => { const y = settings.yomi || {}; return Array.isArray(y.list) ? y.list.filter((o) => o && o.id && o.at && o.s) : ["tan", "daf", "mish"].filter((k) => y[k] && y[k].k === "own" && y[k].at).map((k) => ({ id: k, t: k, u: y[k].u, n: y[k].n, d: y[k].d, s: y[k].s, at: y[k].at, ag: "end", off: y[k].off })); };
+  const yoPut = (o, gone) => { const l = yoAll(), i = l.findIndex((x) => x.id === o.id), n = l.slice(); if (gone) n.splice(i, 1); else if (i < 0) n.push(o); else n[i] = o; settings.yomi = { list: n }; saveGemSet(); };
+  const yoSize = (o, T) => { const a = T.index(o.u, o.at), z = o.to ? Math.max(a, T.index(o.u, o.to)) : T.total(o.u) - 1; return { a, z, len: z - a + 1, n: Math.max(1, o.n || 1) }; };
+  /* what there is to learn today — or, on a day off, the next day there is: { he, en, h, day, later, i, j }; before it begins, { ahead, … } of its first
+     day; when it is finished, { done, day: the day it was, next: when it begins again } */
+  function yoNow(o, T, on) {
+    const today = on || hebCivil(), D = daysOn(o), { a, z, len, n } = yoSize(o, T), lab = (i, more) => { const j = Math.min(z, i + n - 1); return Object.assign({ i, j }, T.label(o.u, i, j), more); };
+    let day = today < o.s ? o.s : today; while (D[yoDow(day)] !== "1") day = addDay(day, 1); if (today < o.s) return lab(Math.min(z, a + (o.add || 0)), { day, ahead: true });
+    const round = o.ag === "year" || o.ag === "month" ? HCAL.last(o.s, day, o.ag) : o.s, add = round === o.s ? o.add || 0 : 0; let span = yoSpan(round, day, D), k = span * n + add; const first = Math.ceil((len - add) / n);
+    if (o.ag === "end" && k >= len) k = ((span - first) % Math.ceil(len / n)) * n;
+    if (k >= len) { let next = null; if (o.ag === "year" || o.ag === "month") { next = addDay(today, 1); while (HCAL.last(o.s, next, o.ag) !== next && dayDiff(today, next) < 400) next = addDay(next, 1); } return { done: true, day: yoOn(round, first - 1, D), next }; }
+    return lab(a + k, { day, later: day !== today });
+  }
+  // so that today it is at the place i: the day it must have begun, with the same beginning — or, for a place before that, begun there today
+  function yoAim(o, T, i) {
+    const D = daysOn(o), { a, n } = yoSize(o, T); let day = hebCivil(); while (D[yoDow(day)] !== "1") day = addDay(day, 1);
+    if (i < a) return Object.assign(o, { at: T.place(o.u, i), s: day, add: 0 }); return Object.assign(o, { s: yoBack(day, Math.floor((i - a) / n), D), add: (i - a) % n });
+  }
+  const yoName = (o) => (o.nm || "").trim() || yoKindOf(o.t)[3];
+  const yoDate = (ymd, o) => (o && o.cal === "c" ? new Date(ymd + "T12:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : HCAL.text(ymd));
+  function yoCard(o, T) {
+    const x = yoNow(o, T), nm = yoName(o), set = `<button type="button" class="gh-set" data-yo="${esc(o.id)}" title="The schedule · לוח" aria-label="${esc(nm)}: the schedule">${iconSliders}</button>`, he = /[\u05d0-\u05ea]/.test(nm);
+    const top = `<small${he ? ' class="he"' : ""}>${esc(nm)}`;
+    if (x.done) return `<span class="gh-yo"><span class="gh-card done">${top}</small><span class="en">Finished${x.next ? ` · again ${esc(yoDate(x.next, o))}` : ""}</span><b class="he">הדרן עלך</b></span>${set}</span>`;
+    return `<span class="gh-yo"><a class="gh-card" href="${x.h}">${top}${x.ahead ? ` · ${esc(yoDate(x.day, o))}` : x.later ? ` · ${he ? `יום ${YO_DAY[yoDow(x.day)][1]}` : YO_DAY[yoDow(x.day)][0]}` : ""}</small><span class="en">${esc(x.en)}</span><b class="he">${esc(x.he)}</b></a>${set}</span>`;
+  }
+  const yoCards = (t, T) => (T ? yoAll().filter((o) => o.t === t && !o.off).map((o) => yoCard(o, T)).join("") : "");
+  const yoAddBtn = (t) => `<button type="button" class="gh-yadd" data-yoadd="${t}">＋ <span class="he">לוח יומי</span><span class="en">Daily schedule</span></button>`;
+  // the first of a kind, for a quick way there
+  const yoFirst = (t, T) => { for (const o of T ? yoAll() : []) if (o.t === t && !o.off) { const x = yoNow(o, T); if (!x.done && !x.ahead) return Object.assign({ nm: yoName(o) }, x); } return null; };
+  // (the button on a card, or ＋: the box, and the page drawn again as it changes — there, or in the Settings over it)
+  const YO_DRAW = {}, yoDrawn = () => { for (const k in YO_DRAW) YO_DRAW[k](); };
+  function yoWire(root, t, draw) { YO_DRAW[t] = () => { if (root.isConnected) draw(); }; if (root._yo) return; root._yo = 1; root.addEventListener("click", (e) => { const b = e.target.closest("[data-yo], [data-yoadd]"); if (b) { e.preventDefault(); if (b.dataset.yoadd) yoBox(yoNew(b.dataset.yoadd), true); else { const o = yoAll().find((x) => x.id === b.dataset.yo); if (o) yoBox(o); } } }); }
+  const yoNew = (t) => ({ id: "y" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), t, d: "1111111", s: hebCivil(), add: 0, ag: "" });
+  const yoText = async (t) => { if (t === "tan") return tanYomi(); const g = await loadGem(); await g.index(); return g.yomiText(t); };
+  async function yoBox(o0, fresh) {
+    let o = Object.assign({}, o0), T = null; try { T = await yoText(o.t); } catch {} if (!T) { toast("That couldn’t be loaded — check the connection"); return; }
+    const begin = () => { const U = T.units[0]; Object.assign(o, { u: U.id, n: U.n, at: T.place(U.id, 0), add: 0, s: hebCivil() }); delete o.to; }; if (!o.at) begin();
+    const body = sheetBox("Daily schedule", "לוח יומי", "yo-box"); let kept = !fresh;
+    const put = () => { kept = true; yoPut(Object.assign({}, o)); draw(); yoDrawn(); };
+    const sel = (at, w) => T.sels(o.u, at).map((s, n) => `<select data-pl="${w}${n}" aria-label="${esc(s.l)}">${s.g.map(([g, l]) => { const h = l.map(([v, t]) => `<option value="${esc(String(v))}"${String(v) === String(s.v) ? " selected" : ""}>${esc(t)}</option>`).join(""); return g ? `<optgroup label="${esc(g)}">${h}</optgroup>` : h; }).join("")}</select>`).join("");
+    // a date: by the Hebrew calendar, or the other, whichever you choose for this schedule
+    const date = (ymd, w) => {
+      if (o.cal === "c") return `<span class="yo-date"><input type="date" data-dt="${w}" value="${ymd}" aria-label="Date"></span>`; const x = HCAL.of(ymd), Y = +HCAL.of(hebCivil()).y, opt = (v, t, on) => `<option value="${v}"${on ? " selected" : ""}>${esc(t)}</option>`, ys = []; for (let y = Math.min(x.y, Y - 12); y <= Math.max(x.y, Y + 12); y++) ys.push(y);
+      return `<span class="yo-date" dir="rtl"><select data-dt="${w}d" aria-label="Day of the month">${Array.from({ length: HCAL.len(x.y, x.m) }, (_, i) => opt(i + 1, HCAL.gem(i + 1), i + 1 === x.d)).join("")}</select><select data-dt="${w}m" aria-label="Month">${HCAL.order(x.y).map((m) => opt(m, HCAL.name(x.y, m), m === x.m)).join("")}</select><select data-dt="${w}y" aria-label="Year">${ys.map((y) => opt(y, HCAL.gem(y % 1000), y === x.y)).join("")}</select></span>`;
+    };
+    const row = (en, he, h, more = "") => `<div class="yo-row"><span class="yo-l">${en} <span class="he">${he}</span>${more ? `<small>${more}</small>` : ""}</span><span class="yo-v">${h}</span></div>`;
+    const over = () => { const x = yoNow(o, T), { z, n } = yoSize(o, T); return x.done ? x.day : yoOn(x.day, Math.floor((z - x.i) / n), daysOn(o)); };
+    function draw() {
+      const x = yoNow(o, T), D = daysOn(o), at = x.done ? null : T.place(o.u, x.i), { z } = yoSize(o, T), Z = T.place(o.u, z);
+      body.innerHTML = `<div class="yo-now">${x.done ? `<small>Finished <span class="he">הסתיים</span></small><b class="he">${esc(yoDate(x.day, o))}</b>` : `<small>${x.ahead ? `From ${esc(yoDate(x.day, o))}` : x.later ? `${YO_DAY[yoDow(x.day)][0]} <span class="he">יום ${YO_DAY[yoDow(x.day)][1]}</span>` : `Today <span class="he">היום</span>`}</small><b class="he">${esc(x.he)}</b><span class="en">${esc(x.en)}</span>`}</div>
+        <div class="yo-top"><input type="text" class="yo-nm" value="${esc(o.nm || "")}" placeholder="${esc(yoKindOf(o.t)[3])}" dir="auto" aria-label="Its name" autocomplete="off" enterkeyhint="done"><span class="yo-seg" dir="rtl" role="radiogroup" aria-label="Of what">${YO_T.map(([k, en, he]) => `<button type="button" role="radio" class="he${k === o.t ? " on" : ""}" aria-checked="${k === o.t}" aria-label="${en}" data-t="${k}">${he}</button>`).join("")}</span></div>
+        <div class="yo-own">
+          ${row("A day", "ביום", `<span class="yo-step"><button type="button" data-n="-1" aria-label="Less"${o.n < 2 ? " disabled" : ""}>−</button><b aria-live="polite">${o.n}</b><button type="button" data-n="1" aria-label="More">＋</button></span><select class="yo-u" aria-label="Of what">${T.units.map((y) => `<option value="${y.id}"${y.id === o.u ? " selected" : ""}>${esc(y.he)}</option>`).join("")}</select>`)}
+          ${row("Days", "ימים", `<span class="yo-days" dir="rtl">${"אבגדהוש".split("").map((c, i) => `<button type="button" data-d="${i}" class="${D[i] === "1" ? "on" : ""}" aria-pressed="${D[i] === "1"}" aria-label="${YO_DAY[i][0]}">${c}</button>`).join("")}</span>`)}
+          ${row("Begins", "מתחיל", `<span class="yo-pl" dir="rtl">${sel(o.at, "a")}</span>${date(o.s, "s")}`)}
+          ${x.ahead || x.done ? "" : row(x.later ? "Next" : "Today", x.later ? "הבא" : "היום", `<span class="yo-pl" dir="rtl">${sel(at, "t")}</span>`, "Joining in the middle? Choose where it’s up to")}
+          ${row("Until", "עד", `<span class="yo-pl" dir="rtl">${sel(Z, "z")}</span>${x.done ? "" : date(over(), "f")}`, x.done ? "" : "Choose a day to finish by: how much a day is worked out")}
+          ${row("Then", "ואז", `<select class="yo-ag" aria-label="When it ends">${[["", "מסתיים", "stops"], ["end", "מתחיל שוב", "begins again"], ["year", `כל שנה ב${HCAL.text(o.s).split(" ").slice(0, -1).join(" ")}`, ""], ["month", `כל חודש ב${HCAL.text(o.s).split(" ")[0]} בו`, ""]].map(([v, t]) => `<option value="${v}"${v === (o.ag || "") ? " selected" : ""}>${esc(t)}</option>`).join("")}</select>`)}
+          ${x.done ? "" : `<p class="yo-end" dir="rtl">${T.ends(o.u, x.i).filter((y) => y.i <= z).map((y) => `<span><b class="he">סיום ${esc(y.he)}</b> <bdi${o.cal === "c" ? "" : ' class="he"'}>${esc(yoDate(yoOn(x.day, Math.floor((y.i - x.i) / o.n), D), o))}</bdi></span>`).join("")}</p>`}</div>
+        <label class="toggle yo-show"><span>Its card, on the ${esc(T.page)}</span><input type="checkbox"${o.off ? "" : " checked"}></label>
+        <div class="yo-foot"><button type="button" class="yo-del">${kept ? "Delete" : "Cancel"}</button><button type="button" class="yo-calb" data-cal>${o.cal === "c" ? "תאריכים עבריים" : "Civil dates"}</button><button type="button" class="yo-ok main">${kept ? "Done" : "Add"}</button></div>`;
+    }
     draw();
-    body.addEventListener("click", (e) => {
-      const b = e.target.closest("button"); if (!b) return; const o = yoOf(k), own = yoKind(T, o) === "own", keep = () => { const x = yoNow(k, T); return Object.assign(o, x ? { at: T.place(o.u, x.i), s: hebCivil() } : {}); };      // (whatever is changed, you go on from where you are)
-      if (b.dataset.kind) { const id = b.dataset.kind; if (id === yoKind(T, o)) return; put(id === "own" ? Object.assign(o, yoOwn(k, T)) : Object.assign(o, { k: id })); return; }
-      if (!own) return;
-      if (b.dataset.n) { keep(); put(Object.assign(o, { n: Math.max(1, Math.min(60, o.n + +b.dataset.n)) })); return; }
-      if (b.dataset.d) { const D = daysOn(o).split(""), i = +b.dataset.d; D[i] = D[i] === "1" ? "0" : "1"; if (!D.includes("1")) { toast("At least one day a week"); return; } keep(); put(Object.assign(o, { d: D.join("") })); }
-    });
-    body.addEventListener("change", (e) => {
-      const t = e.target, o = yoOf(k);
-      if (t.closest(".yo-show")) { const off = !t.checked; put(Object.assign(o, { off })); if (off) toast(`Off the ${T.page} — Settings → Daily learning turns it on again`); return; }
-      const x = yoNow(k, T); if (!x) return; const at = T.place(o.u, x.i);
-      if (t.matches(".yo-u")) { const u = t.value, U = T.units.find((y) => y.id === u); put(Object.assign(o, { u, n: U.n, at: T.place(u, T.index(u, at)), s: hebCivil() })); return; }
-      if (t.dataset.pl) { const p = T.pick(o.u, at, +t.dataset.pl, t.value); put(Object.assign(o, { at: p, s: hebCivil() })); }
-    });
+    body.onclick = async (e) => {
+      const b = e.target.closest("button"); if (!b) return; const x = yoNow(o, T), stay = (f) => { f(); if (!x.done && !x.ahead) yoAim(o, T, Math.min(x.i, T.total(o.u) - 1)); };             // (whatever is changed, you go on from where you are)
+      if (b.classList.contains("yo-ok")) { if (!kept) put(); closeAllDialogs(); return; }
+      if (b.classList.contains("yo-del")) { if (!kept) { closeAllDialogs(); return; } if (!confirmInline(b, "Delete it?")) return; yoPut(o, true); yoDrawn(); closeAllDialogs(); toast("Schedule deleted", { label: "Undo", run: () => { $("#toast").classList.remove("show"); yoPut(o); yoDrawn(); } }); return; }
+      const save = () => { if (kept) put(); else draw(); };
+      if (b.dataset.cal !== undefined) { o.cal = o.cal === "c" ? "h" : "c"; save(); return; }
+      if (b.dataset.t) { if (b.dataset.t === o.t) return; let T2 = null; try { T2 = await yoText(b.dataset.t); } catch {} if (!T2) { toast("That couldn’t be loaded — check the connection"); return; } T = T2; o.t = b.dataset.t; begin(); save(); return; }
+      if (b.dataset.n) { stay(() => { o.n = Math.max(1, Math.min(99, o.n + +b.dataset.n)); }); save(); return; }
+      if (b.dataset.d) { const D = daysOn(o).split(""), i = +b.dataset.d; D[i] = D[i] === "1" ? "0" : "1"; if (!D.includes("1")) { toast("At least one day a week"); return; } stay(() => { o.d = D.join(""); }); save(); }
+    };
+    body.onchange = (e) => {
+      const t = e.target, x = yoNow(o, T), save = () => { if (kept) put(); else draw(); }, i0 = x.done || x.ahead ? null : x.i;
+      if (t.closest(".yo-show")) { o.off = !t.checked; save(); return; }
+      if (t.matches(".yo-nm")) { o.nm = t.value.replace(/\s+/g, " ").trim().slice(0, 60); save(); return; }
+      if (t.matches(".yo-ag")) { o.ag = t.value; save(); return; }
+      if (t.matches(".yo-u")) { const u = t.value, U = T.units.find((y) => y.id === u), here = i0 != null ? T.place(o.u, i0) : null; o.at = T.place(u, T.index(u, o.at)); if (o.to) o.to = T.place(u, T.index(u, o.to)); Object.assign(o, { u, n: U.n, add: 0 }); if (here) yoAim(o, T, T.index(u, here)); save(); return; }
+      if (t.dataset.pl) {
+        const w = t.dataset.pl[0], k = +t.dataset.pl[1], { z } = yoSize(o, T);
+        if (w === "a") { o.at = T.pick(o.u, o.at, k, t.value); o.add = 0; if (o.to && T.index(o.u, o.to) < T.index(o.u, o.at)) delete o.to; }
+        else if (w === "t") { const p = T.pick(o.u, T.place(o.u, x.i), k, t.value), i = T.index(o.u, p); if (i > z) delete o.to; yoAim(o, T, i); }
+        else { const p = T.pick(o.u, T.place(o.u, z), k, t.value); let i = T.index(o.u, p); if (!k) i = T.lastOf(o.u, i); if (i < T.index(o.u, o.at)) { toast("That is before it begins"); draw(); return; } if (i >= T.total(o.u) - 1) delete o.to; else o.to = T.place(o.u, i); }
+        save(); return;
+      }
+      if (t.dataset.dt) {
+        const w = t.dataset.dt[0], was = w === "s" ? o.s : over(); let ymd = t.value; if (t.dataset.dt.length > 1) { const h = HCAL.of(was); h[t.dataset.dt[1]] = +t.value; if (h.m === 13 && !HCAL.order(h.y).includes(13)) h.m = 12; h.d = Math.min(h.d, HCAL.len(h.y, h.m)); ymd = HCAL.to(h); } if (!/^\d{4}-\d\d-\d\d$/.test(ymd)) { draw(); return; }
+        if (w === "s") { o.s = ymd; o.add = 0; }
+        else { const { z } = yoSize(o, T), from = x.day, L = yoSpan(from, addDay(ymd, 1), daysOn(o)); if (L < 1) { toast("That day is before today’s"); draw(); return; } const i = x.i; o.n = Math.max(1, Math.ceil((z - i + 1) / L)); if (i0 != null) yoAim(o, T, i); }
+        save();
+      }
+    };
   }
-  // the three of them in the Settings: on or off, and its schedule
-  const yoText = async (k) => { if (k === "tan") { await yoData(); return tanYomi(); } const g = await loadGem(); await g.index(); return g.yomiText(k); };
-  const YO_ALL = [["tan", "Tanach Yomi", "תנ״ך יומי", "on the Tanach’s home page"], ["daf", "Daf Yomi", "דף היומי", "on the Gemara’s home page"], ["mish", "Mishnah Yomi", "משנה יומית", "on the Mishnah’s home page"]];
-  const yoSettings = () => YO_ALL.map(([k, en, he, where]) => `<div class="toggle yo-set"><label for="yoOn-${k}">${en} <span class="he">${he}</span><small>${where}</small></label><button type="button" class="set-link" data-yobox="${k}">Schedule <span class="he">לוח</span></button><input type="checkbox" id="yoOn-${k}" data-yoon="${k}"${yoOf(k).off ? "" : " checked"}></div>`).join("");
+  // all of them in the Settings
+  const yoSettings = () => `${yoAll().map((o) => `<div class="toggle yo-set"><label for="yoOn-${esc(o.id)}"><bdi>${esc(yoName(o))}</bdi> <small>${esc(yoKindOf(o.t)[1])}</small></label><button type="button" class="set-link" data-yo="${esc(o.id)}">Schedule <span class="he">לוח</span></button><input type="checkbox" id="yoOn-${esc(o.id)}" data-yoon="${esc(o.id)}"${o.off ? "" : " checked"}></div>`).join("")}<div class="yo-new">${yoAddBtn("tan")}</div>`;
   function yoSettingsWire(el) {
-    el.addEventListener("change", (e) => { const k = e.target.dataset.yoon; if (!k) return; e.stopPropagation(); yoPut(k, Object.assign(yoOf(k), { off: !e.target.checked })); if (YO_DRAW[k]) YO_DRAW[k](); });
-    el.addEventListener("click", (e) => { const b = e.target.closest("[data-yobox]"); if (b) yoText(b.dataset.yobox).then((T) => { closeAllDialogs(); yoBox(b.dataset.yobox, T, () => { const f = YO_DRAW[b.dataset.yobox]; if (f) f(); }); }, () => toast("That couldn’t be loaded — check the connection")); });
+    el.addEventListener("change", (e) => { const o = yoAll().find((x) => x.id === e.target.dataset.yoon); if (!o) return; e.stopPropagation(); yoPut(Object.assign({}, o, { off: !e.target.checked })); yoDrawn(); });
+    el.addEventListener("click", (e) => { const b = e.target.closest("[data-yo], [data-yoadd]"); if (!b) return; const o = b.dataset.yo ? yoAll().find((x) => x.id === b.dataset.yo) : yoNew("tan"); if (o) { closeAllDialogs(); yoBox(o, !b.dataset.yo); } });
   }
-  /* the Tanach's: the sedarim of the Mesorah day by day (data/yomi.json, tools/build_yomi.mjs), a perek of Nach a day, 929, or your own by perakim */
-  let YOD = null; const yoData = () => (YOD ? Promise.resolve(YOD) : fetchJSON("data/yomi.json").then((d) => (YOD = d)).catch(() => null));
+  // the Tanach's, by perakim
   let TANY = null;
   function tanYomi() {
     if (TANY) return TANY; const B = ORDER.filter((s) => book(s).section !== "chitzonim"), at = {}; let n = 0; for (const s of B) { at[s] = n; n += book(s).verses.length; } const all = n, nach = B.findIndex((s) => book(s).section !== "torah"), n0 = at[B[nach]];
-    const days = (a, b) => Math.round((Date.parse(b + "T12:00:00Z") - Date.parse(a + "T12:00:00Z")) / 864e5), P = (i) => { let k = B.length - 1; while (k > 0 && at[B[k]] > i) k--; return { s: B[k], c: i - at[B[k]] + 1 }; };
+    const P = (i) => { let k = B.length - 1; while (k > 0 && at[B[k]] > i) k--; return { s: B[k], c: i - at[B[k]] + 1 }; };
     const label = (u, i, j) => { const a = P(i), b = P(j), one = (y) => [`${book(y.s).he} ${plainGem(y.c)}`, `${book(y.s).en} ${y.c}`], [h, e] = one(a), [h2, e2] = one(b); return { he: j === i ? h : a.s === b.s ? `${h}–${plainGem(b.c)}` : `${h} – ${h2}`, en: j === i ? e : a.s === b.s ? `${e}–${b.c}` : `${e} – ${e2}`, h: chapterHash(a.s, a.c, null), at: a }; };
     return (TANY = {
-      name: ["Tanach Yomi", "תנ״ך יומי"], page: "Tanach’s home page",
-      kinds: [{ id: "std", en: "Tanach Yomi", he: "תנ״ך יומי", sub: "The sedarim of the Mesorah: all of Nach, from Simchat Torah to Simchat Torah" }, { id: "nach", en: "Nach Yomi", he: "נ״ך יומי", sub: "A perek of Nach every day" }, { id: "929", en: "929", he: "929", sub: "A perek of Tanach a day, Sunday to Thursday" }, { id: "own", en: "My own", he: "לוח שלי", sub: "As much as you like a day, from wherever you like" }],
-      units: [{ id: "p", he: "פרקים", n: 1 }], total: () => all, index: (u, p) => (p && at[p.s] != null ? at[p.s] + Math.max(1, Math.min(p.c || 1, book(p.s).verses.length)) - 1 : 0), place: (u, i) => P(i), label,
+      page: "Tanach’s home page", units: [{ id: "p", he: "פרקים", n: 1 }], total: () => all, index: (u, p) => (p && at[p.s] != null ? at[p.s] + Math.max(1, Math.min(p.c || 1, book(p.s).verses.length)) - 1 : 0), place: (u, i) => P(i), label,
+      lastOf: (u, i) => { const p = P(i); return at[p.s] + book(p.s).verses.length - 1; },
       ends: (u, i) => { const p = P(i), last = at[p.s] + book(p.s).verses.length - 1; return [{ he: book(p.s).he, i: last }, ...(last < all - 1 ? [{ he: i < n0 ? "התורה" : "התנ״ך", i: i < n0 ? n0 - 1 : all - 1 }] : [])].filter((x, k, l) => !k || x.i !== l[0].i); },
       sels: (u, p) => [{ l: "Sefer", v: p.s, g: INDEX.sections.filter((x) => x.id !== "chitzonim").map((x) => [x.he, x.groups.flatMap((y) => y.books).map((s) => [s, book(s).he])]) }, { l: "Perek", v: p.c, g: [["", book(p.s).verses.map((_, k) => [k + 1, plainGem(k + 1)])]] }],
       pick: (u, p, k, v) => (k ? { s: p.s, c: +v } : { s: v, c: 1 }),
-      std: (id, ymd) => {
-        if (id === "nach") { const k = days("2007-11-01", ymd); return k < 0 ? null : label("p", n0 + (k % (all - n0)), n0 + (k % (all - n0))); }
-        if (id === "929") {                                    // (from Sunday 15 July 2018, its second cycle; 1,302 days from one to the next)
-          let k = days("2018-07-15", ymd); if (k < 0) return null; k %= 1302; if (k % 7 > 4) return null; const i = Math.floor(k / 7) * 5 + (k % 7); return i < all ? label("p", i, i) : null;
-        }
-        if (!YOD) return null; const x = YOD.tan.p[YOD.tan.d[days(YOD.tan.from, ymd)]]; if (!x) return null; const [s, c, v] = x, [s2, c2, v2] = x.length > 5 ? x.slice(3) : [s, x[3], x[4]];
-        return { he: `${refTag(s, c, v)}–${s2 !== s ? refTag(s2, c2, v2) : c2 !== c ? `${plainGem(c2)}:${plainGem(v2)}` : plainGem(v2)}`, en: `${refEn(s, c, v)}–${s2 !== s ? refEn(s2, c2, v2) : c2 !== c ? `${c2}:${v2}` : v2}`, h: chapterHash(s, c, v), at: { s, c } };
-      },
     });
   }
 
@@ -10219,7 +10274,7 @@ ${d.text.slice(0, 16000)}`;
     const mi = t === "mishnah" || t === "tosefta", to = t === "tosefta", g = mi || t === "gemara", l = store.get(to ? "toslast" : mi ? "mishlast" : g ? "gemlast" : "last", null), at = lastIn(g && !mi ? "daf" : t), tn = !g && at ? l : null, hp = tn ? haftP(tn.hid) : null;
     const he = !at ? (g ? "בחר מסכת" : "בחר ספר") : g ? hubName(l.he || "") : refHe(l.s, l.c, l.v || 1), en = !at ? (g ? "Choose a masechet" : "Choose a sefer") : g ? "" : refEn(l.s, l.c, l.v || 1);
     const sub = hp ? `הפטרת ${hp.he}` : tn && tn.pid && tn.phe ? `פרשת ${tn.phe}` : "";
-    return `<a class="hc hub-c" data-go="${t}" href="${at || "#" + t}"><span class="hg-l"><span>${at ? `<span class="hg-c">Continue in the </span>` : ""}${to ? "Tosefta" : mi ? "Mishnah" : g ? "Gemara" : "Tanach"}</span><b class="he">${to ? "תוספתא" : mi ? "משנה" : g ? "גמרא" : "תנ״ך"}</b></span>
+    return `<a class="hc hub-c" data-go="${t}" href="${at || "#" + t}"><span class="hg-l"><span>${at ? `<span class="hg-c">Continue in the </span>` : ""}${to ? "Tosefta" : mi ? "Mishnah" : g ? "Talmud" : "Tanach"}</span><b class="he">${to ? "תוספתא" : mi ? "משנה" : g ? "תלמוד" : "תנ״ך"}</b></span>
         <span class="hg-p"><small>${esc(en)}</small><b class="he">${esc(he)}</b></span><span class="hg-w he" lang="he" dir="rtl">${sub ? `<i>${esc(sub)}</i> ` : ""}<span></span></span></a>`;
   }
   async function hubGoFill() {
@@ -10245,7 +10300,7 @@ ${d.text.slice(0, 16000)}`;
     try { gem = (await (await loadGem()).favourites()).slice(0, 6); } catch {}
     const box = $("#hubFav"); if (!box) return;
     box.classList.remove("hub-wait");
-    box.innerHTML = recs.length || gem.length ? `<div class="hcs">${recs.map(hubRec).join("")}${gem.map(GEM.favCard).join("")}</div>` : `<p class="empty">Tap the star beside any pasuk, meforash or stage of Gemara.</p>`;
+    box.innerHTML = recs.length || gem.length ? `<div class="hcs">${recs.map(hubRec).join("")}${gem.map(GEM.favCard).join("")}</div>` : `<p class="empty">Tap the star beside any pasuk, meforash or stage of Talmud.</p>`;
     box.onclick = async (e) => {
       const g = e.target.closest("[data-gunfav]"); if (g) { await GEM.unfav(g.dataset.gunfav); hubFavourites(); return; }
       const u = e.target.closest("[data-unfav]"); if (u) { e.stopPropagation(); unfav(u.dataset.unfav); hubFavourites(); return; }
@@ -10313,7 +10368,7 @@ ${d.text.slice(0, 16000)}`;
     renderWeek(); showHebDate();
     renderContinue(last);
     hubBookmarks($("#tanBm"));
-    { const box = $("#tanYomi"), put = () => { if (box.isConnected) box.innerHTML = yoCard("tan", tanYomi()); }; yoData().then(put); yoWire(box, "tan", tanYomi(), put); }
+    { const box = $("#tanYomi"), put = () => { if (box.isConnected) box.innerHTML = yoCards("tan", tanYomi()) + yoAddBtn("tan"); }; put(); yoWire(box, "tan", put); }
     $$("[data-book]", app).forEach((b) => b.addEventListener("click", () => openPicker(b.dataset.book)));
     window.scrollTo(0, 0);
   }
@@ -11429,7 +11484,7 @@ ${d.text.slice(0, 16000)}`;
   /* the daf a comment's words are from, after them — [סנהדרין צא:] — a button, so the words themselves still open their
      translation, and copying leaves it out. Not where the comment names the daf itself: its own bracket is the link then
      (brefScan). sel: only the Hebrew counts, in a comment set line by line with its English */
-  const gqBtn = (x, en) => `<button type="button" class="gq no-copy" data-gq="${x[2]}:${x[3]}:${x[4]}:${x[5]}" title="To this place in the Gemara">[${en ? gemEnName(x[2]) + " " + x[3] : `${esc(GEM_HEN[x[2]] || "")} ${plainGem(parseInt(x[3], 10))}${x[3].endsWith("b") ? ":" : "."}`}]</button>`;
+  const gqBtn = (x, en) => `<button type="button" class="gq no-copy" data-gq="${x[2]}:${x[3]}:${x[4]}:${x[5]}" title="To this place in the Talmud">[${en ? gemEnName(x[2]) + " " + x[3] : `${esc(GEM_HEN[x[2]] || "")} ${plainGem(parseInt(x[3], 10))}${x[3].endsWith("b") ? ":" : "."}`}]</button>`;
   function markGem(html, list, sel) {
     const l = (list || []).filter((x) => !x[6]); if (!l.length) return html;
     const t = document.createElement("div"); t.innerHTML = html;
@@ -14942,7 +14997,7 @@ ${d.text.slice(0, 16000)}`;
         const t = a.dataset.t, me = t === on, pl = $(".pl", a), x = me ? h : ""; a.classList.toggle("on", me); a.classList.toggle("at", !!x && !!pl); a.classList.toggle("ch", me && !!v && !atHome(v));
         if (me && own) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
         if (pl && (pl.dataset.html || "") !== x) { pl.innerHTML = x; pl.dataset.html = x; }
-        a.title = !v || atHome(v) ? "" : me ? (t === "gemara" ? "Choose a daf" : "Choose a perek") : t === "gemara" ? "Where you were in the Gemara" : "Where you were in the Tanach";
+        a.title = !v || atHome(v) ? "" : me ? (t === "gemara" ? "Choose a daf" : "Choose a perek") : t === "gemara" ? "Where you were in the Talmud" : "Where you were in the Tanach";
         if (me && pl) nav.classList.toggle("xl", !!x && v === "daf" && pl.textContent.length > 16); if (me && pl) nav.classList.toggle("long", !!x && pl.textContent.length > (nav.id === "siteTabs" && current && current.view === "daf" ? 9 : 14));      // (דברי הימים א כ״ט: a little smaller on a phone, so it isn't cut)
       }
     }
@@ -14963,7 +15018,7 @@ ${d.text.slice(0, 16000)}`;
   }
   function chooseIn(t) {
     const v = (current && current.view) || "";
-    if (t === "gemara") loadGem().then((g) => g.openPick(v === "daf" ? current.m : null), () => toast("The Gemara couldn’t be loaded"));
+    if (t === "gemara") loadGem().then((g) => g.openPick(v === "daf" ? current.m : null), () => toast("The Talmud couldn’t be loaded"));
     else openPicker(tabOf(v) === "tanach" && v !== "tanach" ? current.slug || (current.p && current.p.range[0]) : null);
   }
   function wireTabs(nav = $("#siteTabs")) {
@@ -15165,8 +15220,8 @@ ${d.text.slice(0, 16000)}`;
     for (const { f, at } of sfSearch(qg, 12)) {
       if (!f || !/^b-/.test(f.id) || f.id === "b-shekalim") continue;
       const sl = f.id.slice(2), d = dafOf(at); if (at && !d) continue;
-      const en = f.en.replace(/^Gemara /, ""), he = f.he.replace(/^גמרא /, "");
-      if (d) res.unshift({ hash: `#gemara-${sl}-${d}`, en: `${en} ${d}`, he: `${he} ${plainGem(parseInt(d, 10))}${d.endsWith("b") ? ":" : "."}`, t: "Daf" }); else res.splice(Math.min(res.length, 4), 0, { hash: `#gemara-${sl}`, en, he, t: "Gemara" });
+      const en = f.en.replace(/^(?:Gemara|Talmud) /, ""), he = f.he.replace(/^(?:גמרא|תלמוד) /, "");
+      if (d) res.unshift({ hash: `#gemara-${sl}-${d}`, en: `${en} ${d}`, he: `${he} ${plainGem(parseInt(d, 10))}${d.endsWith("b") ? ":" : "."}`, t: "Daf" }); else res.splice(Math.min(res.length, 4), 0, { hash: `#gemara-${sl}`, en, he, t: "Talmud" });
     }
     return res.slice(0, 10);
   }
@@ -15195,9 +15250,9 @@ ${d.text.slice(0, 16000)}`;
     if (g && g.m && g.d) Object.assign(JP, { m: g.m, daf: parseInt(g.d, 10), am: String(g.d).slice(-1) === "b" ? "b" : "a" });
     openDialog("#searchOverlay"); $("#searchInput").value = ""; renderSearch();
     const f = (k, he, en, cls = "") => `<label class="pk-f ${cls}"><span>${he}</span><select data-j="${k}" aria-label="${en}"></select></label>`;
-    box.innerHTML = `<div class="jp-top"><div class="jp-tabs" role="tablist"><button type="button" role="tab" data-jt="tanach">תנ״ך</button><button type="button" role="tab" data-jt="gemara">גמרא</button><button type="button" role="tab" data-jt="mishnah">משנה</button><button type="button" role="tab" data-jt="tosefta">תוספתא</button></div><button type="button" class="icon-btn jp-x" data-close aria-label="Close">${iconX}</button></div>
+    box.innerHTML = `<div class="jp-top"><div class="jp-tabs" role="tablist"><button type="button" role="tab" data-jt="tanach">תנ״ך</button><button type="button" role="tab" data-jt="gemara">תלמוד</button><button type="button" role="tab" data-jt="mishnah">משנה</button><button type="button" role="tab" data-jt="tosefta">תוספתא</button></div><button type="button" class="icon-btn jp-x" data-close aria-label="Close">${iconX}</button></div>
       <div class="jp-f" data-for="tanach"><div class="jp-row a">${f("s", "ספר", "Sefer")}${f("c", "פרק", "Perek")}${f("v", "פסוק", "Pasuk")}</div><div class="jp-row b">${f("cid", "מפרש", "The pasuk, or a meforash on it")}${f("i", "דיבור המתחיל", "Which comment", "jp-i")}</div></div>
-      <div class="jp-f" data-for="gemara"><div class="jp-row a">${f("m", "מסכת", "Masechet")}${f("daf", "דף", "Daf")}${f("am", "עמוד", "Amud")}</div><div class="jp-row b">${f("ln", "מה", "The Gemara, Rashi or Tosfos")}${f("at", "היכן", "Where on the amud", "jp-i")}</div></div>
+      <div class="jp-f" data-for="gemara"><div class="jp-row a">${f("m", "מסכת", "Masechet")}${f("daf", "דף", "Daf")}${f("am", "עמוד", "Amud")}</div><div class="jp-row b">${f("ln", "מה", "The Talmud, Rashi or Tosfos")}${f("at", "היכן", "Where on the amud", "jp-i")}</div></div>
       <div class="jp-f" data-for="mishnah"><div class="jp-row a">${f("mm", "מסכת", "Masechet")}${f("mp", "פרק", "Perek")}${f("mv", "משנה", "Mishnah")}</div><div class="jp-row b">${f("ml", "מה", "The Mishnah, the Rambam, or the commentary on the outside")}${f("mt", "דיבור המתחיל", "Which comment", "jp-i")}</div></div>
       <div class="jp-f" data-for="tosefta"><div class="jp-row a">${f("tm", "מסכת", "Masechet")}${f("tp", "פרק", "Perek")}${f("tv", "הלכה", "Halacha")}</div></div>
       <p class="jp-see" lang="he" aria-live="polite"></p><p class="jp-none" hidden></p><button type="button" class="jp-go">פתח</button>`;
@@ -15259,14 +15314,14 @@ ${d.text.slice(0, 16000)}`;
       if (JP.ml !== "g") { if (!rows.some((r) => r.ln === JP.mt)) JP.mt = rows.length ? rows[0].ln : ""; S("mt").disabled = !rows.length; S("mt").innerHTML = rows.map((r) => jOpt(r.ln, r.dh ? jWords(r.dh, 8) : jWords(r.he), r.ln === JP.mt)).join("") || jOpt("", JP.ml === "r" ? "אין רמב״ם על משנה זו" : `אין ${out} על משנה זו`, true); go.disabled = !rows.length; }
       const r = JP.ml === "g" ? { he: rows.map((x) => x.he).join(" ") } : rows.find((x) => x.ln === JP.mt); jSee(r ? esc(jClip(htmlToText(r.he).replace(/\s+/g, " ").trim())) : ""); return;
     }
-    if (!JPG) { jSee("טוען…"); JPG = await GEMX().catch(() => null); if (late()) return; if (!JPG) { jSee("", "The Gemara couldn’t be loaded — check the connection"); go.disabled = true; return; } }
+    if (!JPG) { jSee("טוען…"); JPG = await GEMX().catch(() => null); if (late()) return; if (!JPG) { jSee("", "The Talmud couldn’t be loaded — check the connection"); go.disabled = true; return; } }
     if (!JPG.m[JP.m]) Object.assign(JP, { m: "berakhot", daf: 2, am: "a" });
     const M = JPG.m[JP.m], a = parseInt(M.from, 10), z = parseInt(M.to, 10); JP.daf = Math.min(Math.max(a, JP.daf || a), z);
     if (JP.daf === a && M.from.endsWith("b")) JP.am = "b"; if (JP.daf === z && M.to.endsWith("a")) JP.am = "a";
     if (!S("m").options.length) S("m").innerHTML = JPG.sedarim.map((y) => `<optgroup label="סדר ${esc(y.he)}">${y.m.map((k) => jOpt(k, JPG.m[k].he)).join("")}</optgroup>`).join(""); S("m").value = JP.m;
     S("daf").innerHTML = Array.from({ length: z - a + 1 }, (_, i) => jOpt(a + i, plainGem(a + i), a + i === JP.daf)).join("");
     S("am").innerHTML = [["a", "."], ["b", ":"]].map(([k, t]) => [k, plainGem(JP.daf) + t]).map(([k, t]) => jOpt(k, t, k === JP.am, (JP.daf === a && k === "a" && M.from.endsWith("b")) || (JP.daf === z && k === "b" && M.to.endsWith("a")))).join("");
-    S("ln").innerHTML = [["g", "גמרא"], ["r", "רש״י"], ["t", "תוספות"]].map(([k, t]) => jOpt(k, t, k === JP.ln)).join("");
+    S("ln").innerHTML = [["g", "תלמוד"], ["r", "רש״י"], ["t", "תוספות"]].map(([k, t]) => jOpt(k, t, k === JP.ln)).join("");
     S("at").innerHTML = jOpt("", "טוען…", true); S("at").disabled = true; jSee("");
     let rows = []; try { rows = (await (await loadGem()).words(JP.m, `${JP.daf}${JP.am}`, JP.ln, null, true)).rows; } catch {} if (late()) return;
     const val = (r) => r.ln || `w${r.w[0]}x${r.w[1]}`; if (!rows.some((r) => val(r) === JP.at)) JP.at = JP.ln === "g" || !rows.length ? "" : val(rows[0]);
@@ -15603,7 +15658,7 @@ ${d.text.slice(0, 16000)}`;
         <input type="email" name="email" class="acct-email" placeholder="Email" autocomplete="username" required>
         <input type="password" name="password" class="acct-pw" placeholder="Password (6+ characters)" autocomplete="current-password" required minlength="6">
         <div class="acct-btns"><button type="submit" class="acct-signin">Sign in</button><button type="button" class="acct-create">Create account</button><button type="button" class="acct-forgot">Forgot password?</button></div>
-        <p class="set-note acct-msg">Keep your favourites, bookmarks, divrei Torah, your translations, your stages of Gemara and settings on all your devices.</p></form>`;
+        <p class="set-note acct-msg">Keep your favourites, bookmarks, divrei Torah, your translations, your stages of Talmud and settings on all your devices.</p></form>`;
   }
   function paintAcct() {
     const b = $("#acctBox"); if (b) { b.innerHTML = acctHTML(); wireAcct(b); }
@@ -15620,7 +15675,7 @@ ${d.text.slice(0, 16000)}`;
   function acctKeptHTML() {
     const nPairs = Object.values(myPairs || {}).reduce((t, l) => t + (Array.isArray(l) ? l.length : 0), 0);
     const rows = [[iconStar, "Favourites", "מועדפים", favourites.length, "#favourites"], [iconBookmark, "Bookmarks", "סימניות", bookmarks.length + store.get("gembm", []).length, "#"],
-      [iconScrollDoc, "Divrei Torah", "דברי תורה", divrei.length, "#divrei-torah"], [iconScrollDoc, "Sheets", "דפי מקורות", sheets.filter((x) => !x.from).length, "#sheets"], [iconScrollDoc, "Themes for divrei Torah", "נושאים", themes.length, "#divrei-torah"], [iconPen, "Your translations", "התרגומים שלי", Object.keys(myTx || {}).length, ""], [iconBook, "Stages of Gemara", "שלבי הגמרא", GEM_N, "#gemara"],
+      [iconScrollDoc, "Divrei Torah", "דברי תורה", divrei.length, "#divrei-torah"], [iconScrollDoc, "Sheets", "דפי מקורות", sheets.filter((x) => !x.from).length, "#sheets"], [iconScrollDoc, "Themes for divrei Torah", "נושאים", themes.length, "#divrei-torah"], [iconPen, "Your translations", "התרגומים שלי", Object.keys(myTx || {}).length, ""], [iconBook, "Stages of Talmud", "שלבי התלמוד", GEM_N, "#gemara"],
       [iconLinkP, "Linked phrases", "ביטויים מקושרים", nPairs, ""], [iconPen, "Your Hebrew layouts", "עיצוב העברית", Object.keys(myHe || {}).length, ""], [iconBook, "My dictionary", "המילון שלי", Object.values(myTl || {}).filter((x) => x && x.he && !x.off).length, "#dictionary"], [iconSliders, "Settings", "הגדרות", "", ""]];
     return `<ul class="acct-kept">${rows.map(([ic, en, he, n, href]) => `<li>${href ? `<a href="${href}">` : "<span>"}${ic}<span class="en">${en}</span><span class="he">${he}</span>${n !== "" ? `<small>${n}</small>` : ""}${href ? "</a>" : "</span>"}</li>`).join("")}</ul>`;
   }
@@ -16014,7 +16069,7 @@ ${d.text.slice(0, 16000)}`;
     const order = pgOrdered();
     const inGem = !!(current && (current.view === "daf" || current.view === "gemara"));
     const gemBox = `<details class="mode-box" data-mode="gemara" data-sec="gemara"${(modeBoxOpen.gemara != null ? modeBoxOpen.gemara : inGem) ? " open" : ""}>
-        <summary><span class="mb-title"><span class="en">Gemara</span>${inGem ? `<span class="mb-here">in use</span>` : ""}</span><span class="he">גמרא</span></summary>
+        <summary><span class="mb-title"><span class="en">Talmud</span>${inGem ? `<span class="mb-here">in use</span>` : ""}</span><span class="he">תלמוד</span></summary>
         <div class="mb-body" id="setGem"></div></details>`;
     const pagesBox = box("pages", "Pages mode", "מצב עמודים", `
       <section class="set-sec mb-wide"><h3><span class="en">Meforshim · show and order</span><span class="he">מפרשים</span></h3>
@@ -16031,7 +16086,7 @@ ${d.text.slice(0, 16000)}`;
         ${tog("redQuotes", "Pesukim quoted in the meforshim in red")}</section>
       <section class="set-sec"><h3><span class="en">My Translation</span><span class="he">התרגום שלי</span></h3>
         ${tog("myPhrases", "My Translation")}
-        <p class="set-note">Like the Gemara on Mercava: tap the body of a comment for its English in a strip under the page, and go on with ‹ › (or the ← → keys). Phrases you've linked are pieces of their own; what's between them is one piece, and a comment with none is one piece. The red dibbur hamatchil always opens the full window, where you link phrases.</p></section>
+        <p class="set-note">Like the Talmud on Mercava: tap the body of a comment for its English in a strip under the page, and go on with ‹ › (or the ← → keys). Phrases you've linked are pieces of their own; what's between them is one piece, and a comment with none is one piece. The red dibbur hamatchil always opens the full window, where you link phrases.</p></section>
       <section class="set-sec"><h3><span class="en">Letters</span><span class="he">כתב</span></h3>${tog("rashiScript", "Rashi script for the meforshim")}</section>`);
     const scrollBox = box("scroll", "Scroll mode", "מצב גלילה", `
       <section class="set-sec mb-wide"><h3><span class="en">Text layout</span><span class="he">פריסה</span></h3>
@@ -16399,7 +16454,7 @@ ${d.text.slice(0, 16000)}`;
       m.innerHTML = `${finding ? `<button type="button" role="menuitem" data-mm="find"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 5h9M5 9.5h6M5 14h4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="15.5" cy="14.5" r="4" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M18.5 17.5l2.5 2.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg><span class="en">Find in this sefer</span><span class="he">חיפוש בספר</span></button>` : ""}
         <a href="#home" role="menuitem" class="mm-home"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4.5 11L12 4.5l7.5 6.5M6.5 9.5V19h11V9.5M10 19v-5h4v5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/></svg><span class="en">Home</span><span class="he">דף הבית</span></a>
         <a href="#tanach" role="menuitem" class="mm-t"><b class="he">ת</b><span class="en">Tanach</span><span class="he">תנ״ך</span></a>
-        <a href="#gemara" role="menuitem" class="mm-t"><b class="he">ג</b><span class="en">Gemara</span><span class="he">גמרא</span></a>
+        <a href="#gemara" role="menuitem" class="mm-t"><b class="he">ג</b><span class="en">Talmud</span><span class="he">תלמוד</span></a>
         <a href="#favourites" role="menuitem">${iconStar}<span class="en">Favourites</span><span class="he">מועדפים</span></a>
         <a href="#account" role="menuitem" class="${acct ? "in" : ""}">${iconUser}<span class="en">${acct ? esc(acct.email) : "Account"}</span><span class="he">חשבון</span></a>
         <button type="button" role="menuitem" data-mm="settings">${iconSliders}<span class="en">Settings</span><span class="he">הגדרות</span></button>${
@@ -16426,7 +16481,7 @@ ${d.text.slice(0, 16000)}`;
   function wireChrome() {
     wireTabs();
     $("#pickerBack").addEventListener("click", showBooks);
-    $("#pickerGem").addEventListener("click", () => loadGem().then((g) => { closeAllDialogs(); g.openPick(null); }, () => toast("The Gemara couldn’t be loaded")));
+    $("#pickerGem").addEventListener("click", () => loadGem().then((g) => { closeAllDialogs(); g.openPick(null); }, () => toast("The Talmud couldn’t be loaded")));
     $("#searchBtn").addEventListener("click", () => jumpOpen(false)); wireJump();
     $("#settingsBtn").addEventListener("click", () => openSettings());
     markAcctLink(); wireMore();
@@ -16656,7 +16711,7 @@ ${d.text.slice(0, 16000)}`;
         </div>`).join("");
       const miAll = OFF.gem && OFF.gem.mish ? OFF.gem.mish.map((x) => "gem:mi:" + x.id) : [], gemAll = OFF.gem ? OFF.gem.sedarim.flatMap((x) => x.m).map((m) => "gem:" + m).concat(miAll, OFF.gem.tos ? ["gem:to"] : []) : [];
       const gemHTML = OFF.gem ? `<div class="off-sec off-gem">
-          <div class="off-sec-head"><label class="off-check"><input type="checkbox" data-gemall><span class="he">גמרא</span><span class="en">Gemara, with Rashi and Tosfos; and all of the Mishnah and the Tosefta</span></label></div>
+          <div class="off-sec-head"><label class="off-check"><input type="checkbox" data-gemall><span class="he">תלמוד</span><span class="en">Talmud, with Rashi and Tosfos; and all of the Mishnah and the Tosefta</span></label></div>
           <div class="off-books">${OFF.gem.sedarim.flatMap((x) => x.m).map((m) => { const s = "gem:" + m, st = tileState(s), b = OFF.gem.m[m];
             return `<label class="off-book ${st ? "st-" + st : ""}" title="${esc(b.en)}"><input type="checkbox" data-s="${s}" ${sel.has(s) ? "checked" : ""}><span class="he">${esc(b.he)}</span><span class="en">${esc(b.en)}</span><span class="sz">${fmtMB(sizeOf(filesFor([s], kinds)))}</span><span class="bd" aria-label="${st}">${badge[st]}</span></label>`; }).join("")}${miAll.map((s) => { const y = OFF.gem.mish.find((x) => "gem:mi:" + x.id === s), st = tileState(s); return `<label class="off-book ${st ? "st-" + st : ""}" title="Mishnah, Seder ${esc(y.en)}"><input type="checkbox" data-s="${s}" ${sel.has(s) ? "checked" : ""}><span class="he">משניות ${esc(y.he)}</span><span class="en">Mishnah · ${esc(y.en)}</span><span class="sz">${fmtMB(sizeOf(filesFor([s], kinds)))}</span><span class="bd" aria-label="${st}">${badge[st]}</span></label>`; }).join("")}${OFF.gem.tos ? ((st) => `<label class="off-book ${st ? "st-" + st : ""}" title="All of the Tosefta"><input type="checkbox" data-s="gem:to" ${sel.has("gem:to") ? "checked" : ""}><span class="he">תוספתא</span><span class="en">Tosefta · all of it</span><span class="sz">${fmtMB(sizeOf(filesFor(["gem:to"], kinds)))}</span><span class="bd" aria-label="${st}">${badge[st]}</span></label>`)(tileState("gem:to")) : ""}</div></div>` : "";
       const kindRows = DL_KINDS().map((k) => {
@@ -16671,7 +16726,7 @@ ${d.text.slice(0, 16000)}`;
           <div class="off-quick">
             <button type="button" class="chip" data-quick="all">Everything · הכל</button>
             ${INDEX.sections.map((sec) => `<button type="button" class="chip" data-quick="${sec.id}">${esc(sec.en)} · ${esc(sec.he)}</button>`).join("")}
-            ${gemAll.length ? `<button type="button" class="chip" data-quick="gem">Gemara · גמרא</button>` : ""}
+            ${gemAll.length ? `<button type="button" class="chip" data-quick="gem">Talmud · תלמוד</button>` : ""}
             <button type="button" class="chip" data-quick="none">Clear</button>
           </div>
           ${groups}${gemHTML}
@@ -16734,7 +16789,7 @@ ${d.text.slice(0, 16000)}`;
         $("#offCancel").addEventListener("click", () => ctl.abort());
         try {
           if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
-          await Promise.all([cacheFonts().catch(() => {}), caches.open("tanach-shell-v2").then((c) => c.addAll(["./", "index.html", "app.js", "styles.css", "data/index.json", "data/manifest.json", "data/lex.json", "data/shabbat-il.json", "data/yomi.json"])).catch(() => {})]);
+          await Promise.all([cacheFonts().catch(() => {}), caches.open("tanach-shell-v2").then((c) => c.addAll(["./", "index.html", "app.js", "styles.css", "data/index.json", "data/manifest.json", "data/lex.json", "data/shabbat-il.json"])).catch(() => {})]);
           await fetchToCache(files, (n) => {
             got += n; const pct = Math.min(100, Math.round(100 * got / total));
             const pr = $("#offProg"), m = $("#offMeter"); if (pr) pr.textContent = `Downloading… ${fmtMB(got)} of ${fmtMB(total)}`; if (m) m.style.width = pct + "%";
@@ -16989,7 +17044,7 @@ ${d.text.slice(0, 16000)}`;
   async function paneGems() {
     const sS = $("#paneS"); if (!sS || $("[data-gem]", sS)) return;
     const g = await loadGem(), ix = await g.index(); if ($("[data-gem]", sS)) return;
-    sS.insertAdjacentHTML("beforeend", [["גמרא", ix.sedarim], ["משנה", ix.mish || []], ["תוספתא", ix.tos || []]].map(([t, l]) => l.map((x) => `<optgroup data-gem label="${t} · ${esc(x.he)}">${x.m.map((m) => `<option value="gem:${m}">${ix.m[m].tos ? "תוספתא " : ix.m[m].mi ? "משנה " : ""}${esc(ix.m[m].he)}</option>`).join("")}</optgroup>`).join("")).join(""));
+    sS.insertAdjacentHTML("beforeend", [["תלמוד", ix.sedarim], ["משנה", ix.mish || []], ["תוספתא", ix.tos || []]].map(([t, l]) => l.map((x) => `<optgroup data-gem label="${t} · ${esc(x.he)}">${x.m.map((m) => `<option value="gem:${m}">${ix.m[m].tos ? "תוספתא " : ix.m[m].mi ? "משנה " : ""}${esc(ix.m[m].he)}</option>`).join("")}</optgroup>`).join("")).join(""));
   }
   async function paneDaf(m, d) {
     await paneGems(); const sS = $("#paneS"); if (!sS || !current || current.view !== "daf" || current.m !== m || current.d !== d) return;
@@ -17003,7 +17058,7 @@ ${d.text.slice(0, 16000)}`;
     document.documentElement.style.overscrollBehavior = "contain"; document.body.style.overscrollBehavior = "contain";
     const opts = INDEX.sections.map((sec) => `<optgroup label="${esc(sec.he || sec.en)}">${sec.groups.flatMap((g) => g.books).map((sl) => `<option value="${sl}">${esc(book(sl).he)}</option>`).join("")}</optgroup>`).join("");
     $(".topbar").insertAdjacentHTML("beforeend", `<div class="pane-bar">
-        <nav class="site-tabs pane-tabs" id="paneTabs" aria-label="Tanach and Gemara, here in the split screen"><a href="#" data-t="tanach"><span class="he">תנ״ך</span></a><a href="#" data-t="gemara"><span class="he">גמרא</span></a></nav>
+        <nav class="site-tabs pane-tabs" id="paneTabs" aria-label="Tanach and Talmud, here in the split screen"><a href="#" data-t="tanach"><span class="he">תנ״ך</span></a><a href="#" data-t="gemara"><span class="he">תלמוד</span></a></nav>
         <button type="button" class="pane-btn pane-back" id="paneBack" title="Back to the sefer"><svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true"><path d="M12.5 4.5L7 10l5.5 5.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="he">חזרה</span></button>
         <div class="pane-sels" dir="rtl">
           <label class="pane-sel pane-s"><span class="he" id="paneSV">ספר</span><select id="paneS" aria-label="Sefer">${opts}</select></label>
@@ -17067,7 +17122,7 @@ ${d.text.slice(0, 16000)}`;
     if (!location.hash || location.hash === "#") history.replaceState(null, "", location.pathname + location.search + chapterHash(ORDER[0], 1));
   }
   // for checking the phrase matching from tests (no effect on the page)
-  window.__tanachDebug = { STILL, get hl() { return HL; }, get gem() { return GEM && GEM._; }, cloudTookIn, openSource, cHold, dvSourceItems, sheetItemData, sheetLoad, textOfRich, refindSources, yoText, yoNow, enUnits, enBetween, enOfPart, enEnds, enOfWords, findSources, gemRefs, gemFind, gemMef, srcPopup, commParts, commUnits, splitPhrases, alignPhrases, alignComment, sentencesOf, extractDH, heComm, boldSeq, unB, loadLex, lexMatrix, setLexW: (w) => { LEX_W = w; } };
+  window.__tanachDebug = { STILL, HCAL, yoNow, yoAim, yoAll, yoText, get hl() { return HL; }, get gem() { return GEM && GEM._; }, cloudTookIn, openSource, cHold, dvSourceItems, sheetItemData, sheetLoad, textOfRich, refindSources, yoText, yoNow, enUnits, enBetween, enOfPart, enEnds, enOfWords, findSources, gemRefs, gemFind, gemMef, srcPopup, commParts, commUnits, splitPhrases, alignPhrases, alignComment, sentencesOf, extractDH, heComm, boldSeq, unB, loadLex, lexMatrix, setLexW: (w) => { LEX_W = w; } };
   async function boot() {
     applySettings();
     wireChrome(); wireSplitBtn(); splitSize();
