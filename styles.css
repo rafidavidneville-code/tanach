@@ -1488,45 +1488,112 @@ body.has-back .brand .heb-date { display: none; }
 @media (max-width: 480px) { body.has-back:is([data-view="daf"], [data-view="chapter"], [data-view="parsha"]) .brand { display: none; } body.has-back:is([data-view="daf"], [data-view="chapter"], [data-view="parsha"]) .back-pill { margin-left: 0; } }
 @media (max-width: 560px) { .back-pill { margin-left: 6px; padding: 5px 10px 5px 8px; } .back-pill .bp-t { display: none; } .back-pill .bp-s { display: inline; } }
 
-/* ── a comment's translation: the popup from its dibbur hamatchil (Pages) ── */
-.cmp-card { gap: 10px; }
-.cmp-ref { display: flex; flex-direction: column; gap: 1px; padding-right: 30px; }
-.cmp-ref .he { font-family: var(--f-he-display); font-size: 1.05rem; font-weight: 700; color: var(--accent); direction: rtl; text-align: right; }
-.cmp-ref .en { font-size: .72rem; text-transform: uppercase; letter-spacing: .1em; color: var(--ink-3); }
-/* the Hebrew and the English side by side (Hebrew on the right); one above the other on phones */
-/* the Hebrew and the English each scroll on their own (the reference and buttons stay put) */
-.cmp-card { display: flex; flex-direction: column; overflow: hidden; max-height: 84vh; gap: 0; }
-.cmp-card > * + * { margin-top: 12px; }
-.cmp-card .cmp-ref, .cmp-card .cmp-none, .cmp-card .cmp-acts { flex: none; }
-.cmp-card.two { width: min(940px, 100%); }
-.cmp-cols { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); grid-template-areas: "en he"; gap: 0 22px; }
-.cmp-cols.he-only { grid-template-columns: minmax(0, 1fr); grid-template-areas: "he"; }
-.cmp-he, .cmp-en { min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
-.cmp-he { padding-left: 6px; }
-.cmp-en { padding-right: 6px; }
+/* ── the pop up of a pasuk, a comment, or a paragraph of an introduction ──
+   (the owner, 30 Dec 2026: "Improve drastically possuk pop up, the mechanics for linking meforshim, at the moment its laggy and ugly as a process and
+   text is cut off on the sides and add literal and explanation like in Gemara translation" · "Do not lose or add any features to the pop up just improve
+   UI"). The Hebrew on the right and the English on the left, each with its name over it and scrolling on its own; one over the other on a phone. What is
+   written with takes the place of the name over its side, and what is linked is in the bar at the foot, so that the words stay where they are. */
+.cm-pop { --px: 22px; align-items: center; }
+.cm-pop.pinned { align-items: flex-start; padding-top: var(--top); }
+.cm-pop .cmp-card { display: flex; flex-direction: column; gap: 0; padding: 0; overflow: hidden; width: min(1040px, 100%); max-height: min(100%, 940px); border: 1px solid var(--rule-2); border-radius: 18px; }
+.cm-pop.cm-sm .cmp-card { width: min(800px, 100%); }
+.cm-pop .dtp-x { top: 7px; right: 9px; z-index: 3; display: grid; place-items: center; border-radius: 50%; } .cm-pop .dtp-x:hover { background: var(--paper-2); color: var(--ink); }
+.cmp-cols { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); grid-template-areas: "eh hh" "sc sc" "en he"; }
+.cmp-hh, .cmp-eh, .cmp-edbar { min-height: 46px; box-sizing: border-box; display: flex; align-items: center; gap: 10px; padding: 5px var(--px); border-bottom: 1px solid var(--rule-2); }
+.cmp-hh { grid-area: hh; padding-right: 50px; font-family: var(--f-he-display); font-size: 1.08rem; font-weight: 700; line-height: 1.3; color: var(--accent); }
+.cmp-eh { grid-area: eh; justify-content: space-between; border-right: 1px solid var(--rule-2); }
+.cmp-er { min-width: 0; font-size: .9rem; line-height: 1.3; color: var(--ink-2); }
+.cmp-lx[hidden] { display: none; } .cmp-lx, .cmp-mx { flex: none; } .cmp-lx button, .cmp-mx button { padding: 4px 12px 5px; font-family: var(--f-he-display); line-height: 1.25; -webkit-user-select: none; user-select: none; touch-action: manipulation; }
+.cmp-he, .cmp-en { position: relative; box-sizing: border-box; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 14px var(--px) 28px; color: var(--ink); }
+.cmp-he { grid-area: he; text-align: justify; font-family: var(--f-rashi); font-size: calc(var(--rashi-size) * 1.08); line-height: 1.85; }
+.rashi-plain .cmp-he { font-family: var(--f-he); }
+.cmp-he b { font-family: var(--f-he); font-weight: 700; color: var(--accent); }
+.cm-pas .cmp-he.cmp-pasuk { font-family: var(--f-he); font-size: calc(var(--he-size) * 1.04); line-height: 1.9; text-align: right; }
+.cmp-en { grid-area: en; text-align: left; font-family: var(--f-en); font-size: calc(var(--en-size) * 1.02); line-height: 1.55; border-right: 1px solid var(--rule-2); }
+.cmp-en b { font-weight: 600; }
+/* (a side goes on under what is seen, or over it: it fades out there, no line of it cut through) */
+.cmp-he.dn, .cmp-en.dn { -webkit-mask-image: linear-gradient(#000 calc(100% - 30px), transparent); mask-image: linear-gradient(#000 calc(100% - 30px), transparent); }
+.cmp-he.up, .cmp-en.up { -webkit-mask-image: linear-gradient(transparent, #000 20px); mask-image: linear-gradient(transparent, #000 20px); }
+.cmp-he.up.dn, .cmp-en.up.dn { -webkit-mask-image: linear-gradient(transparent, #000 20px, #000 calc(100% - 30px), transparent); mask-image: linear-gradient(transparent, #000 20px, #000 calc(100% - 30px), transparent); }
+.cm-pop:not(.cm-linking) .cmp-en, .cm-pop:not(.cm-linking) .cmp-he { cursor: text; }
+.cmp-none { margin: 0; color: var(--ink-2); font-style: italic; font-size: .95rem; }
+.cmp-src { margin-top: 12px; font-family: var(--f-ui); font-size: .74rem; line-height: 1.45; color: var(--ink-3); letter-spacing: .01em; } .cmp-tap { font-style: italic; }
+.cmp-swap { border: 0; background: none; color: var(--accent); font: inherit; padding: 0; cursor: pointer; text-decoration: underline; }
+/* what explains, in a translation, beside the literal words (מילולי · ביאור) */
+:is(.cmp-en, .cmp-ta, .cu-en, .sh-en, .fc-en, .pgp-en) span.x { color: var(--ink-3); } .cmp-en.lit span.x, .cmp-ta.lit span.x { display: none; }
+.cmp-ta font[color] { color: var(--ink); } .cmp-ta font[color="#8b7d6b"] { color: var(--ink-3); }
+/* from a sheet: where your changes go */
+.cmp-scope { grid-area: sc; display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px 10px; padding: 7px var(--px); border-bottom: 1px solid var(--rule-2); font-size: .84rem; color: var(--ink-3); }
+.cmp-seg { display: inline-flex; border: 1px solid var(--rule); border-radius: 999px; overflow: hidden; } .cmp-seg button { border: 0; background: none; color: var(--ink-2); padding: 5px 13px; font: inherit; cursor: pointer; }
+.cmp-seg button + button { border-inline-start: 1px solid var(--rule); } .cmp-seg button.on { background: var(--accent); color: var(--paper); }
+/* the foot: what can be done with it, or — linking, or with a link tapped — the link */
+.cmp-foot { flex: none; padding: 9px var(--px) 10px; border-top: 1px solid var(--rule-2); background: color-mix(in srgb, var(--paper) 55%, var(--card)); }
+.cmp-acts { display: flex; flex-wrap: wrap; gap: 8px; } .cmp-acts[hidden], .cmp-lk[hidden], .cmp-acts button[hidden] { display: none; }
+.cmp-acts button, .lk-btns button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 40px; padding: 0 15px; border: 1px solid var(--rule); border-radius: 11px; background: var(--card); color: var(--ink-2); font: inherit; font-family: var(--f-ui); font-size: .88rem; white-space: nowrap; cursor: pointer; touch-action: manipulation; }
+.cmp-acts button svg, .lk-btns button svg { width: 16px; height: 16px; flex: none; }
+@media (hover: hover) { .cmp-acts button:hover, .lk-btns button:not(.lk-done):hover { border-color: var(--accent); color: var(--accent); } }
+.cmp-fav.on { color: var(--gold); border-color: var(--gold); } .cmp-fav.on svg path { fill: currentColor; }
+.cmp-acts .cmp-copyph { margin-inline-start: auto; } .cmp-acts :is(.cmp-revall, .cmp-herev) { border-color: transparent; background: none; color: var(--accent); padding: 0 8px; } .cmp-acts:not(:has(.cmp-copyph:not([hidden]))) .cmp-revall { margin-inline-start: auto; }
+.cmp-lk { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; min-height: 40px; }
+.lk-say { flex: 1 1 0; margin: 0; font-size: .9rem; line-height: 1.4; color: var(--ink-2); }
+.lk-pair { flex: 1 1 0; min-width: 0; display: flex; justify-content: flex-end; direction: rtl; align-items: center; gap: 12px; }
+.lk-h, .lk-e { flex: 0 1 auto; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; line-height: 1.3; }
+.lk-h { font-family: var(--f-he); font-size: 1.08rem; text-align: right; } .lk-e { font-family: var(--f-en); font-size: 1rem; text-align: left; }
+.lk-h.none, .lk-e.none { font-family: var(--f-ui); font-size: .88rem; color: var(--accent); }
+.lk-ar { display: grid; color: var(--ink-3); } .lk-ar svg { width: 17px; height: 17px; }
+.lk-o { order: 3; flex: 1 0 100%; margin: 0; font-size: .82rem; line-height: 1.35; color: var(--ink-3); }
+.lk-btns { flex: none; display: flex; gap: 7px; } .lk-btns button { height: 38px; padding: 0 12px; } .lk-btns .lk-done { padding: 0 18px; border-color: var(--accent); background: var(--accent); color: #fff; font-weight: 600; }
+.lk-btns .cs-unlink { color: #9b2c1f; } [data-theme="dark"] .lk-btns .cs-unlink { color: #e58a7d; } .cmp-lk > .cs-close { flex: none; display: grid; place-items: center; width: 34px; height: 38px; margin-inline-end: -8px; padding: 0; border: 0; background: none; color: var(--ink-3); cursor: pointer; } .cs-close span { display: none; }
+/* linking: the words are picked by the site itself; the side that comes next has a line under its name */
+.cm-linking .cmp-he, .cm-linking .cmp-en { cursor: pointer; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: pan-y; padding-bottom: 46px; } .cm-linking .hl-ov .hly i { cursor: grab; } .lk-ov { contain: layout size style; }
+.cmp-hh, .cmp-eh { transition: box-shadow .15s; } [data-need="h"] .cmp-hh, [data-need="he"] .cmp-hh, [data-need="e"] .cmp-eh { box-shadow: inset 0 -2px 0 var(--accent); }
+/* the words linked, each link in a colour of its own (no room taken by it: nothing moves when it's put on) */
+mark.pair { color: inherit; background: var(--pc, transparent); border-radius: 4px; padding: 0; cursor: pointer; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+mark.pair.p0 { --pc: rgba(235, 190, 70, .30); } mark.pair.p1 { --pc: rgba(105, 175, 225, .28); } mark.pair.p2 { --pc: rgba(130, 195, 120, .30); } mark.pair.p3 { --pc: rgba(230, 135, 165, .27); } mark.pair.p4 { --pc: rgba(170, 140, 225, .27); } mark.pair.p5 { --pc: rgba(235, 155, 95, .29); }
+.cm-pop:not(.cm-linking) mark.pair.on { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent); }
+mark.pair.ed { text-decoration: underline dotted var(--accent); text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
+@keyframes lk-new { from { background-color: color-mix(in srgb, var(--accent) 45%, transparent); } } mark.pair.new { animation: lk-new .6s ease-out; } @media (prefers-reduced-motion: reduce) { mark.pair.new { animation: none; } }
+/* writing in it: the text stays where it was, in a box round it */
+.cmp-edbar { grid-area: eh; z-index: 1; padding-block: 4px; border-right: 1px solid var(--rule-2); background: var(--card); } .cmp-edbar[hidden] { display: none; }
+.cmp-edbar[data-side="he"] { grid-area: 1 / 1 / 2 / -1; padding-right: 50px; border-right: 0; }
+[data-ed="en"] .cmp-eh, [data-ed="he"] .cmp-eh, [data-ed="he"] .cmp-hh { visibility: hidden; }
+.cmp-ta-tools, .he-tools { flex: 1 1 auto; display: flex; align-items: center; flex-wrap: wrap; gap: 4px; direction: ltr; }
+.cmp-ta-tools > button, .he-tools button { min-width: 34px; height: 34px; padding: 0 4px; border: 1px solid var(--rule); border-radius: 9px; background: var(--card); color: var(--ink); font: inherit; font-size: .98rem; line-height: 1; cursor: pointer; -webkit-user-select: none; user-select: none; touch-action: manipulation; }
+.cmp-ta-tools > button.on { background: color-mix(in srgb, var(--gold) 28%, var(--card)); color: var(--accent); } @media (hover: hover) { .cmp-ta-tools > button:hover, .he-tools button:hover { border-color: var(--gold); } }
+.cmp-mx { margin-inline-start: 6px; } .cmp-ta-tools > .cmp-done, .he-tools > .he-done { margin-inline-start: auto; padding: 0 17px; border-color: var(--accent); border-radius: 999px; background: var(--accent); color: #fff; font-size: .88rem; font-weight: 600; }
+.he-tools .he-i i { font-family: var(--f-en); } .he-vs { display: inline-flex; flex-wrap: wrap; gap: 2px; margin-inline: 6px; } .he-tools .he-v { min-width: 27px; padding: 0 1px; font-family: var(--f-he); font-size: 1.12rem; } .he-tools .he-v0 { font-family: inherit; font-size: .85rem; color: var(--ink-3); }
+.cmp-ta-st { font-size: .76rem; color: var(--ink-3); } .he-tools .cmp-ta-st { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmp-ta, .he-ed { margin: -7px -11px; padding: 7px 11px; border-radius: 11px; outline: none; box-shadow: 0 0 0 1px var(--rule); min-height: 3.2em; } .cmp-ta:focus, .he-ed:focus { box-shadow: 0 0 0 1.5px var(--gold); }
+.cmp-ta:empty::before { content: attr(data-ph); color: var(--ink-3); }
+.cmp-ta-foot .cmp-del[hidden] { display: none; } .cmp-ta-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 16px; font-family: var(--f-ui); } .cmp-ta-foot .cmp-del { border: 0; background: none; color: var(--accent); padding: 6px 0; font: inherit; font-size: .8rem; text-decoration: underline; cursor: pointer; }
+.he-ed { font-family: var(--f-he); text-align: right; } .he-ed b { color: var(--accent); } .he-ed div + div, .he-ed p { margin: .45em 0 0; } .cm-pas .he-ed b, .cm-pas .cmp-he b, .pg-pasuk .cu-he b, .verse .v-he b.dh { color: inherit; }
+/* adding it, or part of it, to a sheet or a dvar Torah */
+.cmp-actbar { flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 9px var(--px) 10px; border-top: 1px solid var(--rule-2); }
+.cmp-acthint { font-size: .8rem; line-height: 1.35; color: var(--ink-3); text-align: center; }
+.cmp-actrow { display: flex; justify-content: center; gap: 8px; width: 100%; } .cmp-actrow button { height: 42px; padding: 0 18px; border: 1px solid var(--rule); border-radius: 11px; background: var(--card); color: var(--ink-2); font: inherit; font-size: .92rem; cursor: pointer; }
+.cmp-actrow .cmp-act { min-width: 170px; border-color: var(--gold); background: var(--gold); color: #fff; font-weight: 600; }
+.cm-pop .sp-tools.sp-seg { flex: none; margin: 0 var(--px) 12px; } .cm-pop .sp-tools:not(.sp-seg) { flex: none; margin: 0; padding: 0 var(--px) 11px; border: 0; background: color-mix(in srgb, var(--paper) 55%, var(--card)); }
+.cm-pop .sp-tools:not(.sp-seg) .sp-go { height: 40px; padding: 0 15px; border-color: var(--rule); border-radius: 11px; color: var(--ink-2); font-family: var(--f-ui); font-size: .88rem; font-weight: 400; } .cm-pop .sp-tools:not(.sp-seg) .sp-go:last-child { color: #9b2c1f; } [data-theme="dark"] .cm-pop .sp-tools:not(.sp-seg) .sp-go:last-child { color: #e58a7d; }
+/* over the keyboard: what is written in, and little else */
+.cm-pop.kb { padding: 8px; } .cm-pop.kb .cmp-card { max-height: 100%; } .cm-pop.kb :is(.cmp-foot, .cmp-actbar, .sp-tools) { display: none; }
+@media (max-width: 640px) {
+  .cm-pop { --px: 17px; padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+  /* (each side as tall as it needs, and what there is shared between them when there isn't enough) */
+  .cmp-cols { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, max-content) auto minmax(0, max-content); grid-template-areas: "hh" "sc" "he" "eh" "en"; align-content: start; }
+  .cmp-eh, .cmp-edbar:not([data-side="he"]) { border-right: 0; border-top: 1px solid var(--rule-2); } .cmp-en { border-right: 0; }
+  .cmp-edbar[data-side="he"] { grid-area: hh; } .cmp-cols[data-ed="he"] .cmp-eh { visibility: visible; }
+  .kb .cmp-cols[data-ed="en"] { grid-template-rows: auto auto fit-content(22%) auto minmax(0, 1fr); } .kb .cmp-cols[data-ed="he"] .cmp-eh, .kb .cmp-cols[data-ed="he"] .cmp-en { display: none; }
+  .he-tools .cmp-ta-st { display: none; } .he-vs { order: 3; flex: 1 0 100%; margin: 2px 0; justify-content: space-between; gap: 1px; } .he-tools .he-v { flex: 1 1 0; min-width: 0; }
+  .cm-pop .sp-tools:not(.sp-seg) .sp-go { flex: 1 1 auto; justify-content: center; height: 42px; padding: 0 8px; font-size: .86rem; }
+  .cmp-acts button { flex: 1 1 auto; height: 42px; padding: 0 8px; font-size: .86rem; } .cmp-acts :is(.cmp-copy, .cmp-fav, .cmp-linkbtn) { flex: 1 1 28%; } .cmp-acts .cmp-copyph { margin: 0; }
+  .cmp-lk { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 8px; } .lk-say, .lk-pair { flex: none; min-height: 44px; } .lk-say { display: grid; align-items: center; } .lk-o { flex: none; order: 0; }
+  .lk-pair { justify-content: center; } .lk-btns { flex-wrap: wrap; justify-content: flex-end; } .lk-btns button { flex: 1 1 auto; height: 42px; padding: 0 6px; } .lk-btns > :only-child { flex: 0 0 120px; }
+  .cmp-lk { position: relative; } .cmp-lk > .cs-close { position: absolute; top: 3px; right: -8px; } .cmp-lk:has(> .cs-close) .lk-pair { padding-inline: 28px; }
+}
+@media (max-width: 380px) { .cmp-acts button, .lk-btns button { font-size: .8rem; gap: 4px; } .cmp-acts button svg, .lk-btns button svg { width: 14px; height: 14px; } }
 /* the source's paragraphs (its line breaks), in Pages and in the window */
 .pp { display: block; height: .45em; }
 .pg-c b.sdh, .cmp-he b.sdh { font-weight: 700; }
-.cmp-he { grid-area: he; text-align: justify; font-family: var(--f-rashi); font-size: calc(var(--rashi-size) * 1.08); line-height: 1.85; color: var(--ink); }
-.rashi-plain .cmp-he { font-family: var(--f-he); }
-.cmp-he b { font-family: var(--f-he); font-weight: 700; color: var(--accent); }
-.cmp-en { grid-area: en; font-family: var(--f-en); font-size: calc(var(--en-size) * 1.02); line-height: 1.55; color: var(--ink); text-align: left; }
-.cmp-cols:not(.he-only) .cmp-en { border-right: 1px solid var(--rule-2); padding-right: 20px; }
-.cmp-en b { font-weight: 600; }
-.cmp-src { margin-top: 8px; font-family: var(--f-ui); font-size: .74rem; color: var(--ink-3); letter-spacing: .02em; }
-@media (max-width: 640px) {
-  .cmp-cols { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "he" "en"; gap: 12px 0; }
-  .cmp-cols.he-only { grid-template-rows: minmax(0, 1fr); }
-  .cmp-cols:not(.he-only) .cmp-en { border-right: 0; padding-right: 0; border-top: 1px solid var(--rule-2); padding-top: 10px; }
-}
-.cmp-none { margin: 0; color: var(--ink-2); font-style: italic; font-size: .95rem; }
-.cmp-acts { display: flex; gap: 8px; flex-wrap: wrap; border-top: 1px solid var(--rule-2); padding-top: 10px; }
-.cmp-acts button { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--rule); background: var(--card); color: var(--ink-2); border-radius: 999px;
-  padding: 5px 12px; font: inherit; font-size: .86rem; cursor: pointer; }
-.cmp-acts button svg { width: 15px; height: 15px; }
-.cmp-acts button:hover { border-color: var(--accent); color: var(--accent); }
-.cmp-fav.on { color: var(--gold); border-color: var(--gold); }
-.cmp-fav.on svg path { fill: currentColor; }
 
 /* ── the introductions: a button under the sefer's or the parsha's heading (opens them in Pages) ── */
 .intro-btns { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 8px; margin-top: 10px; direction: rtl; }
@@ -1539,41 +1606,6 @@ body.has-back .brand .heb-date { display: none; }
 /* a pasuk in Scroll opens its page with one tap */
 body.scroll-reader:not(.copy-mode) .verse { cursor: pointer; }
 
-/* ── your translation and linked phrases (the translation window) ── */
-.cmp-acts .cmp-edit, .cmp-acts .cmp-linkbtn { font-family: var(--f-ui); }
-.cmp-ta { width: 100%; min-height: 220px; height: calc(100% - 46px); resize: vertical; font: inherit; font-family: var(--f-en); font-size: calc(var(--en-size) * 1.02); line-height: 1.5;
-  padding: 10px 12px; border: 1px solid var(--rule); border-radius: 10px; background: var(--paper); color: var(--ink); box-sizing: border-box; }
-.cmp-ta-acts { display: flex; gap: 8px; margin-top: 8px; }
-.cmp-ta-acts button, .cl-acts button, .cl-typebox button { border: 1px solid var(--rule); background: var(--card); color: var(--ink-2); border-radius: 999px; padding: 5px 14px; font: inherit; font-size: .88rem; cursor: pointer; }
-.cmp-ta-acts .cmp-save, .cl-acts .cl-link, .cl-typebox button { background: var(--accent); border-color: var(--accent); color: #fff; }
-.cl-acts button:disabled { opacity: .4; cursor: default; }
-.cmp-swap { border: 0; background: none; color: var(--accent); font: inherit; padding: 0; cursor: pointer; text-decoration: underline; }
-.cmp-link { flex: none; border: 1px solid var(--rule-2); border-radius: 12px; padding: 10px 12px; background: var(--paper-2); display: grid; gap: 8px; font-size: .9rem; }
-.cmp-link[hidden] { display: none; }
-.cl-hint { color: var(--ink-3); font-size: .82rem; }
-.cl-sel { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 8px; align-items: stretch; }
-.cl-sel > .cl-arrow { align-self: center; }
-/* each side: what you picked (or a greyed "Hebrew" / "English"), and its Select button */
-.cl-slot { display: flex; align-items: center; gap: 6px; min-height: 40px; padding: 5px 6px 5px 10px; border: 1px solid var(--rule); border-radius: 10px; background: var(--card); }
-.cl-slot-h { flex-direction: row-reverse; padding: 5px 10px 5px 6px; }
-.cl-slot > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.cl-h { text-align: right; font-family: var(--f-he); font-size: 1.05rem; }
-.cl-e { font-family: var(--f-en); }
-.cl-ph { color: var(--ink-3); opacity: .7; font-family: var(--f-ui); font-size: .88rem; }
-.cl-pick { flex: none; border: 1px solid var(--rule); background: var(--paper-2); color: var(--ink-2); border-radius: 999px; padding: 5px 12px; font: inherit; font-size: .84rem; cursor: pointer;
-  -webkit-user-select: none; user-select: none; touch-action: manipulation; }
-.cl-pick.ready { background: var(--accent); border-color: var(--accent); color: #fff; }
-.cl-clear { flex: none; width: 26px; height: 26px; border: 0; border-radius: 50%; background: none; color: var(--ink-3); font-size: 1.1rem; line-height: 1; cursor: pointer; }
-.cl-clear:hover { background: var(--paper-2); color: var(--ink); }
-@media (max-width: 640px) { .cl-sel { grid-template-columns: minmax(0, 1fr); } .cl-sel > .cl-arrow { display: none; } .cl-slot-h { order: -1; } }
-.cl-arrow { color: var(--ink-3); }
-.cl-acts, .cl-typebox { display: flex; gap: 8px; flex-wrap: wrap; }
-.cl-typebox[hidden] { display: none; }
-.cl-input { flex: 1; min-width: 160px; font: inherit; padding: 5px 10px; border: 1px solid var(--rule); border-radius: 8px; background: var(--paper); color: var(--ink); }
-mark.pair { color: inherit; border-radius: 3px; padding: 0 1px; cursor: pointer; }
-mark.pair.p0 { background: rgba(255, 200, 60, .38); } mark.pair.p1 { background: rgba(120, 200, 255, .38); } mark.pair.p2 { background: rgba(150, 230, 140, .4); }
-mark.pair.p3 { background: rgba(255, 150, 190, .38); } mark.pair.p4 { background: rgba(200, 160, 255, .38); } mark.pair.p5 { background: rgba(255, 170, 100, .38); }
-mark.pair.on { outline: 2px solid var(--accent); }
 /* Pages: your linked phrases, and the strip with the English of the one tapped */
 /* My Translation: the pieces of a comment you've linked phrases in — your phrases underlined, what's between them plain;
    the piece shown is highlighted, and its English is in the strip with ‹ › at its two ends (like the Gemara on Mercava) */
@@ -1665,43 +1697,7 @@ body.copy-mode .mf-strip .mf { cursor: inherit; }
 .chk input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (max-width: 600px) { .disp-row { grid-template-columns: minmax(0, 1fr); } }
 
-/* phrases you gave your own English: a dotted underline; tapping one opens a little window with the original and Revert */
-mark.pair.ed { text-decoration: underline dotted var(--accent); text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
-.cmp-acts .cmp-revall { font-family: var(--f-ui); color: var(--accent); }
-.cl-acts .cl-type.on { background: var(--paper); border-color: var(--ink-3); color: var(--ink); }
-.cl-note { color: var(--ink-3); font-size: .8rem; }
-.cl-typebox .cl-input { font-size: 16px; }
-.cmp-sub { position: absolute; inset: 0; z-index: 3; display: grid; place-items: center; padding: 16px; border-radius: inherit;
-  background: color-mix(in srgb, var(--card) 72%, transparent); -webkit-backdrop-filter: blur(1.5px); backdrop-filter: blur(1.5px); }
-.cs-card { width: min(440px, 100%); background: var(--card); border: 1px solid var(--rule); border-radius: 14px; padding: 14px 16px; box-shadow: 0 10px 30px rgba(40, 28, 10, .2); display: grid; gap: 10px; }
-.cs-he { font-family: var(--f-he); font-size: 1.2rem; text-align: right; }
-.cs-row { display: grid; gap: 2px; }
-.cs-l { font-size: .7rem; text-transform: uppercase; letter-spacing: .08em; color: var(--ink-3); }
-.cs-t { font-family: var(--f-en); font-size: 1.02rem; line-height: 1.45; }
-.cs-t.cs-none { color: var(--ink-3); font-style: italic; font-size: .92rem; }
-.cs-acts { display: flex; gap: 8px; flex-wrap: wrap; }
-.cs-acts button { border: 1px solid var(--rule); background: var(--card); color: var(--ink-2); border-radius: 999px; padding: 6px 14px; font: inherit; font-size: .9rem; cursor: pointer; }
-.cs-acts .cs-revert { background: var(--accent); border-color: var(--accent); color: #fff; }
-.cs-card { position: relative; } .cs-card .cs-x { position: absolute; top: 8px; left: 8px; width: 34px; height: 34px; display: grid; place-items: center; border: 0; background: none; color: var(--ink-3); cursor: pointer; } .cs-card .cs-he { padding-inline-end: 34px; }
-.cs-seg { display: flex; border: 1px solid var(--rule); border-radius: 12px; overflow: hidden; }
-.cs-seg button { flex: 1 1 0; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 42px; border: 0; background: var(--paper); color: var(--ink-2); font: inherit; font-size: .9rem; font-weight: 600; cursor: pointer; } .cs-seg svg { width: 16px; height: 16px; flex: none; }
-.cs-seg button + button { border-inline-start: 1px solid var(--rule); } .cs-seg .cs-unlink { color: #9b2c1f; } [data-theme="dark"] .cs-seg .cs-unlink { color: #e58a7d; }
 
-/* your Hebrew layout: the editor in the popup (paragraph breaks, punctuation, bold) */
-.cmp-acts .cmp-heedit, .cmp-acts .cmp-herev { font-family: var(--f-ui); }
-.cmp-acts .cmp-herev { color: var(--accent); }
-.he-tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; direction: ltr; margin-bottom: 8px; position: sticky; top: 0; background: var(--card); padding: 2px 0 6px; z-index: 1; }
-.he-tools button { min-width: 34px; height: 32px; border: 1px solid var(--rule); background: var(--paper); color: var(--ink); border-radius: 8px; font: inherit; font-size: 1rem; cursor: pointer; -webkit-user-select: none; user-select: none; touch-action: manipulation; }
-.he-tools button:hover { border-color: var(--gold); }
-.he-hint { font-size: .78rem; color: var(--ink-3); }
-.he-hint.warn { color: var(--accent); }
-.he-ed { font-family: var(--f-he); font-size: 1.12rem; line-height: 1.85; text-align: right; outline: none; border: 1px dashed var(--rule); border-radius: 10px; padding: 8px 10px; min-height: 4em; }
-.he-ed:focus { border-color: var(--gold); }
-.he-ed b { color: var(--accent); } .cm-pas .he-ed b, .cm-pas .cmp-he b, .pg-pasuk .cu-he b, .verse .v-he b.dh { color: inherit; } .he-tools .he-i i { font-family: var(--f-en); }
-.he-ed div + div, .he-ed p { margin: .45em 0 0; }
-.he-acts { display: flex; gap: 8px; margin-top: 8px; direction: ltr; }
-.he-acts button { border: 1px solid var(--rule); background: var(--card); color: var(--ink-2); border-radius: 999px; padding: 5px 14px; font: inherit; font-size: .88rem; cursor: pointer; }
-.he-acts .he-save { background: var(--accent); border-color: var(--accent); color: #fff; }
 
 /* a section with no dibbur hamatchil: its first word (red) opens the popup */
 .pg-flow .dh-w, #pgFlow .dh-w { color: var(--accent); cursor: pointer; border-radius: 3px; text-decoration: underline dotted color-mix(in srgb, var(--accent) 45%, transparent); text-underline-offset: 5px; text-decoration-thickness: 1px; }
@@ -1716,19 +1712,6 @@ body.copy-mode #pgFlow .dh-w { text-decoration: none; }
 /* Pages: at the end of a parsha the bottom button goes on to the next one */
 .pg-btn.np { border-color: var(--accent); color: var(--accent); font-weight: 600; }
 
-/* linking: the boxes your highlights go into — edit the English freely, the Hebrew in its punctuation */
-.cl-slot .cl-box { flex: 1; min-width: 0; resize: none; border: 0; outline: none; background: transparent; color: var(--ink); font: inherit; font-family: var(--f-en); font-size: 1rem; line-height: 1.4; padding: 3px 0; overflow: hidden; }
-.cl-slot .cl-box.he { font-family: var(--f-he); font-size: 1.08rem; text-align: right; }
-.cl-slot .cl-box::placeholder { color: var(--ink-3); opacity: .7; font-family: var(--f-ui); font-size: .88rem; }
-.cl-slot:focus-within { border-color: var(--gold); }
-.cl-slot .cl-clear[hidden] { display: none; }
-.cl-acts .cl-note { color: var(--ink-3); font-size: .8rem; flex: 1; min-width: 0; }
-/* your translation of a whole comment: a rich editor (bold, italics) starting from the published English */
-.cmp-ta-tools { display: flex; gap: 6px; margin-bottom: 6px; position: sticky; top: 0; background: var(--card); z-index: 1; padding-bottom: 4px; }
-.cmp-ta-tools button { min-width: 32px; height: 30px; border: 1px solid var(--rule); background: var(--paper); color: var(--ink); border-radius: 8px; font: inherit; cursor: pointer; -webkit-user-select: none; user-select: none; touch-action: manipulation; }
-div.cmp-ta { min-height: 8em; border: 1px dashed var(--rule); border-radius: 10px; padding: 8px 10px; outline: none; font-family: var(--f-en); font-size: 1rem; line-height: 1.5; }
-div.cmp-ta:focus { border-color: var(--gold); }
-div.cmp-ta:empty::before { content: attr(data-ph); color: var(--ink-3); }
 /* the My Translation bar's copy button: this phrase and its English */
 .pg-phrase { position: absolute; }
 .pg-phrase .pgp-copy { position: absolute; top: 4px; right: 56px; width: 26px; height: 26px; border: 0; background: none; color: var(--ink-3); cursor: pointer; display: grid; place-items: center; padding: 0; border-radius: 6px; }
@@ -1739,11 +1722,8 @@ div.cmp-ta:empty::before { content: attr(data-ph); color: var(--ink-3); }
 .pgp-he { font-family: var(--f-rashi); font-size: calc(var(--rashi-size) * 1.1); line-height: 1.6; color: var(--ink); }
 .rashi-plain .pgp-he, .pg-phrase .pgp-he { font-family: var(--f-he); }
 .pgp-open.pgp-link { flex: none; border: 1px solid var(--rule); background: var(--paper); color: var(--accent); border-radius: 999px; width: 28px; height: 28px; padding: 0; cursor: pointer; font-size: .95rem; line-height: 1; }
-/* the pasuk's own popup (Pages) */
-.cm-pas .cmp-he.cmp-pasuk { font-family: var(--f-he); font-size: calc(var(--he-size) * 1.04); line-height: 1.9; text-align: right; }
 .pg-pasuk.cu:not(.picked) { cursor: pointer; }
 @media (max-width: 560px) { .pg-phrase .pgp-copy { right: 42px; } }
-div.cmp-ta { height: auto; resize: none; width: auto; }
 
 /* divrei Torah: a pasuk's words quoted beside their (linked) reference are red, like a quotation in the meforshim */
 .dt-qt { color: var(--accent); font-weight: 700; }
@@ -1803,7 +1783,7 @@ a.dc-tag:hover { color: var(--accent); }
 .fp-x[hidden] { display: none; }
 .fpill.off { opacity: .45; pointer-events: none; }
 .sp-compact .sp-row input { flex: 0 1 auto; min-width: 0; padding: 6px 12px; border: 1px solid var(--rule); border-radius: 999px; background: var(--card); font-size: .84rem; color: var(--ink); }
-.sp-compact .sp-row input.sp-num { width: 5.6em; }
+.sp-compact .sp-row input.sp-num { width: 5.6em; } .sp-cv { display: contents; }
 .sp-compact .sp-row input.sp-dh { width: 13em; }
 .sp-compact .sp-row input:focus { outline: none; border-color: var(--gold); }
 .sp-compact .sp-row input:not(:placeholder-shown) { border-color: var(--gold); background: color-mix(in srgb, var(--gold) 13%, var(--card)); }
@@ -2793,29 +2773,10 @@ textarea.dv-title { display: block; width: 100%; box-sizing: border-box; resize:
 .dtp-open.dv-prev { max-height: 16em; -webkit-mask-image: linear-gradient(to bottom, #000 85%, transparent); mask-image: linear-gradient(to bottom, #000 85%, transparent); }
 /* the Divrei Torah page's ✎ Tags, like the buttons beside it */
 .dt-tags { border: 1px solid var(--rule); background: var(--card); border-radius: 999px; padding: 6px 14px; font: inherit; font-size: .88rem; color: var(--ink-2); cursor: pointer; }
-/* the meforash's popup (19 Dec 2026): tap the English — or the Hebrew, for its layout — to edit it there; linking is a
-   slim line under the reference, and the side you've picked stays lit until you pick the other */
-.cm-pop:not(.cm-linking) .cmp-en, .cm-pop:not(.cm-linking) .cmp-he { cursor: text; }
-.cmp-tap { color: var(--ink-3); font-style: italic; }
-.cmp-ta-tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 0 0 6px; }
-.cmp-ta-tools .cmp-ta-st, .he-acts .cmp-ta-st { flex: 1 1 auto; font-size: .76rem; color: var(--ink-3); }
-.cmp-ta-tools .cmp-done, .he-acts .he-done { border: 1px solid var(--accent); background: var(--accent); color: #fff; border-radius: 999px; padding: 4px 14px; font: inherit; font-size: .85rem; cursor: pointer; }
-.cmp-ta-tools .cmp-del { border: 1px solid var(--rule); background: var(--card); color: var(--ink-2); border-radius: 999px; padding: 4px 12px; font: inherit; font-size: .8rem; cursor: pointer; }
-.he-acts { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
-.cmp-pend:not([hidden]) { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 8px; padding: 6px 10px; border-radius: 10px; background: color-mix(in srgb, var(--gold) 12%, var(--card)); border: 1px solid color-mix(in srgb, var(--gold) 45%, var(--rule)); font-size: .85rem; color: var(--ink-2); }
-.cmp-pend .cp-t { flex: 1 1 auto; min-width: 0; }
-.cmp-pend .cp-t .he { font-family: var(--f-he); font-size: 1.05rem; color: var(--ink); }
-.cmp-pend button { border: 1px solid var(--rule); background: var(--card); color: var(--ink-2); border-radius: 999px; padding: 3px 10px; font: inherit; font-size: .8rem; cursor: pointer; }
-.cmp-pend .cp-x { padding: 1px 9px; font-size: 1rem; line-height: 1.2; }
-::highlight(mtpend) { background-color: rgba(230, 170, 50, .45); color: inherit; }
-.cm-linking .cmp-he, .cm-linking .cmp-en { cursor: text; -webkit-user-select: text; user-select: text; }
 
 /* your changes, green while you're editing — the Hebrew (vowels, punctuation) and the English (19 Dec 2026) */
 ::highlight(heedit), ::highlight(enedit) { color: #17693a; }
 [data-theme="dark"] ::highlight(heedit), [data-theme="dark"] ::highlight(enedit) { color: #5fbf7f; }
-.he-vs { display: inline-flex; flex-wrap: wrap; gap: 2px; }
-.he-tools .he-v { min-width: 26px; height: 32px; padding: 0 1px; font-family: var(--f-he); font-size: 1.15rem; line-height: 1; }
-.he-tools .he-v0 { font-family: inherit; font-size: .85rem; color: var(--ink-3); }
 
 /* tags you drag into order (20 Dec 2026); the Rabbi "You" */
 .tb-tags > .tag[data-ord] { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
@@ -2837,10 +2798,6 @@ body.split-on .dvar-edit .dvar-top > .dv-panel:not([hidden]),
 body.split-tb.split-on .dvar-edit .dvar-top > .dv-panel:not([hidden]) { left: 0; right: 0; bottom: auto; }
 /* a meforash's dibbur hamatchil repeated in Hebrew at the start of its English: an island of its own (20 Dec 2026) */
 .en-dh { unicode-bidi: isolate; font-family: var(--f-he); }
-/* from a sheet: where your changes go (20 Dec 2026) */
-.cmp-scope { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: -2px 0 8px; font-size: .84rem; color: var(--ink-3); }
-.cmp-scope button { border: 1px solid var(--rule); background: var(--paper); color: var(--ink-2); border-radius: 999px; padding: 4px 11px; font: inherit; cursor: pointer; }
-.cmp-scope button.on { background: var(--accent); border-color: var(--accent); color: var(--paper); }
 .sh-src .sh-he, .sh-src .sh-en { cursor: text; }
 /* copy mode's bar under the top bar: the editing bar, a sheet's and a dvar Torah's bars, and the split screen start below
    it, not under it (the owner, 20 Dec 2026: "lots of glitches arise from opening things in the top bar") */
@@ -2860,16 +2817,6 @@ body.copy-mode.split-on .split { top: calc(var(--topbar-h) + var(--bar-h)); }
 .dvu-row { flex-wrap: wrap; }
 .dvu-keepl { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
 .dvu-rml { margin-inline-start: auto; display: inline-flex; align-items: center; gap: 5px; font-size: .82rem; color: var(--ink-3); cursor: pointer; }
-/* the editing buttons in one line above the text (20 Dec 2026) */
-.cmp-edbar { margin: 0 0 6px; padding: 0 0 6px; border-bottom: 1px solid var(--rule-2); }
-.cmp-edbar .he-tools, .cmp-edbar .cmp-ta-tools { position: static; margin: 0; padding: 0; background: none; display: flex; align-items: center; flex-wrap: wrap; gap: 3px; direction: ltr; }
-.cmp-edbar .he-tools button, .cmp-edbar .cmp-ta-tools button { height: 30px; min-width: 30px; }
-.cmp-edbar .he-tools .he-v { min-width: 25px; height: 30px; font-size: 1.08rem; }
-.cmp-edbar .he-vs { gap: 1px; }
-.cmp-edbar .cmp-ta-st { flex: 1 1 auto; min-width: 0; font-size: .74rem; color: var(--ink-3); text-align: end; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cmp-edbar .he-done, .cmp-edbar .cmp-done { border: 1px solid var(--accent) !important; background: var(--accent) !important; color: #fff !important; border-radius: 999px !important; padding: 0 14px; font: inherit; font-size: .85rem; cursor: pointer; }
-.cmp-edbar .cmp-del { border-radius: 999px !important; padding: 0 12px; font-size: .8rem; color: var(--ink-2); }
-@media (max-width: 560px) { .cmp-edbar .cmp-ta-st { display: none; } }
 /* a sheet's outline (20 Dec 2026): headings, pesukim, meforshim, divrei Torah */
 .dv-aside .dv-as-list li.as-h button { font-weight: 600; color: var(--ink); }
 .dv-aside .dv-as-list li.as-p button, .dv-aside .dv-as-list li.as-c button { font-family: var(--f-he); padding-inline-start: 18px; }
@@ -2888,7 +2835,6 @@ body.copy-mode.split-on .split { top: calc(var(--topbar-h) + var(--bar-h)); }
 .dvar-edit .dvar-top, .dvar-view .dvar-top { z-index: 20; }
 .dvar-edit .dv-tools { z-index: 19; }
 .off-bar { background: var(--paper); -webkit-backdrop-filter: none; backdrop-filter: none; }
-.cmp-sub { background: var(--card); -webkit-backdrop-filter: none; backdrop-filter: none; }
 body.split-tb.split-on .dvar-edit .dvar-top > .dv-panel:not([hidden]) { max-height: min(62dvh, calc(100dvh - var(--topbar-h) - var(--dvtop-h, 50px) - var(--split-h) - 24px)); }
 ::highlight(dvaside) { background-color: color-mix(in srgb, #2f6fb5 22%, transparent); }
 /* the Haftarot · Introductions · Hakdamot toggles beside a filter's chips (the owner, 21 Dec 2026) */
@@ -2929,8 +2875,6 @@ body.split-tb.split-on .dvar-edit .dvar-top > .dv-panel:not([hidden]) { max-heig
 body.split-tb.split-on .dvar-edit .dvar-top > .dv-panel:not([hidden]) { max-height: min(78dvh, calc(100dvh - var(--topbar-h) - var(--dvtop-h, 50px) - var(--split-h) - 60px)); }
 .dv-panel :is(.dvp-dts, .dvp-show, .dvu-list, .dvr-list, .she-picks) { max-height: none; overflow: visible; }
 .dv-panel .dv-pick > .dv-btns:last-child { position: sticky; bottom: -12px; z-index: 2; background: var(--card); margin: 8px -14px -12px; padding: 8px 14px 10px; border-top: 1px solid var(--rule-2); }
-.cm-pop:is(.cm-editing, .cm-linking, :has(.cmp-edbar:not([hidden]))) .cmp-card { width: min(1040px, 100%); height: min(92dvh, 940px); max-height: none; }
-.cm-pop:is(.cm-editing, .cm-linking, :has(.cmp-edbar:not([hidden]))) .cmp-card .cmp-cols { flex: 1 1 auto; min-height: 0; }
 
 /* ── a dvar Torah's first lines in its own font (the owner, 21 Dec 2026: "Make sure first lines of dt are in correct
    font"): text typed or pasted before the first paragraph (no <p> round it) or in <div> lines took the site's sans;
@@ -3217,12 +3161,6 @@ body.home-view.split-tb.split-on #app { padding-bottom: 0 !important; }
 .sp-chips.dvp-tag [data-k="i"], .sp-chips.dvp-tag [data-k="d"] { display: none; }
 .sh-from { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 14px; margin: 0 0 14px; }
 
-/* linking or adding from the pop up (27 Dec 2026) */
-.cmp-actbar { flex: none; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 0 2px; }
-.cmp-acthint { font-size: .78rem; color: var(--ink-3); text-align: center; }
-.cmp-actrow { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
-.cmp-actbar button { font: inherit; border: 1px solid var(--rule); border-radius: 999px; background: transparent; color: inherit; padding: 8px 16px; cursor: pointer; }
-.cmp-actbar .cmp-act { background: var(--gold); border-color: var(--gold); color: #fff; font-weight: 600; min-width: 140px; }
 ::highlight(addpick) { background-color: color-mix(in srgb, var(--gold) 45%, transparent); }
 
 /* a source of your own, and where a quotation is from (28 Dec 2026) */
@@ -3251,9 +3189,6 @@ body.home-view.split-tb.split-on #app { padding-bottom: 0 !important; }
 .dv-pop .own-ok { display: none; } .dv-pop .dvp-own { background: var(--accent); border-color: var(--accent); color: #fff; }
 .own-ok { align-self: center; font: inherit; font-weight: 600; background: var(--gold); color: #fff; border: 0; border-radius: 999px; padding: 9px 28px; cursor: pointer; }
 
-/* adding or linking: the pop up as tall as it can be, so less of the text is out of sight */
-.cm-pop:has(.cmp-actbar) .cmp-card { width: min(1040px, 100%); height: min(92dvh, 940px); max-height: none; }
-.cm-pop:has(.cmp-actbar) .cmp-card .cmp-cols { flex: 1 1 auto; min-height: 0; }
 
 /* split screen: neither side drags the other — no rubber-banding, no scroll passed across (28 Dec 2026) */
 html:has(body.split-on), html:has(body.split-on) body, html:has(body.pane), body.pane { overscroll-behavior: none; }
