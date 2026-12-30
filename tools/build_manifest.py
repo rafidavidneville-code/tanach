@@ -10,7 +10,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # the repo r
 files = {}
 for d, _, fs in os.walk(f"{ROOT}/data"):
     for f in sorted(fs):
-        if not (f.endswith(".json") or "/gemara/img" in d) or f == "manifest.json":
+        if f == "manifest.json" or f.startswith("."):          # (every file there is: whatever is in data/ can be downloaded)
             continue
         p = os.path.join(d, f)
         rel = os.path.relpath(p, ROOT)

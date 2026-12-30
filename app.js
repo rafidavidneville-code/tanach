@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "fe17618d288c";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "2adfab5619e8";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -238,7 +238,8 @@
   /* how many comments each meforash has on each pasuk of a sefer (tools/build_counts.py): {cid: [[n per pasuk] per
      perek]} — for Scroll's strip of meforshim under each pasuk */
   const countsUrl = (slug) => `data/counts/${slug}.json`;
-  const countsIn = (slug) => !settings.mfStrip || resolved.has(countsUrl(slug)) || MISSING.has(countsUrl(slug));
+  const anyComm = (slug) => !INDEX.comm || Object.values(INDEX.comm).some((l) => l.includes(slug));      // (the Maccabees have none: nothing of theirs is asked for)
+  const countsIn = (slug) => !settings.mfStrip || !anyComm(slug) || resolved.has(countsUrl(slug)) || MISSING.has(countsUrl(slug));
   /* where the meforshim quote pesukim (tools/build_quotes.py): {cid: {"c:v:i": [[from, to] in letters]}} — shown red */
   /* a piece of midrash: which section (פרשה, סימן) it is part of — a section is split at its dibburei hamatchil, each
      on its pasuk; its number shows where it starts, and every piece's reference (and copy) carries it */
@@ -299,7 +300,7 @@
     return b.has(k) ? `<span class="csec" data-l="${esc(secLong(cid, s, d[k]))}" role="note" aria-label="${esc(secLong(cid, s, d[k]))}"></span>` : "";
   }
   const pqUrl = (slug) => `data/pq/${slug}.json`;
-  const pqIn = (slug) => !settings.redQuotes || resolved.has(pqUrl(slug)) || MISSING.has(pqUrl(slug));
+  const pqIn = (slug) => !settings.redQuotes || !anyComm(slug) || resolved.has(pqUrl(slug)) || MISSING.has(pqUrl(slug));
   const pqOf = (cid, s, c, v, i) => { if (!settings.redQuotes) return null; const d = resolved.get(pqUrl(s)); return d && d[cid] ? d[cid][`${c}:${v}:${i}`] || null : null; };
   /* …and where they quote the Gemara (tools/build_commgem.js; the owner, 29 Dec 2026: "Also link when a mefaresh tanach quotes
      a Gemara"): {cid: {"c:v:i": [how many letters the comment has, [from, to, masechet, daf, w0, w1, 1 when the comment names that daf
@@ -16755,18 +16756,28 @@ ${d.text.slice(0, 16000)}`;
     }
     return (OFF.have = have);
   }
-  /* what can be downloaded for a sefer */
+  /* what can be downloaded for a sefer. Everything the site has is in one of these, or is shared by them all (sharedFiles) — looked at before anything is
+     published (offLeft, by tools/smoke: a file that belongs to none stops it) — so whatever is added later can be downloaded too (the owner, 30 Dec
+     2026: "Ensure that everything on the site is always available to download for offline reading") */
   const DL_KINDS = () => [
-    { id: "text", en: "Tanach text", sub: "Hebrew + English", he: "מקרא", files: (s) => [`data/text/${s}.json`, ...(hasMets(s) ? [metsUrl(s)] : []), "data/search/he.json", "data/translit.json", ...(INDEX.comm && Object.values(INDEX.comm).some((l) => l.includes(s)) ? [`data/counts/${s}.json`, `data/pq/${s}.json`, gqUrl(s)] : [])] },
+    { id: "text", en: "Tanach text", sub: "Hebrew + English", he: "מקרא", files: (s) => [`data/text/${s}.json`, ...(hasMets(s) ? [metsUrl(s)] : []), ...(INDEX.comm && Object.values(INDEX.comm).some((l) => l.includes(s)) ? [`data/counts/${s}.json`, `data/pq/${s}.json`, gqUrl(s)] : [])] },
     ...COMMENTARIES.map((c) => ({ id: c.id, en: c.en, sub: [!c.enDir ? "Hebrew" : c.enPart ? "Hebrew, a little of it in English" : "with English", c.note ? `${c.note} only` : ""].filter(Boolean).join(" · "), he: c.he,
-      files: (s) => avail(c, s) ? [c.dir + s + ".json", c.enDir && c.enDir + s + ".json", c.introDir && INDEX.intros && (INDEX.intros[c.id] || []).includes(s) && c.introDir + s + ".json", hasAlign(c.id, s) && alignUrl(c.id, s), hasCl(c.id, s) && clUrl(c.id, s)].filter(Boolean) : [] })),
+      files: (s) => avail(c, s) ? [c.dir + s + ".json", c.enDir && c.enDir + s + ".json", c.introDir && INDEX.intros && (INDEX.intros[c.id] || []).includes(s) && c.introDir + s + ".json", hasAlign(c.id, s) && alignUrl(c.id, s), hasCl(c.id, s) && clUrl(c.id, s), secIn(c, s) && secUrl(c.id, s)].filter(Boolean) : [] })),
+    { id: "search", en: "Search and links", sub: "words in the meforshim and in English, sources found by themselves, transliteration", he: "חיפוש וקישורים", files: (s) => COMMENTARIES.filter((c) => avail(c, s)).map((c) => `data/search/c/${c.id}/${s}.json`) },
   ];
+  // (used by them all: the Hebrew of the pesukim and the names — and for the search, all of Shas by its words, the English, the transliterations)
+  const sharedFiles = (slugs, kinds) => { const out = [], man = OFF.man ? OFF.man.files : {}; if (!slugs.length) return out; for (const f in man) if (/^data\/(?:search\/he|translit)\.json$/.test(f) || (kinds.has("search") && /^data\/(?:search\/(?:c\/)?[^/]+\.json|translit[^/]*\.json|gemara\/find\/|mishnah\/find)/.test(f))) out.push(f); return out; };
+  const allTiles = () => { const G = OFF.gem; return ORDER.concat(G ? [...G.sedarim.flatMap((x) => x.m).map((m) => "gem:" + m), ...(G.mish || []).map((x) => "gem:mi:" + x.id), ...(G.tos ? ["gem:to"] : [])] : []); };
+  // what is chosen: "all", and what is added to the site later is chosen too; of the kinds, those turned off are kept
+  const dlPick = () => { const all = allTiles(), v = store.get("dlSel", null), off = store.get("dlOff", []); return { sel: new Set(v === "all" ? all : Array.isArray(v) ? v.filter((s) => all.includes(s)) : ORDER), kinds: new Set(DL_KINDS().map((k) => k.id).filter((k) => !off.includes(k))) }; };
+  // files on the site that nothing here downloads (there should be none)
+  async function offLeft() { await loadManifest(true); OFF.gem = await loadGem().then((g) => g.index()); const k = new Set(DL_KINDS().map((x) => x.id)), all = allTiles(), have = new Set(filesFor(all, k).concat(sharedFiles(all, k), ["data/index.json", "data/lex.json", "data/shabbat-il.json", "data/gemara/index.json"])); return Object.keys(OFF.man.files).filter((f) => !have.has(f)); }
   const isGem = (s) => s.startsWith("gem:");
   const filesFor = (slugs, kinds) => {
     const man = OFF.man ? OFF.man.files : {}, out = new Set();
     // (a masechet, "gem:berakhot": its Gemara, Rashi and Tosfos, and the drawings in Rashi)
     // (and "gem:mi:zeraim": a seder of Mishnah)
-    for (const s of slugs) if (/^gem:mi:/.test(s) && OFF.gem && OFF.gem.mish) { const l = (OFF.gem.mish.find((x) => x.id === s.slice(7)) || { m: [] }).m.map((m) => m.slice(8)); for (const f in man) if (f === "data/mishnah/index.json" || (f.startsWith("data/mishnah/") && l.some((k) => f.startsWith(`data/mishnah/${k}/`) || f.startsWith(`data/mishnah/img/${k}-`)))) out.add(f); }
+    for (const s of slugs) if (/^gem:mi:/.test(s) && OFF.gem && OFF.gem.mish) { const l = (OFF.gem.mish.find((x) => x.id === s.slice(7)) || { m: [] }).m.map((m) => m.slice(8)); for (const f in man) if (f === "data/mishnah/index.json" || (f.startsWith("data/mishnah/") && l.some((k) => f.startsWith(`data/mishnah/${k}/`) || (f.startsWith("data/mishnah/img/") && (f.includes(`/${k}-`) || f.includes(`-${k}-`)))))) out.add(f); }
     if (slugs.includes("gem:to")) for (const f in man) if (f.startsWith("data/tosefta/")) out.add(f);      // (the Tosefta, all of it)
     for (const s of slugs) if (isGem(s) && !/^gem:(?:mi:|to$)/.test(s)) { const p = `data/gemara/${s.slice(4)}/`; for (const f in man) if (f.startsWith(p) || f.startsWith(`data/gemara/img/${s.slice(4)}-`) || f === "data/gemara/index.json") out.add(f); }
     for (const s of slugs) if (!isGem(s)) for (const k of DL_KINDS()) if (kinds.has(k.id)) for (const f of k.files(s)) if (man[f]) out.add(f);
@@ -16810,6 +16821,8 @@ ${d.text.slice(0, 16000)}`;
     const have = await downloadedFiles(); if (!have.size) return;
     const man = await loadManifest(true);
     const old = [...have].filter(([f, h]) => man.files[f] && man.files[f][1] !== h).map(([f]) => f);
+    // (and what has been added since to a sefer that was downloaded whole — its English, another meforash — comes too, unless it's a lot)
+    const got = store.get("dlGot", []); if (got.length && !(navigator.connection && navigator.connection.saveData)) { OFF.gem = OFF.gem || await loadGem().then((g) => g.index()).catch(() => null); const { kinds } = dlPick(), more = filesFor(got, kinds).concat(sharedFiles(got, kinds)).filter((f) => !have.has(f) && man.files[f]); if (sizeOf(more) < 6e7) old.push(...more); }
     if (old.length) { await fetchToCache(old); if (current && current.view === "offline") renderOffline(); }
   }
 
@@ -16838,9 +16851,8 @@ ${d.text.slice(0, 16000)}`;
     window.scrollTo(0, 0);
 
     function drawOffline() {
-      const sel = new Set(store.get("dlSel", ORDER));
-      const kinds = new Set(store.get("dlKinds", DL_KINDS().map((k) => k.id)));
-      const save = () => { store.set("dlSel", [...sel]); store.set("dlKinds", [...kinds]); };
+      const { sel, kinds } = dlPick();
+      const save = () => { const all = allTiles(); store.set("dlSel", all.every((s) => sel.has(s)) ? "all" : [...sel]); store.set("dlOff", DL_KINDS().map((k) => k.id).filter((k) => !kinds.has(k))); };
       const tileState = (s) => {
         const fs = filesFor([s], kinds); if (!fs.length) return "";
         const st = fs.map(fileState);
@@ -16862,7 +16874,7 @@ ${d.text.slice(0, 16000)}`;
           <div class="off-books">${OFF.gem.sedarim.flatMap((x) => x.m).map((m) => { const s = "gem:" + m, st = tileState(s), b = OFF.gem.m[m];
             return `<label class="off-book ${st ? "st-" + st : ""}" title="${esc(b.en)}"><input type="checkbox" data-s="${s}" ${sel.has(s) ? "checked" : ""}><span class="he">${esc(b.he)}</span><span class="en">${esc(b.en)}</span><span class="sz">${fmtMB(sizeOf(filesFor([s], kinds)))}</span><span class="bd" aria-label="${st}">${badge[st]}</span></label>`; }).join("")}${miAll.map((s) => { const y = OFF.gem.mish.find((x) => "gem:mi:" + x.id === s), st = tileState(s); return `<label class="off-book ${st ? "st-" + st : ""}" title="Mishnah, Seder ${esc(y.en)}"><input type="checkbox" data-s="${s}" ${sel.has(s) ? "checked" : ""}><span class="he">משניות ${esc(y.he)}</span><span class="en">Mishnah · ${esc(y.en)}</span><span class="sz">${fmtMB(sizeOf(filesFor([s], kinds)))}</span><span class="bd" aria-label="${st}">${badge[st]}</span></label>`; }).join("")}${OFF.gem.tos ? ((st) => `<label class="off-book ${st ? "st-" + st : ""}" title="All of the Tosefta"><input type="checkbox" data-s="gem:to" ${sel.has("gem:to") ? "checked" : ""}><span class="he">תוספתא</span><span class="en">Tosefta · all of it</span><span class="sz">${fmtMB(sizeOf(filesFor(["gem:to"], kinds)))}</span><span class="bd" aria-label="${st}">${badge[st]}</span></label>`)(tileState("gem:to")) : ""}</div></div>` : "";
       const kindRows = DL_KINDS().map((k) => {
-        const size = sizeOf(filesFor(ORDER, new Set([k.id])));
+        const size = sizeOf(filesFor(ORDER, new Set([k.id])).concat(k.id === "search" ? sharedFiles(["x"], new Set(["search"])) : []));
         return `<label class="toggle off-kind"><span><b>${esc(k.en)}</b> <span class="he">${esc(k.he)}</span><small>${esc(k.sub)} · ${fmtMB(size)} in all</small></span><input type="checkbox" data-kind="${k.id}" ${kinds.has(k.id) ? "checked" : ""} ${k.id === "text" ? "disabled checked" : ""}></label>`;
       }).join("");
       const haveAll = [...OFF.have.keys()].filter((f) => OFF.man.files[f]);
@@ -16890,7 +16902,7 @@ ${d.text.slice(0, 16000)}`;
         </section>
         <div class="off-bar" id="offBar"></div>
       </div>`;
-      const todo = () => filesFor([...sel], kinds).filter((f) => fileState(f) !== "ok");
+      const todo = () => [...new Set(filesFor([...sel], kinds).concat(sharedFiles([...sel], kinds)))].filter((f) => fileState(f) !== "ok");
       const drawBar = () => {
         const t = todo(), size = sizeOf(t), bar = $("#offBar");
         if (OFF.busy) return;
@@ -16920,10 +16932,10 @@ ${d.text.slice(0, 16000)}`;
       $("#offRemoveSel").addEventListener("click", async () => {
         const fs = filesFor([...sel], kinds).filter((f) => OFF.have.has(f)); if (!fs.length) { toast("Nothing selected is downloaded"); return; }
         const cache = await caches.open(DATA_CACHE); await Promise.all(fs.map((f) => cache.delete(absUrl(f))));
-        await downloadedFiles(); toast(`Removed ${fmtMB(sizeOf(fs))}`); drawOffline();
+        store.set("dlGot", store.get("dlGot", []).filter((s) => !sel.has(s))); await downloadedFiles(); toast(`Removed ${fmtMB(sizeOf(fs))}`); drawOffline();
       });
       $("#offRemoveAll").addEventListener("click", async () => {
-        await caches.delete(DATA_CACHE); await downloadedFiles(); toast("Removed all downloads"); drawOffline();
+        store.set("dlGot", []); await caches.delete(DATA_CACHE); await downloadedFiles(); toast("Removed all downloads"); drawOffline();
       });
       if (navigator.storage && navigator.storage.estimate) navigator.storage.estimate().then((e) => { const q = $("#offQuota"); if (q && e.quota) q.textContent = `· this site may use up to ${fmtMB(e.quota)}`; }).catch(() => {});
 
@@ -16936,12 +16948,12 @@ ${d.text.slice(0, 16000)}`;
         $("#offCancel").addEventListener("click", () => ctl.abort());
         try {
           if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
-          await Promise.all([cacheFonts().catch(() => {}), caches.open("tanach-shell-v2").then((c) => c.addAll(["./", "index.html", "app.js", "styles.css", "data/index.json", "data/manifest.json", "data/lex.json", "data/shabbat-il.json"])).catch(() => {})]);
+          await Promise.all([cacheFonts().catch(() => {}), caches.keys().then((ks) => caches.open(ks.find((k) => k.startsWith("tanach-shell-")) || "tanach-shell-v11")).then((c) => c.addAll(["./", "index.html", "app.js", "gemara.js", "styles.css", "data/index.json", "data/manifest.json", "data/lex.json", "data/shabbat-il.json", "data/gemara/index.json"])).catch(() => {})]);
           await fetchToCache(files, (n) => {
             got += n; const pct = Math.min(100, Math.round(100 * got / total));
             const pr = $("#offProg"), m = $("#offMeter"); if (pr) pr.textContent = `Downloading… ${fmtMB(got)} of ${fmtMB(total)}`; if (m) m.style.width = pct + "%";
           }, ctl.signal);
-          OFF.busy = null; toast(`Downloaded ${fmtMB(total)} — ready offline`);
+          OFF.busy = null; store.set("dlGot", [...new Set([...store.get("dlGot", []), ...sel])]); toast(`Downloaded ${fmtMB(total)} — ready offline`);
         } catch (e) {
           OFF.busy = null;
           toast(e && e.name === "AbortError" ? "Download stopped — what finished is kept" : navigator.onLine ? "Download failed — try again" : "You're offline — connect and try again");
@@ -17270,7 +17282,7 @@ ${d.text.slice(0, 16000)}`;
     if (!location.hash || location.hash === "#") history.replaceState(null, "", location.pathname + location.search + chapterHash(ORDER[0], 1));
   }
   // for checking the phrase matching from tests (no effect on the page)
-  window.__tanachDebug = { STILL, HCAL, yoNow, yoAim, yoAll, yoText, get hl() { return HL; }, get gem() { return GEM && GEM._; }, cloudTookIn, openSource, cHold, dvSourceItems, sheetItemData, sheetLoad, textOfRich, refindSources, yoText, yoNow, enUnits, enBetween, enOfPart, enEnds, enOfWords, findSources, gemRefs, gemFind, gemMef, srcPopup, commParts, commUnits, splitPhrases, alignPhrases, alignComment, sentencesOf, extractDH, heComm, boldSeq, unB, loadLex, lexMatrix, setLexW: (w) => { LEX_W = w; } };
+  window.__tanachDebug = { offLeft, STILL, HCAL, yoNow, yoAim, yoAll, yoText, get hl() { return HL; }, get gem() { return GEM && GEM._; }, cloudTookIn, openSource, cHold, dvSourceItems, sheetItemData, sheetLoad, textOfRich, refindSources, yoText, yoNow, enUnits, enBetween, enOfPart, enEnds, enOfWords, findSources, gemRefs, gemFind, gemMef, srcPopup, commParts, commUnits, splitPhrases, alignPhrases, alignComment, sentencesOf, extractDH, heComm, boldSeq, unB, loadLex, lexMatrix, setLexW: (w) => { LEX_W = w; } };
   async function boot() {
     applySettings();
     wireChrome(); wireSplitBtn(); splitSize();
