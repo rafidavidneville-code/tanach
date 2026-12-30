@@ -458,7 +458,7 @@
         if (n >= (y - x) * .85) { out.push(sf[i]); continue; } if (n < 9 && n * 6 < b - a) continue;      // (a word over its edge)
         let t = ""; try { t = await A.enOfPart(String(data.g[i]).replace(/<[^>]*>/g, ""), sf[i], p - x, q - x); } catch {} out.push(t || sf[i]);
       }
-      return out.join(" ");
+      return A.enEnds(out.join(" "));
     }
     // a stage's translation: yours, or Sefaria's
     async function enStage(st) {

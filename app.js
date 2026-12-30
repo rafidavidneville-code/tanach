@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "52ddedd03efc";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "3f335f4674fb";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -563,7 +563,7 @@
       const el = document.createElement("script"); el.src = "gemara.js?v=" + SITE_V;
       el.onload = () => {
         GEM = window.TanachGemara({
-          $, $$, esc, settings, saveSettings: saveGemSet, toast, plainGem, store, writeClipboard, htmlToText, confirmInline, enOfPart, PANE, openDialog, closeAllDialogs, beside, openSettings, setPicker, openPicker,
+          $, $$, esc, settings, saveSettings: saveGemSet, toast, plainGem, store, writeClipboard, htmlToText, confirmInline, enOfPart, enEnds, PANE, openDialog, closeAllDialogs, beside, openSettings, setPicker, openPicker,
           current: () => current || {}, today: () => hebCivil(), yomi: { card: yoCard, now: yoNow, wire: yoWire},
           setLabel: setPlace, shown: (m, d) => { if (PANE) paneDaf(m, d); }, visiting: gemVisiting, readDaf, still: whenStill, keptTab: () => { const t = KEPT && KEPT.hash === location.hash ? KEPT.tab : ""; if (KEPT) KEPT.tab = ""; return t; },
           dvarsOn: (m, d) => { const g = /^mishnah-/.test(m) && GEM && GEM.pgOf(m, d); return g ? [...new Set(Array.from({ length: g[2] - g[1] + 1 }, (_, i) => dtIndex().get(`g:${m}:${g[0]}:${g[1] + i}`) || []).flat())] : dtIndex().get(`g:${m}:${d}`) || []; },
@@ -13561,7 +13561,23 @@ ${d.text.slice(0, 16000)}`;
   const heCount = (t) => (String(t).match(/[א-ת]/g) || []).length;
   /* the English of the letters p–q of a piece, whose Hebrew and English are cut into stretches (enUnits): of the stretches round them,
      the clauses that say what those words do — by the dictionary, clause by clause, with where they are in it to decide where it can't */
-  function enBetween(U, p, q, gem) {
+  // (a quotation that began before the piece cut, or goes on after it, has a mark at the cut too: never half a pair)
+  function pairQ(t) {
+    const d = []; let a = ""; const x = String(t || "").replace(/<[^>]+>/g, "");
+    for (let i = 0; i < x.length; i++) { const c = x[i], o = c === "“" || (c === '"' && /[\s(\[—–]/.test(x[i - 1] || " ") && /\S/.test(x[i + 1] || " ")); if (o) d.push(c); else if ((c === "”" || c === '"') && !d.pop()) a = a || (c === '"' ? c : "“"); }
+    if (a) t = t.replace(/^\s*(?:<b>)?/, "$&" + a); if (d.length) t = t.replace(/(?:<\/b>)?\s*$/, (d[0] === '"' ? '"' : "”") + "$&"); return t;
+  }
+  const enBetween = (U, p, q, gem) => pairQ(enCut(U, p, q, gem));
+  /* (the owner, 30 Dec 2026: "only the quote/ text itself should be included"): the sentences before and after a piece of Gemara's
+     translation in which none of it is translated — "Previously, the Gemara discussed…" — left out */
+  function enEnds(t) {
+    const a = t.indexOf("<b>"), z = t.lastIndexOf("</b>"); if (a < 0 || z < a) return t; let from = 0;
+    for (const m of t.slice(0, a).matchAll(/([^\s.?!]*)[.?!][”"’)\]]*\s+(?=(?:<[^>]+>)*[“"‘(\[]?(?:[A-Z]|$))/g)) if (m[1].length > 1 && !NO_BREAK.has(m[1].toLowerCase())) from = m.index + m[0].length;
+    const post = t.slice(z + 4), ended = /[.?!][”"’)\]]*\s*$/.test(t.slice(a, z)); let to = t.length;
+    const m = ended && !/^\s*[“"‘]?[a-z(]/.test(post) ? /^[”"’)\]]*/.exec(post) : /^[\s\S]*?(?:^|[^\s.?!]{2,})[.?!][”"’)\]]*(?=\s|$)/.exec(post); if (m) to = z + 4 + m[0].length;
+    return pairQ(t.slice(from, to).trim()).replace(/^(<b>)?§\s*/, "$1");
+  }
+  function enCut(U, p, q, gem) {
     let k = 0; const at = U.map((u) => { const a = k; k += heCount(u.he); return [a, k]; }), n = q - p, on = at.map(([a, b], i) => (Math.min(b, q) - Math.max(a, p) > 0 ? i : -1)).filter((i) => i >= 0); if (!on.length) return "";
     const good = on.filter((i) => { const l = Math.min(at[i][1], q) - Math.max(at[i][0], p); return l >= (at[i][1] - at[i][0]) * .3 || l * 2 >= n; }), plain = () => (good.length ? good : on).map((i) => U[i].en).filter(Boolean).join(" ");
     if (!LEX) return plain();
@@ -16533,7 +16549,7 @@ ${d.text.slice(0, 16000)}`;
     if (!location.hash || location.hash === "#") history.replaceState(null, "", location.pathname + location.search + chapterHash(ORDER[0], 1));
   }
   // for checking the phrase matching from tests (no effect on the page)
-  window.__tanachDebug = { get gem() { return GEM && GEM._; }, cloudTookIn, openSource, cHold, dvSourceItems, sheetItemData, sheetLoad, textOfRich, refindSources, yoText, yoNow, enUnits, enBetween, enOfPart, enOfWords, findSources, gemRefs, gemFind, gemMef, srcPopup, commParts, commUnits, splitPhrases, alignPhrases, alignComment, sentencesOf, extractDH, heComm, boldSeq, unB, loadLex, lexMatrix, setLexW: (w) => { LEX_W = w; } };
+  window.__tanachDebug = { get gem() { return GEM && GEM._; }, cloudTookIn, openSource, cHold, dvSourceItems, sheetItemData, sheetLoad, textOfRich, refindSources, yoText, yoNow, enUnits, enBetween, enOfPart, enEnds, enOfWords, findSources, gemRefs, gemFind, gemMef, srcPopup, commParts, commUnits, splitPhrases, alignPhrases, alignComment, sentencesOf, extractDH, heComm, boldSeq, unB, loadLex, lexMatrix, setLexW: (w) => { LEX_W = w; } };
   async function boot() {
     applySettings();
     wireChrome(); wireSplitBtn(); splitSize();
