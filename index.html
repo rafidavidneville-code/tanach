@@ -65,7 +65,7 @@
     <button class="icon-btn" id="copyModeBtn" type="button" aria-label="Copy mode" aria-pressed="false" title="Copy mode">
       <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="8.5" y="8.5" width="11" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M15.5 5.5v-1a1.5 1.5 0 0 0-1.5-1.5H6A1.5 1.5 0 0 0 4.5 4.5V14A1.5 1.5 0 0 0 6 15.5h1" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
     </button>
-    <button class="icon-btn" id="searchBtn" type="button" aria-label="Jump to a reference" title="Jump to (/)">
+    <button class="icon-btn" id="searchBtn" type="button" aria-label="Go to a pasuk, a meforash or a daf" title="Go to a pasuk, a meforash or a daf (/)">
       <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
     </button>
     <button class="icon-btn" id="settingsBtn" type="button" aria-label="Settings" title="Settings">
@@ -181,12 +181,12 @@
 
 <!-- Jump -->
 <div class="overlay" id="searchOverlay" hidden>
-  <div class="dialog search" role="dialog" aria-modal="true" aria-label="Jump to a reference">
+  <div class="dialog search" role="dialog" aria-modal="true" aria-label="Go to a pasuk, a meforash or a daf">
+    <div class="jp" id="jumpBox" dir="rtl"></div>
     <form id="searchForm" autocomplete="off">
-      <input id="searchInput" type="text" placeholder="Bereshit 12:3 · Tehillim 23 · בראשית יב · Noach" aria-label="Reference" spellcheck="false">
+      <input id="searchInput" type="search" enterkeyhint="search" dir="auto" placeholder="או חיפוש: בראשית יב ג · נח · מילים" aria-label="Or type a place, a parsha or words" spellcheck="false" autocapitalize="off" autocorrect="off">
     </form>
     <div id="searchResults" class="search-results"></div>
-    <p class="search-hint">Type a sefer and perek (and pasuk), in English or Hebrew, or the name of a parsha.</p>
   </div>
 </div>
 

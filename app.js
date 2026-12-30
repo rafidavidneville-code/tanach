@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "d25e0c02bae6";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "17e51a251b98";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -486,6 +486,7 @@
     const veil = routedOnce && !quietShow && !layoutSwitch && !(r.view === "daf" && current && current.view === "daf");
     routedOnce = true;
     if (GEM && r.view !== "daf") { GEM.leave(); copyBtnIs(copyMode); }
+    if (r.view === "daf" || r.view === "gemara") leavePages();       // (else its "חזרה" stayed in the bar, and did nothing there)
     if (r.view === "daf" && copyMode) setCopyMode(false);
     if (veil) { await veilTo(true, 90); if (tok !== routeTok) return; }
     current = r;
@@ -686,7 +687,7 @@
       b.addEventListener("click", goBack);
       if (PANE) document.body.append(b); else $(".topbar .brand").after(b);   // in the top bar, beside the logo
     }
-    b.innerHTML = `<span aria-hidden="true">←</span> <span class="bp-t" dir="auto">${esc(t.label)}</span><span class="bp-s">Back</span>`;
+    b.innerHTML = `<span aria-hidden="true">←</span> <span class="bp-t" dir="auto">${esc(t.label)}</span><span class="bp-s" lang="he">חזרה</span>`; b.setAttribute("aria-label", t.label);
     b.title = t.label + (BACKS.length > 1 ? ` (and ${BACKS.length - 1} more step${BACKS.length > 2 ? "s" : ""} back)` : "");
     b.hidden = false;
   }
@@ -5842,7 +5843,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     ["find", "M:KeyF", "Find", "חיפוש בטקסט", "edit", ".dv-findb"], ["undo", "M:KeyZ", "Undo", "ביטול", "edit", ".dv-undo"], ["redo", "MS:KeyZ", "Redo", "שחזור", "edit", ".dv-redo"],
     ["file", "A:KeyO", "Upload a file", "העלאת קובץ", "edit", ".dv-file"], ["save", "M:KeyS", "Done — save it and see it", "סיום ושמירה", "edit", ".dv-save-top"],
     ["undoall", "AS:KeyZ", "Revert everything — back to how it was when you opened it", "ביטול כל השינויים", "edit", ".dv-undoall"],
-    ["split", "A:KeyS", "Split screen — open or close", "מסך מפוצל", "site", "#splitBtn"], ["search", "A:KeyF", "Search the Tanach", "חיפוש בתנ״ך", "site", "#searchBtn"],
+    ["split", "A:KeyS", "Split screen — open or close", "מסך מפוצל", "site", "#splitBtn"], ["search", "A:KeyF", "Go to a pasuk, a meforash or a daf", "מעבר לפסוק, מפרש או דף", "site", "#searchBtn"],
     ["keys", "A:Slash", "These shortcuts", "קיצורי המקלדת", "site", '.dv-tab[data-tab="keys"]'],
   ];
   const SC_G = [["text", "Text", "טקסט"], ["para", "Paragraph", "פסקה"], ["table", "Table", "טבלה"], ["links", "Links", "קישורים"], ["hebrew", "Hebrew", "עברית"], ["edit", "Editing", "עריכה"], ["site", "Anywhere on the site", "בכל האתר"]];
@@ -13601,7 +13602,7 @@ ${d.text.slice(0, 16000)}`;
         if (me && own) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
         if (pl && (pl.dataset.html || "") !== x) { pl.innerHTML = x; pl.dataset.html = x; }
         a.title = !v || atHome(v) ? "" : me ? (t === "gemara" ? "Choose a daf" : "Choose a perek") : t === "gemara" ? "Where you were in the Gemara" : "Where you were in the Tanach";
-        if (me && pl) nav.classList.toggle("long", !!x && pl.textContent.length > 14);      // (דברי הימים א כ״ט: a little smaller on a phone, so it isn't cut)
+        if (me && pl) nav.classList.toggle("long", !!x && pl.textContent.length > (nav.id === "siteTabs" && current && current.view === "daf" ? 9 : 14));      // (דברי הימים א כ״ט: a little smaller on a phone, so it isn't cut)
       }
     }
   }
@@ -13816,6 +13817,96 @@ ${d.text.slice(0, 16000)}`;
     const n = /^\d/.test(m[1]) ? +m[1] : parseGematria(m[1]); if (!(n >= 2 && n <= 176)) return null;
     return n + (m[2] && /b|:|ב/i.test(m[2]) ? "b" : "a");
   }
+  /* ───────── Going to a pasuk, a meforash or a daf, by dropdowns ─────────
+     (the owner, 29 Dec 2026: "change the search for meforshim or possuk button to function through dropdowns"): the
+     Tanach — sefer, perek, pasuk, then the pasuk itself or who says something on it, and which dibbur hamatchil of his; the
+     Gemara — masechet, daf, amud, then the Gemara, Rashi or Tosfos, and where in it. Under them, words can still be typed. */
+  const JP = { t: "tanach", s: "", c: 1, v: 1, cid: "", i: null, m: "", daf: 0, am: "a", ln: "g", at: "" };
+  let jpN = 0, JPG = null;
+  function jumpOpen(type) {
+    const st = store.get("jump", {}), l = store.get("last", null), g = store.get("gemlast", null), box = $("#jumpBox");
+    JP.t = tabOf(current && current.view) || st.t || "tanach"; JP.cid = JP.cid || st.cid || ""; JP.i = null; JP.at = "";
+    if (l && INDEX.books[l.s]) Object.assign(JP, { s: l.s, c: l.c || 1, v: l.v || 1 }); else if (!JP.s) JP.s = "genesis";
+    if (g && g.m && g.d) Object.assign(JP, { m: g.m, daf: parseInt(g.d, 10), am: String(g.d).slice(-1) === "b" ? "b" : "a" });
+    openDialog("#searchOverlay"); $("#searchInput").value = ""; renderSearch();
+    const f = (k, he, en, cls = "") => `<label class="pk-f ${cls}"><span>${he}</span><select data-j="${k}" aria-label="${en}"></select></label>`;
+    box.innerHTML = `<div class="jp-top"><div class="jp-tabs" role="tablist"><button type="button" role="tab" data-jt="tanach">תנ״ך</button><button type="button" role="tab" data-jt="gemara">גמרא</button></div><button type="button" class="icon-btn jp-x" data-close aria-label="Close">${iconX}</button></div>
+      <div class="jp-f" data-for="tanach"><div class="jp-row a">${f("s", "ספר", "Sefer")}${f("c", "פרק", "Perek")}${f("v", "פסוק", "Pasuk")}</div><div class="jp-row b">${f("cid", "מפרש", "The pasuk, or a meforash on it")}${f("i", "דיבור המתחיל", "Which comment", "jp-i")}</div></div>
+      <div class="jp-f" data-for="gemara"><div class="jp-row a">${f("m", "מסכת", "Masechet")}${f("daf", "דף", "Daf")}${f("am", "עמוד", "Amud")}</div><div class="jp-row b">${f("ln", "מה", "The Gemara, Rashi or Tosfos")}${f("at", "היכן", "Where on the amud", "jp-i")}</div></div>
+      <p class="jp-see" lang="he" aria-live="polite"></p><p class="jp-none" hidden></p><button type="button" class="jp-go">פתח</button>`;
+    jumpDraw(); if (type) setTimeout(() => $("#searchInput").focus(), 30); else if (matchMedia("(pointer: fine)").matches) setTimeout(() => { const x = $(`.jp-f[data-for="${JP.t}"] select`, box); if (x) x.focus(); }, 30);
+  }
+  const jOpt = (v, t, on, off) => `<option value="${esc(String(v))}"${on ? " selected" : ""}${off ? " disabled" : ""}>${esc(t)}</option>`;
+  const jWords = (h, n = 6) => { const w = htmlToText(h).replace(/\s+/g, " ").trim().split(" "); return w.slice(0, n).join(" ") + (w.length > n ? "…" : ""); };
+  const jDh = (h) => { const p = commParts(h, ""), dh = htmlToText(p.heDH).replace(/\s+/g, " ").trim().replace(/[\s.:,–-]+$/, ""); return dh ? jWords(dh, 8) : jWords(p.heRest); };
+  const jSee = (t, none) => { const a = $("#jumpBox .jp-see"), b = $("#jumpBox .jp-none"); if (a) { a.innerHTML = t || ""; a.hidden = !t; } if (b) { b.innerHTML = none || ""; b.hidden = !none; } };
+  const jClip = (t, n = 150) => (t.length > n ? t.slice(0, t.lastIndexOf(" ", n)) + "…" : t);
+  async function jumpDraw() {
+    const box = $("#jumpBox"), my = ++jpN, S = (k) => $(`[data-j="${k}"]`, box), late = () => my !== jpN || !box.isConnected; if (!box) return;
+    $$("[data-jt]", box).forEach((b) => b.setAttribute("aria-selected", String(b.dataset.jt === JP.t))); $$(".jp-f", box).forEach((x) => (x.hidden = x.dataset.for !== JP.t));
+    const go = $(".jp-go", box); go.disabled = false;
+    if (JP.t === "tanach") {
+      const V = book(JP.s).verses; JP.c = Math.min(Math.max(1, JP.c), V.length); JP.v = Math.min(Math.max(1, JP.v), V[JP.c - 1]);
+      if (!S("s").options.length) S("s").innerHTML = seferOptions(); S("s").value = JP.s;
+      const nums = (n, at) => Array.from({ length: n }, (_, i) => jOpt(i + 1, plainGem(i + 1), i + 1 === at)).join("");
+      S("c").innerHTML = nums(V.length, JP.c); S("v").innerHTML = nums(V[JP.c - 1], JP.v);
+      const N = resolved.get(countsUrl(JP.s)) || await fetchJSON(countsUrl(JP.s)).catch(() => null); if (late()) return;
+      const n = (cid, c = JP.c, v = JP.v) => (N && N[cid] && N[cid][c - 1] && N[cid][c - 1][v - 1]) || 0;
+      const on = pgComms(JP.s).filter((cm) => n(cm.id)), has = on.some((cm) => cm.id === JP.cid);
+      S("cid").innerHTML = jOpt("", "הפסוק עצמו", !has) + on.map((cm) => jOpt(cm.id, `${cmHe(cm, JP.s)} (${n(cm.id)})`, cm.id === JP.cid)).join("");
+      const iF = S("i").closest("label"); iF.hidden = !has;
+      const T = await loadText(JP.s).catch(() => null); if (late()) return;
+      const pasuk = T && T.he[JP.c - 1] ? jClip(htmlToText(heText(T.he[JP.c - 1][JP.v - 1] || ""))) : "";
+      // (the one you were looking for has nothing here: the next pasuk he does)
+      let none = ""; const cm = JP.cid && commMeta(JP.cid);
+      if (cm && !has && avail(cm, JP.s) && N && N[JP.cid]) {
+        const all = N[JP.cid].flatMap((ch, c) => (ch || []).map((x, v) => (x ? [c + 1, v + 1] : null)).filter(Boolean)), at = all.find(([c, v]) => c > JP.c || (c === JP.c && v > JP.v)) || all[all.length - 1];
+        if (at) none = `<span>${esc(cmHe(cm, JP.s))} אינו מפרש פסוק זה.</span> <button type="button" data-jgo="${at[0]}:${at[1]}">${esc(cmHe(cm, JP.s))} על ${plainGem(at[0])}:${plainGem(at[1])}</button>`;
+      }
+      if (!has) { JP.i = null; jSee(esc(pasuk), none); return; }
+      S("i").innerHTML = jOpt("", "טוען…", true); S("i").disabled = true;
+      const [D] = await Promise.all([loadComm(JP.cid, JP.s).catch(() => null), loadSec(JP.cid, JP.s)]); if (late()) return;
+      const list = D ? cList(JP.cid, JP.s, JP.c, JP.v, D) : []; if (!list.some(([, i]) => i === JP.i)) JP.i = list.length ? list[0][1] : null;
+      S("i").disabled = false; S("i").innerHTML = list.map(([h, i]) => { const l = secOf(JP.cid, JP.s, JP.c, JP.v, i); return jOpt(i, `${l ? l + " · " : ""}${jDh(h)}`, i === JP.i); }).join("");
+      const h = (list.find(([, i]) => i === JP.i) || [""])[0], p = commParts(h, ""), dh = htmlToText(p.heDH).trim();
+      jSee(`${dh ? `<b>${esc(dh)}</b>${dhSp(p.heRest)}` : ""}${esc(jClip(unB(htmlToText(p.heRest)).replace(/\s+/g, " ").trim()))}`);
+      return;
+    }
+    if (!JPG) { jSee("טוען…"); JPG = await GEMX().catch(() => null); if (late()) return; if (!JPG) { jSee("", "The Gemara couldn’t be loaded — check the connection"); go.disabled = true; return; } }
+    if (!JPG.m[JP.m]) Object.assign(JP, { m: "berakhot", daf: 2, am: "a" });
+    const M = JPG.m[JP.m], a = parseInt(M.from, 10), z = parseInt(M.to, 10); JP.daf = Math.min(Math.max(a, JP.daf || a), z);
+    if (JP.daf === a && M.from.endsWith("b")) JP.am = "b"; if (JP.daf === z && M.to.endsWith("a")) JP.am = "a";
+    if (!S("m").options.length) S("m").innerHTML = JPG.sedarim.map((y) => `<optgroup label="סדר ${esc(y.he)}">${y.m.map((k) => jOpt(k, JPG.m[k].he)).join("")}</optgroup>`).join(""); S("m").value = JP.m;
+    S("daf").innerHTML = Array.from({ length: z - a + 1 }, (_, i) => jOpt(a + i, plainGem(a + i), a + i === JP.daf)).join("");
+    S("am").innerHTML = [["a", "ע״א"], ["b", "ע״ב"]].map(([k, t]) => jOpt(k, t, k === JP.am, (JP.daf === a && k === "a" && M.from.endsWith("b")) || (JP.daf === z && k === "b" && M.to.endsWith("a")))).join("");
+    S("ln").innerHTML = [["g", "גמרא"], ["r", "רש״י"], ["t", "תוספות"]].map(([k, t]) => jOpt(k, t, k === JP.ln)).join("");
+    S("at").innerHTML = jOpt("", "טוען…", true); S("at").disabled = true; jSee("");
+    let rows = []; try { rows = (await (await loadGem()).words(JP.m, `${JP.daf}${JP.am}`, JP.ln, null, true)).rows; } catch {} if (late()) return;
+    const val = (r) => r.ln || `w${r.w[0]}x${r.w[1]}`; if (!rows.some((r) => val(r) === JP.at)) JP.at = JP.ln === "g" || !rows.length ? "" : val(rows[0]);
+    S("at").disabled = !rows.length; S("at").innerHTML = (JP.ln === "g" ? jOpt("", "מתחילת העמוד", !JP.at) : rows.length ? "" : jOpt("", JP.ln === "r" ? "אין רש״י בעמוד זה" : "אין תוספות בעמוד זה", true)) + rows.map((r) => jOpt(val(r), r.dh ? jWords(r.dh, 8) : jWords(r.he), val(r) === JP.at)).join("");
+    go.disabled = !rows.length && JP.ln !== "g";
+    const r = rows.find((x) => val(x) === JP.at) || (JP.ln === "g" ? rows[0] : null); jSee(r ? esc(jClip(htmlToText(r.he).replace(/\s+/g, " ").trim())) : "");
+  }
+  function jumpGo() {
+    const x = Object.assign({}, JP), box = $("#jumpBox"), has = x.t === "tanach" && x.i != null && !$('[data-j="i"]', box).closest("label").hidden;
+    store.set("jump", { t: x.t, cid: x.t === "tanach" ? (has ? x.cid : $('[data-j="cid"]', box).value === "" && !$(".jp-none", box).hidden ? x.cid : "") : (store.get("jump", {}).cid || "") });
+    noteBack(); closeAllDialogs(); if (x.t !== "tanach") { const h = `#gemara-${x.m}-${x.daf}${x.am}${x.at ? "-" + x.at : ""}`; if (location.hash === h) route(); else location.hash = h; return; }
+    if (has) { goComment(x); return; }
+    const h = chapterHash(x.s, x.c, x.v); if (location.hash === h) route(); else location.hash = h;
+  }
+  function wireJump() {
+    const box = $("#jumpBox"), set = (k, v) => {
+      if (k === "s") Object.assign(JP, { s: v, c: 1, v: 1, i: null }); else if (k === "c") Object.assign(JP, { c: +v, v: 1, i: null }); else if (k === "v") Object.assign(JP, { v: +v, i: null }); else if (k === "cid") Object.assign(JP, { cid: v, i: null }); else if (k === "i") JP.i = +v;
+      else if (k === "m") Object.assign(JP, { m: v, daf: 0, am: "a", at: "" }); else if (k === "daf") Object.assign(JP, { daf: +v, am: "a", at: "" }); else if (k === "am") Object.assign(JP, { am: v, at: "" }); else if (k === "ln") Object.assign(JP, { ln: v, at: "" }); else JP.at = v;
+    };
+    box.addEventListener("change", (e) => { const k = e.target.dataset.j; if (!k) return; set(k, e.target.value); jumpDraw(); });
+    box.addEventListener("click", (e) => {
+      const t = e.target.closest("[data-jt]"); if (t) { JP.t = t.dataset.jt; jumpDraw(); return; }
+      const g = e.target.closest("[data-jgo]"); if (g) { const [c, v] = g.dataset.jgo.split(":").map(Number); Object.assign(JP, { c, v, i: null }); jumpDraw(); return; }
+      if (e.target.closest(".jp-go")) jumpGo();
+    });
+    box.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.matches("select") && !$(".jp-go", box).disabled) { e.preventDefault(); jumpGo(); } });
+  }
   let searchSel = 0, searchRes = [], searchSeq = 0, searchTq = 0;
   function renderSearch() {
     const q = $("#searchInput").value;
@@ -13884,12 +13975,15 @@ ${d.text.slice(0, 16000)}`;
     const a = e.target.closest("#searchResults a.sr-c"); if (!a) return;
     e.preventDefault(); e.stopPropagation();
     const [cid, s, c, v, i] = a.dataset.cm.split(":");
-    closeAllDialogs();
-    pendingComment = { cid, s, c: +c, v: +v, i: +i };
-    if (PG && PG.slug === s) { const h = chapterHash(s, +c, +v); if (location.hash === h) route(); else location.hash = h; return; }
-    if (settings.view !== "pages") { settings.view = "pages"; saveSettings(); if (readerState && readerState.slug === s) { switchPos = { s, c: +c, v: +v }; afterSettingChange("view"); return; } }
-    const h = chapterHash(s, +c, +v); if (location.hash === h) route(); else location.hash = h;
+    closeAllDialogs(); goComment({ cid, s, c: +c, v: +v, i: +i });
   }, true);
+  function goComment({ cid, s, c, v, i }) {
+    pendingComment = { cid, s, c, v, i };
+    const h = chapterHash(s, c, v), at = () => { if (location.hash === h) route(); else location.hash = h; };
+    if (PG && PG.slug === s) { at(); return; }
+    if (settings.view !== "pages") { settings.view = "pages"; saveSettings(); if (readerState && readerState.slug === s) { switchPos = { s, c, v }; afterSettingChange("view"); return; } }
+    at();
+  }
   /* words of the pesukim, in English or Hebrew, found from the search box too (the owner, 13 Dec 2026: "searching for
      English words in pesukim doesn't work very well") — up to 8 under the references, the words next to each other
      first (the Find box, in a sefer, has all of them) */
@@ -14881,6 +14975,7 @@ ${d.text.slice(0, 16000)}`;
       if (!m.hidden) { closeMore(); return; }
       const finding = document.body.classList.contains("scroll-reader");
       m.innerHTML = `${finding ? `<button type="button" role="menuitem" data-mm="find"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 5h9M5 9.5h6M5 14h4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="15.5" cy="14.5" r="4" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M18.5 17.5l2.5 2.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg><span class="en">Find in this sefer</span><span class="he">חיפוש בספר</span></button>` : ""}
+        <a href="#home" role="menuitem" class="mm-home"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4.5 11L12 4.5l7.5 6.5M6.5 9.5V19h11V9.5M10 19v-5h4v5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/></svg><span class="en">Home</span><span class="he">דף הבית</span></a>
         <a href="#tanach" role="menuitem" class="mm-t"><b class="he">ת</b><span class="en">Tanach</span><span class="he">תנ״ך</span></a>
         <a href="#gemara" role="menuitem" class="mm-t"><b class="he">ג</b><span class="en">Gemara</span><span class="he">גמרא</span></a>
         <a href="#favourites" role="menuitem">${iconStar}<span class="en">Favourites</span><span class="he">מועדפים</span></a>
@@ -14910,7 +15005,7 @@ ${d.text.slice(0, 16000)}`;
     wireTabs();
     $("#pickerBack").addEventListener("click", showBooks);
     $("#pickerGem").addEventListener("click", () => loadGem().then((g) => { closeAllDialogs(); g.openPick(null); }, () => toast("The Gemara couldn’t be loaded")));
-    $("#searchBtn").addEventListener("click", () => { openDialog("#searchOverlay"); $("#searchInput").value = ""; renderSearch(); setTimeout(() => $("#searchInput").focus(), 30); });
+    $("#searchBtn").addEventListener("click", () => jumpOpen(false)); wireJump();
     $("#settingsBtn").addEventListener("click", () => openSettings());
     markAcctLink(); wireMore();
     wireFind();
@@ -14975,7 +15070,7 @@ ${d.text.slice(0, 16000)}`;
       if (e.isComposing) return;
       const k = keyOf(e);
       if (k === scKey("split")) { e.preventDefault(); SC_LAST = Date.now(); scSplit(); }
-      else if (k === scKey("search") && !PANE) { e.preventDefault(); $("#searchBtn").click(); }
+      else if (k === scKey("search") && !PANE) { e.preventDefault(); jumpOpen(true); }
       else if (k === scKey("keys")) { e.preventDefault(); scPopup(); }
     });
     setTimeout(() => scTitles($(".topbar")), 0);       // (the split screen and search buttons say their keys)
