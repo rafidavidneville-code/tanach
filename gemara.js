@@ -74,6 +74,7 @@
     const nameHe = (m, d) => `${masHe(m)} ${dafHe(d, m)}`;
     const nameEn = (m, d) => (MI(m) ? `Mishnah ${M(m).en} ${pgOf(m, d) ? pgEn(pgOf(m, d)) : ""}` : `${M(m).en} ${d}`);
     const hash = (m, d, v) => { const g = MI(m) && pgOf(m, d); return g ? `#mishnah-${m.slice(8)}-${g[0]}-${v || g[1]}` : `#gemara-${m}-${d}`; };
+    const mishHash = ([m, p, v]) => `#mishnah-${m.slice(8)}-${p}-${v}`;
     // which mishnah a piece of the page is of; and those that letters a–b of it are of → [perek, first, last]
     const mnAt = (data, seg) => { let v = null; for (const [s, n] of data.mn || []) if (s <= seg) v = n; return v; };
     const mnOf = (m, d, data, a, b) => { const g = pgOf(m, d); if (!g || !data) return g; const S = segsOf(data), on = S.map((x, i) => i).filter((i) => S[i][0] < b && a < S[i][1]); return on.length ? [g[0], mnAt(data, on[0]), mnAt(data, on[on.length - 1])] : g; };
@@ -201,36 +202,51 @@
       for (const [m, len] of YOMI) { if (n >= len) { n -= len; continue; } const d = n + 2; return m === "meilah" && d > 22 ? (d >= 26 && d <= 33 ? ["tamid", d] : null) : m === "shekalim" ? null : [m, d]; }
       return null;
     }
+    /* Mishnah Yomi, two mishnayot a day (the owner, 30 Dec 2026: "Add Mishnah Yomi option (two a day one)"): all of Shas from beginning to
+       end, 4,192 mishnayot in 2,096 days, round and round since 1 Sivan 5707 (20 May 1947) → the two of the day, each [masechet, perek, mishnah] */
+    let MISH = null;
+    function mishYomi(ymd) {
+      if (!IDX.mish) return null; const n = Math.round((Date.parse(ymd + "T12:00:00Z") - Date.parse("1947-05-20T12:00:00Z")) / 864e5); if (!(n >= 0)) return null;
+      if (!MISH) { MISH = []; let k = 0; for (const m of IDX.mish.flatMap((x) => x.m)) for (const [p, a, b] of M(m).pg) { MISH.push([k, m, p, a]); k += b - a + 1; } MISH.n = k; }
+      const at = (k) => { let i = MISH.length - 1; while (i > 0 && MISH[i][0] > k) i--; const [c, m, p, a] = MISH[i]; return [m, p, a + k - c]; }, k = (n * 2) % MISH.n; return [at(k), at((k + 1) % MISH.n)];
+    }
+    // its name: נגעים יב:ג–ד; over a perek's end, יב:ז–יג:א; over a masechet's, both by name
+    const mishSpan = ([[m, p, v], [m2, p2, v2]]) => [["he", plainGem], ["en", String]].map(([l, g]) => `${M(m)[l]} ${g(p)}:${g(v)}${m2 !== m ? ` · ${M(m2)[l]} ${g(p2)}:${g(v2)}` : `–${p2 !== p ? g(p2) + ":" : ""}${g(v2)}`}`);
     const lastDaf = (mi) => { const l = store.get(mi ? "mishlast" : "gemlast", null); return l && IDX.m[l.m] && has(l.m, num(l.d)) ? l : null; };
     const bookmarks = () => store.get("gembm", []).filter((x) => x && IDX.m[x.m]);
     /* all of Shas on one screen (the owner, 29 Dec 2026: "To much space with Gemara Home Screen"): where you were and the daf
-       of the day, your bookmarks, and the sedarim side by side */
+       of the day, your bookmarks, and the sedarim side by side. And the Mishnah the same (30 Dec 2026: "Create Mishnah mode on Gemara
+       homepage using the bubbles you've already made; clicking on a mesechta with this should take you only to the mishnayot"): the
+       bubbles at the top turn the whole page — where you were, the two mishnayot of the day, your bookmarks, all sixty-three masechtot */
     async function renderHome(r) {
-      if (r && r.mi) setDev("mi", true); else if (r && MI(r.m)) setDev("mi", true);
+      if (r && (r.mi || MI(r.m))) setDev("mi", true);
       document.title = "Gemara — דברי תורה"; A.setPicker(null);
       app().innerHTML = `<div class="home gem-home"><div class="loading">טוען…</div></div>`;
       try { await index(); } catch { app().innerHTML = `<div class="home gem-home"><p class="empty">The Gemara couldn’t be loaded — check the connection and try again.</p></div>`; return; }
       if (A.current().view !== "gemara") return;
-      const last = lastDaf(), lastMi = lastDaf(true), y = yomi(A.today()), bm = bookmarks().slice().sort((a, b) => (b.t || 0) - (a.t || 0)), yd = y && (y[0] === "tamid" && y[1] === 25 ? "25b" : y[1] + "a");
-      const card = (label, m, d, h) => `<a class="gh-card" href="${h || hash(m, d)}"><small>${label}</small><span class="en">${esc(nameEn(m, d))}</span><b class="he">${esc(nameHe(m, d))}</b></a>`;
+      const card = (label, he, en, h) => `<a class="gh-card" href="${h}"><small>${label}</small><span class="en">${esc(en)}</span><b class="he">${esc(he)}</b></a>`;
       const seder = (s) => `<section class="gh-sed"><h2><span class="he">${esc(s.he)}</span><small>${esc(s.en)}</small></h2>${s.m.map((m) => `<button type="button" class="gh-m${MI(m) && !miOn() ? " mi" : ""}" data-m="${m}"><span class="he">${esc(M(m).he)}${MI(m) && !miOn() ? ` <i>משנה</i>` : ""}</span><span class="en">${esc(M(m).en)}</span></button>`).join("")}</section>`;
-      const shas = () => `<div class="gh-shas${IDX.mish ? " all" : ""}">${(IDX.mish ? [[0], [1], [2, 3], [4], [5]] : [[0, 1], [2], [3], [4, 5]]).map((l) => `<div class="gh-col">${l.map((i) => sedAll()[i]).filter(Boolean).map(seder).join("")}</div>`).join("")}</div>`;
-      app().innerHTML = `<div class="home gem-home">
-        ${last || lastMi || y ? `<div class="gh-top">${last ? card("Continue", last.m, last.d, last.h) : ""}${lastMi ? card("Continue", lastMi.m, lastMi.d, lastMi.h) : ""}${y ? card("Daf Yomi", y[0], yd) : ""}</div>` : ""}
-        ${bm.length ? `<div class="gh-bms" aria-label="Bookmarks">${A.icons.bookmark}${bm.map((x) => `<span class="gem-bm"><a href="${hash(x.m, x.d)}" title="${esc(nameEn(x.m, x.d))}"><span class="he">${esc(nameHe(x.m, x.d))}</span></a><button type="button" data-unbm="${x.m}|${x.d}" aria-label="Remove the bookmark">✕</button></span>`).join("")}</div>` : ""}
-        <div class="gh-mode">${miSeg()}</div>${shas()}
-      </div>`;
-      const root = $(".gem-home");
+      app().innerHTML = `<div class="home gem-home"></div>`; const root = $(".gem-home");
+      const draw = () => {
+        const mi = !!IDX.mish && miOn(), last = lastDaf(mi), y = mi ? null : yomi(A.today()), my = mi ? mishYomi(A.today()) : null, yd = y && (y[0] === "tamid" && y[1] === 25 ? "25b" : y[1] + "a");
+        const he = (m, d) => (mi ? `${M(m).he} ${dafHe(d, m)}` : nameHe(m, d)), en = (m, d) => (mi ? nameEn(m, d).replace(/^Mishnah /, "") : nameEn(m, d)), bm = bookmarks().filter((x) => MI(x.m) === mi).sort((a, b) => (b.t || 0) - (a.t || 0));
+        document.title = `${mi ? "Mishnah" : "Gemara"} — דברי תורה`; root.classList.toggle("mish", mi);
+        root.innerHTML = `${IDX.mish ? `<div class="gh-mode"><span class="gh-tabs" role="group" aria-label="Gemara or Mishnah">${[[0, "גמרא", "Gemara"], [1, "משנה", "Mishnah"]].map(([k, h, e]) => `<button type="button" data-mi="${k}" class="${mi === !!k ? "on" : ""}" aria-pressed="${mi === !!k}"><span class="he">${h}</span><span class="en">${e}</span></button>`).join("")}</span></div>` : ""}
+        ${last || y || my ? `<div class="gh-top">${last ? card("Continue", he(last.m, last.d), en(last.m, last.d), last.h || hash(last.m, last.d)) : ""}${y ? card("Daf Yomi", nameHe(y[0], yd), nameEn(y[0], yd), hash(y[0], yd)) : ""}${my ? card("Mishnah Yomi", ...mishSpan(my), mishHash(my[0])) : ""}</div>` : ""}
+        ${bm.length ? `<div class="gh-bms" aria-label="Bookmarks">${A.icons.bookmark}${bm.map((x) => `<span class="gem-bm"><a href="${hash(x.m, x.d)}" title="${esc(nameEn(x.m, x.d))}"><span class="he">${esc(he(x.m, x.d))}</span></a><button type="button" data-unbm="${x.m}|${x.d}" aria-label="Remove the bookmark">✕</button></span>`).join("")}</div>` : ""}
+        <div class="gh-shas${IDX.mish ? " all" : ""}">${(IDX.mish ? [[0], [1], [2, 3], [4], [5]] : [[0, 1], [2], [3], [4, 5]]).map((l) => `<div class="gh-col">${l.map((i) => sedAll()[i]).filter(Boolean).map(seder).join("")}</div>`).join("")}</div>`;
+      };
+      draw();
       root.addEventListener("click", (e) => {
-        const m = e.target.closest("[data-m]"); if (m) { openPick(m.dataset.m); return; }
-        const q = e.target.closest("[data-mi]"); if (q) { setDev("mi", q.dataset.mi === "1"); $(".gh-mode", root).innerHTML = miSeg(); $(".gh-shas", root).outerHTML = shas(); return; }
+        const m = e.target.closest("[data-m]"); if (m) { openPick(m.dataset.m, true); return; }
+        const q = e.target.closest("[data-mi]"); if (q) { const on = q.dataset.mi === "1"; if (on === miOn()) return; setDev("mi", on); if (/^#(?:gemara|mishnah)$/.test(location.hash)) history.replaceState(history.state, "", on ? "#mishnah" : "#gemara"); draw(); $(`[data-mi="${on ? 1 : 0}"]`, root).focus({ preventScroll: true }); return; }
         const u = e.target.closest("[data-unbm]"); if (u) { const [mm, d] = u.dataset.unbm.split("|"); store.set("gembm", store.get("gembm", []).filter((x) => !(x.m === mm && x.d === d))); u.closest(".gem-bm").remove(); if (!$(".gem-bm", root)) $(".gh-bms", root).remove(); }
       });
-      if (r && r.m) openPick(r.m);
+      if (r && r.m) openPick(r.m, true);
     }
 
     /* the popup: a masechet's dapim by its perakim, each daf with its two amudim */
-    async function openPick(m) {
+    async function openPick(m, home) {
       await index();
       let ov = $("#gemPick");
       if (!ov) {
@@ -246,18 +262,18 @@
           if (e.target.closest("a[href]")) A.closeAllDialogs();
         });
       }
-      const body = $(".dialog-body", ov), title = $("#gemPickT");
+      ov._home = !!home; const body = $(".dialog-body", ov), title = $("#gemPickT");
       const showAll = () => {
-        ov._m = null; $(".gp-mi", ov).innerHTML = miSeg(); $("[data-back]", ov).hidden = true; $("[data-tan]", ov).hidden = !PANE; title.innerHTML = IDX.mish ? "" : `<span class="he">גמרא</span>`;
+        ov._m = null; $(".gp-mi", ov).innerHTML = ov._home ? "" : miSeg(); $("[data-back]", ov).hidden = true; $("[data-tan]", ov).hidden = !PANE; title.innerHTML = IDX.mish && !ov._home ? "" : `<span class="he">${miOn() ? "משנה" : "גמרא"}</span>`;
         // (the daf of the day and your bookmarks; then all of Shas, a line or two for each seder)
-        const y = yomi(A.today()), q = (m, d, s) => `<a class="pk-q" href="${hash(m, d)}" title="${esc(nameEn(m, d))}">${s ? `<small>${s}</small>` : A.icons.bookmark}${esc(nameHe(m, d))}</a>`;
-        const bm = bookmarks().slice().sort((a, b) => (b.t || 0) - (a.t || 0)).slice(0, 6), quick = (y ? q(y[0], y[0] === "tamid" && y[1] === 25 ? "25b" : y[1] + "a", "דף היומי") : "") + bm.map((x) => q(x.m, x.d)).join("");
+        const mi = !!IDX.mish && miOn(), my = mi ? mishYomi(A.today()) : null, y = mi ? null : yomi(A.today()), q = (m, d, s) => `<a class="pk-q" href="${hash(m, d)}" title="${esc(nameEn(m, d))}">${s ? `<small>${s}</small>` : A.icons.bookmark}${esc(nameHe(m, d))}</a>`;
+        const bm = bookmarks().filter((x) => MI(x.m) === mi).sort((a, b) => (b.t || 0) - (a.t || 0)).slice(0, 6), quick = (my ? `<a class="pk-q" href="${mishHash(my[0])}" title="Mishnah Yomi — ${esc(mishSpan(my)[1])}"><small>משנה יומית</small>${esc(mishSpan(my)[0])}</a>` : "") + (y ? q(y[0], y[0] === "tamid" && y[1] === 25 ? "25b" : y[1] + "a", "דף היומי") : "") + bm.map((x) => q(x.m, x.d)).join("");
         body.innerHTML = `${quick ? `<div class="pk-quick he">${quick}</div>` : ""}<div class="gp-all he" dir="rtl">${sedAll().map((s) => `<div class="gp-row"><b>${esc(s.he)}</b><div>${s.m.map((x) => `<button type="button" class="gp-m${cur && cur.m === x ? " current" : ""}${MI(x) && !miOn() ? " mi" : ""}" data-m="${x}" title="${esc(M(x).en)}${MI(x) && !miOn() ? " — Mishnah" : ""}">${esc(M(x).he)}</button>`).join("")}</div></div>`).join("")}</div>`;
         body.scrollTop = 0;
       };
       const showDapim = async (x) => {
         ov._m = x; if (MI(x) ? M(x).g && !miOn() : miOn() && IDX.m["mishnah-" + x]) setDev("mi", MI(x));
-        $(".gp-mi", ov).innerHTML = MI(x) && !M(x).g ? "" : miSeg(); $("[data-back]", ov).hidden = false; $("[data-tan]", ov).hidden = true; title.innerHTML = `<span class="he">${esc(MI(x) && !M(x).g ? "משנה " : "")}${esc(M(x).he)}</span> <small>${esc(M(x).en)}</small>`;
+        const sw = !ov._home && !(MI(x) && !M(x).g); $(".gp-mi", ov).innerHTML = sw ? miSeg() : ""; $("[data-back]", ov).hidden = ov._home; $("[data-tan]", ov).hidden = true; title.innerHTML = `<span class="he">${esc(MI(x) && !sw ? "משנה " : "")}${esc(M(x).he)}</span> <small>${esc(M(x).en)}</small>`;
         const done = new Set();
         for (let k = 0; k <= fileNo(x, M(x).to); k++) for (const st of Object.values((await chunk(`${x}_${k}`)).items)) if (st.ps.some((p) => p.l === "g")) for (const p of st.ps) done.add(p.d);
         body.innerHTML = MI(x) ? M(x).per.map((p) => `<section class="gp-perek mi" dir="rtl"><h3 class="he" title="${esc(p[2] || "")}"><b>${plainGem(p[0])}</b> ${esc(p[1])}</h3><div class="gp-mish">${M(x).pg.map((g, i) => [g, amud(num(M(x).from) + i)]).filter(([g]) => g[0] === p[0]).map(([g, d]) => `<span class="gp-pg${cur && cur.m === x && cur.d === d ? " current" : ""}${done.has(d) ? " done" : ""}">${Array.from({ length: g[2] - g[1] + 1 }, (_, k) => g[1] + k).map((v) => `<a href="${hash(x, d, v)}" title="${esc(`${M(x).en} ${g[0]}:${v}`)}"${cur && cur.m === x && cur.d === d && v === g[1] ? ` class="current"` : ""}>${plainGem(v)}</a>`).join("")}</span>`).join("")}</div></section>`).join("") + (done.size ? `<p class="set-note gp-note"><i class="gp-dot"></i> has stages you made</p>` : "") : M(x).per.map((p, i) => {
@@ -2056,7 +2072,7 @@
       gather: gatherMode,
       leave() { document.body.classList.remove("gem-gather"); closeStrip(); closeSel(); closeEditor(); closeView(); cur = null; }, cur: () => cur, title: () => (cur ? nameHe(cur.m, cur.d) : ""),
       settingsChanged() { if (cur && $(".gem .daf")) { const at = topWord(); draw(); putWord(at); } },
-      types, _: { enData, inGem, layout, wordsOn, wordAt, setPick, topWord, letters, readSel, pickAB: (l, a, b) => { closeSel(); if (!l) return; const k = l[0], W = wordsOn(k), on = W ? W.words.filter((w) => w.l === l && w.a < b && a < w.b) : []; if (on.length) { setPick(k, on[0].i, on[on.length - 1].i); selBar(); } }, editor, act, tidy, seq, dapimIn, take, link, pieceBefore, literal, enOf, fromText, sections, seek, beside2, atomsOf, laneAt, words, whence, inLane, look, matchDH, wordsOf, enPlace, alike, whatIs, amudData, clearOwn, ownStages, get gather() { return gather; } },
+      types, _: { enData, inGem, mishYomi, mishSpan, layout, wordsOn, wordAt, setPick, topWord, letters, readSel, pickAB: (l, a, b) => { closeSel(); if (!l) return; const k = l[0], W = wordsOn(k), on = W ? W.words.filter((w) => w.l === l && w.a < b && a < w.b) : []; if (on.length) { setPick(k, on[0].i, on[on.length - 1].i); selBar(); } }, editor, act, tidy, seq, dapimIn, take, link, pieceBefore, literal, enOf, fromText, sections, seek, beside2, atomsOf, laneAt, words, whence, inLane, look, matchDH, wordsOf, enPlace, alike, whatIs, amudData, clearOwn, ownStages, get gather() { return gather; } },
     };
   };
 })();

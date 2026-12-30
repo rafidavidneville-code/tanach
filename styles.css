@@ -3490,7 +3490,12 @@ body.gem-picking :is(.gem-strip, .gem-selbar) { visibility: hidden; } body.gem-p
 .dt-g .mnb { display: flow-root; height: 1.05em; } .dt-g .mnb::after { content: ""; display: block; margin: .5em 12% 0; border-top: 1px solid color-mix(in srgb, var(--gold) 60%, transparent); }
 .gem.mish .dh-n { min-width: 1.4em; white-space: nowrap; }
 .gem-mi button, .gv-seg button[data-twin] { min-width: 4.6em; }
-.gh-mode { display: flex; justify-content: center; margin-top: 16px; } .gh-mode:empty { display: none; }
+/* (the bubbles that turn the page from the Gemara to the Mishnah: as the ones in the top bar) */
+.gh-mode { display: flex; justify-content: center; margin-bottom: 14px; }
+.gh-tabs { display: inline-flex; border: 1px solid var(--rule); border-radius: 999px; background: var(--card); overflow: hidden; }
+.gh-tabs button { display: inline-flex; align-items: baseline; justify-content: center; gap: 7px; min-width: 8.4em; padding: 6px 20px 8px; border: 0; background: none; color: var(--ink-2); font: inherit; white-space: nowrap; cursor: pointer; } .gh-tabs button + button { border-left: 1px solid var(--rule); }
+.gh-tabs .he { font-size: 1.16rem; font-weight: 600; line-height: 1.15; } .gh-tabs .en { font-family: var(--f-ui, inherit); font-size: .84rem; }
+.gh-tabs button:hover { color: var(--accent); } .gh-tabs button.on, .gh-tabs button.on:hover { background: var(--accent); color: var(--paper); }
 .gh-shas.all { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0 22px; margin-top: 12px; } .gh-m .he i { font-style: normal; font-size: .72rem; color: var(--gold); margin-inline-start: 3px; } .gh-m.mi .he { font-weight: 400; }
 .gp-mi { margin-inline: auto; } .gp-mi .gv-seg button { padding: 4px 11px 5px; } .gp-m.mi { color: var(--ink-3); } .gp-m.mi.current { color: var(--paper); }
 .gp-mish { display: flex; flex-wrap: wrap; gap: 5px; } .gp-pg { position: relative; display: inline-flex; border: 1px solid var(--rule); border-radius: 8px; overflow: hidden; background: var(--card); } .gp-pg a { display: grid; place-items: center; min-width: 32px; min-height: 33px; padding: 0 5px; text-decoration: none; font-family: var(--f-he-display); font-size: 1rem; color: var(--ink); } .gp-pg a + a { border-inline-start: 1px solid var(--rule-2); } .gp-pg a:hover { background: var(--hl); color: var(--accent); } .gp-pg.current { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); } .gp-pg a.current { background: var(--accent); color: var(--paper); } .gp-pg.done::after { content: ""; position: absolute; bottom: 2px; left: 50%; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: var(--gold); }
