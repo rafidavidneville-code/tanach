@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "753536a2927c";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "c50cf155872e";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -15125,7 +15125,7 @@ ${d.text.slice(0, 16000)}`;
       <section class="set-sec mb-wide"><h3><span class="en">Text layout</span><span class="he">פריסה</span></h3>
         ${seg("mode", [["side", "Side by side"], ["stack", "Stacked"], ["he", "עברית"], ["en", "English"]])}</section>
       <section class="set-sec"><h3><span class="en">Text</span><span class="he">טקסט</span></h3>
-        ${tog("notes", "English footnotes")}
+        ${tog("notes", "Footnotes in Rashi’s and the Ramban’s English")}
         ${tog("petuchot", "Parsha breaks (פ / ס)")}</section>
       <section class="set-sec"><h3><span class="en">Rashi</span><span class="he">רש״י</span></h3>
         ${tog("rashiOpen", "Always open")}

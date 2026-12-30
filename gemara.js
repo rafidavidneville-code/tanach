@@ -1751,14 +1751,15 @@
     };
     let AMS = null;                                          // (the amudim of Shas in one row, as the index counts them)
     const amAt = (n) => { if (!AMS) { AMS = []; let k = 0; for (const m of IDX.sedarim.flatMap((x) => x.m)) { const a = num(M(m).from), z = num(M(m).to); AMS.push([k, m, a]); k += z - a + 1; } } let i = AMS.length - 1; while (i > 0 && AMS[i][0] > n) i--; return { m: AMS[i][1], d: amud(AMS[i][2] + n - AMS[i][0]) }; };
+    async function threes(h) {
+      const v = await shard(h >>> 23), N = v.byteLength / 5, k = (h >>> 7) & 0xffff, out = []; let lo = 0, hi = N; while (lo < hi) { const c = (lo + hi) >> 1; if (v.getUint16(c * 5) < k) lo = c + 1; else hi = c; }
+      for (; lo < N && v.getUint16(lo * 5) === k; lo++) out.push((v.getUint8(lo * 5 + 2) << 16) | v.getUint16(lo * 5 + 3)); return out;
+    }
     // the pieces and comments that have the runs of these words, the most of them first → [{ m, d, l, i, n }], many: how many have as many
     const WH = new Map();
     async function whence(t, z = 9) {
       const id = z + t; if (WH.has(id)) return WH.get(id); const { H } = runsOf(t), hs = [...new Set(H)], votes = new Map(), some = hs.length > z ? hs.filter((_, i) => Math.floor(i * z / hs.length) !== Math.floor((i - 1) * z / hs.length)) : hs;
-      await Promise.all(some.map(async (h) => {
-        const v = await shard(h >>> 23), N = v.byteLength / 5, k = (h >>> 7) & 0xffff; let lo = 0, hi = N; while (lo < hi) { const c = (lo + hi) >> 1; if (v.getUint16(c * 5) < k) lo = c + 1; else hi = c; }
-        for (; lo < N && v.getUint16(lo * 5) === k; lo++) { const p = (v.getUint8(lo * 5 + 2) << 16) | v.getUint16(lo * 5 + 3); votes.set(p, (votes.get(p) || 0) + 1); }
-      }));
+      await Promise.all(some.map(async (h) => { for (const p of await threes(h)) votes.set(p, (votes.get(p) || 0) + 1); }));
       const l = [...votes].sort((x, y) => y[1] - x[1] || x[0] - y[0]), out = l.slice(0, 16).map(([p, n]) => Object.assign(amAt(p >> 9), { l: "grt"[(p >> 7) & 3], i: p & 127, n })); out.many = l.filter((x) => x[1] === l[0][1]).length;
       WH.set(id, out); if (WH.size > 300) WH.delete(WH.keys().next().value); return out;
     }
@@ -1778,6 +1779,129 @@
       }
       if (!ok.length) return null; const top = Math.max(...ok.map((x) => x.q)), best = ok.filter((x) => x.q >= top - .06).sort((x, y) => (y.near > 1) - (x.near > 1) || (y.l === "g") - (x.l === "g") || y.near - x.near || "grt".indexOf(x.l) - "grt".indexOf(y.l) || y.q - x.q);
       return best[0].near || best.filter((x) => x.l === best[0].l).length <= 3 ? best[0] : null;
+    }
+    /* ── sections of the Gemara (the owner, 30 Dec 2026: "The site should be able to automatically ascertain where sections of
+       Gemara are from by matching the text and source them automatically also … What im getting now is if the daf and amud is
+       said before, that is created as an empty source from that location"). Every stretch of Hebrew in a dvar Torah — in marks or
+       not, its daf named or not — is laid beside Shas word by word: vowels or none, א״ר and הקב״ה, a word left out or added, dots
+       or וכו׳ for what's passed over, and on from one line and one amud to the next. A Rashi or a Tosfos the same way. ── */
+    const atomsOf = (l) => { const o = []; let etc = false; l.forEach((x, n) => { if (ETC.test(x.w) && x.ab) { etc = true; return; } for (const w of longOf(x)) { const k = skel(w); if (!k) continue; o.push({ k, n, x: w === x.w ? x : { w }, dots: etc || !!x.dots }); etc = false; } }); return o; };
+    const laneAt = (K, l, i) => { const c = K.at || (K.at = {}), id = l === "g" ? "g" : l + i; if (c[id]) return c[id]; const W = l === "g" ? K.g : K[l].filter((x) => x.s === i), A = atomsOf(W), at = new Map(); for (let j = 0; j + 2 < A.length; j++) { const k = `${A[j].k} ${A[j + 1].k} ${A[j + 2].k}`; (at.get(k) || at.set(k, []).get(k)).push(j); } return (c[id] = { W, A, at }); };
+    /* the words D beside G's: runs of three and more that are the same in both, one after another with little between, filled out
+       word by word → { i0, i1, j0, j1 (the first and last of each, i1 and j1 past the end), hit, let1, cov (how much of what it covers of D is there) } */
+    function beside2(D, G) {
+      const A = G.A, runs = [], open = new Map();
+      for (let i = 0; i + 2 < D.length; i++) { const l = G.at.get(`${D[i].k} ${D[i + 1].k} ${D[i + 2].k}`); if (!l || l.length > 14) continue; for (const j of l) { const g = j - i, r = open.get(g); if (r && i <= r.i1 - 2) r.i1 = i + 3; else { const z = { i0: i, i1: i + 3, j0: j }; open.set(g, z); runs.push(z); } } }
+      if (!runs.length) return null; for (const r of runs) { r.n = r.i1 - r.i0; r.j1 = r.j0 + r.n; }
+      const dotted = (a, b) => { for (let i = a; i <= b && i < D.length; i++) if (D[i].dots) return true; return false; };
+      let best = null; runs.sort((x, y) => x.i0 - y.i0 || x.j0 - y.j0);
+      runs.forEach((r, y) => {
+        r.s = r.n; r.p = null;
+        for (let x = y - 1; x >= 0; x--) {
+          const q = runs[x]; if (q.i0 >= r.i0 || q.j0 >= r.j0) continue; const ov = Math.max(0, q.i1 - r.i0, q.j1 - r.j0), gi = Math.max(0, r.i0 - q.i1), gj = Math.max(0, r.j0 - q.j1); if (r.n - ov < 1 || gi > 9) continue;
+          const dots = dotted(q.i1, r.i0); if (gj > (dots ? 220 : 18)) continue; const v = q.s + r.n - ov - .5 * gi - (dots ? .01 : .14) * gj; if (v > r.s) { r.s = v; r.p = q; }
+        }
+        if (!best || r.s > best.s) best = r;
+      });
+      const like = (i, j) => D[i].k === A[j].k || sim(D[i].x, A[j].x) >= .7, hit = new Set(), chain = []; for (let r = best; r; r = r.p) chain.unshift(r);
+      chain.forEach((r, y) => {
+        for (let i = r.i0; i < r.i1; i++) hit.add(i); if (!y) return; const q = chain[y - 1], a = q.i1, b = r.i0, c = q.j1, d = Math.min(r.j0, q.j1 + 24); if (b <= a || d <= c) return;
+        // (what's between two runs: as many of its words as are there in order)
+        const m = b - a, n = d - c, T = Array.from({ length: m + 1 }, () => new Uint8Array(n + 1)); for (let i = m - 1; i >= 0; i--) for (let j = n - 1; j >= 0; j--) T[i][j] = like(a + i, c + j) ? T[i + 1][j + 1] + 1 : Math.max(T[i + 1][j], T[i][j + 1]);
+        for (let i = 0, j = 0; i < m && j < n; ) { if (like(a + i, c + j) && T[i][j] === T[i + 1][j + 1] + 1) { hit.add(a + i); i++; j++; } else if (T[i + 1][j] >= T[i][j + 1]) i++; else j++; }
+      });
+      let i0 = chain[0].i0, j0 = chain[0].j0, i1 = chain[chain.length - 1].i1, j1 = chain[chain.length - 1].j1;
+      // (and on from its two ends, a word misread or left out and all)
+      for (const dir of [-1, 1]) {
+        let i = dir < 0 ? i0 - 1 : i1, j = dir < 0 ? j0 - 1 : j1, slip = 0; const okI = (x) => x >= 0 && x < D.length, okJ = (x) => x >= 0 && x < A.length, two = (x, y) => okI(x) && okJ(y) && like(x, y) && (!okI(x + dir) || (okJ(y + dir) && like(x + dir, y + dir)));
+        while (okI(i) && okJ(j) && !(dir > 0 && D[i].dots) && !(dir < 0 && D[i + 1] && D[i + 1].dots)) {
+          if (like(i, j)) { hit.add(i); if (dir < 0) { i0 = i; j0 = j; } else { i1 = i + 1; j1 = j + 1; } i += dir; j += dir; if (slip) slip -= .34; continue; }
+          if (slip > 1) break; slip++;
+          if (two(i + dir, j + dir)) { i += dir; j += dir; } else if (two(i + dir, j)) i += dir; else if (two(i, j + dir)) j += dir; else if (two(i, j + 2 * dir)) j += 2 * dir; else if (two(i + 2 * dir, j + dir)) { i += 2 * dir; j += dir; } else break;
+        }
+      }
+      let n = 0, let1 = 0; for (const i of hit) if (i >= i0 && i < i1) { n++; let1 += D[i].x.w.length; }
+      return { i0, i1, j0, j1, hit: n, let1, cov: n / Math.max(1, i1 - i0) };
+    }
+    // the amudim (and the comments on them) that have most of these words three at a time → [{ m, d, l, i, v, n }]; few: how many places its rarest three are in
+    async function seek(D, lo, hi) {
+      const H = new Map(); for (let i = lo; i + 2 < hi; i++) if (!D[i + 1].dots && !D[i + 2].dots) H.set(fnv(`${D[i].k} ${D[i + 1].k} ${D[i + 2].k}`), i);
+      const l = [...H.keys()], z = Math.min(l.length, 7 + Math.floor((hi - lo) / 10), 24), some = l.filter((_, i) => l.length <= z || Math.floor(i * z / l.length) !== Math.floor((i - 1) * z / l.length)), V = new Map(); let few = 1e9;
+      await Promise.all(some.map(async (h) => { const P = await threes(h); if (!P.length) return; few = Math.min(few, P.length); if (P.length > 90) return; const w = 1 / (1 + Math.log2(P.length)); for (const k of new Set(P.map((p) => (((p >> 7) & 3) ? p : (p >> 9) << 9)))) { const x = V.get(k) || V.set(k, { v: 0, n: 0 }).get(k); x.v += w; x.n++; } }));
+      const out = [...V].map(([k, x]) => Object.assign(amAt(k >> 9), { l: "grt"[(k >> 7) & 3], i: k & 127 }, x)).sort((x, y) => y.v - x.v || "grt".indexOf(x.l) - "grt".indexOf(y.l)); out.few = few; return out;
+    }
+    /* o: { refs: the other places named (pesukim), pes: pesukim's words found, skip(a, b): said to be another's (a meforash, a Midrash) }
+       → { secs: [{ a, b (in the text), m, d, l, i, w, x (the link that names it), of (the first of them it goes on from) }], en: [{ a, b }] (its translation, copied with it), part } */
+    async function sections(text, links, o = {}, breathe) {
+      await index(); const rest = breathe || (async () => {}), S = [], secs = [], inRef = (i, e) => links.some((x) => i < x.b && x.a < e) || (o.refs || []).some((x) => i < x.b && x.a < e); let at = 0, part = false, asked = 0;
+      for (const line of text.split("\n")) {
+        let c = null, last = 0;
+        for (const m of line.matchAll(WORD)) {
+          const i = at + m.index, e = i + m[0].length, gap = c ? text.slice(last, i) : ""; if (c && /[A-Za-z]/.test(gap)) { S.push(c); c = null; } if (!c) c = { W: [] }; last = e;
+          const t = m[0].replace(MARKS, ""), br = inRef(i, e); c.W.push({ w: t.replace(/[^א-ת]/g, ""), ab: /["״'׳]/.test(t), q: /["״]/.test(t), i, e, br, dots: /\.\.|…/.test(gap) });
+        }
+        if (c) S.push(c); at += line.length + 1;
+      }
+      const near = (a, b) => links.map((x) => ({ x, d: x.b <= a ? a - x.b : x.a >= b ? (x.a - b) * 1.6 : 0 })).filter((y) => y.d < 700).sort((u, v) => u.d - v.d).slice(0, 3).map((y) => y.x);
+      const pasuk = (x) => (o.pes || []).some((f) => x.i < f.b && f.a < x.e);
+      for (const st of S) {
+        const W = st.W.filter((x) => !x.br), D = atomsOf(W); if (D.length < 3) continue; await rest();
+        const todo = [[0, D.length]];
+        while (todo.length) {
+          const [lo, hi] = todo.pop(); if (hi - lo < 3) continue; const E = D.slice(lo, hi), a = W[E[0].n].i, b = W[E[E.length - 1].n].e, letters = E.reduce((n, x) => n + x.x.w.length, 0), all = E.filter((x) => pasuk(W[x.n])).length / E.length, prev = secs[secs.length - 1];
+          let best = null; const seen = new Set(), P = [];
+          const tryAt = async (m, d, l, i, bonus, how) => {
+            if (!M(m) || !has(m, num(d))) return; const id = `${m}|${d}|${l}|${l === "g" ? "" : i}`; if (seen.has(id)) return; seen.add(id); const K = await look(m, d), r = beside2(E, laneAt(K, l, i)); if (!r) return;
+            const v = r.let1 * r.cov + bonus; if (!best || v > best.v) best = { m, d, l, i, r, K, v, how };
+          };
+          // on from the one before it (the next line, the next amud); on the daf that's named by it; and then in all of Shas
+          const goes = prev && a > prev.b && a - prev.b < 2600 && !/\n[ \t]*\n[^\n]*[A-Za-z][^\n]*\n[ \t]*\n/.test(text.slice(prev.b, a)); if (goes) { await tryAt(prev.m, prev.d, prev.l, prev.i, 7, "on"); if (prev.l === "g") await tryAt(prev.m, amud(num(prev.d) + 1), "g", 0, 6, "on"); }
+          for (const x of near(a, b)) {
+            const li = /^([rt])(\d+)$/.exec(x.ln || ""), ln = li ? [li[1]] : x.ln === "r" || x.ln === "b" ? ["r"] : x.ln === "t" ? ["t"] : x.ln === "rt" ? ["r", "t"] : ["g", "r", "t"];
+            for (const d of [x.d, amud(num(x.d) ^ 1), amud(num(x.d) + 1), amud(num(x.d) - 1)]) { if (!has(x.m, num(d))) continue; const { data } = await look(x.m, d); for (const l of ln) { if (l === "g") await tryAt(x.m, d, "g", 0, 8, "named"); else if (li) await tryAt(x.m, d, l, +li[2], 8, "named"); else for (let i = 0; i < data[l].length; i++) await tryAt(x.m, d, l, i, l === ln[0] ? 7 : 2, "named"); } if (best && best.r.cov > .85 && best.r.hit > E.length * .8) break; }
+          }
+          const sure = best && best.r.cov >= .8 && best.r.hit >= E.length * .75;
+          if (!sure && E.length >= 5 && letters >= 16 && all < .75 && asked < 60 && !(o.skip && o.skip(a, b))) {
+            asked++; let l = []; try { l = await seek(E, 0, E.length); } catch { part = true; }
+            for (const x of l.slice(0, 5)) { if (x.n < 2 && E.length > 8 && l[0].n > 2) break; await tryAt(x.m, x.d, x.l, x.i, x.l === "g" ? 1 : 0, "found"); } if (best) best.few = l.few;
+          }
+          if (!best) continue; const { r } = best, how = best.how, mine = E.slice(r.i0, r.i1), pas = mine.filter((x) => pasuk(W[x.n])).length / mine.length, out = mine.length - mine.filter((x) => pasuk(W[x.n])).length;
+          const ok = how === "found" ? r.hit >= 5 && r.let1 >= 17 && r.cov >= (r.hit > 9 ? .7 : .8) && pas < .7 && (best.few < 12 || r.hit >= 9) : how === "on" ? r.hit >= 3 && r.let1 >= 9 && r.cov >= .7 && (out > 1 || r.j0 < 9 || (prev.d === best.d && r.j0 >= prev.j1 - 4 && r.j0 < prev.j1 + 26)) : r.hit >= 4 && r.let1 >= 12 && r.cov >= .62 && (pas < .8 || out > 2);
+          if (!ok) continue; await rest();
+          // the whole of what's quoted: a word or two at its ends that the site's text has otherwise is part of it
+          let i0 = lo + r.i0, i1 = lo + r.i1; const n0 = D[i0].n, n1 = D[i1 - 1].n, big = r.i1 - r.i0; let f = n0, t = n1; const lead = W.slice(D[lo].n, n0), tail = W.slice(n1 + 1, hi < D.length ? D[hi].n : W.length);
+          if (lead.length && lead.length <= Math.min(4, big * .3) && !/[:(\[]|\.\s|,\s*$/.test(text.slice(lead[0].i, W[n0].i)) && !o.said?.(text.slice(lead[0].i, W[n0].i))) f = n0 - lead.length;
+          if (tail.length && tail.length <= Math.min(4, big * .3) && !/[(\[]|[.:]\s/.test(text.slice(W[n1].e, tail[0].i + 1))) t = n1 + tail.length;
+          const G = laneAt(best.K, best.l, best.i), w = [G.W[G.A[r.j0].n].a, G.W[G.A[r.j1 - 1].n].b], s0 = G.W[G.A[r.j0].n].s;
+          const x = { a: W[f].i, b: W[t].e, m: best.m, d: best.d, l: best.l, i: best.l === "g" ? s0 : best.i, w, j0: r.j0, j1: r.j1, hit: r.hit, let1: r.let1, cov: r.cov, how };
+          // (the marks about it, and the stop after it, are left out; an abbreviation's own stays)
+          secs.push(x); secs.sort((u, v) => u.a - v.a); if (lo < i0) todo.push([lo, i0]); if (i1 < hi) todo.push([i1, hi]);
+        }
+      }
+      // its translation, copied under it: the lines after it whose words are those of Sefaria's English of it (the places it names are its own)
+      const en = [];
+      for (const [k, x] of secs.entries()) {
+        if (x.l !== "g") continue; const sf = await enData(x.m, x.d).catch(() => null); if (!sf) continue; const K = await look(x.m, x.d), a = K.segs.findIndex((g) => g[1] > x.w[0]), b = K.segs.findIndex((g) => g[1] >= x.w[1]), has2 = new Set(); for (let i = Math.max(0, a - 1); i <= Math.min(sf.length - 1, (b < 0 ? sf.length : b) + 1); i++) enBag(sf[i] || "").forEach((w) => has2.add(w));
+        const stop = k + 1 < secs.length ? secs[k + 1].a : text.length; let p = text.indexOf("\n", x.b), miss = 0;
+        while (p >= 0 && p < stop && miss < 2) {
+          const q0 = p + 1, e = text.indexOf("\n", q0), q1 = Math.min(e < 0 ? text.length : e, stop), line = text.slice(q0, q1); p = e; if (!line.trim()) { if (e < 0) break; continue; }
+          const l = [...enBag(line)], n = l.filter((w) => has2.has(w)).length; if ((line.match(/[A-Za-z]/g) || []).length < 30 || l.length < 5) { miss++; continue; } if (n < l.length * .55) break; en.push({ a: q0, b: q1, of: x }); miss = 0;
+        }
+      }
+      // which of the places named is each one's: said before it, or in brackets after it
+      let last = null;
+      for (const x of secs) {
+        const between = (a, b) => text.slice(a, b), prev = last;
+        // (it goes on from the one before: the next words of the amud, or the next amud's first)
+        const on = prev && prev.m === x.m && prev.l === x.l && (x.l === "g" || (prev.i === x.i && prev.d === x.d)) && !/[A-Za-z]{3}/.test(en.filter((z) => z.a >= prev.b && z.b <= x.a).reduce((t, z) => t.replace(text.slice(z.a, z.b), ""), between(prev.b, x.a))) && ((x.d === prev.d && x.j0 >= prev.j1 - 3) || num(x.d) === num(prev.d) + 1); last = x;
+        const ln = (y) => !y.ln || (/^[rt]\d+$/.test(y.ln) ? y.ln === x.l + x.i : y.ln === "rt" ? x.l !== "g" : (y.ln === "b" ? "r" : y.ln) === x.l), fits = (y) => y.m === x.m && Math.abs(num(y.d) - num(x.d)) <= (y.am ? 1 : 2) && ln(y) && !(y.ln && x.l === "g");
+        const free = (y) => !secs.some((z) => z !== x && z.x === y && !(on && (z === prev || z.of === (prev.of || prev))));
+        const bef = links.filter((y) => y.b <= x.a && fits(y) && free(y)).sort((u, v) => v.b - u.b)[0], aft = links.filter((y) => y.a >= x.b && fits(y) && free(y)).sort((u, v) => u.a - v.a)[0];
+        const okB = bef && x.a - bef.b < 420 && !secs.some((z) => z !== x && z.a >= bef.b && z.b <= x.a) && !links.some((y) => y !== bef && y.a >= bef.b && y.b <= x.a && !fits(y)) && !/\n[ \t]*\n[^\n]*\n[ \t]*\n/.test(between(bef.b, x.a)), okA = aft && aft.a - x.b < 90 && !/[A-Za-zא-ת]{2}[^\n]{30}|\n[^\n]*\n/.test(between(x.b, aft.a)) && !secs.some((z) => z !== x && z.a >= x.b && z.b <= aft.a);
+        if (on) { x.of = prev.of || prev; if (okA && !x.of.x) x.of.x = aft; if (okA) x.also = aft; continue; }
+        x.x = okA && aft.a - x.b < 12 ? aft : okB ? bef : okA ? aft : null;
+      }
+      return { secs, en, part };
     }
     async function fromText(text, refs, phrases, breathe) {
       await index(); const links = refs.map((x) => Object.assign({}, x)), quotes = [], P = phrases.map((p) => Object.assign({ D: say(p.t) }, p)); const rest = breathe || (async () => {});
@@ -1877,11 +2001,11 @@
     return {
       renderHome, renderDaf, openPick, words,
       // how an amud opens, for the home page
-      opening: async (m, d) => { await index(); if (!M(m) || !has(m, num(d))) return null; const x = await amudData(m, d); return { he: nameHe(m, d), en: nameEn(m, d), t: x.g.slice(0, 6).join(" ").replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim().slice(0, 220) }; }, alike, fromText, index, sync, settingsHTML, settingsWire, favourites, favCard, unfav, allStages, bookmarks, lastDaf, nameHe, nameEn, hash, hashOf: (m, d) => (IDX && M(m) && d && has(m, num(d)) ? hash(m, d) : ""), pageAt, dafHe, has: (m, d) => !!IDX && has(m, num(d)), yomi,
+      opening: async (m, d) => { await index(); if (!M(m) || !has(m, num(d))) return null; const x = await amudData(m, d); return { he: nameHe(m, d), en: nameEn(m, d), t: x.g.slice(0, 6).join(" ").replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim().slice(0, 220) }; }, alike, fromText, sections, index, sync, settingsHTML, settingsWire, favourites, favCard, unfav, allStages, bookmarks, lastDaf, nameHe, nameEn, hash, hashOf: (m, d) => (IDX && M(m) && d && has(m, num(d)) ? hash(m, d) : ""), pageAt, dafHe, has: (m, d) => !!IDX && has(m, num(d)), yomi,
       gather: gatherMode,
       leave() { document.body.classList.remove("gem-gather"); closeStrip(); closeSel(); closeEditor(); closeView(); cur = null; }, cur: () => cur, title: () => (cur ? nameHe(cur.m, cur.d) : ""),
       settingsChanged() { if (cur && $(".gem .daf")) { const at = topWord(); draw(); putWord(at); } },
-      types, _: { layout, wordsOn, wordAt, setPick, topWord, letters, readSel, pickAB: (l, a, b) => { closeSel(); if (!l) return; const k = l[0], W = wordsOn(k), on = W ? W.words.filter((w) => w.l === l && w.a < b && a < w.b) : []; if (on.length) { setPick(k, on[0].i, on[on.length - 1].i); selBar(); } }, editor, act, tidy, seq, dapimIn, take, link, pieceBefore, literal, enOf, fromText, words, whence, inLane, look, matchDH, wordsOf, enPlace, alike, whatIs, amudData, clearOwn, ownStages, get gather() { return gather; } },
+      types, _: { layout, wordsOn, wordAt, setPick, topWord, letters, readSel, pickAB: (l, a, b) => { closeSel(); if (!l) return; const k = l[0], W = wordsOn(k), on = W ? W.words.filter((w) => w.l === l && w.a < b && a < w.b) : []; if (on.length) { setPick(k, on[0].i, on[on.length - 1].i); selBar(); } }, editor, act, tidy, seq, dapimIn, take, link, pieceBefore, literal, enOf, fromText, sections, seek, beside2, atomsOf, laneAt, words, whence, inLane, look, matchDH, wordsOf, enPlace, alike, whatIs, amudData, clearOwn, ownStages, get gather() { return gather; } },
     };
   };
 })();
