@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "81dd83df6132";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "10292a66f1fd";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -528,7 +528,9 @@
           gemRefs, gemNamed, dafNum,
           pasukRefs: async (t) => (await findSources(t, { refsOnly: true, s: null }).catch(() => [])).filter((f) => f.br && INDEX.books[f.s]).map((f) => Object.assign({ he: refTag(f.s, f.c, f.v) }, f)),
           refTag, longBox, pasukPop: (x) => srcPopup(x),
-          openRef: (x) => { if (splitFirst()) splitOpen(x.k === "gem" ? `#gemara-${x.m}-${x.d}` : x); else goPlace(x); },
+          // (a daf named on a daf is gone to, with the way back — the owner, 30 Dec 2026: "Opening link of sources of the same
+          // type Gemara/tanach should just take you to that source with a back button")
+          openRef: (x) => { if (splitFirst() && !(x.k === "gem" && current.view === "daf")) splitOpen(x.k === "gem" ? `#gemara-${x.m}-${x.d}` : x); else goPlace(x); },
           cloud: { ready: () => !!(acct && cloudReady()), url: docsUrl, token: idToken, uid: () => (acct ? acct.uid : "") },
         });
         if (acct && cloudReady()) setTimeout(() => GEM.sync(), 400);
@@ -601,7 +603,7 @@
     if (v === "divrei") return { hash, from: v, y: window.scrollY, label: "Back to divrei Torah" };
     if (v === "account") return { hash, from: v, y: window.scrollY, label: "Back to your account" };
     if (v === "sheet") return { hash, from: v, y: window.scrollY, label: "Back to the sheet" };
-    if (v === "daf") return { hash, from: v, y: pageY(), label: `Back to ${(GEM && GEM.title()) || "the Gemara"}` };
+    if (v === "daf") return { hash, from: v, y: pageY(), tab: (GEM && GEM.cur() && GEM.cur().tab) || "", label: `Back to ${(GEM && GEM.title()) || "the Gemara"}` };
     if (v !== "chapter" && v !== "parsha") return null;
     // Scroll: the pasuk at the top of the screen and its height; Pages: the address already names the pasuk shown
     const row = readerState && settings.view === "scroll" && !PG ? topRow() : null;
@@ -641,7 +643,7 @@
     if (k.mode && k.mode !== settings.view) { settings.view = k.mode; saveSettings(); }
     if (k.anchor) { pendingAnchor = k.anchor; suppressOpen = true; }
     else if (k.pgSpot) { pendingPgSpot = { slug: k.pgSlug, spot: k.pgSpot }; suppressOpen = true; }
-    else backY = k.y;
+    else { backY = k.y; if (k.tab) KEPT = { hash: k.hash, tab: k.tab }; }          // (a daf on a phone: Rashi's or Tosfos's page, if that is where you were)
     if (location.hash === k.hash) route(); else location.hash = k.hash;
   }
   function showBack() {
@@ -8386,7 +8388,7 @@ ${d.text.slice(0, 16000)}`;
   function goPlace(x) {
     if (x.k === "gem") {                                     // (a daf: beside a dvar Torah or a sheet, as its sources are; from a sefer, the daf itself)
       closeDvarPopup(); const h = `#gemara-${x.m}-${x.d}`;
-      if (splitFirst()) { splitOpen(h); return; }
+      if (splitFirst() && current.view !== "daf") { splitOpen(h); return; }
       noteBack(); if (backTop()) backTop().ref = true; location.hash = h; return;
     }
     closeDvarPopup(); noteBack(); if (backTop()) backTop().ref = true;
