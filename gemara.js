@@ -558,7 +558,7 @@
       const root = $(".gem");
       root.style.setProperty("--gz", sizeOf()); snug(root);
       closeSel(); paint(); gatherBar(); layout(); wire(root); closeStrip(); watch(root);
-      if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (root.isConnected) layout(); });
+      if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (root.isConnected) { layout(); if (A.holding()) toSpot(); } });
       { const f = document.activeElement; if (!f || f === document.body) scr().focus({ preventScroll: true }); }      // (the keys that scroll go to it)
     }
     /* what scrolls is the daf, in its own box between the bar at the top and the one at the foot — the page itself stands
@@ -567,9 +567,9 @@
     const scr = () => $(".gem-box") || document.scrollingElement, topY = () => scr().scrollTop, goY = (y, smooth) => scr().scrollTo({ top: Math.max(0, y), behavior: smooth ? "smooth" : "auto" });
     const boxTop = () => { const b = $(".gem-box"); return b ? b.getBoundingClientRect().top : A.barBottom(); };
     // the word at the top of what's seen, and back to it once the daf is laid out another way
-    function topWord() {
+    function topWord(dn = 4) {
       const box = $(".gem-box"); if (!box || !cur || box.scrollTop < 8) return null; const t = boxTop();
-      for (const k of viewOf() === "text" ? [cur.tab || "g"] : ["g", "r", "t"]) { const W = wordsOn(k), z = zOf(), b = W && $(".gem .daf").getBoundingClientRect().top, ln = W && W.lines.find((q) => b + q.mid * z > t + 4); if (ln) return { k, i: ln.w[0].i, y: b + ln.mid * z - t }; }
+      for (const k of viewOf() === "text" ? [cur.tab || "g"] : ["g", "r", "t"]) { const W = wordsOn(k), z = zOf(), b = W && $(".gem .daf").getBoundingClientRect().top, ln = W && W.lines.find((q) => b + q.mid * z > t + dn); if (ln) return { k, i: ln.w[0].i, y: b + ln.mid * z - t }; }
       return null;
     }
     // (a page of the Tosefta is a whole perek: the halacha you are at, for "Continue" — the one that begins in the upper part of what's seen, or goes on there)
@@ -803,12 +803,29 @@
       for (const ev of ["touchend", "touchcancel"]) page.addEventListener(ev, (e) => { off(); if (!drag || !drag.touch) return; if (e.cancelable) e.preventDefault(); endPick(); }, { passive: false });
       page.addEventListener("contextmenu", (e) => { if (drag || at) e.preventDefault(); });
     }
-    // laid out again when the room for it changes (the screen turned, the split screen opened or its bar moved)
-    let ro = null, roT = 0;
+    /* laid out again when the room for it changes (the screen turned, the split screen opened or its bar moved): at once, before anything is
+       drawn, with the word that was at the top of what's seen at the same height on the screen (the owner, 30 Dec 2026: "Again things
+       jumping around when changing modes split to full changing width"). See STILL in app.js, which says when */
+    let ro = null, roT = 0, roRoot = null, roW = 0, slow = 0, lastFit = 0, spotA = null, spotT = 0;
     const snug = (root) => { const w = root.clientWidth; root.classList.toggle("tight", w < 500); };
+    function noteSpot(dn = 66) { clearTimeout(spotT); if (!cur || innerHeight < 80 || !$(".gem-box")) return; const at = topWord(dn); spotA = at ? Object.assign(at, { y: at.y + boxTop() + A.frameTop() }) : { top: 1 }; }
+    // (the word noted is still in sight, and nothing has moved: only its height, noted again)
+    function sameSpot() { const at = spotA; if (!at || at.top || !cur || !$(".gem-box")) return !!at && !!at.top && topY() < 8; const W = wordsOn(at.k), w = W && W.words[at.i], y = w ? $(".gem .daf").getBoundingClientRect().top + W.lines[w.ln].mid * zOf() : -1; return y > boxTop() + 2 && y < innerHeight - 60; }
+    const noteSoon = () => { if (A.holding()) return; clearTimeout(spotT); spotT = setTimeout(() => noteSpot(), 140); };
+    function toSpot() {
+      const at = spotA; if (!at || !cur) return; if (at.top) { if (topY() > 0 && topY() < 40) goY(0); return; }
+      const W = wordsOn(at.k), w = W && W.words[at.i]; if (!w) return; const want = Math.max(boxTop() + 4, at.y - A.frameTop()), d = $(".gem .daf").getBoundingClientRect().top + W.lines[w.ln].mid * zOf() - want; if (Math.abs(d) > .6) scr().scrollTop += d;
+    }
+    function refit() {
+      const root = roRoot, w = root && root.isConnected ? root.clientWidth : 0; if (!cur || !w || innerHeight < 80) return;
+      if (Math.abs(w - roW) >= 2) { const t0 = performance.now(); roW = w; snug(root); if (!dev.view && !root.classList.contains("gem-" + viewOf())) draw(); else layout(); slow = Math.min(260, (performance.now() - t0) * 1.4); lastFit = performance.now(); }
+      toSpot();
+    }
     function watch(root) {
-      if (!window.ResizeObserver) return; if (ro) ro.disconnect(); let was = root.clientWidth;
-      ro = new ResizeObserver(() => { if (!root.isConnected) { ro.disconnect(); return; } if (Math.abs(root.clientWidth - was) < 2) return; was = root.clientWidth; snug(root); clearTimeout(roT); const at = topWord(); roT = setTimeout(() => { if (!cur || !root.isConnected) return; if (!dev.view && !root.classList.contains("gem-" + viewOf())) draw(); else layout(); putWord(at); }, 90); });
+      roRoot = root; roW = root.clientWidth; const b = $(".gem-box", root); if (b) b.addEventListener("scroll", noteSoon, { passive: true }); noteSoon();
+      if (!window.ResizeObserver) return; if (ro) ro.disconnect();
+      // (a window being dragged wider: as often as it can be laid out)
+      ro = new ResizeObserver(() => { if (!root.isConnected) { ro.disconnect(); return; } if (Math.abs(root.clientWidth - roW) < 2) return; clearTimeout(roT); if (performance.now() - lastFit < slow) roT = setTimeout(refit, slow); else refit(); });
       ro.observe(root);
     }
 
@@ -2190,8 +2207,8 @@
       opening: async (m, d, h) => { await index(); if (!M(m) || !has(m, num(d))) return null; const x = await amudData(m, d), v = TO(m) ? +(/-(\d+)$/.exec(h || "") || [])[1] || 1 : 0, i = v ? Math.max(0, x.mn.findIndex((y) => y[1] === v)) : 0, k = v ? x.mn[i][0] : 0, nm = v ? refMn(m, d, x.mn[i][1]) : [nameHe(m, d), nameEn(m, d)]; return { he: nm[0], en: nm[1], t: x.g.slice(k, k + 6).join(" ").replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim().slice(0, 220) }; }, alike, fromText, sections, index, sync, settingsHTML, settingsWire, favourites, favCard, unfav, allStages, bookmarks, lastDaf, nameHe, nameEn, hash, hashOf: (m, d) => (IDX && M(m) && d && has(m, num(d)) ? hash(m, d) : ""), pageAt, dafHe, has: (m, d) => !!IDX && has(m, num(d)), yomi,
       gather: gatherMode,
       leave() { document.body.classList.remove("gem-gather"); closeStrip(); closeSel(); closeEditor(); closeView(); cur = null; }, cur: () => cur, title: () => (cur ? nameHe(cur.m, cur.d) : ""),
-      settingsChanged() { if (cur && $(".gem .daf")) { const at = topWord(); draw(); putWord(at); } },
-      types, _: { enData, cenData, cenPart, bitsOf, get now() { return cur; }, inGem, mishYomi, mishSpan, layout, wordsOn, wordAt, setPick, topWord, letters, readSel, pickAB: (l, a, b) => { closeSel(); if (!l) return; const k = l[0], W = wordsOn(k), on = W ? W.words.filter((w) => w.l === l && w.a < b && a < w.b) : []; if (on.length) { setPick(k, on[0].i, on[on.length - 1].i); selBar(); } }, editor, act, tidy, seq, dapimIn, take, link, pieceBefore, literal, enOf, fromText, sections, seek, beside2, atomsOf, laneAt, words, whence, inLane, look, matchDH, wordsOf, enPlace, alike, whatIs, amudData, clearOwn, ownStages, get gather() { return gather; } },
+      noteSpot, sameSpot, refit, settingsChanged() { if (cur && $(".gem .daf")) { const at = topWord(); draw(); putWord(at); } },
+      types, _: { enData, cenData, cenPart, bitsOf, get now() { return cur; }, spotAt: () => (spotA && !spotA.top ? { k: spotA.k, i: spotA.i } : null), spot: (at) => { const W = at && wordsOn(at.k), w = W && W.words[at.i]; return w ? $(".gem .daf").getBoundingClientRect().top + W.lines[w.ln].mid * zOf() : null; }, inGem, mishYomi, mishSpan, layout, wordsOn, wordAt, setPick, topWord, letters, readSel, pickAB: (l, a, b) => { closeSel(); if (!l) return; const k = l[0], W = wordsOn(k), on = W ? W.words.filter((w) => w.l === l && w.a < b && a < w.b) : []; if (on.length) { setPick(k, on[0].i, on[on.length - 1].i); selBar(); } }, editor, act, tidy, seq, dapimIn, take, link, pieceBefore, literal, enOf, fromText, sections, seek, beside2, atomsOf, laneAt, words, whence, inLane, look, matchDH, wordsOf, enPlace, alike, whatIs, amudData, clearOwn, ownStages, get gather() { return gather; } },
     };
   };
 })();

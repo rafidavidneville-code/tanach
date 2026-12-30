@@ -1823,6 +1823,13 @@ a.dc-tag:hover { color: var(--accent); }
 /* ── writing a dvar Torah: no boxes, little space ── */
 .dvar-edit { gap: 6px; }
 .dvar-edit .dvar-top { position: sticky; top: var(--topbar-h); z-index: 6; background: var(--paper); padding: 6px 0; margin: -6px 0 0; }
+/* (written in a box that scrolls by itself, the bars over it and the keyboard under it: app.js, edBox and fitEd) */
+html:has(body[data-view="dvar-edit"]), body[data-view="dvar-edit"] { height: 100%; overflow: hidden; overscroll-behavior: none; }
+body[data-view="dvar-edit"] .topbar { top: var(--vv-top, 0px); }
+body[data-view="dvar-edit"] #app { position: fixed; top: calc(var(--topbar-h) + var(--vv-top, 0px)); left: 0; right: 0; bottom: var(--vv-foot, 0px); overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+body[data-view="dvar-edit"] .dvar-edit .dvar-top { top: 0; } body[data-view="dvar-edit"] .dv-jump { bottom: calc(18px + var(--vv-foot, 0px)); } body[data-view="dvar-edit"] .site-footer { display: none; }
+body[data-view="dvar-edit"].split-tb.split-on:not(.split-full) #app { padding-bottom: 0 !important; bottom: max(var(--split-h), var(--vv-foot, 0px)); }
+@media print { html:has(body[data-view="dvar-edit"]), body[data-view="dvar-edit"] { height: auto; overflow: visible; } body[data-view="dvar-edit"] #app { position: static; overflow: visible; } }
 .dv-h { flex: 1; font-size: .85rem; color: var(--ink-3); text-align: center; }
 #dvTitle.dv-title, .dv-title { border: 0; border-bottom: 1px solid transparent; border-radius: 0; background: transparent; padding: 4px 0 6px; font-size: 1.55rem; color: var(--accent); font-family: var(--f-en); }
 .dv-title:focus { outline: none; border-bottom-color: var(--gold); }

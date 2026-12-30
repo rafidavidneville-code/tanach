@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "6abb16839b58";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "a8aeae0b8c6e";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -542,7 +542,7 @@
     /* (what takes a moment to come — a daf, the favourites — is put at its height again when it is there; never, though, if you
        have begun to move in it by then: that too sent you to the top — the owner, 30 Dec 2026) */
     const t0 = Date.now(), moved = () => actedAt > t0 || MOVE.run > t0;
-    if (toTop) { window.scrollTo(0, r.view === "daf" ? 0 : backAt || 0); if (work) work = Promise.resolve(work).then((x) => { if (tok === routeTok && (!moved() || (backAt > 40 && pageY() < 4))) pageTo(backAt || 0); return x; }); }
+    if (toTop) { window.scrollTo(0, r.view === "daf" || r.view === "dvar-edit" ? 0 : backAt || 0); if (r.view === "dvar-edit" && !(DV_GOTO && DV_GOTO.edit) && $("#app")) $("#app").scrollTop = backAt || $("#app").scrollTop; if (work) work = Promise.resolve(work).then((x) => { if (tok === routeTok && (!moved() || (backAt > 40 && pageY() < 4))) pageTo(backAt || 0); return x; }); }
     if (backAt) requestAnimationFrame(() => { if (tok === routeTok) pageTo(backAt); });
     showBack();
     if (veil) {
@@ -573,7 +573,7 @@
         GEM = window.TanachGemara({
           $, $$, esc, settings, saveSettings: saveGemSet, toast, plainGem, store, writeClipboard, htmlToText, confirmInline, enOfPart, enEnds, PANE, openDialog, closeAllDialogs, beside, openSettings, setPicker, openPicker,
           current: () => current || {}, today: () => hebCivil(), yomi: { card: yoCard, now: yoNow, wire: yoWire},
-          setLabel: setPlace, shown: (m, d) => { if (PANE) paneDaf(m, d); }, visiting: gemVisiting, readDaf, still: whenStill, keptTab: () => { const t = KEPT && KEPT.hash === location.hash ? KEPT.tab : ""; if (KEPT) KEPT.tab = ""; return t; },
+          setLabel: setPlace, shown: (m, d) => { if (PANE) paneDaf(m, d); }, visiting: gemVisiting, readDaf, still: whenStill, holding: () => STILL.on(), frameTop: () => { if (!PANE) return 0; try { return window.frameElement.getBoundingClientRect().top; } catch { return 0; } }, keptTab: () => { const t = KEPT && KEPT.hash === location.hash ? KEPT.tab : ""; if (KEPT) KEPT.tab = ""; return t; },
           dvarsOn: (m, d) => { const g = /^(?:mishnah|tosefta)-/.test(m) && GEM && GEM.pgOf(m, d); return g ? [...new Set(Array.from({ length: g[2] - g[1] + 1 }, (_, i) => dtIndex().get(`g:${m}:${g[0]}:${g[1] + i}`) || []).flat())] : dtIndex().get(`g:${m}:${d}`) || []; },
           copyBtn: copyBtnIs, barBottom: () => { const b = $(".topbar"); return b ? b.getBoundingClientRect().bottom : 0; },
           icons: { copy: iconCopy, bookmark: iconBookmark, search: iconSearch, scroll: iconScrollDoc,
@@ -671,8 +671,15 @@
   // the address of an amud, or of a page of the Mishnah (known by perek and mishnah: gemara.js has the list)
   const dafHash = (m, d, h) => h || (GEM && GEM.hashOf && GEM.hashOf(m, d)) || `#gemara-${m}-${d}`;
   const dafBox = () => (current && current.view === "daf" ? $("#app .gem-box") : null);
-  const pageY = () => { const b = dafBox(); return b ? b.scrollTop : window.scrollY; };
-  const pageTo = (y) => { const b = dafBox(); if (b) b.scrollTop = y; else window.scrollTo(0, y); };
+  /* a dvar Torah is written in a box that scrolls by itself, between the bars at the top and the foot of what is seen — above the
+     iPad's keyboard, or its row of buttons — while the page itself stands still: with the page scrolling, Safari pushes all of it up
+     to show the cursor, the bars with it (the owner, 30 Dec 2026: "glitch where top bars and sticking and page is jumping around when
+     typing"). See fitEd */
+  const edBox = () => (document.body.dataset.view === "dvar-edit" && $("#app .dvar-edit") ? $("#app") : null);
+  const inBox = () => dafBox() || edBox();
+  const pageY = () => { const b = inBox(); return b ? b.scrollTop : window.scrollY; };
+  const pageTo = (y, smooth) => { const b = inBox(); y = Math.max(0, y); if (smooth) (b || window).scrollTo({ top: y, behavior: "smooth" }); else if (b) b.scrollTop = y; else window.scrollTo(0, y); };
+  const pageBy = (d, smooth) => pageTo(pageY() + d, smooth);
   const backTop = () => BACKS[BACKS.length - 1] || null;
   function hereNow() {
     if (!current) return null;
@@ -6478,12 +6485,12 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       const b = e.target.closest("[data-k]"); if (!b) return;
       const h = heads()[+b.dataset.k]; if (!h) return;
       aside.classList.remove("open");
-      window.scrollTo({ top: h.getBoundingClientRect().top + scrollY - top(), behavior: "smooth" });
+      pageBy(h.getBoundingClientRect().top - top(), true);
       if (opts.onJump) opts.onJump(h);
     });
     document.addEventListener("pointerdown", function out(e) { if (!aside.isConnected) { document.removeEventListener("pointerdown", out, true); return; } if (!aside.contains(e.target) && aside.classList.contains("open")) { aside.classList.remove("open"); eatClick(); } }, true);
     const seen = () => {
-      if (!body.isConnected) { window.removeEventListener("scroll", seen); return; }
+      if (!body.isConnected) { window.removeEventListener("scroll", seen, true); return; }
       const r = body.getBoundingClientRect();
       jump.hidden = r.bottom < innerHeight + 40 || r.height < innerHeight * 0.8;
       // (the subheading you're reading, marked)
@@ -6493,9 +6500,9 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     };
     jump.addEventListener("click", () => {
       if (opts.toEnd) { opts.toEnd(); return; }
-      const r = body.getBoundingClientRect(); window.scrollTo({ top: r.bottom + scrollY - innerHeight + 80, behavior: "smooth" });
+      const r = body.getBoundingClientRect(); pageBy(r.bottom - innerHeight + 80, true);
     });
-    window.addEventListener("scroll", seen, { passive: true });
+    window.addEventListener("scroll", seen, { passive: true, capture: true });
     draw(); seen();
     return { draw: () => { draw(); seen(); }, seen };
   }
@@ -6579,7 +6586,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     const show = () => {
       const r = hits[cur]; if (!r) return;
       const b = r.getBoundingClientRect(), bar = host.getBoundingClientRect().bottom;
-      if (b.top < bar + 8 || b.bottom > innerHeight - 60) window.scrollTo({ top: b.top + scrollY - Math.max(bar + 40, innerHeight / 3), behavior: "smooth" });
+      if (b.top < bar + 8 || b.bottom > innerHeight - 60) pageBy(b.top - Math.max(bar + 40, innerHeight / 3), true);
     };
     const step = (d) => { if (!hits.length) return; if (sig !== inp.value) { sig = inp.value; run(true); } cur = (cur + d + hits.length) % hits.length; cnt.textContent = `${cur + 1} / ${hits.length}`; paint(); show(); };
     inp.addEventListener("input", () => { clearTimeout(t); t = setTimeout(() => { sig = inp.value; run(false); }, 140); });
@@ -7080,7 +7087,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       if (typing) { blinkB = !blinkB; caretEl.classList.toggle("blink", !blinkB); caretEl.classList.toggle("blink2", blinkB); }
       if (!caretRaf) caretRaf = requestAnimationFrame(placeCaret);
     };
-    ed.addEventListener("input", () => caretSoon(true));
+    ed.addEventListener("input", () => { caretSoon(true); requestAnimationFrame(() => seeCaret(ed)); });
     ed.addEventListener("keydown", () => caretSoon(true));
     ed.addEventListener("focus", () => caretSoon(true));
     ed.addEventListener("blur", () => { caretEl.hidden = true; });
@@ -7117,7 +7124,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       // the cursor comes back without the page moving to it, and never away from another box you have tapped
       if (edAway) { edAway = false; setTimeout(() => {
         const f = document.activeElement; if (f && f !== document.body && f !== ed) return;
-        const y = window.scrollY; backToSel(); window.scrollTo(0, y);
+        const y = pageY(); backToSel(); pageTo(y);
       }, 0); }
     };
     const edVis = () => { if (document.visibilityState === "hidden") edLeave(); else edBack(); };
@@ -7293,6 +7300,9 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       if (!c && !n) return;
       commit(); backToSel();
       try { document.execCommand("styleWithCSS", false, false); } catch {}
+      /* (with no words chosen it is what you type next that is bold — the browser keeps that only as long as the cursor isn't touched, and
+         putting it back "where it was" took it away: the owner, 30 Dec 2026, "Bold underline itallix still not working in dt") */
+      if (c && /^(?:bold|italic|underline)$/.test(c.dataset.cmd)) { const s0 = getSelection(); if (s0.rangeCount && s0.isCollapsed && ed.contains(s0.anchorNode)) { document.execCommand(c.dataset.cmd); toolState(); return; } }
       const was = caretAt();
       if (c) document.execCommand(c.dataset.cmd); else indent(+n.dataset.ind);
       // (making a list can leave the caret at the item's start: back where it was, to go on typing)
@@ -7400,9 +7410,9 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
         // (the sheet hangs from the editing bar: the words are kept in sight below it)
         const hang = panel.parentElement && panel.parentElement.classList.contains("dvar-top") && !panel.hidden;
         const rc = r.getBoundingClientRect(), top = hang ? panel.getBoundingClientRect().bottom + 14 : (parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--topbar-h")) || 56) + 12, bottom = hang ? window.innerHeight - 70 : window.innerHeight - panel.offsetHeight - 16;
-        if (hang && rc.top < top) window.scrollBy({ top: rc.top - top, behavior: "smooth" });
-        else if (rc.bottom > bottom) window.scrollBy({ top: rc.bottom - bottom, behavior: "smooth" });
-        else if (rc.top < top) window.scrollBy({ top: rc.top - top, behavior: "smooth" });
+        if (hang && rc.top < top) pageBy(rc.top - top, true);
+        else if (rc.bottom > bottom) pageBy(rc.bottom - bottom, true);
+        else if (rc.top < top) pageBy(rc.top - top, true);
       });
     };
     /* taking links off (the owner, 16 Dec 2026: "allow for the removal of a link entirely or removal of multiple links when
@@ -7861,7 +7871,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     // (which link was tapped: by where the finger was — the iPad puts the cursor at the word's edge, outside a link of one word)
     const linkAt = (x, y) => { for (const s of src) { const r = rangeAt(ed, live.nodes, s.a, s.b); if (r) for (const b of r.getClientRects()) if (x >= b.left - 1 && x <= b.right + 1 && y >= b.top - 1 && y <= b.bottom + 1) return s; } return null; };
     ed.addEventListener("keydown", hideChip); ed.addEventListener("blur", () => setTimeout(() => { if (!openChip.contains(document.activeElement)) hideChip(); }, 150));
-    window.addEventListener("scroll", () => { if (chipFor) hideChip(); }, { passive: true });
+    window.addEventListener("scroll", () => { if (chipFor) hideChip(); }, { passive: true, capture: true });
     ed.addEventListener("click", (e) => {
       if (downM) { const m = downM; downM = null; linkMention(m); return; }
       // (the caret put inside one with the keyboard)
@@ -8504,7 +8514,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     const dvFind = dvFindBar(findHost, () => ed);
     $(".dv-findb", app).addEventListener("click", () => dvFind.toggle());
     const aside = dvAside(app, ed, { onJump: (h) => { const r = document.createRange(); r.selectNodeContents(h); r.collapse(false); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(r); ed.focus({ preventScroll: true }); },
-      toEnd: () => { const r = document.createRange(); r.selectNodeContents(ed); r.collapse(false); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(r); ed.focus({ preventScroll: true }); const b = ed.getBoundingClientRect(); window.scrollTo({ top: b.bottom + scrollY - innerHeight + 120, behavior: "smooth" }); } });
+      toEnd: () => { const r = document.createRange(); r.selectNodeContents(ed); r.collapse(false); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(r); ed.focus({ preventScroll: true }); const b = ed.getBoundingClientRect(); pageBy(b.bottom - $("#app").getBoundingClientRect().bottom + 120, true); } });
     let asideT = 0;
     ed.addEventListener("input", () => { clearTimeout(asideT); asideT = setTimeout(() => { aside.draw(); dvFind.refresh(); }, 400); });
     /* English typed is in the English face and size (the owner, 17 Dec 2026): a line's way of writing goes by its first
@@ -8544,13 +8554,13 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     // from the page: the cursor where you tapped, that line where it was on the screen
     if (DV_GOTO && d && DV_GOTO.id === d.id && DV_GOTO.edit) {
       const g = DV_GOTO; DV_GOTO = null;
-      if (g.title) { titleEl.focus({ preventScroll: true }); const r = titleEl.getBoundingClientRect(); window.scrollTo(0, Math.max(0, r.top + scrollY - g.y)); }
+      if (g.title) { titleEl.focus({ preventScroll: true }); const r = titleEl.getBoundingClientRect(); pageBy(r.top - g.y); }
       else {
         const r = dvRangeAt(ed, g.pl);
         if (r) {
           ed.focus({ preventScroll: true });
           const sl = getSelection(); sl.removeAllRanges(); sl.addRange(r); lastRange = r.cloneRange();
-          const put = () => { const b = rectOfRange(r); if (b) window.scrollTo(0, Math.max(0, b.top + scrollY - g.y)); };
+          const put = () => { const b = rectOfRange(r); if (b) pageBy(b.top - g.y); };
           put(); requestAnimationFrame(() => { put(); caretSoon(false); });
         }
         const x = g.link && (src.find((y) => srcKey(y) === g.link.key && Math.abs(y.a - g.link.a) < 4) || src.find((y) => srcKey(y) === g.link.key));
@@ -12338,7 +12348,7 @@ ${d.text.slice(0, 16000)}`;
       wheelAt = Date.now(); pagerStep(d > 0 ? 1 : -1);
     }, { passive: false });
   }
-  window.addEventListener("resize", () => { if (PG) pagerLayout(true); });
+  window.addEventListener("resize", () => { if (PG) { if (innerWidth > 80 && innerHeight > 80) { STILL.hold(); if (!STILL.on()) pagerLayout(); } } });
   document.addEventListener("keydown", (e) => {
     if (!PG || /input|textarea|select/i.test(document.activeElement.tagName) || document.activeElement.isContentEditable || !$$(".overlay").every((o) => o.hidden)) return;
     if ($(".dt-pop") && (e.key.startsWith("Arrow") || e.key === " " || e.key.startsWith("Page"))) return;   // (a popup is open)
@@ -12730,6 +12740,117 @@ ${d.text.slice(0, 16000)}`;
          happened in is drawn (a ResizeObserver: hold).
      The browser's own scroll anchoring is off (overflow-anchor: none in styles.css): one thing keeps your place, so
      it is never done twice, and the first frame drawn after any change is the final one. */
+  /* ── the page holds still ──
+     Whatever changes how wide the page is — the split screen opened or closed, made full or half, its divider dragged, the iPad turned — the
+     line at the top of what you see, or the one the cursor is on, is at the same height on the screen in the very first frame drawn after it
+     and in every one that follows, in the page and in the pane, in every kind of page (the owner, 30 Dec 2026: "Again things jumping around
+     when changing modes split to full changing width, how many times do i need to ask you to fix this"). Before, it was put back a frame or
+     two late, only on some pages, and measured down the pane instead of down the screen, so it was seen to jump and come back.
+       take: the letter at the top of what's seen and its height on the screen, noted whenever the page has come to rest, and once more
+             just before something is about to change the width
+       hold: put back there at once, before anything is drawn, and again in every frame for a moment after (what is laid out late moves it
+             too), until you touch, scroll or type */
+  const STILL = (() => {
+    const BLOCKS = "p, li, h1, h2, h3, h4, tr, blockquote, .dc, .fcard, .shcard, .she-it, .sh-src, .sh-it, .dt-srow, .tagbox, .dv-meta, .verse, .dvar-body > *", BARS = ".topbar, .pane-bar, .dvar-top, .sb-bar, #copybar, .dv-jump, .dv-aside, .split";
+    let a = null, till = 0, raf = 0, noteT = 0, wide = 0, own = 0, gone = false, moved = true;      // (moved: you have scrolled, typed or gone elsewhere since it was noted)
+    const daf = () => !!(GEM && GEM.refit && current && current.view === "daf" && $(".gem.on"));
+    const frameTop = () => { if (!PANE) return 0; try { return window.frameElement.getBoundingClientRect().top; } catch { return 0; } };
+    // (under the pane at full screen, or in a pane that is closed: nothing of it is seen, and what was noted stands)
+    const covered = () => innerHeight < 80 || innerWidth < 80 || (!PANE && document.body.classList.contains("split-full"));
+    const foot = () => { const e = edBox() && $(".dvar-edit .dvar-top"); return e ? e.getBoundingClientRect().bottom : Math.max(0, parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0); };
+    const lower = () => (PANE && PANE_FULL ? 116 : edBox() ? 100 : 66);
+    const charAt = (x, y) => {
+      let n = null, o = 0; if (document.caretPositionFromPoint) { const p = document.caretPositionFromPoint(x, y); if (p) { n = p.offsetNode; o = p.offset; } } else if (document.caretRangeFromPoint) { const r = document.caretRangeFromPoint(x, y); if (r) { n = r.startContainer; o = r.startOffset; } }
+      if (!n || n.nodeType !== 3 || !n.data.trim()) return null; o = Math.min(o, n.data.length - 1); while (o > 0 && /\s/.test(n.data[o])) o--; return [n, o];
+    };
+    const rectOf = (n, o) => { if (!n || !n.isConnected || o >= n.data.length) return null; const r = document.createRange(); r.setStart(n, o); r.setEnd(n, o + 1); const c = r.getClientRects()[0]; return c && c.height ? c : null; };
+    /* in Pages: the page the letter is on now is the page shown; down the pane, where Pages scrolls, its height. (Known too by its meforash and
+       how far into it, for when the page is drawn anew) */
+    const pgBox = () => { const f = $("#pgFlow"); return !f ? null : pgVert() ? $(".pg-viewport") : f.parentElement; };
+    const within = (e, k) => { const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) { if (k < n.data.length) return [n, k]; k -= n.data.length; } return null; };
+    function pgTake() {
+      const c = pgBox(); if (!c) { a = null; return; } const b = c.getBoundingClientRect(), ft = frameTop(), id = JSON.stringify(itemIdent(PG.items[PG.idx]));
+      const seen = (r) => r && r.left > b.left - 4 && r.right < b.right + 4 && r.top > b.top - 6 && r.top < b.bottom - 4, r0 = a && a.pg && a.id === id && !moved ? rectOf(...pgAt()) : null;
+      if (seen(r0)) { if (pgVert()) a.top = c.scrollTop < 4; return; }
+      a = { pg: 1, id, n: null, o: 0, top: pgVert() && c.scrollTop < 4 };
+      for (const dy of pgVert() ? [56, 80, 110, 34, 14, 150, 200, 260] : [14, 34, 60, 90, 130, 180, 240, 300]) for (const dx of [.12, .3, .5, .75]) {
+        const p = charAt(b.right - b.width * dx, b.top + dy); if (!p || !c.contains(p[0])) continue; const r = rectOf(...p); if (!seen(r)) continue;
+        const e = p[0].parentElement.closest("[data-anchor]"); a.n = p[0]; a.o = p[1]; a.y = r.top + ft; if (e) { a.an = e.dataset.anchor; const g = document.createRange(); g.setStart(e, 0); g.setEnd(...p); a.k = g.toString().length; } moved = false; return;
+      }
+    }
+    function pgAt() { if (a.n && a.n.isConnected) return [a.n, a.o]; const e = a.an && $(`#pgFlow [data-anchor="${a.an}"]`), p = e && within(e, a.k); if (p) { a.n = p[0]; a.o = p[1]; } return p || [null, 0]; }
+    function pgFix() {
+      const f = $("#pgFlow"), c = f && f.parentElement; if (!c || JSON.stringify(itemIdent(PG.items[PG.idx])) !== a.id) return; frameTop();
+      if (PG.W !== c.clientWidth || PG.clipH !== c.clientHeight) pagerLayout(); const v = pgVert() ? $(".pg-viewport") : null; if (a.top && v) { if (v.scrollTop) v.scrollTop = 0; return; }
+      const r = rectOf(...pgAt()); if (!r) return;
+      if (v) { const d = r.top - Math.max(a.y - frameTop(), v.getBoundingClientRect().top + 4); if (Math.abs(d) > .6) v.scrollTop += d; return; }
+      const fr = f.getBoundingClientRect(), k = Math.max(0, Math.min(PG.pages - 1, Math.floor((PG.W - ((r.left + r.right) / 2 - fr.left)) / (PG.W + PG_GAP)))); if (k !== PG.page) { PG.page = k; pagerMove(false); }
+    }
+    function take() {
+      clearTimeout(noteT); const el = $("#app"); if (!el || !current || covered()) return; if (atHome()) { a = null; return; } if (PG) { pgTake(); return; }
+      if (daf()) { if (!a || !a.daf || moved || !GEM.sameSpot()) GEM.noteSpot(lower()); a = { daf: 1 }; moved = false; return; }
+      const s = pageY(), ft = frameTop(), F = foot(), put = (n, o, r) => { const e = n.parentElement.closest(BLOCKS); a = { n, o, s, y: r.top + ft, off: Math.min(2, r.top - F), el: e, ey: e ? e.getBoundingClientRect().top + ft : 0 }; };
+      const ae = document.activeElement, sl = getSelection();
+      if (ae && ae.isContentEditable && el.contains(ae) && sl.rangeCount && ae.contains(sl.focusNode) && sl.focusNode.nodeType === 3 && sl.focusNode.data.length) {
+        const n = sl.focusNode, o = Math.min(sl.focusOffset, n.data.length - 1), r = rectOf(n, o); if (r && r.top > F - 4 && r.bottom < innerHeight - 8) { if (a && a.n === n && a.o === o && !moved) a.s = s; else put(n, o, r); moved = false; return; }
+      }
+      // (the split opened and closed, full and half, with nothing moved in between: still the same letter, so it comes back to where it was)
+      if (a && a.n && !a.pg && !moved) { const r = rectOf(a.n, a.o); if (r && r.top > F - 4 && r.bottom < innerHeight - 8) { a.s = s; return; } }
+      moved = false; if (s < 4) { a = { top: 1 }; return; }
+      // (a few lines down from the bars: they may come to cover more, a row of buttons folding in two or the pane's bar coming down from the top of the
+      //  screen, and still nothing has to move)
+      const b = el.getBoundingClientRect(), L = Math.max(b.left, 0), w = Math.min(b.right, innerWidth) - L, dn = lower();
+      for (const dy of [dn, dn + 20, dn + 40, 44, 24, 10, 130, 180, 240]) for (const fx of [.5, .3, .7, .15, .85]) {
+        const c = charAt(L + w * fx, F + dy); if (!c || !el.contains(c[0]) || c[0].parentElement.closest(BARS)) continue;
+        const r = rectOf(...c); if (!r || r.bottom < F + 3 || r.top > F + dy + 50) continue; put(c[0], c[1], r); return;
+      }
+      a = null;
+    }
+    function fix() {
+      if (!a || covered()) return;
+      if (!PANE) mqFit();                                       // (what is laid out by its width — a row of buttons folding in two — first)
+      if (PG) { if (a.pg) pgFix(); return; } if (a.pg || a.top) return; if (a.daf) { if (daf()) GEM.refit(); return; }
+      const ft = frameTop(); let y, want; const r = rectOf(a.n, a.o); if (r) { y = r.top; want = a.y; } else if (a.el && a.el.isConnected) { y = a.el.getBoundingClientRect().top; want = a.ey; } else return;
+      want = Math.max(want - ft, foot() + a.off); const d = y - want; if (Math.abs(d) < .6) return;
+      own = selfScrollAt = Date.now(); pageBy(d); a.s = pageY(); if (readerState && $(".reader")) win.note();
+    }
+    const soon = (ms = 160) => { clearTimeout(noteT); noteT = setTimeout(() => { if (till || touching) soon(200); else take(); }, ms); };
+    const tick = () => { raf = 0; if (!till) return; if (Date.now() > till) { till = 0; soon(40); return; } fix(); raf = requestAnimationFrame(tick); };
+    const you = () => { moved = true; };
+    // (what else is laid out by its size does it in that same frame, after this: put right again after all of them, which a watcher made last is)
+    let last = null;
+    function hold(ms = 650) {
+      if (!a) return; till = Date.now() + ms; fix(); if (!raf) raf = requestAnimationFrame(tick);
+      if (window.ResizeObserver) { if (last) last.disconnect(); last = new ResizeObserver(() => { if (till) fix(); }); last.observe($("#app")); const b = $(".dvar-top, .sb-bar"); if (b) last.observe(b); }
+    }
+    for (const ev of ["touchstart", "wheel", "pointerdown", "keydown"]) window.addEventListener(ev, () => { till = 0; soon(350); }, { capture: true, passive: true });
+    for (const ev of ["pointerup", "input"]) window.addEventListener(ev, (e) => { if (ev === "input" || (e.target && e.target.closest && e.target.closest("#app") && !e.target.closest(BARS))) you(); soon(250); }, { capture: true, passive: true });
+    document.addEventListener("scroll", () => { if (till || covered() || Date.now() - own < 60) return; you(); const s = pageY(); if (a && a.s != null && s !== a.s) { a.y -= s - a.s; a.ey -= s - a.s; a.s = s; } soon(); }, { capture: true, passive: true });
+    window.addEventListener("hashchange", () => { a = null; you(); soon(700); });
+    if (window.ResizeObserver) new ResizeObserver(() => {
+      if (covered()) { gone = true; return; } const w = $("#app").getBoundingClientRect().width;
+      if (Math.abs(w - wide) > 1 || gone) { wide = w; gone = false; hold(); } else if (till) fix();
+    }).observe($("#app"));
+    return { take, hold, fix, on: () => till > 0, at: () => a };
+  })();
+  /* the box a dvar Torah is written in, fitted to what is seen: its foot over the keyboard, or the row of buttons an iPad with a keyboard of its
+     own has there; and what Safari has pushed up, brought down again */
+  function fitEd() {
+    const vv = window.visualViewport, r = document.documentElement.style; if (!vv || PANE) return;
+    const on = !!edBox() && vv.scale < 1.02, top = on ? Math.max(0, Math.round(vv.offsetTop)) : 0, kb = on ? Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop)) : 0;
+    r.setProperty("--vv-top", top + "px"); r.setProperty("--vv-foot", (kb > 24 ? kb : 0) + "px");
+    if (on && window.scrollY > 0) window.scrollTo(0, 0);
+    if (on) { const ed = $("#dvText"); if (ed && document.activeElement === ed) seeCaret(ed); }
+  }
+  if (!PANE && window.visualViewport) { visualViewport.addEventListener("resize", fitEd); visualViewport.addEventListener("scroll", fitEd); window.addEventListener("hashchange", () => setTimeout(fitEd, 0)); document.addEventListener("focusin", () => setTimeout(fitEd, 60)); }
+  // the line the cursor is on, between the editing bar and the foot of the box — moved only as far as it has to be
+  function seeCaret(ed) {
+    const b = edBox(), sl = getSelection(); if (!b || !sl.rangeCount || !sl.isCollapsed || !ed.contains(sl.anchorNode) || touching) return;
+    const r = sl.getRangeAt(0); let c = r.getClientRects()[0]; if (!c || !c.height) { const e = sl.anchorNode.nodeType === 1 ? sl.anchorNode.childNodes[sl.anchorOffset] || sl.anchorNode : sl.anchorNode.parentElement; c = e && e.getBoundingClientRect ? e.getBoundingClientRect() : null; if (c && c.height > 90) return; } if (!c) return;
+    const bar = $(".dvar-edit .dvar-top"), t = (bar ? bar.getBoundingClientRect().bottom : b.getBoundingClientRect().top) + 6, f = b.getBoundingClientRect().bottom - 14;
+    if (c.top < t) pageBy(c.top - t); else if (c.bottom > f) pageBy(c.bottom - f);
+  }
+
   const win = (() => {
     const AHEAD = 3.5, BEHIND = 3.5, FAR = 10, KEEP = 5;     // screens
     const sefer = () => { const st = readerState; return st && st.win && !PG ? $("#seferBody") : null; };
@@ -12767,6 +12888,7 @@ ${d.text.slice(0, 16000)}`;
     let anc = null;
     function note() { const a = anchorAt(); anc = a ? { el: a.el, doc: a.top + window.scrollY } : null; }
     function hold() {
+      if (STILL.on()) { note(); return; }                       // (the page is changing width: the line at the top is kept, not only its pasuk)
       if (!anc || !anc.el.isConnected || PG) { note(); return; }
       const doc = anc.el.getBoundingClientRect().top + window.scrollY, d = doc - anc.doc;
       anc.doc = doc;
@@ -16450,55 +16572,9 @@ ${d.text.slice(0, 16000)}`;
      and off"): the block at the top of what's seen is noted, and put back at the same height once the page is laid out
      again */
   function holdMain() { return PANE ? () => {} : holdPlace(); }
-  /* (and the pane's own place, the same way, when its size changes — full ⇄ half, dragged, top/bottom ⇄ side by side:
-     the owner, 21 Dec 2026, "when changing modes and full to half there are jumps; also jumps changing size on the other
-     half") */
-  function holdPlace() {
-    const app = $("#app"); if (!app || (current && current.view === "daf")) return () => {};      // (a daf keeps its own: gemara.js, topWord)
-    const top = (parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0) + 6;
-    /* writing: the line the cursor is on stays where it is on the screen (the owner, 21 Dec 2026: "Cursor changes line
-       when changing from full screen to split or changes size") */
-    const ae = document.activeElement, sl = getSelection();
-    if (ae && ae.isContentEditable && app.contains(ae) && sl.rangeCount && ae.contains(sl.anchorNode)) {
-      const cr = sl.getRangeAt(0).cloneRange(); cr.collapse(!sl.isCollapsed && sl.focusNode === sl.anchorNode && sl.focusOffset < sl.anchorOffset);
-      const at = () => { const rs = cr.getClientRects(); const b = rs.length ? rs[0] : cr.getBoundingClientRect(); return b && (b.height || b.top) ? b.top + window.scrollY : null; };
-      const y0 = at(), s0 = window.scrollY;
-      if (y0 != null && y0 - s0 > top && y0 - s0 < innerHeight - 20) return () => requestAnimationFrame(() => requestAnimationFrame(() => {
-        const y1 = at(); if (y1 != null && Math.abs(y1 - y0) > 1) window.scrollBy(0, y1 - y0);
-      }));
-    }
-    const ar = app.getBoundingClientRect();
-    let el = null;
-    for (const fx of [0.3, 0.5, 0.15]) {
-      let e = document.elementFromPoint(Math.round(ar.left + Math.max(10, ar.width * fx)), Math.round(top + 4));
-      while (e && e !== app && e.parentElement !== app && !(e.matches && e.matches("p, li, h1, h2, h3, h4, tr, blockquote, .dc, .fcard, .shcard, .she-it, .sh-src, .dt-srow, .tagbox, .dvar-top, .dv-meta, .dvar-body > *"))) e = e.parentElement;
-      if (e && e !== app && app.contains(e)) { el = e; break; }
-    }
-    if (!el) return () => {};
-    /* (the owner, 21 Dec 2026: "changing size of split screen jumps it up and down"): the line itself — the letter at
-       the top of what's seen, wherever its paragraph now wraps — is put back at the same height; the block, if not */
-    let ch = null;
-    for (const fx of [0.3, 0.5, 0.15]) {
-      const x = Math.round(ar.left + Math.max(10, ar.width * fx)), y = Math.round(top + 14);
-      let n = null, o = 0;
-      if (document.caretPositionFromPoint) { const cp = document.caretPositionFromPoint(x, y); if (cp) { n = cp.offsetNode; o = cp.offset; } }
-      else if (document.caretRangeFromPoint) { const cr = document.caretRangeFromPoint(x, y); if (cr) { n = cr.startContainer; o = cr.startOffset; } }
-      if (n && n.nodeType === 3 && app.contains(n) && n.data.length) { ch = [n, Math.min(o, n.data.length - 1)]; break; }
-    }
-    const rectOf = () => {
-      if (ch && ch[0].isConnected && ch[1] < ch[0].data.length) { const r = document.createRange(); r.setStart(ch[0], ch[1]); r.setEnd(ch[0], ch[1] + 1); const b = r.getClientRects()[0]; if (b) return b.top + window.scrollY; }
-      return null;
-    };
-    /* (measured down the page, not down the screen: Safari's bar folding away as you scroll is a change of size too, and what
-       you scrolled in the meantime was taken back with it — the owner, 30 Dec 2026, "scrolling down quickly on any page can
-       jump you to the top") */
-    const c0 = rectOf(), y0 = el.getBoundingClientRect().top + window.scrollY;
-    return () => requestAnimationFrame(() => requestAnimationFrame(() => {
-      const c1 = c0 != null ? rectOf() : null;
-      const d = c1 != null ? c1 - c0 : el.isConnected ? el.getBoundingClientRect().top + window.scrollY - y0 : 0;
-      if (Math.abs(d) > 1) window.scrollBy(0, d);
-    }));
-  }
+  /* (and the pane's own place, the same way, when its size changes — full ⇄ half, dragged, top/bottom ⇄ side by side: the owner, 21 Dec
+     2026, "when changing modes and full to half there are jumps; also jumps changing size on the other half"). See STILL */
+  function holdPlace() { STILL.take(); return () => STILL.hold(); }
   function splitSize() {
     document.body.classList.toggle("split-tb", splitTB());
     const r = document.documentElement.style;
@@ -16523,7 +16599,7 @@ ${d.text.slice(0, 16000)}`;
   function splitOpen(x, opts = {}) {
     if (PANE) { paneGo(x, !!opts.full); return; }
     if (current && atHome()) return;                // (never on Home)
-    const was = SPLIT.on, back = was ? () => {} : holdMain();
+    const was = SPLIT.on, back = holdMain(), api0 = was ? paneApi() : null, paneBack = api0 && api0.hold ? api0.hold() : null;
     const el = splitHost(); splitSize();
     // (full screen if it was last time, unless asked otherwise)
     let wasFull = false; try { wasFull = sessionStorage.getItem("tanach:splitfull") === "1"; } catch {}
@@ -16541,11 +16617,11 @@ ${d.text.slice(0, 16000)}`;
     SPLIT.on = true; el.hidden = false; document.body.classList.add("split-on"); paintTabs();
     const b = $("#splitBtn"); if (b) b.setAttribute("aria-pressed", "true");
     try { sessionStorage.setItem("tanach:splitfull", SPLIT.full ? "1" : "0"); } catch {}
-    back();
+    back(); if (paneBack) paneBack();
   }
   function splitClose() {
     if (!SPLIT.el) return;
-    const back = holdMain();
+    const back = holdMain(), api0 = paneApi(); if (api0 && api0.hold) api0.hold();
     // (closed from full screen: it opens in full screen next time — the owner, 18 Dec 2026)
     try { sessionStorage.setItem("tanach:splitfull", SPLIT.full ? "1" : "0"); } catch {}
     if (SPLIT.full) { const api = paneApi(); if (api) api.setFull(false); }
@@ -16574,7 +16650,7 @@ ${d.text.slice(0, 16000)}`;
     const k = e.data.k; if (!SYNCED[k]) return;
     cloudNote(k, e.data.prev, store.get(k, null)); cloudTookIn([k], true);
   });
-  window.addEventListener("resize", () => { if (!PANE && SPLIT.on) { const back = holdMain(); splitSize(); back(); } });
+  window.addEventListener("resize", () => { if (!PANE && SPLIT.on) { splitSize(); STILL.hold(); } });
   function wireSplitBtn() {
     const b = $("#splitBtn"); if (!b) return;
     b.addEventListener("click", () => { if (SPLIT.on) splitClose(); else splitOpen(null); });
@@ -16606,15 +16682,14 @@ ${d.text.slice(0, 16000)}`;
   let paneBefore = null;
   function paneFull(on, quiet) {
     on = !!on; if (on === PANE_FULL) return;
-    const back = PG ? null : holdPlace();
+    const back = holdPlace();
     PANE_FULL = on; document.body.classList.toggle("pane-full", on); paneBtns();
     if (!quiet) try { window.parent.__tanachSplit.full(on); } catch {}
-    if (back) back();
+    back();
     /* full screen is the site's regular Scroll at the same place, with minimise and close (the owner, 14 Dec 2026);
        minimised, the pane is as it was (Pages laid out again down the pane if it's in Pages) */
     // (the mode kept — Scroll stays Scroll, Pages stays Pages, laid out for its new size; the owner, 14 Dec 2026)
     paneBefore = on ? { view: settings.view } : null;
-    if (PG) pagerRefresh(pagerSpot(), false);
   }
   function paneBtns() {
     const f = $("#paneFull"), k = $("#paneShrink"); if (!f) return;
@@ -16701,7 +16776,7 @@ ${d.text.slice(0, 16000)}`;
     $("#paneFull").addEventListener("click", () => paneFull(true));
     $("#paneShrink").addEventListener("click", () => paneFull(false));
     $("#paneClose").addEventListener("click", () => { try { window.parent.__tanachSplit.close(); } catch {} });
-    window.__tanachPane = { host: hostIs, go: (x) => paneGo(x), setFull: (on) => paneFull(on, true), hold: () => (PG ? () => {} : holdPlace()) };
+    window.__tanachPane = { host: hostIs, go: (x) => paneGo(x), setFull: (on) => paneFull(on, true), hold: () => holdPlace() };
     // a dvar Torah, a sheet, your favourites … opened from the pane open on the main page (the pane is the Tanach)
     document.addEventListener("click", (e) => {
       const a = e.target.closest('a[href^="#"]'); if (!a || a.closest(".site-tabs")) return;
@@ -16719,7 +16794,7 @@ ${d.text.slice(0, 16000)}`;
     if (!location.hash || location.hash === "#") history.replaceState(null, "", location.pathname + location.search + chapterHash(ORDER[0], 1));
   }
   // for checking the phrase matching from tests (no effect on the page)
-  window.__tanachDebug = { get gem() { return GEM && GEM._; }, cloudTookIn, openSource, cHold, dvSourceItems, sheetItemData, sheetLoad, textOfRich, refindSources, yoText, yoNow, enUnits, enBetween, enOfPart, enEnds, enOfWords, findSources, gemRefs, gemFind, gemMef, srcPopup, commParts, commUnits, splitPhrases, alignPhrases, alignComment, sentencesOf, extractDH, heComm, boldSeq, unB, loadLex, lexMatrix, setLexW: (w) => { LEX_W = w; } };
+  window.__tanachDebug = { STILL, get gem() { return GEM && GEM._; }, cloudTookIn, openSource, cHold, dvSourceItems, sheetItemData, sheetLoad, textOfRich, refindSources, yoText, yoNow, enUnits, enBetween, enOfPart, enEnds, enOfWords, findSources, gemRefs, gemFind, gemMef, srcPopup, commParts, commUnits, splitPhrases, alignPhrases, alignComment, sentencesOf, extractDH, heComm, boldSeq, unB, loadLex, lexMatrix, setLexW: (w) => { LEX_W = w; } };
   async function boot() {
     applySettings();
     wireChrome(); wireSplitBtn(); splitSize();
