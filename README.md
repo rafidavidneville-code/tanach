@@ -38,6 +38,12 @@ A static site: open `index.html` through any web server. All data is in `data/`;
 - Rashi (Rashbam on Bava Batra from 29a, the Mefaresh on Tamid) and Tosfos: Vilna Edition, via Sefaria (public domain)
 - Daf Yomi: worked out on the site (checked against Hebcal)
 
+## Mishnah
+All 63 masechtot, as pages like the Gemara's, with the Rambam on the inside and the Rash MiShantz on the outside, or the Bartenura where there is no Rash (he wrote on Zeraim and Tahorot, but for Berakhot and Niddah). `data/mishnah` is made by `tools/build_mishnah.py` (run after `build_gemara.py`; it uses `build_quotes.py` for the pesukim the Mishnah brings). The page is the same `gemara.js`: a masechet of Mishnah has the id `mishnah-<masechet>` there, and `#mishnah-peah-2-3` opens it at a mishnah. Where a masechet has Gemara, its Mishnah is a tap away from the daf and back. The pages must not be divided differently once stages were made on them: stages are kept by the page and the letters in it.
+- Hebrew: Torat Emet 357 (CC-BY-NC), via Sefaria
+- English: with Gemara, and Shekalim — William Davidson Edition (CC-BY-NC); Eduyot and Avot — The Mishna with Obadiah Bartenura, Rabbi Shraga Silverstein (CC-BY); the rest — Mishnah Yomit, Dr. Joshua Kulp (CC-BY), a rosh yeshiva of the Conservative Yeshiva in Jerusalem; all via Sefaria
+- Rambam: Vilna edition; Rash MiShantz: Talmud Bavli, Vilna 1880 (public domain); Bartenura: Torat Emet (CC-BY-NC); via Sefaria
+
 ## Sefarim Chitzonim
 - Makabim I and II, Hebrew: Isaac Seckel Fränkel, Ketuvim Acharonim (1830), public domain — via Sefaria
 - Makabim I, English: Brenton's Septuagint, Wikisource edition (CC-BY-SA), as divided by Sefaria to Fränkel's verses; names adapted (the adapted text is CC-BY-SA too)

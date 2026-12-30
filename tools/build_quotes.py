@@ -221,17 +221,17 @@ NUMS = set("שנה שנים שנות יום ימים אחת שני שתי שני
 BOOKN = re.compile(r"^[ושבדכל]{0,2}(?:דברי הימים|שיר השירים|מלכי צדק|תורת כהנים)$")      # (a sefer named, not a pasuk)
 def bigs(ws): return sum(1 for w in ws if len(w) >= 3 and w not in LITTLE)
 
-def quotes(html, s, c, v, R, NM, why=None):
+def quotes(html, s, c, v, R, NM, why=None, whose=None):      # whose: a list, for the pasuk each is of — (sefer, perek, pasuk), or None
     T = words(html, s, c); L = len(T)
     if not L: return []
-    M = [None] * L; G = [0] * L                 # why each word is marked, and which quotation it is part of
+    M = [None] * L; G = [0] * L; H = [None] * L                 # why each word is marked, and which quotation it is part of
     gid = [0]
     pid0 = pid_of.get((s, c, v)); own = [pid0] if pid0 is not None else []; near = [p for d in (-1, 1) for p in [pid_of.get((s, c, v + d))] if p is not None]
-    def put(i, n, y):
+    def put(i, n, y, p=None):
         if n == 2 and BOOKN.match(T[i].w + " " + T[i + 1].w): return
         gid[0] += 1
         for k in range(i, i + n):
-            if not T[k].dh and not T[k].inref and M[k] is None: M[k] = y; G[k] = gid[0]
+            if not T[k].dh and not T[k].inref and M[k] is None: M[k] = y; G[k] = gid[0]; H[k] = p
     cutof = {}                                 # (a prefix left out: word → letters)
     spans = {}
     for i, x in enumerate(T):
@@ -277,8 +277,8 @@ def quotes(html, s, c, v, R, NM, why=None):
                         y1 = z
                         while y1 < e and not isgo(T[y1 + 1]): y1 += 1
                         n, i, p, j = best(z, y1, tg, inq=True); size = y1 - z + 1; got = sum(1 for y in range(z, y1 + 1) if p is not None and T[y].sk in PAS[p][3])
-                        if n and (n >= 2 or size == 1 or got >= 2) and got >= .5 * size: put(z, size, "ref-quoted"); hit = 1
-                        elif n >= 2: put(i, n, "ref-in-quotes"); hit = 1
+                        if n and (n >= 2 or size == 1 or got >= 2) and got >= .5 * size: put(z, size, "ref-quoted", p); hit = 1
+                        elif n >= 2: put(i, n, "ref-in-quotes", p); hit = 1
                         z = y1 + 2
                     if hit: continue
                 a = e
@@ -289,28 +289,28 @@ def quotes(html, s, c, v, R, NM, why=None):
                     pas_named = any(x[2] for x in r); intro = i2 > 0 and (STRONG.match(T[i2 - 1].raw) or WEAK.match(T[i2 - 1].raw))
                     if (n2 >= 2 and (bigs(ws) >= 1 or n >= 3 or intro)) or (n2 == 1 and near_e and len(ws[0]) >= 3 and ws[0] not in LITTLE and pas_named and p in tg[:4] and (intro or T[i].q >= 0) ):
                         if z: cutof[i2] = z
-                        put(i2, n2, "ref")
+                        put(i2, n2, "ref", p)
             else:
                 e = k
                 while e + 1 < L and e - k < 40 and not T[e + 1].inref and not (T[e + 1].hard and T[e + 1].q < 0): e += 1
                 if T[k].q >= 0 and spans[T[k].q][0] == k:
                     a, b = spans[T[k].q]; n, i, p, j = best(a, b, tg, inq=True); got = sum(1 for y in range(a, b + 1) if p is not None and T[y].sk in PAS[p][3])
-                    if n >= 2 and got >= .5 * (b - a + 1): put(a, b - a + 1, "ref-quoted"); continue
+                    if n >= 2 and got >= .5 * (b - a + 1): put(a, b - a + 1, "ref-quoted", p); continue
                 n, i, p, j = best(k, min(e, k + 3), tg)
                 if n: n = run(T, i, PAS[p], j)
-                if n >= 3 or (n == 2 and i == k and bigs([T[i].w, T[i + 1].w]) >= 1): put(i, n, "ref-after")
+                if n >= 3 or (n == 2 and i == k and bigs([T[i].w, T[i + 1].w]) >= 1): put(i, n, "ref-after", p)
     # 2 · in quotation marks
     for q, (a, b) in spans.items():
         while b > a and isgo(T[b]): b -= 1
         size = b - a + 1
         if size > 60 or any(M[y] for y in range(a, b + 1)) or T[a].inref: continue
         n, i, p, j = best(a, b, own + near, inq=True)
-        if n == size and (n >= 2 or (T[a].k1 in {K1(w) for w in PAS[p][4]} and T[a].w not in LITTLE and len(T[a].w) >= 3)): put(a, size, "quoted-own"); continue
+        if n == size and (n >= 2 or (T[a].k1 in {K1(w) for w in PAS[p][4]} and T[a].w not in LITTLE and len(T[a].w) >= 3)): put(a, size, "quoted-own", p); continue
         if size == 1: continue
-        if n >= 2 and n >= .6 * size and size - n <= 2: put(a, size, "quoted-own"); continue
+        if n >= 2 and n >= .6 * size and size - n <= 2: put(a, size, "quoted-own", p); continue
         c0 = [(pid, j) for pid, j in big2.get((T[a].sk, T[a + 1].sk), ())]
         full = next(((pid, j) for pid, j in c0 if run(T, a, PAS[pid], j, True) >= size), None)
-        if full and (size >= 3 or bigs([T[a].w, T[b].w]) >= 1): put(a, size, "quoted"); continue
+        if full and (size >= 3 or bigs([T[a].w, T[b].w]) >= 1): put(a, size, "quoted", full[0]); continue
     DHK = {x.k1 for x in T if x.dh}; said = {T[y].k1 for y in range(L) if M[y] and M[y].startswith("quoted-own") and (y == 0 or T[y - 1].q != T[y].q) and (y + 1 == L or T[y + 1].q != T[y].q)}
     # 3 · the pasuk's own words said again (and those beside it); any pasuk's, four words or more
     i = 0
@@ -347,7 +347,7 @@ def quotes(html, s, c, v, R, NM, why=None):
                 if S or go: done = big >= 1 and l2 >= 3
                 elif n >= 3: done = (big >= 2 and l2 >= (6 if mine else 25) and (plain or l2 >= 40)) or (big >= 1 and let >= 8 and l2 >= (30 if mine else 150))
                 else: done = bool(plain) and let >= 5 and (l2 >= 30 and b2 >= 5 if mine else l2 >= (30 if K else 200) and b2 >= 3)
-            if done: put(i, n, f"own{n}" if mine else f"near{n}")
+            if done: put(i, n, f"own{n}" if mine else f"near{n}", p)
         # a clause that is a pasuk's words and nothing else (Ibn Ezra's way: "כמו לכה נא. ולנקבה הבי המטפחת.")
         like = bool(LIKE.match(intro)) or S
         if not done and (i == 0 or x.hard or like or x.soft) and not x.dh:
@@ -358,8 +358,9 @@ def quotes(html, s, c, v, R, NM, why=None):
                 if like and LIKE.match(intro) and len(x.w) >= 5 and x.w not in NM and 0 < len(uni.get(x.k1, ())) <= 6 and R.df[x.k1] <= 60: done = 1
             elif not x.soft or like:
                 hit = next(((pid, jj) for pid, jj in big2.get((x.sk, T[i + 1].sk), ()) if run(T, i, PAS[pid], jj) >= size), None)
+                at = hit[0] if hit else None
                 if hit and full >= 1 and sum(map(len, ws)) >= (5 if like else 7) and (size >= 3 or like or R.df2[(x.sk, T[i + 1].sk)] <= 40): done = 1
-            if done: put(i, size, f"clause{size}"); n = size
+            if done: put(i, size, f"clause{size}", at if size > 1 else None); n = size
         # any pasuk's
         if not done or n < 4:
             b3 = (0, None, 0)
@@ -371,7 +372,7 @@ def quotes(html, s, c, v, R, NM, why=None):
             if m >= 3 and m > n:
                 ws = [T[y].w for y in range(i, i + m)]; big = bigs(ws); let = sum(map(len, ws)); go = i + m < L and isgo(T[i + m]); d3 = min(R.df3[(T[y].sk, T[y + 1].sk, T[y + 2].sk)] for y in range(i, i + m - 2)); full = sum(1 for w in ws if w not in LITTLE and w not in NM and w not in TITLE and w not in NUMS and len(w) >= 3)
                 if not all(T[y].dh for y in range(i, i + m)) and ((S and big >= 1 and let >= 8) or (go and big >= 1 and let >= 8) or (K and big >= 2 and full >= 1 and d3 <= 60) or (m >= 4 and let >= 13 and big >= 2 and full >= 1 and (big >= 3 or d3 <= 12)) or (m == 3 and big == 3 and full >= 2 and d3 <= 8 and let >= 12)):
-                    put(i, m, f"any{m}"); done = 1; n = m
+                    put(i, m, f"any{m}", b3[1]); done = 1; n = m
             elif (S or go) and i + 1 < L and not T[i + 1].hard and (x.sk, T[i + 1].sk) in big2 and not done:
                 ws = [x.w, T[i + 1].w]
                 if (S and STRONG_REF.match(intro)) and bigs(ws) >= 1 and sum(map(len, ws)) >= 6 and R.df2[(x.sk, T[i + 1].sk)] <= 160: put(i, 2, "any2"); done = 1; n = 2
@@ -388,6 +389,7 @@ def quotes(html, s, c, v, R, NM, why=None):
         j = i
         while j + 1 < L and M[j + 1] is not None and not (T[j + 1].hard and G[j + 1] != G[j]) and not T[j + 1].inref and T[j + 1].q == T[j].q: j += 1
         a = T[i].a + cutof.get(i, 0); out.append([a, T[j].b]); 
+        if whose is not None: whose.append(None if H[i] is None else PAS[H[i]][:3])
         if why is not None: why.append((M[i], " ".join(T[y].raw for y in range(i, j + 1))))
         i = j + 1
     return out

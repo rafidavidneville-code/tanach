@@ -31,7 +31,7 @@ self.addEventListener("fetch", (e) => {
     if (url.searchParams.has("dl")) return;                 // a download in progress: straight to the network
     const rel = url.pathname.slice(BASE.length);
     if (/^data\/search\/.+\.json$|^data\/gemara\/find\//.test(rel)) { e.respondWith(fromSearch(req)); return; }
-    if ((/^data\/.+\.json$/.test(rel) && !SHELL_FILES.includes(rel)) || /^data\/gemara\/img\//.test(rel)) { e.respondWith(fromData(req)); return; }
+    if ((/^data\/.+\.json$/.test(rel) && !SHELL_FILES.includes(rel)) || /^data\/(?:gemara|mishnah)\/img\//.test(rel)) { e.respondWith(fromData(req)); return; }
     if (req.mode === "navigate" || SHELL_FILES.includes(rel)) e.respondWith(fromShell(req, rel));
     return;
   }
