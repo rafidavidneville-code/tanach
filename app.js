@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "10292a66f1fd";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "d25e0c02bae6";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -30,7 +30,7 @@
     { id: "kliyakar", he: "כלי יקר", heIntro: "הקדמת כלי יקר", en: "Kli Yakar", dir: "data/kliyakar/", enDir: "data/kliyakar-en/", introDir: "data/kliyakar-intro/", note: "Torah" },
     { id: "orhachaim", he: "אור החיים", heIntro: "הקדמת אור החיים", en: "Or HaChaim", dir: "data/orhachaim/", enDir: "data/orhachaim-en/", introDir: "data/orhachaim-intro/", enSrc: "Munk", note: "Torah" },
     { id: "beishalevi", he: "בית הלוי", heIntro: "הקדמת בית הלוי", en: "Beit HaLevi", dir: "data/beishalevi/", enDir: "data/beishalevi-en/", introDir: "data/beishalevi-intro/", note: "Bereshit and Shemot" },
-    { id: "malbim", he: "מלבי״ם", heIntro: "הקדמת המלבי״ם", en: "Malbim", dir: "data/malbim/", enDir: "data/malbim-en/", introDir: "data/malbim-intro/", note: "Torah, Nevi'im and Ketuvim (Biur HaMilot and Biur HaInyan)" },
+    { id: "malbim", sec: ["leviticus"], he: "מלבי״ם", heIntro: "הקדמת המלבי״ם", en: "Malbim", dir: "data/malbim/", enDir: "data/malbim-en/", introDir: "data/malbim-intro/", note: "Torah, Nevi'im and Ketuvim (Biur HaMilot and Biur HaInyan)" },
     { id: "guraryeh", he: "גור אריה", en: "Gur Aryeh (Maharal)", dir: "data/guraryeh/", enDir: "data/guraryeh-en/", note: "Torah — the Maharal on Rashi" },
     // (Dec 2026, from Sefaria: the rest of the Mikraot Gedolot — Chizkuni, the Baal HaTurim printed there (Kitzur Ba'al
     // HaTurim), Radak, Ralbag, Abarbanel)
@@ -44,9 +44,10 @@
     { id: "metzudatzion", he: "מצודת ציון", en: "Metzudat Zion", dir: "data/metzudatzion/", enDir: "data/metzudatzion-en/", enPart: true, note: "Nevi'im and Ketuvim" },
     // the midrash on each sefer — Midrash Rabbah on the Torah and the Megillot, Midrash Tehillim, Mishlei, Shmuel — under
     // its own name in each sefer (INDEX.midrashTitles); each section starts with its number, in bold
-    { id: "midrash", he: "מדרש", en: "Midrash", midrash: true, dir: "data/midrash/", enDir: "data/midrash-en/", introDir: "data/midrash-intro/", note: "Midrash Rabbah · Tehillim · Mishlei · Shmuel" },
+    { id: "midrash", he: "מדרש", en: "Midrash", midrash: true, sec: true, dir: "data/midrash/", enDir: "data/midrash-en/", introDir: "data/midrash-intro/", note: "Midrash Rabbah · Tehillim · Mishlei · Shmuel" },
     // ("Add all midrashim with English to Nach", 29 Dec 2026: these two beside it)
-    { id: "yalkut", he: "ילקוט שמעוני", en: "Yalkut Shimoni", dir: "data/yalkut/", enDir: "data/yalkut-en/", enPart: true, note: "Nevi'im and Ketuvim" },
+    { id: "tanchuma", he: "תנחומא", en: "Midrash Tanchuma", sec: true, dir: "data/tanchuma/", enDir: "data/tanchuma-en/", enPart: true, note: "Torah" },
+    { id: "yalkut", he: "ילקוט שמעוני", en: "Yalkut Shimoni", sec: true, dir: "data/yalkut/", enDir: "data/yalkut-en/", enPart: true, note: "Nevi'im and Ketuvim" },
     { id: "lekachtov", he: "לקח טוב", en: "Lekach Tov", dir: "data/lekachtov/", note: "the five Megillot" },
   ];
   const introName = (c) => c.heIntro || `הקדמת ה${c.he}`;
@@ -114,8 +115,8 @@
     mode: "side", nikkud: true, taamim: true, theme: "paper",
     rashiScript: true, rashiEn: true, rashiOpen: false, rashiLines: false, notes: true, copyFmt: "both",
     pasukEn: "metsudah", linkOpen: "split", maftir: true, weekday: false, haftarah: true, haftCustom: "a", petuchot: true, sedarim: true, view: "scroll", qMarks: true, sheimos: "sub", myPhrases: true, mfStrip: true, redQuotes: true, listPasuk: true, listParsha: true, listSeder: true,
-    pg_rashi: true, pg_ibnezra: true, pg_ramban: true, pg_rashbam: true, pg_bachya: true, pg_sforno: true, pg_kliyakar: true, pg_orhachaim: true, pg_beishalevi: true, pg_malbim: true, pg_guraryeh: true, pg_midrash: true, pg_chizkuni: true, pg_baalhaturim: true, pg_radak: true, pg_ralbag: true, pg_abarbanel: true, pg_metzudatdavid: true, pg_metzudatzion: true, pg_yalkut: true, pg_lekachtov: true,
-    pg_order: ["rashi", "ibnezra", "ramban", "rashbam", "chizkuni", "baalhaturim", "bachya", "sforno", "kliyakar", "orhachaim", "radak", "metzudatdavid", "metzudatzion", "ralbag", "abarbanel", "beishalevi", "malbim", "guraryeh", "midrash", "yalkut", "lekachtov"],
+    pg_rashi: true, pg_ibnezra: true, pg_ramban: true, pg_rashbam: true, pg_bachya: true, pg_sforno: true, pg_kliyakar: true, pg_orhachaim: true, pg_beishalevi: true, pg_malbim: true, pg_guraryeh: true, pg_midrash: true, pg_tanchuma: true, pg_chizkuni: true, pg_baalhaturim: true, pg_radak: true, pg_ralbag: true, pg_abarbanel: true, pg_metzudatdavid: true, pg_metzudatzion: true, pg_yalkut: true, pg_lekachtov: true,
+    pg_order: ["rashi", "ibnezra", "ramban", "rashbam", "chizkuni", "baalhaturim", "bachya", "sforno", "kliyakar", "orhachaim", "radak", "metzudatdavid", "metzudatzion", "ralbag", "abarbanel", "beishalevi", "malbim", "guraryeh", "midrash", "tanchuma", "yalkut", "lekachtov"],
   };
   const settings = Object.assign({}, DEFAULTS, store.get("settings", {}));
   if (settings.haftOn2 !== 1) { settings.haftarah = true; settings.haftOn2 = 1; store.set("settings", settings); }   // (once, Dec 2026: the haftarah is shown by default)
@@ -241,8 +242,33 @@
   /* where the meforshim quote pesukim (tools/build_quotes.py): {cid: {"c:v:i": [[from, to] in letters]}} — shown red */
   /* a piece of midrash: which section (פרשה, סימן) it is part of — a section is split at its dibburei hamatchil, each
      on its pasuk; its number shows where it starts, and every piece's reference (and copy) carries it */
-  const msecUrl = (slug) => `data/midrash-sec/${slug}.json`;
-  const msecOf = (s, c, v, i) => { const d = resolved.get(msecUrl(s)); return d ? d[`${c}:${v}:${i}`] || null : null; };
+  /* …and so has any meforash with a division of its own: the Tanchuma's and the Malbim on Vayikra's simanim, the Yalkut's
+     remazim — data/<cid>-sec/<slug>.json (tools/split_midrash.py): the section of each comment, the ones that open it
+     ("~b"), the order a pasuk's comments are shown in ("~o:c:v"), what was cut from a piece ("~c:c:v:i") */
+  const secIn = (cm, s) => !!(cm && cm.sec && (cm.sec === true || cm.sec.includes(s))), secUrl = (cid, s) => `data/${cid}-sec/${s}.json`;
+  const loadSec = (cid, s) => (secIn(commMeta(cid), s) ? fetchJSON(secUrl(cid, s)).catch(() => null) : null);
+  const secData = (cid, s) => (secIn(commMeta(cid), s) ? resolved.get(secUrl(cid, s)) || null : null);
+  const secOf = (cid, s, c, v, i) => { const d = secData(cid, s); return d ? d[`${c}:${v}:${i}`] || null : null; };
+  // where the rest of a midrash is that was once one piece: [[c, v, i], …]
+  const secKids = (cid, s, c, v, i) => { const d = secData(cid, s), l = d && d[`~c:${c}:${v}:${i}`]; return l ? l.split(",").map((x) => x.split(":").map(Number)) : []; };
+  /* a pasuk's comments in the order they are shown → [[html, i], …] */
+  const cList = (cid, s, c, v, data) => { const l = at(data || resolved.get(commUrl(cid, s)), c, v), d = secData(cid, s), o = d ? d[`~o:${c}:${v}`] : null; return (o != null ? o.split(",").filter(Boolean).map(Number) : l.map((_, i) => i)).filter((i) => l[i]).map((i) => [l[i], i]); };
+  /* a comment that opens one of these says which it is (the owner, 29 Dec 2026: "Many Meforshim are divided in their own
+     possuk and Halacha (or further subdivision) include which one it is at the start of each comment that is at the
+     beginning of one of these") — drawn, not in the text, so it is neither copied nor counted */
+  const SEC_W = { psalms: ["מזמור", "סימן"], proverbs: ["פרק", "סימן"], "song-of-songs": ["פרק", "פסוק", "הלכה"], ecclesiastes: ["פרק", "פסוק", "הלכה"], "i-samuel": ["פרשה", "סימן"], "ii-samuel": ["פרשה", "סימן"] };
+  function secLong(cid, s, l) {
+    if (cid === "midrash") { const w = SEC_W[s] || ["פרשה", "הלכה"]; return l.split(/\s*,\s*/).map((x, i) => `${w[Math.min(i, w.length - 1)]} ${x}`).join(" · "); }
+    const m = cid === "yalkut" ? null : /^(.*) (\S+)$/.exec(l); return m ? `פרשת ${m[1]} · סימן ${m[2]}` : l;
+  }
+  // (in a list to choose from: which section each is in, small, before its opening words)
+  const secTag = (cid, s, c, v, i) => { const l = secOf(cid, s, c, v, i); return l ? `<small class="dvp-sec">${esc(l)}</small>` : ""; };
+  const SEC_B = new WeakMap();
+  function secHead(cid, s, c, v, i) {
+    const d = secData(cid, s), k = `${c}:${v}:${i}`; if (!d || !d["~b"] || !d[k]) return "";
+    let b = SEC_B.get(d); if (!b) SEC_B.set(d, (b = new Set(d["~b"].split(","))));
+    return b.has(k) ? `<span class="csec" data-l="${esc(secLong(cid, s, d[k]))}" role="note" aria-label="${esc(secLong(cid, s, d[k]))}"></span>` : "";
+  }
   const pqUrl = (slug) => `data/pq/${slug}.json`;
   const pqIn = (slug) => !settings.redQuotes || resolved.has(pqUrl(slug)) || MISSING.has(pqUrl(slug));
   const pqOf = (cid, s, c, v, i) => { if (!settings.redQuotes) return null; const d = resolved.get(pqUrl(s)); return d && d[cid] ? d[cid][`${c}:${v}:${i}`] || null : null; };
@@ -417,7 +443,7 @@
     { const a = $("#app"); if (a) a.oninput = a.onclick = a.onpointerdown = a.onmousedown = null; }   // (a sheet's editor's handlers)
     if (r.view !== "sheet") SHEET_EDIT = null;
     // opening anything from the Home page opens it in Scroll
-    if (current && atHome() && (r.view === "chapter" || r.view === "parsha") && settings.view === "pages") { settings.view = "scroll"; saveSettings(); }
+    if (current && atHome() && (r.view === "chapter" || r.view === "parsha") && settings.view === "pages" && !(pendingComment && pendingComment.cid !== "rashi") && !pendingPgIntro) { settings.view = "scroll"; saveSettings(); }
     closeAllDialogs();
     if (settings.view === "pages" && r.view === "parsha") {
       const p = r.p;
@@ -670,6 +696,10 @@
   const splitFirst = () => !PANE && !!current && !atHome() && current.view !== "chapter" && current.view !== "parsha";
   /* opening a source from these pages: Scroll (a meforash other than Rashi only shows in Pages) */
   function openSource(x) {
+    if (x.cid && x.kind !== "intro" && x.k !== "i" && !x.now) {
+      if ((commMeta(x.cid) || {}).midrash && !(resolved.get(commUrl(x.cid, x.s)) && secData(x.cid, x.s))) { Promise.all([loadComm(x.cid, x.s), loadSec(x.cid, x.s)]).catch(() => null).then(() => openSource(Object.assign({}, cNow(Object.assign({ k: "c" }, x)), { now: 1 }))); return; }
+      x = cNow(Object.assign({ k: "c" }, x));
+    }
     if (splitFirst()) { splitOpen(x.kind === "intro" ? Object.assign({}, x, { k: "i" }) : x); return; }
     noteBack();
     if (x.kind === "intro" || x.k === "i") {
@@ -705,7 +735,7 @@
     for (const f of list) {
       if (!f.cid) jobs.push(again(() => loadText(f.b))());
       else if (f.kind === "intro") { const m = commMeta(f.cid); if (m.introDir) jobs.push(again(() => fetchJSON(m.introDir + f.b + ".json"))()); }
-      else { jobs.push(again(() => loadComm(f.cid, f.b))()); if (commMeta(f.cid).enDir) jobs.push(again(() => loadCommEn(f.cid, f.b))()); }
+      else { jobs.push(loadSec(f.cid, f.b)); jobs.push(again(() => loadComm(f.cid, f.b))()); if (commMeta(f.cid).enDir) jobs.push(again(() => loadCommEn(f.cid, f.b))()); }
     }
     await Promise.allSettled(jobs);
     return list.map(favRecord).filter(Boolean);
@@ -724,8 +754,10 @@
       return fin(heComm(sc.he_p[f.p] || ""), (sc.en_p || [])[f.p] || "", { dh: "", parsha: sc.parsha ? [sc.parsha] : [], secName: sc, key: `i:${f.cid}:${f.b}:${f.key}:${f.p}`, parshaId: sc.parsha || null, ikey: f.key, p: f.p });
     }
     const hd = resolved.get(commUrl(f.cid, f.b)), ed = m.enDir ? resolved.get(commEnUrl(f.cid, f.b)) : null;
-    const he = hd ? at(hd, f.c, f.v)[f.i] : null; if (!he) return null;
-    return fin(heComm(he), ed ? at(ed, f.c, f.v)[f.i] || "" : "", { dh: heNorm(extractDH(he).dh), parsha: parshiotAt(f.b, f.c, f.v).map((p) => p.id), key: `c:${f.cid}:${f.b}:${f.c}:${f.v}:${f.i}` });
+    let he = hd ? at(hd, f.c, f.v)[f.i] : null, w = [f.c, f.v, f.i];
+    if (hd && !he) { const k = secKids(f.cid, f.b, f.c, f.v, f.i)[0]; if (k) { w = k; he = at(hd, k[0], k[1])[k[2]]; Object.assign(base, { c: k[0], v: k[1], i: k[2] }); } }
+    if (!he) return null;
+    return fin(heComm(he), ed ? at(ed, w[0], w[1])[w[2]] || "" : "", { dh: heNorm(extractDH(he).dh), parsha: parshiotAt(f.b, f.c, f.v).map((p) => p.id), key: `c:${f.cid}:${f.b}:${f.c}:${f.v}:${f.i}` });
   }
   const FAV_F = { q: "", sec: "", kind: "", sefer: "", parsha: "", cid: "", c: "", v: "", dh: "", dvt: "" };
   const numOf = (x) => { x = (x || "").trim(); if (!x) return null; return /^\d+$/.test(x) ? +x : parseGematria(x) || null; };
@@ -758,7 +790,8 @@
       const p = r.parshaId && findP(r.parshaId);
       return [p ? `Parashat ${p.en}` : book(r.s).en, p ? `פרשת ${p.he}` : book(r.s).he];
     }
-    return [refEn(r.s, r.c, r.v), refHe(r.s, r.c, r.v)];
+    const l = r.kind === "comm" ? secOf(r.cid, r.s, r.c, r.v, r.i) : null;
+    return [refEn(r.s, r.c, r.v), `${l ? l + " · " : ""}${refHe(r.s, r.c, r.v)}`];
   }
   function dtLinksFor(keys) {
     const ids = new Set(); for (const k of keys) for (const id of dtIndex().get(k) || []) ids.add(id);
@@ -1835,7 +1868,8 @@
     ["radak", /(?:ה)?רד["״]?ק|\bRadak\b|\bKimchi\b/g], ["ralbag", /(?:ה)?רלב["״]?ג|\bRalbag\b|\bGersonides\b/g],
     ["metzudatdavid", /(?:ה)?(?:מצודת דוד|מצו["״]ד)|\bMet[sz]u?da[st] D[ao]vid\b/g], ["metzudatzion", /(?:ה)?(?:מצודת ציון|מצו["״]צ)|\bMet[sz]u?da[st] (?:Zion|T[sz]i[oy]n|T[sz]iyon)\b/g],
     ["abarbanel", /(?:ה)?(?:אברבנאל|אברבנל)|\bAbarbanel\b|\bAbravanel\b|\bAbrabanel\b/g],
-    ["midrash", /(?:ב|ה|וה|כ)?מדרש(?: רבה| תהלים| תהילים| משלי| שמואל)?|(?:בראשית|שמות|ויקרא|במדבר|דברים|שיר השירים|רות|איכה|קהלת|אסתר) רבה|(?<![א-ת])(?:ב["״]ר|שמו["״]ר|ויק["״]ר|במ["״]ר|דב["״]ר|שהש["״]ר|איכ["״]ר|קה["״]ר|אס["״]ר)(?![א-ת])|\b(?:the\s+)?Midrash(?:\s+(?:Rabbah|Tehillim|Mishlei|Shmuel))?\b|\b(?:Bereshit|Bereishit|Breishit|Genesis|Shemot|Exodus|Vayikra|Leviticus|Bamidbar|Numbers|Devarim|Deuteronomy|Shir HaShirim|Song of Songs|Ruth|Rut|Eichah|Eikhah|Lamentations|Kohelet|Ecclesiastes|Esther) Rabb?ah\b/g],
+    ["tanchuma", /(?<!(?:רבי|ר['׳]|רב) )(?<![א-ת])(?:ב|ה|וה|כ|ו)?(?:מדרש )?תנחומא(?! ב(?:ר|ן) )|\b(?:Midrash )?Tan[ch]+uma\b/g], ["yalkut", /(?:ב|ה|וה|כ|ו)?ילקוט(?: שמעוני)?(?![א-ת])|\bYalkut(?: Shimoni)?\b/g],
+    ["midrash", /(?:ב|ה|וה|כ)?מדרש(?! תנחומא)(?: רבה| תהלים| תהילים| משלי| שמואל)?|(?:בראשית|שמות|ויקרא|במדבר|דברים|שיר השירים|רות|איכה|קהלת|אסתר) רבה|(?<![א-ת])(?:ב["״]ר|שמו["״]ר|ויק["״]ר|במ["״]ר|דב["״]ר|שהש["״]ר|איכ["״]ר|קה["״]ר|אס["״]ר)(?![א-ת])|\b(?:the\s+)?Midrash(?:\s+(?:Rabbah|Tehillim|Mishlei|Shmuel))?\b|\b(?:Bereshit|Bereishit|Breishit|Genesis|Shemot|Exodus|Vayikra|Leviticus|Bamidbar|Numbers|Devarim|Deuteronomy|Shir HaShirim|Song of Songs|Ruth|Rut|Eichah|Eikhah|Lamentations|Kohelet|Ecclesiastes|Esther) Rabb?ah\b/g],
   ];
   const PASUK_SAYS = /(?:ה)?(?:פסוק|כתוב|נביא|תורה)\s+(?:אומר|אומרת|כותב|כותבת|מספר|מספרת)|כתוב בתורה|שנאמר|דכתיב|כדכתיב|כמו שכתוב|כמ["״]ש|\b(?:the\s+)?(?:pasuk|passuk|possuk|posuk|verse|navi|prophet|torah|chumash)\s+(?:says|states|writes|tells us|teaches|describes|relates)\b|\bas (?:it|the verse) (?:says|states|is written|is stated)\b/gi;
   function heTokens(text) {
@@ -2536,7 +2570,8 @@
   }
   async function copiedMidrash(text) {
     const T = (INDEX && INDEX.midrashTitles) || {}, names = new Map(), out = [];
-    for (const [sl, [he]] of Object.entries(T)) { const l = names.get(he) || []; l.push(sl); names.set(he, l); }
+    for (const [sl, [he]] of Object.entries(T)) { const l = names.get(he) || []; l.push(["midrash", sl]); names.set(he, l); }
+    for (const cm of COMMENTARIES) if (cm.sec === true && !cm.midrash) names.set(cm.he, (((INDEX && INDEX.comm) || {})[cm.id] || []).map((sl) => [cm.id, sl]));     // (the Tanchuma, the Yalkut)
     if (!names.size) return out;
     const esc2 = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, "\\s+");
     const re = new RegExp(`\\((${[...names.keys()].sort((a, b) => b.length - a.length).map(esc2).join("|")})\\s+([^()\\n]{1,120})\\)`, "g");
@@ -2545,19 +2580,19 @@
     while ((m = re.exec(text))) {
       const a = m.index, b = a + m[0].length, parts = m[2].split(/\s*,\s*/).map((x) => x.trim()).filter(Boolean);
       let at = null;
-      for (const sl of names.get(m[1].replace(/\s+/g, " ")) || []) {
-        const sec = await fetchJSON(msecUrl(sl)).catch(() => null); if (!sec) continue;
-        for (let n = Math.min(3, parts.length); n >= 1 && !at; n--) {
-          if (!parts.slice(0, n).every((x) => /^[\u05d0-\u05ea"'״׳]{1,5}$/.test(x))) continue;
+      for (const [cid, sl] of names.get(m[1].replace(/\s+/g, " ")) || []) {
+        const sec = await loadSec(cid, sl); if (!sec) continue;
+        for (let n = cid === "midrash" ? Math.min(3, parts.length) : 1; n >= 1 && !at; n--) {
+          if (cid === "midrash" && !parts.slice(0, n).every((x) => /^[\u05d0-\u05ea"'״׳]{1,5}$/.test(x))) continue;
           const lbl = key(parts.slice(0, n).join(" ")), dh = key(parts.slice(n).join(" "));
           const keys = Object.keys(sec).filter((k) => key(sec[k]) === lbl); if (!keys.length) continue;
           let k0 = keys[0];
           if (dh) {
-            const H = await loadComm("midrash", sl).catch(() => null);
+            const H = await loadComm(cid, sl).catch(() => null);
             const hit = H && keys.find((k) => { const [c, v, i] = k.split(":").map(Number); const x = H[c - 1] && H[c - 1][v - 1] && H[c - 1][v - 1][i]; const bm = x && /^\s*<b>(.*?)<\/b>/.exec(x); return bm && key(bm[1]).startsWith(dh.slice(0, 12)); });
             if (hit) k0 = hit;
           }
-          const [c, v, i] = k0.split(":").map(Number); at = { s: sl, c, v, i };
+          const [c, v, i] = k0.split(":").map(Number); at = { cid, s: sl, c, v, i };
         }
         if (at) break;
       }
@@ -2568,7 +2603,7 @@
         const lat = (nx[2].match(/[A-Za-z]/g) || []).length, heb = (nx[2].match(/[\u05d0-\u05ea]/g) || []).length;
         let mine = false;
         if (at && lat > 20) {
-          const E = await loadCommEn("midrash", at.s).catch(() => null), e = E && E[at.c - 1] && E[at.c - 1][at.v - 1] && E[at.c - 1][at.v - 1][at.i];
+          const E = await loadCommEn(at.cid, at.s).catch(() => null), e = E && E[at.c - 1] && E[at.c - 1][at.v - 1] && E[at.c - 1][at.v - 1][at.i];
           const lk = (t) => t.replace(/<[^>]+>/g, " ").toLowerCase().replace(/[^a-z]/g, "").slice(0, 40);
           mine = !!e && lk(e).length >= 12 && lk(nx[2]).startsWith(lk(e).slice(0, Math.min(40, lk(e).length)));
         }
@@ -2637,7 +2672,7 @@
       const o = e.target.closest(".dt-src, .dt-open");
       // (the owner, 13 Dec 2026: "clicking on links to pesukim or meforshim should open the pop up for that meforash or
       // pasuk … when clicking divrei Torah links the dvar Torah preview pop up should come up")
-      if (o) { e.preventDefault(); const x = d.src[+o.dataset.n]; if (x && x.k === "d") { dvarPopup([x.id], true); return; } if (x) srcPopup(x); return; }
+      if (o) { e.preventDefault(); const x = d.src[+o.dataset.n]; if (x && x.k === "d") { dvarPopup([x.id], true); return; } if (x) srcPopup(x, { words: x.k === "c" && x.a != null ? richText(richHolder(d.html || plainToRich(d.text || ""))).text.slice(x.a, x.b) : null }); return; }
       const fb = e.target.closest("[data-favsrc]");
       if (fb) {
         const x = d.src[+fb.dataset.favsrc];
@@ -2687,6 +2722,7 @@
     return (sh.items || []).some((y) => isP(y) && !isPart(y) && y.s === x.s && (([c, d]) => c <= a && b <= d)(pSpan(y)));
   }
   // → "added" | "joined" (to pesukim already on it) | "there" (nothing new)
+  const oneCut = (x) => (x.k === "c" && x.cid === "midrash" ? Object.assign({}, x, { z: 1 }) : x);      // (this dibbur hamatchil alone, as it is now)
   function sheetAdd(sh, x) {
     sh.items = sh.items || [];
     if (!isP(x) || isPart(x)) {
@@ -2945,7 +2981,7 @@
       if (x.k === "i") { push({ k: "i", cid: x.cid, s: x.s, key: x.key, p: x.p || 0 }, at, dq); continue; }
       const r = x.m || x.a == null ? null : refs.find((f) => f.a < x.b && x.a < f.b && f.s === x.s);
       let sp = r ? (r.sp || (r.v ? [[r.s, r.c, r.v, r.c, r.v]] : [])).slice() : x.v ? [[x.s, x.c, x.v, x.c, x.v], ...(x.m ? x.more || [] : []).map(([s2, c, v]) => [s2, c, v, c, v])] : [];
-      if (x.k === "c") { push({ k: "c", cid: x.cid, s: x.s, c: x.c, v: x.v, i: x.i }, at, dq); sp = sp.slice(1); }   // (a meforash's words by a bracket: its comment, and any other place the bracket names)
+      if (x.k === "c") { for (const h of await cHold({ k: "c", cid: x.cid, s: x.s, c: x.c, v: x.v, i: x.i }, x.a != null ? text.slice(x.a, x.b) : dq)) push(h, at, dq); sp = sp.slice(1); }   // (a meforash's words by a bracket: its comment, and any other place the bracket names)
       const joined = [];
       for (const [s2, c1, v1, c2, v2] of sp) {
         if (!INDEX.books[s2]) continue;
@@ -2957,7 +2993,7 @@
     const linked = out.length;
     for (const x of dvAt(d)) {                                // (tags: only if their words are in the dvar Torah)
       if (!x || !INDEX.books[x.s] || !x.v || (x.k !== "c" && x.k !== "p")) continue;
-      const y = x.k === "c" ? { k: "c", cid: x.cid, s: x.s, c: x.c, v: x.v, i: x.i } : { k: "p", s: x.s, c: x.c, v: x.v };
+      const y = x.k === "c" ? (await cHold({ k: "c", cid: x.cid, s: x.s, c: x.c, v: x.v, i: x.i }, x.part || x.partEn || x.t || ""))[0] : { k: "p", s: x.s, c: x.c, v: x.v };
       if (isPart(x)) Object.assign(y, { part: x.part, partEn: x.partEn });
       push(y, Infinity);
     }
@@ -3177,7 +3213,7 @@
     const out = (e) => { if (!pop.isConnected) { document.removeEventListener("pointerdown", out, true); return; } if (!pop.contains(e.target) && e.target !== anchor) { close(); eatClick(); } };
     setTimeout(() => document.addEventListener("pointerdown", out, true), 0);
     const add = (sh) => {
-      const r = items.map((x) => sheetAdd(sh, x)), added = r.filter((x) => x !== "there").length;
+      const r = items.map((x) => sheetAdd(sh, oneCut(x))), added = r.filter((x) => x !== "there").length;
       if (added) { sh.u = Date.now(); saveSheets(sh); }
       close();
       toast(!added ? `Already on “${sh.title}”` : r.includes("joined") && !r.includes("added") ? `Joined to the pesukim on “${sh.title}”` : r.includes("there") ? `Added to “${sh.title}” — what was already there wasn't added again` : `Added to “${sh.title}”`);
@@ -3235,7 +3271,7 @@
     const jobs = [];
     for (const x of items) {
       if (x.k === "p" && INDEX.books[x.s]) jobs.push(loadText(x.s));
-      else if (x.k === "c" && commMeta(x.cid)) { jobs.push(loadComm(x.cid, x.s)); if (commMeta(x.cid).enDir) jobs.push(loadCommEn(x.cid, x.s)); if (x.cid === "midrash") jobs.push(fetchJSON(msecUrl(x.s))); if (settings.redQuotes !== false) jobs.push(fetchJSON(pqUrl(x.s)).catch(() => null)); }
+      else if (x.k === "c" && commMeta(x.cid)) { jobs.push(loadComm(x.cid, x.s)); if (commMeta(x.cid).enDir) jobs.push(loadCommEn(x.cid, x.s)); jobs.push(loadSec(x.cid, x.s)); if (settings.redQuotes !== false) jobs.push(fetchJSON(pqUrl(x.s)).catch(() => null)); }
       else if (x.k === "i" && commMeta(x.cid) && commMeta(x.cid).introDir) jobs.push(fetchJSON(commMeta(x.cid).introDir + x.s + ".json"));
       else if (x.k === "o") jobs.push(gemLoad(x));
     }
@@ -3280,10 +3316,11 @@
     if (x.k === "c") {
       const m = commMeta(x.cid); if (!m) return null;
       if (!resolved.get(commUrl(x.cid, x.s))) return null;
-      const cd = commData(x), ok = `c:${x.cid}:${x.s}:${x.c}:${x.v}:${x.i}`, ov = (x.ov && x.ov[ok]) || {}, he = ov.he || cd.he; if (!he) return null;
-      const en = withEn ? (ov.en ? myTxHTML({ en: ov.en, h: 1 }) : cd.en || "") : "";
+      const cd = commData(x), ok = `c:${x.cid}:${x.s}:${x.c}:${x.v}:${x.i}`, ov = (x.ov && x.ov[ok]) || {}, ks = x.z || ov.he || ov.en ? [] : secKids(x.cid, x.s, x.c, x.v, x.i), pt = (d, en) => ks.map(([c, v, i]) => at(resolved.get(d), c, v)[i] || "").filter(Boolean);
+      const he = ov.he || [cd.he, ...pt(commUrl(x.cid, x.s))].filter(Boolean).join("<br>"); if (!he) return null;     // (a midrash put here before its other dibburei hamatchil were given pesukim of their own: all of it, as it was)
+      const en = withEn ? (ov.en ? myTxHTML({ en: ov.en, h: 1 }) : [cd.en || "", ...pt(commEnUrl(x.cid, x.s))].filter(Boolean).join("<br>")) : "";
       const dh = dhOf(he);
-      const sec = x.cid === "midrash" ? msecOf(x.s, x.c, x.v, x.i) : null;
+      const sec = secOf(x.cid, x.s, x.c, x.v, x.i);
       return { kind: "c", ref: blockRef({ kind: "comm", s: x.s, c: x.c, v: x.v, cid: x.cid, dh, sec }).plain, refEn: `${cmEn(m, x.s)} on ${refEn(x.s, x.c, x.v)}`,
         badge: cmHe(m, x.s), loc: `${sec ? sec + " · " : ""}על ${book(x.s).he} ${plainGem(x.c)}:${plainGem(x.v)}`,
         rows: [{ he: inlineOnly(markQuotes(heComm(he), pqOf(x.cid, x.s, x.c, x.v, x.i))), en: enLeadHTML(inlineOnly(en), "iso") }] };
@@ -3908,9 +3945,9 @@
       const box = $p(".mk-list"), my = ++seq;
       if (!MK.cid) { box.innerHTML = `<p class="pk-hint">No meforash here on this sefer.</p>`; return; }
       box.innerHTML = `<p class="pk-hint">טוען…</p>`;
-      const D = await loadComm(MK.cid, MK.s).catch(() => null); if (my !== seq) return;
-      const list = D ? at(D, MK.c, MK.v) : [];
-      box.innerHTML = list.length ? `<p class="pk-hint">${list.length} ${list.length === 1 ? "comment" : "comments"} — tap one to see it</p><div class="dvp-grid">` + list.map((h, i) => { let dh = htmlToText(commParts(h, "").heDH).trim(); if (!dh) { const w = htmlToText(commParts(h, "").heRest).trim().split(/\s+/); dh = w.slice(0, 5).join(" ") + (w.length > 5 ? "…" : ""); } const on = sheetHas(sh, { k: "c", cid: MK.cid, s: MK.s, c: MK.c, v: MK.v, i }); return `<button type="button" class="dvp-c1 mk-c1${on ? " on" : ""}" data-i="${i}"><b>${esc(dh)}</b>${on ? " ✓" : ""}</button>`; }).join("") + `</div>`
+      const [D] = await Promise.all([loadComm(MK.cid, MK.s).catch(() => null), loadSec(MK.cid, MK.s)]); if (my !== seq) return;
+      const list = D ? cList(MK.cid, MK.s, MK.c, MK.v, D) : [];
+      box.innerHTML = list.length ? `<p class="pk-hint">${list.length} ${list.length === 1 ? "comment" : "comments"} — tap one to see it</p><div class="dvp-grid">` + list.map(([h, i]) => { let dh = htmlToText(commParts(h, "").heDH).trim(); if (!dh) { const w = htmlToText(commParts(h, "").heRest).trim().split(/\s+/); dh = w.slice(0, 5).join(" ") + (w.length > 5 ? "…" : ""); } const on = sheetHas(sh, { k: "c", cid: MK.cid, s: MK.s, c: MK.c, v: MK.v, i }); return `<button type="button" class="dvp-c1 mk-c1${on ? " on" : ""}" data-i="${i}">${secTag(MK.cid, MK.s, MK.c, MK.v, i)}<b>${esc(dh)}</b>${on ? " ✓" : ""}</button>`; }).join("") + `</div>`
         : `<p class="pk-hint">${esc(commMeta(MK.cid).en || "")} says nothing on this pasuk.</p>`;
     };
     const show = (c, v, i) => popFor({ k: "c", cid: MK.cid, s: MK.s, c, v, i }, { label: "Add", part: true, run: async (part) => { const x = Object.assign({ k: "c", cid: MK.cid, s: MK.s, c, v, i }, part); if (await add(x)) draw(); } });
@@ -7032,15 +7069,15 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
           const found = [...out.values()].filter((g) => g.k === "p").sort((x, y) => x.sc - y.sc)[0];
           const base = found || (prev ? { s: prev.s, c: prev.c, v: prev.v || 1 } : P.s && P.c && P.v ? { s: P.s, c: P.c, v: P.v } : null);
           if (base && (INDEX.comm[cid] || []).includes(base.s)) {
-            const D = await loadComm(cid, base.s).catch(() => null); const list = D ? at(D, base.c, base.v) : [];
+            const [D] = await Promise.all([loadComm(cid, base.s).catch(() => null), loadSec(cid, base.s)]); const list = D ? cList(cid, base.s, base.c, base.v, D) : [];
             const nm = (commMeta(cid) || {}).en || cid;
             if (dhM && list.length) {
               const q = heTokens(dhM[1]).map((x) => SKEL(x.w));
-              list.forEach((h, i) => { const dh = htmlToText(commParts(h, "").heDH || "") || htmlToText(h).split(/\s+/).slice(0, 8).join(" "); const { n } = lcsSk(q, heTokens(dh).map((x) => SKEL(x.w))); const cov = q.length ? n / q.length : 0;
+              list.forEach(([h, i]) => { const dh = htmlToText(commParts(h, "").heDH || "") || htmlToText(h).split(/\s+/).slice(0, 8).join(" "); const { n } = lcsSk(q, heTokens(dh).map((x) => SKEL(x.w))); const cov = q.length ? n / q.length : 0;
                 if (cov >= 0.5) add({ k: "c", cid, s: base.s, c: base.c, v: base.v, i, sc: 1.2 + (1 - cov) + i * 0.01, why: `${nm}, ד"ה ${dh.replace(/[.:,]+$/, "").slice(0, 28)}`, strong: cov >= 0.75 }); });
             }
             const gsc = found ? 2.5 : prev ? 3.6 : 7;          // (his comments on a pasuk only guessed at: after the words' own matches)
-            list.forEach((h, i) => add({ k: "c", cid, s: base.s, c: base.c, v: base.v, i, sc: gsc + i * 0.05 + (list.length > 1 ? 0.5 : 0), why: `${nm} on ${refEn(base.s, base.c, base.v)}${list.length > 1 ? ` — comment ${i + 1} of ${list.length}` : ""}`, strong: list.length === 1 && !!found }));
+            list.forEach(([, i], n) => add({ k: "c", cid, s: base.s, c: base.c, v: base.v, i, sc: gsc + n * 0.05 + (list.length > 1 ? 0.5 : 0), why: `${nm} on ${refEn(base.s, base.c, base.v)}${list.length > 1 ? ` — comment ${n + 1} of ${list.length}` : ""}`, strong: list.length === 1 && !!found }));
           }
         }
         // 3. the words quoted, loosely
@@ -7130,15 +7167,15 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
         const head = `<div class="dvp-pasuk"><b>${esc(refHe(P.s, c, v))}</b> ${esc(pw)}</div>`;
         if (P.k === "p") { show.innerHTML = `<button type="button" class="dvp-see">${head}<span class="dvp-seeh" dir="ltr">Tap to see it with its English, then ${TAG ? "add" : "link"} it</span></button>`; ok.disabled = false; return; }
         show.innerHTML = head + `<p class="dv-note">Loading…</p>`;
-        const data = await loadComm(P.cid, P.s).catch(() => null); if (my !== seq) return;
-        const list = data ? at(data, c, v) : [];
+        const [data] = await Promise.all([loadComm(P.cid, P.s).catch(() => null), loadSec(P.cid, P.s)]); if (my !== seq) return;
+        const list = data ? cList(P.cid, P.s, c, v, data) : [];
         if (!list.length) { show.innerHTML = head + `<p class="dv-note" dir="ltr">${esc(commMeta(P.cid).en)} has no comment on this pasuk.</p>`; return; }
-        if (P.i == null || P.i >= list.length) P.i = list.length === 1 ? 0 : null;
+        if (P.i == null || !list.some((x) => x[1] === P.i)) P.i = list.length === 1 ? list[0][1] : null;
         // only the dibbur hamatchil of each comment (its opening words where it has none), side by side
-        show.innerHTML = head + `<p class="dv-note" dir="ltr">Which comment?</p><div class="dvp-grid">` + list.map((h, i) => {
+        show.innerHTML = head + `<p class="dv-note" dir="ltr">Which comment?</p><div class="dvp-grid">` + list.map(([h, i]) => {
           const { heDH, heRest } = commParts(h, ""); let dh = htmlToText(heDH).trim();
           if (!dh) { const w = htmlToText(heRest).trim().split(/\s+/); dh = w.slice(0, 5).join(" ") + (w.length > 5 ? "…" : ""); }
-          return `<button type="button" class="dvp-c1${P.i === i ? " on" : ""}" data-i="${i}"><b>${esc(dh)}</b></button>`; }).join("") + `</div>`;
+          return `<button type="button" class="dvp-c1${P.i === i ? " on" : ""}" data-i="${i}">${secTag(P.cid, P.s, c, v, i)}<b>${esc(dh)}</b></button>`; }).join("") + `</div>`;
         ok.disabled = P.i == null;
       };
       drawAll();
@@ -7271,7 +7308,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     openChip.className = "dv-openlink"; openChip.hidden = true; openChip.setAttribute("role", "toolbar");
     caretEl.parentElement.appendChild(openChip);
     let chipFor = null;
-    const openSrc = (x) => { if (!x) return; if (x.k === "d") dvarPopup([x.id], true); else srcPopup(x); };
+    const openSrc = (x) => { if (!x) return; if (x.k === "d") dvarPopup([x.id], true); else srcPopup(x, { words: x.k === "c" && x.a != null ? live.text.slice(x.a, x.b) : null }); };
     const hideChip = () => { if (!openChip.hidden) openChip.hidden = true; chipFor = null; };
     /* (the owner, 20 Dec 2026: "when words are highlighted, unlinking should remove all links in that highlight"): the
        links in the words selected, when the link tapped is one of them */
@@ -8268,7 +8305,7 @@ ${d.text.slice(0, 16000)}`;
     if ((x.k !== "p" && x.k !== "c") || x.c2 || x.more) { srcPopup(x, { okLabel: act.label, part: act.part, confirm: (w) => act.run(w ? { part: w } : null) }); return; }
     closeDvarPopup();
     const cm = x.k === "c" ? commMeta(x.cid) : null;
-    await Promise.allSettled([loadText(x.s), cm ? loadComm(x.cid, x.s) : null, cm && cm.enDir ? loadCommEn(x.cid, x.s) : null, cm && cm.midrash ? fetchJSON(msecUrl(x.s)) : null, sheetLoad([x])]);
+    await Promise.allSettled([loadText(x.s), cm ? loadComm(x.cid, x.s) : null, cm && cm.enDir ? loadCommEn(x.cid, x.s) : null, cm ? loadSec(cm.id, x.s) : null, sheetLoad([x])]);
     const el = document.createElement("div"); el.className = x.k === "p" ? "pg-pasuk cu" : "pg-c cu";
     Object.assign(el.dataset, x.k === "p" ? { kind: "verse", s: x.s, c: x.c, v: x.v } : { kind: "comm", cid: x.cid, s: x.s, c: x.c, v: x.v, i: x.i });
     commPopup(el, { act });
@@ -8295,14 +8332,15 @@ ${d.text.slice(0, 16000)}`;
   async function srcPopup(x, opts = {}) {
     closeDvarPopup();
     const more = x.k === "p" && x.more && x.more.length ? x.more[x.more.length - 1] : null;
-    const it = opts.item ? opts.item : x.k === "o" ? oPick(x) : x.k === "c" ? { k: "c", cid: x.cid, s: x.s, c: x.c, v: x.v, i: x.i } : x.k === "i" ? { k: "i", cid: x.cid, s: x.s, key: x.key, p: x.p || 0 }
+    let it = opts.item ? opts.item : x.k === "o" ? oPick(x) : x.k === "c" ? { k: "c", cid: x.cid, s: x.s, c: x.c, v: x.v, i: x.i } : x.k === "i" ? { k: "i", cid: x.cid, s: x.s, key: x.key, p: x.p || 0 }
       : Object.assign({ k: "p", s: x.s, c: x.c, v: x.v || 1 }, more && more[0] === x.s ? { c2: more[1], v2: more[2] } : {});
     const pop = document.createElement("div"); pop.className = "dt-pop src-pop"; pop.setAttribute("role", "dialog"); pop.setAttribute("aria-label", srcLabel(x)[0]);
     pop.innerHTML = `<div class="dtp-card sp-card"><button type="button" class="dtp-x" aria-label="Close">${iconX}</button><p class="dv-note">טוען…</p></div>`;
     document.body.append(pop);
-    let amudim = null;
+    let amudim = null, its = [it];
     const draw = () => {
-      const d = sheetItemData(it, true), first = settings.linkOpen === "full" ? "full" : "split"; if (d && !d.rows.length && amudim) d.rows = amudim;
+      const d = sheetItemData(it, true); if (d) for (const y of its.slice(1)) { const e = sheetItemData(y, true); if (e) d.rows = d.rows.concat(e.rows); }
+      const first = settings.linkOpen === "full" ? "full" : "split"; if (d && !d.rows.length && amudim) d.rows = amudim;
       const btn = (k) => k === "split" ? `<button type="button" class="sp-go sp-beside${first === "split" ? " sp-first" : ""}" data-open="split">${iconSplit}<span>Open beside</span></button>` : `<button type="button" class="sp-go sp-full${first === "full" ? " sp-first" : ""}" data-open="full">${iconFull}<span>Full screen</span></button>`;
       $(".sp-card", pop).innerHTML = `<button type="button" class="dtp-x" aria-label="Close">${iconX}</button>
         ${d ? `<div class="sp-head" dir="rtl"><span class="sh-badge">${esc(d.badge || "")}</span><span class="sp-loc">${esc(d.loc || d.ref || "")}</span>${d.refEn ? `<span class="sp-refen" dir="ltr">${esc(d.refEn)}</span>` : ""}</div>
@@ -8313,6 +8351,7 @@ ${d.text.slice(0, 16000)}`;
 `;   // (which comes first is set in Settings — "Links in divrei Torah and sheets")
     };
     try { await sheetLoad([it]); } catch {}
+    if (it.k === "c" && !opts.item) { its = await cHold(it, opts.words); it = its[0]; }      // (a midrash: the dibburei hamatchil its words are in now)
     // (a daf brought without saying what on it: the amud, a piece at a time)
     if (it.k === "o" && dafLink(it) && !it.he && !it.en && !(GEMW.get(gemKey(it)) || {}).he) try { amudim = (await (await loadGem()).words(it.sf.slice(2), it.daf + (it.am === "b" ? "b" : "a"), it.ln || "g", null, true)).rows; } catch {}
     if (!pop.isConnected) return;
@@ -8321,9 +8360,9 @@ ${d.text.slice(0, 16000)}`;
        14 Dec 2026: "when tapping on a link opens a pasuk / meforash pop up it should allow you to copy the whole thing").
        What it needs is loaded now, so the copy itself happens inside the tap (iPhone). */
     const cm = it.k === "c" ? commMeta(it.cid) : null;
-    const loads = it.k !== "o" && Promise.allSettled([loadText(it.s), cm ? loadComm(it.cid, it.s) : null, cm && cm.enDir ? loadCommEn(it.cid, it.s) : null, cm && cm.midrash ? fetchJSON(msecUrl(it.s)) : null]);
+    const loads = it.k !== "o" && Promise.allSettled([loadText(it.s), cm ? loadComm(it.cid, it.s) : null, cm && cm.enDir ? loadCommEn(it.cid, it.s) : null, cm ? loadSec(cm.id, it.s) : null]);
     const units = () => {
-      if (it.k === "c") return [{ kind: "comm", cid: it.cid, s: it.s, c: it.c, v: it.v, i: it.i, heSel: null, enSel: null }];
+      if (it.k === "c") return its.map((y) => ({ kind: "comm", cid: y.cid, s: y.s, c: y.c, v: y.v, i: y.i, heSel: null, enSel: null }));
       if (it.k !== "p") return null;
       const b = INDEX.books[it.s], out = [], c2 = it.c2 || it.c, v2 = it.v2 || it.v;
       for (let c = it.c, v = it.v; (c < c2 || (c === c2 && v <= v2)) && out.length < 300;) {
@@ -8358,7 +8397,7 @@ ${d.text.slice(0, 16000)}`;
       if (e.target.closest(".sp-copy")) { copyAll(); return; }
       const lo = e.target.closest("[data-lo]"); if (lo) { settings.linkOpen = lo.dataset.lo; saveSettings(); draw(); return; }
       const go = e.target.closest("[data-open]"); if (!go) return;
-      closeDvarPopup(); splitOpen(it.k === "o" ? dafLink(it) : x, { full: go.dataset.open === "full" });
+      closeDvarPopup(); splitOpen(it.k === "o" ? dafLink(it) : it.k === "c" ? Object.assign({}, x, { c: it.c, v: it.v, i: it.i }) : x, { full: go.dataset.open === "full" });
     });
   }
   // a source of your own that is a daf of Gemara: its address on the site
@@ -8385,7 +8424,23 @@ ${d.text.slice(0, 16000)}`;
     });
   }
   // to a place in Tanach, with ← Back to where you were
+  // (a piece of midrash that has since moved to the pasuk it opens with)
+  // (…and for a dvar Torah's quotation, or anything put here before: the pieces that hold its words now — the first when
+  //  there are no words to go by; {z: 1}: this dibbur hamatchil alone)
+  async function cHold(x, words) {
+    const m = x.k === "c" && commMeta(x.cid); if (!m || !m.midrash || x.z) return [x];
+    await Promise.all([loadComm(x.cid, x.s).catch(() => null), loadSec(x.cid, x.s), words ? loadCommEn(x.cid, x.s).catch(() => null) : null]);
+    const he = resolved.get(commUrl(x.cid, x.s)), en = resolved.get(commEnUrl(x.cid, x.s)), kids = secKids(x.cid, x.s, x.c, x.v, x.i); if (!kids.length) return [x];
+    const fam = [[x.c, x.v, x.i], ...kids].filter(([c, v, i]) => at(he, c, v)[i]), as = ([c, v, i]) => Object.assign({}, x, { c, v, i, z: 1 }); if (!fam.length) return [x];
+    const gr = (t) => { const w = srcBare(t).split(" ").filter(Boolean), n = Math.min(3, w.length), s = new Set(); for (let i = 0; n && i + n <= w.length; i++) s.add(w.slice(i, i + n).join(" ")); return s; };
+    const W = words ? gr(words) : new Set(); if (!W.size) return [as(fam[0])];
+    const got = fam.map((f) => { let n = 0, z = 1; for (const h of [at(he, f[0], f[1])[f[2]], at(en, f[0], f[1])[f[2]]]) { if (!h) continue; const t = ` ${srcBare(htmlToText(h))} `, g = gr(t); let k = 0; for (const w of W) if (t.includes(` ${w} `)) k++; if (k > n) { n = k; z = Math.min(g.size, W.size) || 1; } } return [f, n, n / z]; });
+    const top = Math.max(...got.map((g) => g[1])); if (!top) return [as(fam[0])];
+    return got.filter((g) => g[1] === top || (g[1] >= 3 && g[2] >= 0.3)).map((g) => as(g[0]));
+  }
+  const cNow = (x) => { const t = x.k === "c" && resolved.get(commUrl(x.cid, x.s)), k = t && at(t, x.c, x.v)[x.i] === "" ? secKids(x.cid, x.s, x.c, x.v, x.i)[0] : null; return k ? Object.assign({}, x, { c: k[0], v: k[1], i: k[2] }) : x; };
   function goPlace(x) {
+    x = cNow(x);
     if (x.k === "gem") {                                     // (a daf: beside a dvar Torah or a sheet, as its sources are; from a sefer, the daf itself)
       closeDvarPopup(); const h = `#gemara-${x.m}-${x.d}`;
       if (splitFirst() && current.view !== "daf") { splitOpen(h); return; }
@@ -9772,7 +9827,7 @@ ${d.text.slice(0, 16000)}`;
     return commUnits(heHtml, enHtml, al).map((u) => {
       const i = reg.push({ en: u.en, html: u.html, src }) - 1;
       return u.dh ? `<b class="ph dh" data-p="${i}">${esc(u.he)}</b> `
-        : `<span class="ph" data-p="${i}">${u.heDH ? `<b class="dh">${esc(u.heDH)}</b> ` : ""}${esc(u.he)}</span> `;
+        : `<span class="ph" data-p="${i}">${u.heDH ? `<b class="dh">${esc(u.heDH)}</b>${dhSp(u.he)}` : ""}${esc(u.he)}</span> `;
     }).join("");
   }
 
@@ -9783,7 +9838,7 @@ ${d.text.slice(0, 16000)}`;
     // everything for this sefer is loaded before the first page shows
     const intros = {};
     await Promise.all([loadLex(), fontsReady("pages"), settings.redQuotes ? fetchJSON(pqUrl(slug)).catch(() => null) : null, ...comms.map(async (c) => {
-      await Promise.allSettled([loadComm(c.id, slug), c.enDir ? loadCommEn(c.id, slug) : null, c.midrash ? fetchJSON(msecUrl(slug)).catch(() => null) : null]);
+      await Promise.allSettled([loadComm(c.id, slug), c.enDir ? loadCommEn(c.id, slug) : null, loadSec(c.id, slug)]);
       if (c.introDir && INDEX.intros && (INDEX.intros[c.id] || []).includes(slug)) { try { intros[c.id] = await fetchJSON(c.introDir + slug + ".json"); } catch {} }
     })]);
     if (readerState === null || readerState.r !== r) return;
@@ -9936,9 +9991,9 @@ ${d.text.slice(0, 16000)}`;
   function commentaryBody(s, c, v) {
     let body = "";
     for (const cm of pgComms(s)) {
-      const list = at(resolved.get(commUrl(cm.id, s)), c, v); if (!list.length) continue;
+      const list = cList(cm.id, s, c, v); if (!list.length) continue;
       body += `<h3 class="pg-cname"><span class="he">${esc(cmHe(cm, s))}</span></h3>
-        ${list.map((x, i) => `<div class="pg-c cu${commPicks.has(cpKey(cm.id, s, c, v, i)) ? " picked" : ""}" data-anchor="c:${cm.id}:${i}" data-kind="comm" data-cid="${cm.id}" data-s="${s}" data-c="${c}" data-v="${v}" data-i="${i}"><button type="button" class="pg-ccopy" aria-label="Copy this comment" title="Copy this comment">${iconCopy}</button>${pgCFav(cm.id, s, c, v, i)}${commDtBtn(cm.id, s, c, v, i)}<div class="cu-he">${(() => { const k = `c:${cm.id}:${s}:${c}:${v}:${i}`, mh = myHeOf(k); return markMine(k, markQuotes(firstWordTrigger(pgHebHTML(mh || x, true, !!mh)), pqOf(cm.id, s, c, v, i)), !!cm.enDir); })()}</div></div>`).join("")}`;
+        ${list.map(([x, i]) => `<div class="pg-c cu${commPicks.has(cpKey(cm.id, s, c, v, i)) ? " picked" : ""}" data-anchor="c:${cm.id}:${i}" data-kind="comm" data-cid="${cm.id}" data-s="${s}" data-c="${c}" data-v="${v}" data-i="${i}"><button type="button" class="pg-ccopy" aria-label="Copy this comment" title="Copy this comment">${iconCopy}</button>${pgCFav(cm.id, s, c, v, i)}${commDtBtn(cm.id, s, c, v, i)}${secHead(cm.id, s, c, v, i)}<div class="cu-he">${(() => { const k = `c:${cm.id}:${s}:${c}:${v}:${i}`, mh = myHeOf(k); return markMine(k, markQuotes(firstWordTrigger(pgHebHTML(mh || x, true, !!mh)), pqOf(cm.id, s, c, v, i)), !!cm.enDir); })()}</div></div>`).join("")}`;
     }
     return body || `<p class="pg-none">אין פירוש על פסוק זה</p>`;
   }
@@ -9960,14 +10015,16 @@ ${d.text.slice(0, 16000)}`;
   const RE_BR = /(?:\s*<br\s*\/?>\s*)+/i;
   // (your own Hebrew for a pasuk — its punctuation, paragraphs, bold and vowels as you set them: 20 Dec 2026)
   function pasukHeMine(s, c, v) { const h = myHeOf(`p:${s}:${c}:${v}`); return h ? pgHebHTML(h, false, true) : ""; }
+  // (no space before the comma or stop that follows a dibbur hamatchil)
+  const dhSp = (rest) => (/^[\uE000-\uE013]*[,.:;?!)\]״”]/.test(rest || "") ? "" : " ");
   function pgHebHTML(heHtml, comm, keepBold) {
     const parts = String(heHtml || "").split(RE_BR).filter((x) => x.replace(/<[^>]+>/g, "").trim());
     // (your own layout of the Hebrew: bold anywhere in it is shown, not only at the start)
     if (keepBold) keepBold = "all";                      // (and italics, and what's underlined)
     const R = (X) => (keepBold ? esc(X.rest).replace(/[\uE000\uE001\uE010-\uE013]/g, (m) => STY_TAG[m]) : esc(X.rest));
     const H = extractDH(heComm(parts[0] || ""), keepBold);
-    const head = `${H.dh ? `<b class="dh"${comm ? ` role="button" tabindex="0" title="Translation"` : ""}>${esc(H.dh)}</b> ` : ""}${R(H)}`;
-    return [head, ...parts.slice(1).map((x) => { const X = extractDH(heComm(x), keepBold); return `${X.dh ? `<b class="sdh">${esc(X.dh)}</b> ` : ""}${R(X)}`; })].join(PP);
+    const head = `${H.dh ? `<b class="dh"${comm ? ` role="button" tabindex="0" title="Translation"` : ""}>${esc(H.dh)}</b>${dhSp(H.rest)}` : ""}${R(H)}`;
+    return [head, ...parts.slice(1).map((x) => { const X = extractDH(heComm(x), keepBold); return `${X.dh ? `<b class="sdh">${esc(X.dh)}</b>${dhSp(X.rest)}` : ""}${R(X)}`; })].join(PP);
   }
   /* turn to the page a block of the page is on, and flash it */
   /* a block shown from its beginning: the page its first line is on (a long one runs on over pages — its middle was
@@ -10221,7 +10278,7 @@ ${d.text.slice(0, 16000)}`;
     baalhaturim: "Metsudah · Mike Feuer · Sefaria Community Translation",
     radak: "Eliyahu Munk (Bereshit) · Yitzhak Berger (Divrei Hayamim) · R. G. Finch (Tehillim 1–41) · Mike Feuer · McCaul · Sefaria Community Translation",
     ralbag: "Mike Feuer · Sefaria Community Translation", abarbanel: "Sefaria Community Translation · Metsudah · D. E. Cohen",
-    metzudatdavid: "Sefaria Community Translation · Mike Feuer", metzudatzion: "Sefaria Community Translation · Mike Feuer", yalkut: "Sefaria Community Translation · Mike Feuer",
+    metzudatdavid: "Sefaria Community Translation · Mike Feuer", metzudatzion: "Sefaria Community Translation · Mike Feuer", yalkut: "Sefaria Community Translation · Mike Feuer", tanchuma: "Samuel A. Berman, a Reform rabbi — Midrash Tanhuma-Yelammedenu (Ktav, 1996) · CC-BY",
   };
   const enSrcFor = (cid, s) => cid === "midrash" ? (/רבה$/.test((midT(s) || [""])[0]) ? "The Sefaria Midrash Rabbah, 2022 (CC-BY)" : "Sefaria Community Translation · Mike Feuer")
     : cid === "malbim" && s === "job" ? "Jeremy I. Pfeffer, Malbim's Job (Ktav, 2003)"
@@ -10661,7 +10718,7 @@ ${d.text.slice(0, 16000)}`;
     } else if (comm) {
       heHtml = at(resolved.get(commUrl(d.cid, s)), c, v)[i] || "";
       en = cm.enDir ? at(resolved.get(commEnUrl(d.cid, s)), c, v)[i] || "" : "";
-      ref = cm.midrash ? `${cmHe(cm, s)} ${msecOf(s, c, v, i) || extractDH(heComm(heHtml)).dh} · על ${book(s).he} ${plainGem(c)}:${plainGem(v)}` : `${cm.he} על ${book(s).he} ${plainGem(c)}:${plainGem(v)}`;
+      ref = cm.midrash || secOf(d.cid, s, c, v, i) ? `${cmHe(cm, s)} ${secOf(d.cid, s, c, v, i) || extractDH(heComm(heHtml)).dh} · על ${book(s).he} ${plainGem(c)}:${plainGem(v)}` : `${cm.he} על ${book(s).he} ${plainGem(c)}:${plainGem(v)}`;
       on = isCommFav(d.cid, s, c, v, i);
     } else {
       const sec = ((PG.intros[d.cid] || []).find((x) => x.key === d.key)) || {};
@@ -12107,7 +12164,7 @@ ${d.text.slice(0, 16000)}`;
   function loadPlace(s) {
     const jobs = [loadText(s)];
     if (!pqIn(s)) jobs.push(fetchJSON(pqUrl(s)).catch(() => null));
-    for (const c of activeComms(s)) { jobs.push(loadComm(c.id, s)); if (c.enDir) jobs.push(loadCommEn(c.id, s)); if (c.midrash) jobs.push(fetchJSON(msecUrl(s)).catch(() => null)); }
+    for (const c of activeComms(s)) { jobs.push(loadComm(c.id, s)); if (c.enDir) jobs.push(loadCommEn(c.id, s)); jobs.push(loadSec(c.id, s)); }
     return Promise.allSettled(jobs);
   }
   /* preload every haftarah option of a parsha in the background, so opening or switching is instant */
@@ -12810,7 +12867,7 @@ ${d.text.slice(0, 16000)}`;
       const p = commParts(heHtml, enHtml), u = unitsFromAlign(al, p.heDH, p.heRest, p.enDH, p.enRest);
       if (u) return u.map((x) => x.dh
         ? `<div class="rline dh"><div class="r-en cu-en">${x.html}</div><div class="r-he cu-he dh-line"><b>${esc(x.he)}</b></div></div>`
-        : `<div class="rline"><div class="r-en cu-en">${x.html}</div><div class="r-he cu-he">${x.heDH ? `<b>${esc(x.heDH)}</b> ` : ""}${esc(x.he)}</div></div>`).join("");
+        : `<div class="rline"><div class="r-en cu-en">${x.html}</div><div class="r-he cu-he">${x.heDH ? `<b>${esc(x.heDH)}</b>${dhSp(x.he)}` : ""}${esc(x.he)}</div></div>`).join("");
     }
     const H = extractDH(heComm(heHtml)), E = extractDH(enHtml, true);
     let enRest = E.rest, enDH = E.dh;
@@ -12847,7 +12904,7 @@ ${d.text.slice(0, 16000)}`;
     const meta = commMeta(cid);
     return `<div class="rdrop">
       <div class="rdrop-head no-copy"><span class="en">${esc(meta.en)}</span><span class="he">${meta.he}</span></div>
-      ${list.map((x, i) => commentRow(cid, s, c, v, i, myHeOf(`c:${cid}:${s}:${c}:${v}:${i}`) || x, enl[i])).join("")}
+      ${list.map(([x, i]) => commentRow(cid, s, c, v, i, myHeOf(`c:${cid}:${s}:${c}:${v}:${i}`) || x, enl[i])).join("")}
     </div>`;
   }
 
@@ -12903,7 +12960,7 @@ ${d.text.slice(0, 16000)}`;
     const st = readerState; if (!st || !st.comm) return;
     const s = row.dataset.s, c = +row.dataset.c, v = +row.dataset.v;
     const cm = st.comm[s]; if (!cm) return;
-    const list = at(cm.data, c, v), enl = at(cm.enData, c, v);
+    const list = cList(st.tab, s, c, v, cm.data), enl = at(cm.enData, c, v);
     $(".rashi-pill", row)?.remove(); $(".rdrop", row)?.remove(); $(".mf-strip", row)?.remove();
     const mf = mfStripHTML(s, c, v); if (mf) $(".v-en", row).insertAdjacentHTML("afterend", mf);
     row.classList.toggle("has-rashi", list.length > 0);
@@ -13199,7 +13256,7 @@ ${d.text.slice(0, 16000)}`;
         const dh = dhOf(d.he);
         const fullHe = (() => { const t = document.createElement("template"); t.innerHTML = heComm(d.he); return stripDH(cleanFrag(t.content)); })();
         if (!u.phrase && !(u.heSel && u.heSel.txt) && u.enSel != null) { blocks.enRefused = true; continue; }   // English alone isn't copied
-        if (u.stages) { blocks.push({ kind: "comm", s: u.s, c: u.c, v: u.v, cid: u.cid, dh: "", enDH: "", he: [u.stages.map((x) => x.he).join(" ")], en: [""], stages: u.stages, sec: u.cid === "midrash" ? msecOf(u.s, u.c, u.v, u.i) : null }); continue; }
+        if (u.stages) { blocks.push({ kind: "comm", s: u.s, c: u.c, v: u.v, cid: u.cid, dh: "", enDH: "", he: [u.stages.map((x) => x.he).join(" ")], en: [""], stages: u.stages, sec: secOf(u.cid, u.s, u.c, u.v, u.i) }); continue; }
         const he = u.heSel && u.heSel.txt ? u.heSel.txt : fullHe;
         const whole = norm(he) === norm(fullHe);
         // a meforash's English goes only with the whole comment — or with a phrase copied from the My Translation bar
@@ -13210,7 +13267,7 @@ ${d.text.slice(0, 16000)}`;
         let enDH = extractDH(d.en).dh;
         const bare = dropHeLead(en, enDH);
         if (bare !== en) { en = bare; enDH = HE_CHAR.test(enDH) ? dropHeLead(enDH, enDH) : enDH; if (HE_CHAR.test(enDH) || !en.startsWith(enDH)) enDH = ""; }
-        blocks.push({ kind: "comm", s: u.s, c: u.c, v: u.v, cid: u.cid, dh, enDH, he: [he], en: [en], sec: u.cid === "midrash" ? msecOf(u.s, u.c, u.v, u.i) : null });
+        blocks.push({ kind: "comm", s: u.s, c: u.c, v: u.v, cid: u.cid, dh, enDH, he: [he], en: [en], sec: secOf(u.cid, u.s, u.c, u.v, u.i) });
       }
     }
     return blocks;
@@ -13241,7 +13298,7 @@ ${d.text.slice(0, 16000)}`;
       return { html: esc(`(${B}, ${loc})`), plain: `(${B}, ${loc})` };
     }
     const cmb = commMeta(b.cid);
-    if (cmb && cmb.midrash) {
+    if (cmb && (cmb.midrash || cmb.sec === true)) {
       const nm = cmHe(cmb, b.s), sec = b.sec && b.sec !== b.dh ? b.sec : null;
       if (sec) return { html: `(${esc(nm)} ${esc(sec)}${b.dh ? `, <b>${esc(b.dh)}</b>` : ""})`, plain: `(${nm} ${sec}${b.dh ? `, ${b.dh}` : ""})` };
       return { html: `(${esc(nm)}${b.dh ? ` <b>${esc(b.dh)}</b>` : ""})`, plain: `(${nm}${b.dh ? ` ${b.dh}` : ""})` };
@@ -13440,7 +13497,7 @@ ${d.text.slice(0, 16000)}`;
   async function preloadForCopy(slug) {
     const s = slug || (readerState && readerState.slug); if (!s) return;
     const jobs = [loadText(s)];
-    for (const c of activeComms(s)) { jobs.push(loadComm(c.id, s)); if (c.enDir) jobs.push(loadCommEn(c.id, s)); if (c.midrash) jobs.push(fetchJSON(msecUrl(s)).catch(() => null)); }
+    for (const c of activeComms(s)) { jobs.push(loadComm(c.id, s)); if (c.enDir) jobs.push(loadCommEn(c.id, s)); jobs.push(loadSec(c.id, s)); }
     await Promise.allSettled(jobs);
   }
 
@@ -15529,7 +15586,7 @@ ${d.text.slice(0, 16000)}`;
     if (!location.hash || location.hash === "#") history.replaceState(null, "", location.pathname + location.search + chapterHash(ORDER[0], 1));
   }
   // for checking the phrase matching from tests (no effect on the page)
-  window.__tanachDebug = { get gem() { return GEM && GEM._; }, cloudTookIn, findSources, gemRefs, gemFind, srcPopup, commParts, commUnits, splitPhrases, alignPhrases, alignComment, sentencesOf, extractDH, heComm, boldSeq, unB, loadLex, lexMatrix, setLexW: (w) => { LEX_W = w; } };
+  window.__tanachDebug = { get gem() { return GEM && GEM._; }, cloudTookIn, openSource, cHold, dvSourceItems, sheetItemData, findSources, gemRefs, gemFind, srcPopup, commParts, commUnits, splitPhrases, alignPhrases, alignComment, sentencesOf, extractDH, heComm, boldSeq, unB, loadLex, lexMatrix, setLexW: (w) => { LEX_W = w; } };
   async function boot() {
     applySettings();
     wireChrome(); wireSplitBtn(); splitSize();

@@ -812,6 +812,7 @@ sup.endFootnote { color: var(--ink-3); font-size: .62em; font-family: var(--f-ui
 .fs-g { columns: 3 280px; column-gap: 34px; padding: 6px 2px 8px; }
 .fs-i { break-inside: avoid; padding-bottom: 15px; }
 .fs-i h4 { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 8px; margin: 0 0 2px; font-size: .95rem; font-weight: 600; color: var(--accent); } .fs-i h4 .he { font-size: 1.04rem; font-weight: 500; }
+.fs-i .fs-note { color: var(--ink-3); font-style: italic; }
 .fs-i p { margin: 0 0 2px; font-size: .88rem; line-height: 1.48; } .fs-i p b { font-weight: 600; color: var(--ink-3); margin-inline-end: 3px; }
 .fs-n { margin: 12px 2px 0; font-size: .86rem; color: var(--ink-3); }
 .toast {
@@ -1366,6 +1367,7 @@ html.dv-sheet-on, html.dv-sheet-on body { overscroll-behavior-y: none; }
 .dvp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
 .dvp-grid .dvp-c1 { display: flex; flex-direction: column; gap: 2px; justify-content: center; padding: 7px 10px; }
 .dvp-grid .dvp-c1 b { font-weight: 700; }
+.dvp-c1 .dvp-sec { color: var(--gold); font-size: .8rem; line-height: 1.2; }
 .dvp-c1 .en { font-family: var(--f-ui, inherit); font-size: .78rem; color: var(--ink-3); text-align: left; }
 .dvt-list { display: grid; gap: 4px; max-height: 46vh; overflow: auto; }
 .dvt-row { display: flex; align-items: center; gap: 8px; font-size: .95rem; }
@@ -3281,6 +3283,10 @@ body.copy-mode .sh-todt { display: none; }
 .haft-whos { border: 1px solid currentColor; border-radius: 999px; padding: 1px 8px; font-size: .74em; }
 .haft-whos.s { color: var(--gold); } .haft-whos.a { color: var(--accent); } .haft-title[hidden] { display: none; }
 .haft-title .haft-whos { font-size: .82rem; font-weight: 600; padding: 2px 10px 3px; vertical-align: 3px; white-space: nowrap; }
+/* which parsha and halacha, siman or remez opens here: at the head of the comment (the owner, 29 Dec 2026) */
+.csec { display: inline-block; direction: rtl; margin: 0 0 1px 7px; padding: 0 9px 2px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--gold) 50%, transparent); background: color-mix(in srgb, var(--gold) 10%, transparent); color: var(--gold); font-family: "Tanach Hebrew", "Frank Ruhl Libre", serif; font-size: .82rem; font-weight: 600; line-height: 1.5; white-space: nowrap; vertical-align: 1px; -webkit-user-select: none; user-select: none; }
+.csec::before { content: attr(data-l); }
+.pg-c > .csec + .cu-he { display: inline; }
 /* every haftarah in one list, the two customs side by side */
 .haft-page { max-width: 860px; }
 .hf-bar { display: flex; justify-content: flex-end; margin: 4px 0 6px; direction: ltr; } .hf-bar .seg { direction: rtl; } .hf-bar .seg button { font-family: var(--f-he-display); font-size: 1rem; padding: 6px 14px; }

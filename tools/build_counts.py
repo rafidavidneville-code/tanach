@@ -16,7 +16,7 @@ def build():
             if not os.path.exists(p):
                 continue
             data = json.load(open(p, encoding="utf-8"))
-            counts = [[len(x) if isinstance(x, list) else 0 for x in (ch or [])] for ch in (data or [])]
+            counts = [[sum(1 for y in x if y) if isinstance(x, list) else 0 for x in (ch or [])] for ch in (data or [])]     # ("": a midrash moved to its own pasuk, split_midrash.py)
             if any(any(ch) for ch in counts):
                 by_slug.setdefault(s, {})[cid] = counts
     out = f"{ROOT}/data/counts"
