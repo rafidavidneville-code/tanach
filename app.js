@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "265d3ea812bf";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "b4a8fbaf7611";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -2871,7 +2871,7 @@
     const r = parseRoute("#" + m[2]), w = /^w(\d+)x(\d+)$/.exec(r.at || "");
     if (r.view === "chapter" && r.v) return r.cm ? { k: "c", cid: r.cm.cid, s: r.slug, c: r.c, v: r.v, i: r.cm.i } : { k: "p", s: r.slug, c: r.c, v: r.v };
     if (r.view === "parsha" && (r.hat || r.v)) return r.hat ? { k: "p", s: r.hat.s, c: r.hat.c, v: r.hat.v } : { k: "p", s: r.p.range[0], c: r.c, v: r.v };
-    if (r.view === "daf") return r.pm ? { k: "o", sf: miSf(r.m), at: `${plainGem(r.pm[0])}:${plainGem(r.pm[1])}` } : Object.assign({ k: "o", sf: "b-" + r.m, daf: parseInt(r.d, 10), am: r.d.slice(-1) }, /^[rt]\d+$/.test(r.at || "") ? { ln: r.at } : w ? { w: [+w[1], +w[2]] } : {});
+    if (r.view === "daf") return r.pm ? Object.assign({ k: "o", sf: miSf(r.m), at: `${plainGem(r.pm[0])}:${plainGem(r.pm[1])}` }, w ? { w: [+w[1], +w[2]] } : {}) : Object.assign({ k: "o", sf: "b-" + r.m, daf: parseInt(r.d, 10), am: r.d.slice(-1) }, /^[rt]\d+$/.test(r.at || "") ? { ln: r.at } : w ? { w: [+w[1], +w[2]] } : {});
     return r.view === "dvar" && divrei.some((d) => d.id === r.id) ? { k: "d", id: r.id } : null;
   }
   const linkWords = (t) => String(t || "").replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "").replace(/\s+/g, " ").trim().replace(/[\s,;:.]+$/, "");
@@ -8976,7 +8976,7 @@ ${d.text.slice(0, 16000)}`;
   // a source of your own that is a daf of Gemara: its address on the site
   // ("ב, ג", "2:3", "פרק ב משנה ג" → [2, 3])
   const mishAt = (at) => { const l = String(at || "").replace(/פרק|משניות|משנה|הלכות|הלכה|perek|chapter|mishnah?|halach?ah?|(?<![א-ת])[פמה]["״'׳](?=[א-ת])/gi, " ").match(/\d+|[א-ת]{1,3}(?:["״][א-ת])?/g) || [], n = l.slice(0, 3).map((x) => (/\d/.test(x) ? +x : parseGematria(x))); return n[0] ? [n[0], n[1] || 1, n[2] > (n[1] || 1) ? n[2] : n[1] || 1] : null; };
-  const dafLink = (it) => (it && it.k === "o" && byMi(it) ? (mishAt(it.at) ? `#${miName(it.sf)}-${mishAt(it.at).slice(0, 2).join("-")}` : null) : it && it.k === "o" && /^b-/.test(it.sf || "") && it.sf !== "b-shekalim" && +it.daf ? `#gemara-${it.sf.slice(2)}-${+it.daf}${it.am === "b" ? "b" : "a"}${/^[rt]\d*$/.test(it.ln || "") ? "-" + it.ln : it.w ? `-w${it.w[0]}x${it.w[1]}` : ""}` : null);
+  const dafLink = (it) => (it && it.k === "o" && byMi(it) ? (mishAt(it.at) ? `#${miName(it.sf)}-${mishAt(it.at).slice(0, 2).join("-")}${it.w ? `-w${it.w[0]}x${it.w[1]}` : ""}` : null) : it && it.k === "o" && /^b-/.test(it.sf || "") && it.sf !== "b-shekalim" && +it.daf ? `#gemara-${it.sf.slice(2)}-${+it.daf}${it.am === "b" ? "b" : "a"}${/^[rt]\d*$/.test(it.ln || "") ? "-" + it.ln : it.w ? `-w${it.w[0]}x${it.w[1]}` : ""}` : null);
   function closeDvarPopup() { $$(".dt-pop").forEach((x) => x.remove()); }
   const toolsHTML = (tools) => tools ? `<div class="sp-acts sp-tools${tools.seg ? " sp-seg" : ""}">${tools.map((t, i) => `<button type="button" class="sp-go" data-tool="${i}">${t.icon ? `${t.icon}<span>${esc(t.label)}</span>` : esc(t.label)}</button>`).join("")}</div>` : "";
   function toolTap(e, tools) {
