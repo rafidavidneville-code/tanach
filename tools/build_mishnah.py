@@ -98,6 +98,90 @@ def comment(h, W):
     return "", h
 
 
+# ── the Rambam's dibburei hamatchil (the owner, 30 Dec 2026: "Bold dibbur hamatkils in Rambam"): on the masechtot without Gemara
+# they aren't marked in the text. They are known by being the mishnah's own words, one after the other: the words a comment opens
+# with, and those that open a new explanation inside it ("גרעיניהן הם הגרעינין …") — with a stop after them, or a word that explains
+PRE = set("והבלמכש")
+COMMON = {skel(w) for w in """רבי ר רב רבן יהודה יוסי שמעון מאיר אליעזר אלעזר יהושע עקיבא גמליאל ישמעאל נחמיה טרפון עזריה יעקב עזאי זומא אבא שאול בתירא דוסא חנניה בן בר אומר אומרים אמר אמרו ואמר ואמרו
+    חכמים וחכמים שמאי הלל ובית בית כל לא ולא אין ואין אם ואם את על של מן אף או זה זו אלו ואלו הרי היה היו גם כי יש בו בה לו לה להם מה מפני עד אבל שלא שהוא שהיא אחד אחת שני שנים שתי שתים שלשה שלש ארבעה
+    הוא היא הם הן אותו אותה אותן זאת ואינו אינו אינה כדי יהיה יהא כן לכן הנה שם דבר דברי כדברי ת ק""".split()}
+DEF = {skel(w) for w in """הוא היא הם הן זהו והוא והיא והם והן שם ידוע ידועה ידועים ידועין פירוש פירושו פירושן פירושה פי' ופירושו ענינו ענינם עניינו ענין ר"ל רוצה רצה ירצה כלומר כמו לשון נגזר תרגום תרגומו הנה כלי כלים מקום
+    המקום מין מיני הנקרא הנקראים הנקראת יקרא נקרא ויקרא אמרו אמר אשר שהם שהוא שהן שהיא ג"כ זה כל מה""".split()}
+LEAD = [[skel(w) for w in l.split()] for l in ("ואמרו בכאן|ומה שאמרו|ומה שאמר|מה שאמר|וזה שאמר|וזהו שאמר|ואמרו|ואמרם|אמרו|ואמר|אמר|ופירוש|פירוש|ופי'|פי'|וענין|ענין|ומלת|מלת|ומאמר|ומאמרו").split("|")]
+ETC = re.compile(r"^ו?כ(?:ו|ול)['׳]?|^וגו['׳]?|^וגומר")
+
+
+def toks(h): return [(m.start(), m.end(), m.group(0), skel(bare(m.group(0))) if re.search("[א-ת]", m.group(0)) else "") for m in re.finditer(r"<[^>]+>|[^\s<]+", h) if m.group(0)[0] != "<"]
+
+
+def eq(a, b):                                                                     # (a letter or two before either, ם or ן at the end)
+    a, b = re.sub("ם$", "ן", a), re.sub("ם$", "ן", b)
+    if not a or not b: return False
+    if a == b: return True
+    for x, y in ((a, b), (b, a)):
+        if any(len(x) - k >= 2 and all(c in PRE for c in x[:k]) and x[k:] == y for k in (1, 2)): return True
+    return len(a) > 3 and len(b) > 3 and a[0] in PRE and b[0] in PRE and a[1:] == b[1:]
+
+
+STOP = re.compile(r"[.:]$")
+
+
+def run(T, i, M):                                                                 # how many of the words from i on stand in the mishnah one after the other
+    best = 0
+    for p in range(len(M)):
+        if not eq(T[i][3], M[p]): continue
+        a, b, n = i, p, 0
+        while a < len(T) and b < len(M):
+            if eq(T[a][3], M[b]):
+                a += 1; b += 1; n = a - i
+                if STOP.search(T[a - 1][2]): break
+            elif a + 1 < len(T) and b + 1 < len(M) and n >= 2 and eq(T[a + 1][3], M[b + 1]): a += 1; b += 1
+            else: break
+        best = max(best, n)
+    return best
+
+
+def head(T, i, M, inside):                                                        # how many words from i on are a dibbur hamatchil, or 0
+    n = run(T, i, M)
+    if not n: return 0
+    rare = [t for t in T[i:i + n] if t[3] not in COMMON and t[3][1:] not in COMMON and len(t[3]) >= 2]; big = [t for t in rare if letters(t[2]) >= 3]
+    end = STOP.search(T[i + n - 1][2]); j = i + n; etc = j < len(T) and bool(ETC.match(bare(T[j][2])))
+    if etc: j += 1
+    d = j < len(T) and T[j][3] in DEF
+    ok = (big and (end or etc or d)) or (n >= 2 and rare and (end or etc or d)) or (not inside and ((n >= 3 and rare) or n >= 5)) or (inside and n >= 6 and len(big) >= 2)
+    return j - i if ok and n <= 26 else 0
+
+
+def dibburim(h, M):                                                               # → [(from, to, whether the comment opens with it), …]
+    T = toks(h); out = []; done = -1
+    for s in [0] + [k + 1 for k in range(len(T) - 1) if STOP.search(T[k][2])]:
+        if s and s <= done: continue
+        while s < len(T) and not T[s][3]: s += 1
+        if s >= len(T): break
+        k, n = s, head(T, s, M, s > 0)
+        if not n:
+            for l in LEAD:                                                        # ("ואמרו … ר״ל …": the words after it)
+                if [t[3] for t in T[s:s + len(l)]] == l and s + len(l) < len(T):
+                    a = s + len(l); q = head(T, a, M, True) or run(T, a, M)
+                    if q >= 3 or head(T, a, M, True): k, n = a, q
+                    break
+        if not n and s == 0:                                                      # (a short opening with a stop after it, most of it the mishnah's: a version a little different)
+            e = next((q for q in range(min(9, len(T))) if STOP.search(T[q][2])), None)
+            if e is not None and len(T) - e - 1 >= max(3, e + 1):
+                ws = [t for t in T[:e + 1] if t[3]]; hit = [t for t in ws if any(eq(t[3], x) for x in M)]
+                if len(hit) >= max(1, .5 * len(ws)) and any(t[3] not in COMMON and len(t[3]) >= 2 for t in hit): k, n = 0, e + 1
+        if n: out.append((T[k][0], T[k + n - 1][1], k == 0)); done = k + n - 1
+    return out
+
+
+def rambam(dh, x, M):                                                             # his comment: the one it opens with, if it wasn't marked, and those inside it, bold
+    S = dibburim(x, M)
+    if not dh and S and S[0][2] and "<" not in x[:S[0][1]]: b = S[0][1]; dh, x = x[:b].strip(), x[b:].strip(); S = dibburim(x, M)
+    for a, b, _ in reversed(S):
+        if "<" not in x[a:b] and x[:a].count("<b>") == x[:a].count("</b>"): x = x[:a] + "<b>" + x[a:b] + "</b>" + x[b:]
+    return dh, x
+
+
 def norm(h): return re.sub("[^a-z0-9]", "", re.sub(r"<[^>]+>", "", h or "").lower())
 BK = re.compile(r"\[([^\[\]]*(?:\[[^\[\]]*\][^\[\]]*)*)\]")
 def english(h, how):
@@ -215,7 +299,9 @@ def build(m):
                 l, f = [], 0; Z = get(X, c, v)
                 for z in [Z] if isinstance(Z, str) else Z:
                     if not letters(z) and "<img" not in z: continue
-                    dh, x = comment(z, ws); f = place(dh, f); l.append([f, dh, x, src])
+                    dh, x = comment(z, ws)
+                    if src == "rambam": dh, x = rambam(dh, x, [w for w, _ in W])
+                    f = place(dh, f); l.append([f, dh, x, src])
                 lanes.append(l)
             if not e: bad.append(f"{c + 1}:{v + 1}")
             chapter.append((v + 1, parts, lanes, sum(letters(x) for x, _ in parts) + sum(letters(a) + letters(b) for l in lanes for _, a, b, _ in l)))

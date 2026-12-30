@@ -353,7 +353,10 @@
     const shortNm = (l, m) => (l[0] === "g" ? "שלב" : MI(m) ? (l[0] === "r" ? "רמב״ם" : M(m).out === "rash" ? "ר״ש" : "רע״ב") : l[0] === "t" ? "תוס׳" : "רש״י"), enNm = (l, m) => (MI(m) ? (l[0] === "r" ? "Rambam" : M(m).out === "rash" ? "Rash MiShantz" : "Bartenura") : l[0] === "t" ? "Tosfos" : "Rashi");
     const commHTML = (x) => `${x[1] ? `<b class="dh">${x[1]}</b>${/[.:]$/.test(x[1]) ? " " : " – "}` : ""}${x[2]}`;
     // (each mishnah's number before it: drawn beside the words, not one of their letters)
-    const laneOf = (data, pu, l) => (l === "g" ? data.g.map((h, i) => `<span class="gs" data-n="${i}"${data.mn && data.mn.some((x) => x[0] === i) ? ` data-mn="${plainGem(mnAt(data, i))}"` : ""}>${show(h, false, pu["g" + i])}</span>`).join(" ") : show(commHTML(data[l[0]][+l.slice(1)]), true, pu[l]));
+    const laneOf = (data, pu, l) => (l === "g" ? data.g.map((h, i) => {
+      // (each mishnah on a line of its own, a rule above it, its letter and its first word large — the owner, 30 Dec 2026: "Make seperation between Mishnayot clearer, bigger letters, etc")
+      const mn = data.mn && data.mn.some((x) => x[0] === i); return `${mn && i ? `<span class="mnb" aria-hidden="true"></span>` : ""}<span class="gs" data-n="${i}"${mn ? ` data-mn="${plainGem(mnAt(data, i))}"` : ""}>${mn ? show(h, false, pu["g" + i]).replace(/^(\s*)([^\s<]+)(?=\s)/, '$1<big class="mn">$2</big>') : show(h, false, pu["g" + i])}</span>`;
+    }).join(" ") : show(commHTML(data[l[0]][+l.slice(1)]), true, pu[l]));
     const laneBase = (l) => laneOf(cur.data, cur.pu, l);
     async function puOf(m, d) { const o = {}; for (const x of Object.values((await chunk(chunkKey(m, d))).items)) if (x.pu && x.d === d) o[x.b] = x.e; return o; }
     async function loadStages() {
@@ -565,7 +568,7 @@
       const mid0 = box.scrollWidth > box.clientWidth + 2 ? (box.scrollLeft + box.clientWidth / 2) / box.scrollWidth : 0.5, avail = box.clientWidth, z = sizeOf(), W0 = 700, small = avail < 560;
       // (larger or smaller by a pinch: the whole page, its lines as they were — on a phone laid out at one width and scaled)
       const fit = small ? (avail * z) / W0 : 1, w = small ? W0 : Math.round(avail * z);
-      const f = Math.max(14.5, Math.min(21, (small ? W0 : avail) / 43)) * (small ? 1 : z), fs = f * 0.76, lg = Math.round(f * (opt("nikud") ? 1.62 : 1.45)), ls = Math.round(fs * 1.5);
+      const f0 = Math.max(14.5, Math.min(21, (small ? W0 : avail) / 43)) * (small ? 1 : z), f = cur.data.mn ? f0 * 1.13 : f0, fs = f0 * 0.76, lg = Math.round(f * (opt("nikud") ? 1.62 : 1.45)), ls = Math.round(fs * 1.5);
       const gap = Math.round(w * 0.022), side = Math.round(w * 0.245);
       daf.style.cssText = `width:${w}px;--f:${f}px;--fs:${fs}px;--lg:${lg}px;--ls:${ls}px;--sw:${side - 6}px;` + (fit !== 1 ? `transform:scale(${fit});transform-origin:0 0;` : "");
       const right = $(".daf-page", root).classList.contains("am-a") ? "r" : "t";        // (Rashi is always on the inside of the page)

@@ -3513,7 +3513,9 @@ body.gem-picking :is(.gem-strip, .gem-selbar) { visibility: hidden; } body.gem-p
 .dt-r, .dt-t { font-family: var(--f-rashi); }
 .rashi-off .dt-r, .rashi-off .dt-t { font-family: "Frank Ruhl Libre", "Tanach Hebrew", serif; }
 .dt .dh { font-family: "Frank Ruhl Libre", "Tanach Hebrew", serif; font-weight: 700; }
-.gem .gs[data-mn]::before { content: attr(data-mn); display: inline-block; margin-inline-end: .42em; padding: 0 .3em; min-width: 1.25em; text-align: center; text-align-last: center; font-family: var(--f-he-display); font-size: .68em; font-weight: 700; line-height: 1.35; color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 38%, transparent); border-radius: 5px; vertical-align: .14em; }
+.gem .gs[data-mn]::before { content: attr(data-mn); display: inline-block; margin-inline-end: .32em; min-width: .9em; text-align: center; text-align-last: center; font-family: var(--f-he-display); font-size: 1.62em; font-weight: 700; line-height: .8; color: var(--accent); vertical-align: -.04em; }
+.dt-g big.mn { font-size: 1.16em; } .dt-g .gs[data-mn]:not([data-n="0"]) > big:first-child { font-weight: 700; }
+.dt-g .mnb { display: flow-root; height: 1.05em; } .dt-g .mnb::after { content: ""; display: block; margin: .5em 12% 0; border-top: 1px solid color-mix(in srgb, var(--gold) 60%, transparent); }
 .gem.mish .dh-n { min-width: 1.4em; white-space: nowrap; }
 .gem-mi button, .gv-seg button[data-twin] { min-width: 4.6em; }
 .gh-mode { display: flex; justify-content: center; margin-top: 16px; } .gh-mode:empty { display: none; }
