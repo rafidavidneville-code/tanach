@@ -169,7 +169,7 @@
         for (const k of new Set([...local, ...CH.keys()])) { const c = await chunk(k); if (!c.dirty || (!Object.keys(c.items).length && !Object.keys(c.tomb).length)) continue; if (!(await pushOne(k))) { await pullOne(k).catch(() => { c.seen = ""; }); await pushOne(k); } }
       } catch (e) { console.warn("gemara sync", e.message); if (/PERMISSION_DENIED/.test(e.st || e.message) && !told) { told = true; toast("Your stages are kept on this device — your account didn’t take them"); } }
       busy = false;
-      if (brought && cur) { await loadStages(); paint(); }
+      if (brought && cur) { if (A.still) await A.still(); if (!cur) return; await loadStages(); paint(); }     // (not under your finger)
     }
 
     /* ───────── the Gemara page: sedarim, masechtot ───────── */
@@ -365,7 +365,7 @@
       document.title = `${nameHe(r.m, r.d)} — גמרא`;
       A.setLabel(`<span class="he">${esc(nameHe(r.m, r.d))}</span>`);
       if (A.shown) A.shown(r.m, r.d);
-      if (!(A.visiting && A.visiting(r.m, r.d))) { const by = A.readBy && A.readBy(); store.set("gemlast", Object.assign({ m: r.m, d: r.d, he: nameHe(r.m, r.d), t: Date.now() }, by ? { by } : {})); }
+      const vis = !!(A.visiting && A.visiting(r.m, r.d)); cur.read = () => ({ m: r.m, d: r.d, he: nameHe(r.m, r.d), vis }); if (A.readDaf) A.readDaf(cur.read());        // ("Continue": only what is really read — app.js)
       draw(); unzoom(); footSoon();
       // what it was opened for: a stage of a favourite, the first one after turning the page with ‹ ›
       if (r.at || pend) (late ? Promise.race([sfp, sleep(2500)]) : Promise.resolve()).then(() => sleep(60)).then(() => {
@@ -388,7 +388,7 @@
       app().innerHTML = `<div class="gem on gem-${v}${opt("rashi") ? "" : " rashi-off"}${opt("colors") ? " colors" : ""}${opt("lines") ? " lines" : ""}" data-m="${m}" data-d="${d}">
         ${v === "text" ? `<div class="gem-tabs" role="tablist">${[["g", "גמרא"], ["r", rName], ["t", "תוספות"]].map(([k, h]) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${k === (cur.tab || "g")}">${h}</button>`).join("")}</div>` : ""}
         <div class="gem-box" tabindex="-1"><div class="daf-page${a ? " am-a" : " am-b"}" data-tab="${cur.tab || "g"}">
-          <div class="daf-head he"><span>${esc(p[1])}</span><span>פרק ${ORD[p[0] - 1] || plainGem(p[0])}</span><span>${esc(M(m).he)}</span><span class="dh-n">${plainGem(parseInt(d, 10))}${a ? "" : " ע״ב"}</span></div>
+          <div class="daf-head he"><span>${esc(p[1])}</span><span>פרק ${ORD[p[0] - 1] || plainGem(p[0])}</span><span>${esc(M(m).he)}</span><span class="dh-n">${plainGem(parseInt(d, 10))}${a ? "." : ":"}</span></div>
           <div class="daf-scroll"><div class="daf-fit"><div class="daf">
             <div class="dl dl-g"><i class="sp tp"></i><i class="sp sr"></i><i class="sp sl"></i><div class="dt dt-g" lang="he">${data.g.length ? "" : `<span class="empty">${m === "nazir" ? "אין גמרא בעמוד זה" : ""}</span>`}</div></div>
             <div class="dl dl-r"><i class="sp tp"></i><i class="sp md"></i><i class="sp nd"></i>${lane("r", "רש״י")}</div>
@@ -719,9 +719,14 @@
       const ae = document.activeElement, typing = ae && (ae.isContentEditable || /^(INPUT|TEXTAREA|SELECT|IFRAME)$/.test(ae.tagName)), d = Math.round(v.offsetTop + v.height - probe.getBoundingClientRect().bottom); return (typing && d < 0) || Math.abs(d) < 2 || d < -innerHeight * .8 ? 0 : d;
     };
     const footIs = (x) => { const r = document.documentElement.style; if ((parseFloat(r.getPropertyValue("--foot")) || 0) === x) return; if (x) r.setProperty("--foot", x + "px"); else r.removeProperty("--foot"); };
+    /* (a daf's only: its page itself never scrolls, so it is put back to 0. On every other page this sent you to the top a
+       moment after Safari's bar folded away — that is, whenever you scrolled down quickly: the owner, 30 Dec 2026, "scrolling
+       down quickly on any page can jump you to the top") */
+    const onDaf = () => document.body.dataset.view === "daf" && !!$(".gem-box");
     function footSoon() {
+      if (!onDaf()) { clearTimeout(footT); footIs(0); return; }
       if (footOff() !== (parseFloat(document.documentElement.style.getPropertyValue("--foot")) || 0)) footIs(0); clearTimeout(footT);
-      footT = setTimeout(() => { if (scrollX || scrollY) window.scrollTo(0, 0); const a = footOff(); if (!a) { footIs(0); return; } footT = setTimeout(() => { if (footOff() === a) footIs(a); else footSoon(); }, 160); }, 240);
+      footT = setTimeout(() => { if (!onDaf()) return; if (scrollX || scrollY) window.scrollTo(0, 0); const a = footOff(); if (!a) { footIs(0); return; } footT = setTimeout(() => { if (footOff() === a) footIs(a); else footSoon(); }, 160); }, 240);
     }
     // (come from a page Safari had zoomed: back to its own size)
     function unzoom() { const v = window.visualViewport, m = document.querySelector('meta[name="viewport"]'); if (!v || v.scale < 1.02 || !m || /maximum-scale/.test(m.content)) return; const c0 = m.content; m.content = c0 + ", maximum-scale=1"; setTimeout(() => { m.content = c0; footSoon(); }, 400); }

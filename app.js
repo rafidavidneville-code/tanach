@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "7d2bb944a609";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "167989348957";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -439,7 +439,7 @@
   let routeTok = 0, routedOnce = false;
   async function route() {
     if (!INDEX) return;                     // index still loading: boot() routes when it's ready
-    const tok = ++routeTok;
+    const tok = ++routeTok; VISIT = Date.now() - jumpAt < 1500 ? { t: Date.now(), from: null } : null; jumpAt = 0;
     // (a dvar Torah's side list, ↓ and marks belong to its page)
     $$(".dv-aside, .dv-jump, .dv-pick-ov").forEach((x) => x.remove()); document.body.classList.remove("has-dv-aside");
     if (window.CSS && CSS.highlights) ["dvsearch", "dvsearchcur", "dvautoq"].forEach((k) => CSS.highlights.delete(k));
@@ -527,7 +527,10 @@
     else renderNotFound();
     const toTop = r.view !== "chapter" && r.view !== "parsha";
     const backAt = toTop ? backY : null; backY = null;
-    if (toTop) { window.scrollTo(0, r.view === "daf" ? 0 : backAt || 0); if (work) work = Promise.resolve(work).then((x) => { if (tok === routeTok) pageTo(backAt || 0); return x; }); }
+    /* (what takes a moment to come — a daf, the favourites — is put at its height again when it is there; never, though, if you
+       have begun to move in it by then: that too sent you to the top — the owner, 30 Dec 2026) */
+    const t0 = Date.now(), moved = () => actedAt > t0 || MOVE.run > t0;
+    if (toTop) { window.scrollTo(0, r.view === "daf" ? 0 : backAt || 0); if (work) work = Promise.resolve(work).then((x) => { if (tok === routeTok && (!moved() || (backAt > 40 && pageY() < 4))) pageTo(backAt || 0); return x; }); }
     if (backAt) requestAnimationFrame(() => { if (tok === routeTok) pageTo(backAt); });
     showBack();
     if (veil) {
@@ -557,7 +560,7 @@
         GEM = window.TanachGemara({
           $, $$, esc, settings, saveSettings: saveGemSet, toast, plainGem, store, writeClipboard, htmlToText, confirmInline, PANE, openDialog, closeAllDialogs, openSettings, setPicker, openPicker,
           current: () => current || {}, today: () => hebCivil(),
-          setLabel: setPlace, shown: (m, d) => { if (PANE) paneDaf(m, d); }, visiting: gemVisiting, readBy, keptTab: () => { const t = KEPT && KEPT.hash === location.hash ? KEPT.tab : ""; if (KEPT) KEPT.tab = ""; return t; },
+          setLabel: setPlace, shown: (m, d) => { if (PANE) paneDaf(m, d); }, visiting: gemVisiting, readDaf, still: whenStill, keptTab: () => { const t = KEPT && KEPT.hash === location.hash ? KEPT.tab : ""; if (KEPT) KEPT.tab = ""; return t; },
           dvarsOn: (m, d) => dtIndex().get(`g:${m}:${d}`) || [],
           copyBtn: copyBtnIs, barBottom: () => { const b = $(".topbar"); return b ? b.getBoundingClientRect().bottom : 0; },
           icons: { copy: iconCopy, bookmark: iconBookmark, search: iconSearch, scroll: iconScrollDoc,
@@ -628,6 +631,27 @@
      reader, the pasuk that was at the top of the screen, at the same height. Links followed one after another stack
      up, so each tap goes back one step */
   let BACKS = [], backY = null, SHEET_AT = null;
+  /* ── what counts as reading, for "Continue" ──
+     (the owner, 30 Dec 2026: "Why were my continue readings this morning so wrong"): only what you read yourself.
+       · A page that was only put back — the site opened again on it, or drawn again after a setting or a sync — doesn't
+         count until you move in it. (It was noted as read at that moment: a phone opened in the morning on last night's page
+         put that page in place of all the iPad had read since, on both.)
+       · A place gone to from a link, a favourite or the search, with the way back still there, counts once you read on from
+         it — five pesukim, another amud — or have stayed with it two minutes. */
+  let actedAt = 0, putBackAt = Date.now(), jumpAt = 0, VISIT = null;
+  // (what is on the screen, and what was seen last of each in this visit, read on from or not: for the "Go to" box, and for תנ״ך / גמרא at the top)
+  const HERE = { p: null, g: null }, SEEN = { p: null, g: null }, acted = () => actedAt >= putBackAt;
+  for (const k of ["touchstart", "touchmove", "wheel", "keydown", "pointerdown"]) window.addEventListener(k, () => { actedAt = Date.now(); }, { capture: true, passive: true });
+  function reads(x) {                                        // x: { s, c, v } or { m, d }
+    if (!acted()) return false; if (!VISIT) return true;
+    const a = VISIT.from || (VISIT.from = x), far = x.m ? x.m !== a.m || x.d !== a.d : x.s !== a.s || Math.abs(pIdx(x.s, x.c, x.v || 1) - pIdx(a.s, a.c, a.v || 1)) >= 5;
+    if (!far && Date.now() - VISIT.t < 120000) return false; VISIT = null; return true;
+  }
+  function readDaf({ m, d, he, vis }) {                       // (vis: only looked at, from what quotes it — gemVisiting, below)
+    if (!m || !d || (PANE && innerHeight < 80)) return; HERE.g = { m, d }; if (vis) return; if (acted()) SEEN.g = { m, d, he, t: Date.now() };
+    if (!reads({ m, d })) return; const l = store.get("gemlast", null), by = readBy(); if (l && l.m === m && l.d === d && l.by === by && Date.now() - (l.t || 0) < 60000) return;
+    store.set("gemlast", Object.assign({ m, d, he, t: Date.now() }, by ? { by } : {}));
+  }
   // (how far down the page you are — a daf scrolls in a box of its own, between its two bars: gemara.js)
   const dafBox = () => (current && current.view === "daf" ? $("#app .gem-box") : null);
   const pageY = () => { const b = dafBox(); return b ? b.scrollTop : window.scrollY; };
@@ -662,7 +686,7 @@
     return { hash, from: v, label };
   }
   function noteBack() {
-    const h = hereNow(); if (!h) return;
+    const h = hereNow(); if (!h) return; jumpAt = Date.now();
     h.mode = settings.view;
     const t = backTop();
     if (t && t.hash === h.hash && t.from === h.from) { BACKS[BACKS.length - 1] = h; return; }   // the same place again
@@ -9673,12 +9697,11 @@ ${d.text.slice(0, 16000)}`;
     const pshow = (ps) => {
       const first = ps[0], last = ps[ps.length - 1], b = book(first.range[0]);
       const rg = `${b.en} ${first.range[1]}:${first.range[2]}–${last.range[3]}:${last.range[4]}`;
-      const td = todays(ps), hf = last.haft || {}, two = settings.sephHaft && hf.s && hf.s.length && haftRel(hf).kind === "diff";
-      const hchip = (who, t, he) => `<a class="chip" ${who ? `data-cust="${who}" ` : ""}href="#parsha-${last.id}-haftarah">${t} · <span class="he">${he}</span></a>`;
+      const td = todays(ps);     // (one box for the haftarah: whose, and which, is chosen on the haftarah itself — the owner, 30 Dec 2026: "Only show Haftarah in box and then when you get there you can click on the right one")
       return `<div class="wk-box"><a class="wk-card${td ? " has-today" : ""}" href="#parsha-${first.id}">
           <div class="wk-name"><span class="he">פרשת ${ps.map((p) => esc(p.he)).join("־")}</span><span class="en">Parashat ${ps.map((p) => esc(p.en)).join("–")}</span></div>
           ${when}<div class="wk-range">${esc(rg)}</div></a>
-          ${ps.length > 1 || settings.haftarah ? `<div class="wk-links">${ps.length > 1 ? ps.map((p) => `<a class="chip" href="#parsha-${p.id}"><span class="he">${esc(p.he)}</span></a>`).join("") : ""}${!settings.haftarah ? "" : two ? hchip("a", "Haftarah, Ashkenazim", `אשכנזים: ${esc(rangeHe(hf.a[0]))}`) + hchip("s", "Sephardim", `ספרדים: ${esc(rangeHe(hf.s[0]))}`) : hchip("", "Haftarah", "הפטרה")}</div>` : ""}${td}</div>`;
+          ${ps.length > 1 || settings.haftarah ? `<div class="wk-links">${ps.length > 1 ? ps.map((p) => `<a class="chip" href="#parsha-${p.id}"><span class="he">${esc(p.he)}</span></a>`).join("") : ""}${settings.haftarah ? `<a class="chip" href="#parsha-${last.id}-haftarah">Haftarah · <span class="he">הפטרה</span></a>` : ""}</div>` : ""}${td}</div>`;
     };
     if (ids) slot.innerHTML = pshow(ids.map((id) => findP(id)).filter(Boolean));
     else {
@@ -10223,6 +10246,11 @@ ${d.text.slice(0, 16000)}`;
     const x = (r.left + r.right) / 2 - fr.left;
     return Math.max(0, Math.floor((PG.W - x) / (PG.W + PG_GAP)));
   }
+  // where you are reading, in Pages: the pasuk (or the haftarah's) whose pages these are — noted as you turn them, or scroll one
+  function pgRead() {
+    const it = PG && readerState && PG.items[PG.idx]; if (!it) return;
+    if (it.type === "pasuk") saveLast({ s: PG.slug, c: it.c, v: it.v }); else if (it.type === "haft") saveLast({ s: it.s, c: it.c, v: it.v, haft: true, pid: it.pid });
+  }
   function pagerMove(animate = true) {
     const flow = $("#pgFlow"); if (!flow) return;
     flow.style.transition = animate ? "" : "none";
@@ -10233,7 +10261,7 @@ ${d.text.slice(0, 16000)}`;
       : it.type === "haft" ? `הפטרה · ${book(it.s).he} ${plainGem(it.c)}:${plainGem(it.v)}`
       : `${b.he} ${plainGem(it.c)}:${plainGem(it.v)}`;
     $("#pgCount").textContent = PG.pages > 1 ? `${PG.page + 1} / ${PG.pages}` : "";
-    clearTimeout(PG.saveT); PG.saveT = setTimeout(savePgPlace, 250);
+    clearTimeout(PG.saveT); PG.saveT = setTimeout(() => { savePgPlace(); pgRead(); }, 250);
     $$(".pg-btn[data-go='-1']").forEach((x) => (x.disabled = pgNextIdx(-1) < 0 && !nbBook(PG.slug, -1)));
     const np = pgParshaEnd();
     $$(".pg-btn[data-go='1']").forEach((x) => {
@@ -10323,8 +10351,7 @@ ${d.text.slice(0, 16000)}`;
     }
     readerState.lastPos = pos; current.c = pos.c; current.v = it.type === "pasuk" ? it.v : null;
     setPicker({ view: "chapter", slug: PG.slug, c: pos.c });
-    if (it.type === "pasuk") saveLast(pos); else if (it.type === "haft") saveLast({ s: it.s, c: it.c, v: it.v, haft: true, pid: it.pid });
-    updateAliyahBtn(pos);
+    pgRead(); updateAliyahBtn(pos);
     // get this parsha's haftarah (text, Rashi, translation) ready before it's reached
     if (settings.haftarah && book(PG.slug).section === "torah" && it.type === "pasuk") {
       const p = INDEX.parshiot.find((x) => inParsha(x, pos)); if (p) preloadParshaHaftarot(p);
@@ -11928,6 +11955,12 @@ ${d.text.slice(0, 16000)}`;
       if (st.sel) { const row = $(`#v-${st.sel.s}-${st.sel.c}-${st.sel.v}`, sec); if (row) row.classList.add("selected"); }
     }
   }
+  /* is the page being moved? By a finger, a wheel — or a trackpad, which may send no more than its scrolls: several, one after
+     another, that the site didn't make itself. (A box of its own that scrolls — the daf's, a list's — counts too.) */
+  const MOVE = { at: 0, n: 0, run: 0 };
+  document.addEventListener("scroll", () => { const t = Date.now(); if (t - selfScrollAt < 120) return; MOVE.n = t - MOVE.at < 170 ? MOVE.n + 1 : 1; MOVE.at = t; if (MOVE.n >= 3) MOVE.run = t; }, { capture: true, passive: true });
+  const moving = (ms = 800) => touching || Date.now() - MOVE.at < ms;
+  const whenStill = (ms = 800) => new Promise((r) => { const f = () => (moving(ms) ? setTimeout(f, 250) : r()); f(); });
   let lastScrollAt = 0, touching = false;
   let selfScrollAt = 0;   // our own position corrections are not the reader scrolling
   window.addEventListener("scroll", () => { if (Date.now() - selfScrollAt > 120) lastScrollAt = Date.now(); }, { passive: true });
@@ -11947,13 +11980,34 @@ ${d.text.slice(0, 16000)}`;
   const unguard = () => { GUARD.until = 0; };
   ["touchstart", "wheel", "keydown", "pointerdown", "mousedown"].forEach((ev) => window.addEventListener(ev, unguard, { passive: true, capture: true }));
   window.addEventListener("hashchange", unguard);
+  /* (Safari's own is one scroll, all at once; one after another is you — with a trackpad there may be no other sign of it. So
+     it is undone only when nothing has followed it: the owner, 30 Dec 2026, "scrolling down quickly on any page can jump you
+     to the top") */
+  let guardT = 0;
   window.addEventListener("scroll", () => {
     if (!GUARD.until || Date.now() > GUARD.until || Date.now() - selfScrollAt < 150 || PG) return;
-    const row = $(`#v-${GUARD.s}-${GUARD.c}-${GUARD.v}`); if (!row) return;
-    const d = row.getBoundingClientRect().top - GUARD.top;
-    if (Math.abs(d) > 3) { selfScrollAt = Date.now(); window.scrollTo(0, window.scrollY + d); }
+    clearTimeout(guardT); if (MOVE.n >= 3) { unguard(); return; }
+    guardT = setTimeout(() => {
+      if (!GUARD.until || touching || PG) return; const row = $(`#v-${GUARD.s}-${GUARD.c}-${GUARD.v}`); if (!row) return;
+      const d = row.getBoundingClientRect().top - GUARD.top; if (Math.abs(d) > 3) { selfScrollAt = Date.now(); window.scrollTo(0, window.scrollY + d); }
+    }, 110);
   }, { passive: true });
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") guardPlace(4000); else unguard(); });
+  /* going away and coming back: an iPad draws the site at other sizes for its app switcher meanwhile, and can leave the page
+     somewhere else, or at its top — where it was when you left is noted, and it is put back there, unless you have already
+     begun to move it (30 Dec 2026) */
+  let AWAY = null;
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "visible") {
+      unguard(); const a = !PG && readerState && $(".reader") ? win.anchorAt() : null, d = a && a.row && a.row.dataset;
+      AWAY = { t: Date.now(), hash: location.hash, y: pageY(), h: innerHeight, w: innerWidth, a: d ? { s: d.s, c: +d.c, v: +d.v, top: a.row.getBoundingClientRect().top } : null }; return;
+    }
+    const w = AWAY, t0 = Date.now(); AWAY = null; if (!w || PG || t0 - w.t < 400) { guardPlace(4000); return; }
+    const put = () => {
+      if (location.hash !== w.hash || actedAt > t0 || MOVE.run > t0 || touching || PG) return; const row = w.a && $(`#v-${w.a.s}-${w.a.c}-${w.a.v}`), d = row ? row.getBoundingClientRect().top - w.a.top : w.a ? 0 : w.y - pageY();
+      if (Math.abs(d) > 3) { selfScrollAt = Date.now(); if (row) window.scrollTo(0, window.scrollY + d); else if (innerWidth === w.w) pageTo(w.y); }
+    };
+    put(); guardPlace(4000); for (const t of [90, 350, 900]) setTimeout(put, t);
+  });
   window.addEventListener("pageshow", () => setTimeout(() => guardPlace(4000), 0));
   /* the bars that stay put while the page scrolls — the editing bar at the top (sticky) and the ↓ to the end
      (fixed) — laid out again (the owner, 21 Dec 2026: "Sometimes when scrolling, particularly after going off
@@ -11970,7 +12024,7 @@ ${d.text.slice(0, 16000)}`;
     void document.body.offsetHeight;
     st.forEach((el) => { el.style.position = ""; });
     fx.forEach((el) => { el.style.position = ""; el.style.visibility = ""; });
-    if (nudge) {
+    if (nudge && !moving(400)) {                     // (never while you are scrolling: it would be put back where it was a moment ago)
       const y = window.scrollY, x = window.scrollX;
       selfScrollAt = Date.now(); window.scrollTo(x, y > 0 ? y - 1 : y + 1); window.scrollTo(x, y);
     }
@@ -12412,7 +12466,7 @@ ${d.text.slice(0, 16000)}`;
     return Promise.all(books.map(loadPlace)).then(() => loadCommFor(books)).then(() => { if (el.isConnected && readerState === st) win.keep(draw); });
   }
   function rerenderKeepingPlace() {
-    if (!readerState || !current) return Promise.resolve();
+    if (!readerState || !current) return Promise.resolve(); putBackAt = Date.now();
     const st = readerState, pos = st.lastPos;
     const row = pos && $(`#v-${pos.s}-${pos.c}-${pos.v}`);
     pendingAnchor = row ? { s: pos.s, c: pos.c, v: pos.v, top: row.getBoundingClientRect().top } : null;
@@ -12664,15 +12718,17 @@ ${d.text.slice(0, 16000)}`;
   }
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") saveOther(); });
   window.addEventListener("pagehide", saveOther);
+  // (and as you scroll: an iPad short of memory lets go of a page without a word, and it opened again at its top)
+  let otherT = 0; document.addEventListener("scroll", () => { if (!otherT) otherT = setTimeout(() => { otherT = 0; saveOther(); if (PG) pgRead(); else if (GEM && current && current.view === "daf" && GEM.cur()) readDaf(GEM.cur().read()); }, 500); }, { capture: true, passive: true });
   function takeOther() {
     if (PANE) return null; let p = null; try { p = JSON.parse(sessionStorage.getItem(SS + "other") || "null"); } catch {}
     return p && p.hash === location.hash && !/^(chapter|parsha)$/.test(parseRoute(location.hash).view) ? p : null;
   }
   // (what comes in late — the favourites, the pictures — makes the page longer: put back again, until you touch it)
   function holdAt({ y, hash }) {
-    let moved = !y; const ev = ["touchstart", "wheel", "keydown", "mousedown"], mine = () => { moved = true; };
+    let moved = !y; const ev = ["touchstart", "wheel", "keydown", "mousedown"], mine = () => { moved = true; }, r0 = MOVE.run;
     ev.forEach((e) => window.addEventListener(e, mine, { capture: true, passive: true }));
-    for (const t of [80, 300, 700, 1300, 2200, 3200]) setTimeout(() => { if (!moved && location.hash === hash && Math.abs(pageY() - y) > 2) pageTo(y); }, t);
+    for (const t of [80, 300, 700, 1300, 2200, 3200]) setTimeout(() => { if (!moved && MOVE.run === r0 && location.hash === hash && Math.abs(pageY() - y) > 2) pageTo(y); }, t);
     setTimeout(() => { KEPT = null; ev.forEach((e) => window.removeEventListener(e, mine, { capture: true })); }, 3400);
   }
   let pendingPgSpot = null;
@@ -12691,7 +12747,7 @@ ${d.text.slice(0, 16000)}`;
      recognise the distinction between continue reading in Nach or haftarah, if you were reading it as a haftarah, that
      should be the continue reading") */
   function saveLast(pos) {
-    if (!readerState || !pos || (PANE && innerHeight < 80)) return;
+    if (!readerState || !pos || (PANE && innerHeight < 80)) return; HERE.p = { s: pos.s, c: pos.c, v: pos.v };
     const r = readerState.r, hp = pos.haft && pos.pid && findP(pos.pid);
     const rec = { s: pos.s, c: pos.c, v: pos.v };
     if (hp) Object.assign(rec, { hid: hp.id, hash: placeHash(pos) });
@@ -12700,6 +12756,7 @@ ${d.text.slice(0, 16000)}`;
     // (and how: in Pages or in Scroll — the owner, 29 Dec 2026: "Allow to switch between Gemara and tanach in pages mode
     // (last mode you were in is what it should switch back to)")
     if (PG) Object.assign(rec, { md: "pages", at: location.hash });
+    if (acted()) SEEN.p = Object.assign({}, rec, { t: Date.now() }); if (!reads(HERE.p)) return;
     const l = store.get("last", null), by = readBy(); if (l && l.hash === rec.hash && l.by === by && l.md === rec.md && l.at === rec.at && Date.now() - (l.t || 0) < 60000) return;
     store.set("last", Object.assign(rec, { t: Date.now() }, by ? { by } : {}));
   }
@@ -13738,8 +13795,10 @@ ${d.text.slice(0, 16000)}`;
     }
   }
   // Continue reading, in the Tanach and in the Gemara
-  function lastIn(t) {
-    const l = store.get(t === "gemara" ? "gemlast" : "last", null); if (!l) return "";
+  // (`seen`: the page last seen in this visit, if that is newer — going between the two, you come back to the very page you left)
+  const lastOf = (t, seen) => { const l = store.get(t === "gemara" ? "gemlast" : "last", null), s = seen ? SEEN[t === "gemara" ? "g" : "p"] : null; return s && (!l || (s.t || 0) > (l.t || 0)) ? s : l; };
+  function lastIn(t, seen) {
+    const l = lastOf(t, seen); if (!l) return "";
     if (t === "gemara") return l.m && l.d ? `#gemara-${l.m}-${l.d}` : "";
     return !INDEX.books[l.s] ? "" : haftP(l.hid) ? placeHash({ s: l.s, c: l.c, v: l.v, haft: true, pid: l.hid }) : chapterHash(l.s, l.c, l.v || null);
   }
@@ -13757,10 +13816,10 @@ ${d.text.slice(0, 16000)}`;
     nav.addEventListener("click", (e) => {
       const a = e.target.closest("a"); if (!a || e.metaKey || e.ctrlKey || e.shiftKey || !current) return; const t = a.dataset.t, v = current.view;
       if (!PANE && atHome() && v !== t) return;                              // (Home, and from one of the two home pages to the other)
-      e.preventDefault(); e.stopPropagation(); let h = lastIn(t); const beside = !PANE && besidePage(v);
+      e.preventDefault(); e.stopPropagation(); let h = lastIn(t, true); const beside = !PANE && besidePage(v);
       if (!h || (!atHome() && (beside ? SPLIT.on && SPLIT.kind === t : tabOf(v) === t))) chooseIn(t);
       else if (beside) splitOpen(h, { full: SPLIT.on && SPLIT.full });
-      else { if (t === "tanach") { const l = store.get("last", null) || {}, pages = l.md === "pages"; if (pages && l.at) h = l.at; settings.view = pages ? "pages" : "scroll"; if (!PANE) saveSettings(); } location.hash = h; }
+      else { if (t === "tanach") { const l = lastOf(t, true) || {}, pages = l.md === "pages"; if (pages && l.at) h = l.at; settings.view = pages ? "pages" : "scroll"; if (!PANE) saveSettings(); } location.hash = h; }
     });
   }
   function openPicker(slug) { openDialog("#pickerOverlay"); if (slug) showChapters(slug); else showBooks(); }
@@ -13955,7 +14014,8 @@ ${d.text.slice(0, 16000)}`;
   const JP = { t: "tanach", s: "", c: 1, v: 1, cid: "", i: null, m: "", daf: 0, am: "a", ln: "g", at: "" };
   let jpN = 0, JPG = null;
   function jumpOpen(type) {
-    const st = store.get("jump", {}), l = store.get("last", null), g = store.get("gemlast", null), box = $("#jumpBox");
+    // (from the place on the screen; off the reader, from where you were last)
+    const v0 = current && current.view, st = store.get("jump", {}), l = (/^(chapter|parsha)$/.test(v0) && HERE.p) || store.get("last", null), g = (v0 === "daf" && HERE.g) || store.get("gemlast", null), box = $("#jumpBox");
     JP.t = tabOf(current && current.view) || st.t || "tanach"; JP.cid = JP.cid || st.cid || ""; JP.i = null; JP.at = "";
     if (l && INDEX.books[l.s]) Object.assign(JP, { s: l.s, c: l.c || 1, v: l.v || 1 }); else if (!JP.s) JP.s = "genesis";
     if (g && g.m && g.d) Object.assign(JP, { m: g.m, daf: parseInt(g.d, 10), am: String(g.d).slice(-1) === "b" ? "b" : "a" });
@@ -14009,7 +14069,7 @@ ${d.text.slice(0, 16000)}`;
     if (JP.daf === a && M.from.endsWith("b")) JP.am = "b"; if (JP.daf === z && M.to.endsWith("a")) JP.am = "a";
     if (!S("m").options.length) S("m").innerHTML = JPG.sedarim.map((y) => `<optgroup label="סדר ${esc(y.he)}">${y.m.map((k) => jOpt(k, JPG.m[k].he)).join("")}</optgroup>`).join(""); S("m").value = JP.m;
     S("daf").innerHTML = Array.from({ length: z - a + 1 }, (_, i) => jOpt(a + i, plainGem(a + i), a + i === JP.daf)).join("");
-    S("am").innerHTML = [["a", "ע״א"], ["b", "ע״ב"]].map(([k, t]) => jOpt(k, t, k === JP.am, (JP.daf === a && k === "a" && M.from.endsWith("b")) || (JP.daf === z && k === "b" && M.to.endsWith("a")))).join("");
+    S("am").innerHTML = [["a", "."], ["b", ":"]].map(([k, t]) => [k, plainGem(JP.daf) + t]).map(([k, t]) => jOpt(k, t, k === JP.am, (JP.daf === a && k === "a" && M.from.endsWith("b")) || (JP.daf === z && k === "b" && M.to.endsWith("a")))).join("");
     S("ln").innerHTML = [["g", "גמרא"], ["r", "רש״י"], ["t", "תוספות"]].map(([k, t]) => jOpt(k, t, k === JP.ln)).join("");
     S("at").innerHTML = jOpt("", "טוען…", true); S("at").disabled = true; jSee("");
     let rows = []; try { rows = (await (await loadGem()).words(JP.m, `${JP.daf}${JP.am}`, JP.ln, null, true)).rows; } catch {} if (late()) return;
@@ -14211,10 +14271,21 @@ ${d.text.slice(0, 16000)}`;
     } while (tok);
     return out;
   }
-  async function cloudPush(k, payload) {
-    const r = await fetch(`${docsUrl()}/${k}?updateMask.fieldPaths=json`, { method: "PATCH", headers: { Authorization: `Bearer ${await idToken()}`, "Content-Type": "application/json" },
+  async function cloudPush(k, payload, leaving) {
+    const r = await fetch(`${docsUrl()}/${k}?updateMask.fieldPaths=json`, { method: "PATCH", keepalive: !!leaving, headers: { Authorization: `Bearer ${await idToken()}`, "Content-Type": "application/json" },
       body: JSON.stringify({ fields: { json: { stringValue: JSON.stringify(payload) } } }) });
     if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error((j.error && j.error.message) || "PUSH"); }
+  }
+  /* leaving: where you have just been reading is sent then and there. (It went with the next sync only — so what was read in the
+     last minutes before the iPad was put down reached the account when the iPad was next opened, and the phone went on
+     saying the place before: the owner, 30 Dec 2026, "Why were my continue readings this morning so wrong") */
+  const sentAt = {};
+  function cloudLeave() {
+    if (!acct || PANE || !cloudReady() || !firstSynced || cloudBusy) return;
+    for (const k of Object.keys(SYNCED)) {
+      const m = syncMeta[k]; if (!SYNCED[k].lazy || !m || !m.t || sentAt[k] === m.t) continue;
+      const t = m.t; sentAt[k] = t; cloudPush(k, { data: store.get(k, null), tomb: m.tomb || {}, t }, true).catch(() => { if (sentAt[k] === t) delete sentAt[k]; });
+    }
   }
   /* bring this device and the account together: merge each store, keep the result here, send it back */
   const stable = (x) => JSON.stringify(x, (k, v) => v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map((n) => [n, v[n]])) : v);
@@ -14245,7 +14316,7 @@ ${d.text.slice(0, 16000)}`;
         }
         const t = Math.max(m.t || 0, (rm && rm.t) || 0);
         if (stable(merged) !== stable(local)) { cloudApplying = true; try { store.set(k, merged); } finally { cloudApplying = false; } changed.push(k); }
-        m.tomb = tomb; m.t = t;
+        m.tomb = tomb; m.t = t; sentAt[k] = t;
         if (!rm || JSON.stringify(rm.data) !== JSON.stringify(merged) || JSON.stringify(rm.tomb || {}) !== JSON.stringify(tomb)) await cloudPush(k, { data: merged, tomb, t: t || Date.now() });
       }
       saveMeta();
@@ -14287,22 +14358,32 @@ ${d.text.slice(0, 16000)}`;
     else if (readerState) {
       $$(".verse[data-s]").forEach((r) => syncMarks(r.dataset.s, +r.dataset.c, +r.dataset.v));
       $$(".rrow.cu").forEach((r) => { const d = r.dataset, on = isCommFav(d.cid, d.s, +d.c, +d.v, +d.i); $$(".c-fav", r).forEach((b) => b.classList.toggle("on", on)); });
-    } else if (!$("#app .dvar-edit") && !$("#app .sheet-edit")) redrawInPlace();    // (never while writing a dvar Torah or a sheet)
+    } else if (!$("#app .dvar-edit") && !$("#app .sheet-edit") && keys.some((k) => (SHOWS[(current && current.view) || "home"] || "").split(" ").includes(k))) redrawInPlace();    // (never while writing a dvar Torah or a sheet)
   }
+  /* what each page shows of what is kept: anything else brought in changes nothing on it, and it isn't drawn again (where you
+     are reading comes in from your other devices all the time, and each time the page was drawn again under you) */
+  const SHOWS = { home: "favourites bookmarks divrei sheets last gemlast gembm mytl mytx myhe", tanach: "bookmarks last", gemara: "gemlast gembm", daf: "", favourites: "favourites bookmarks divrei sheets mytx myhe pairs gembm",
+    divrei: "divrei sheets themes sefarim rabbis", dvar: "divrei sheets favourites themes sefarim rabbis", sheets: "sheets divrei", sheet: "sheets divrei mytx myhe pairs", dict: "mytl" };
   /* the page drawn again with what a sync brought in, leaving you where you were (the owner, 24 Dec 2026: "going on
      and off the website causes the scroll to jump a lot"); not while something is being typed into */
-  function redrawInPlace() {
-    const f = document.activeElement;
+  let redrawT = 0, redrawN = 0;
+  function redrawInPlace(n = 0) {
+    clearTimeout(redrawT); const f = document.activeElement, hash = location.hash;
     if (f && f.matches && f.matches("input, textarea, [contenteditable=true]")) return;
-    const y = pageY(), hash = location.hash, ev = ["touchstart", "wheel", "keydown", "mousedown"];
+    /* (never under your finger or while the page is still going — the new page began at its top, and if you were touching it, it
+       stayed there: the owner, 30 Dec 2026, "scrolling down quickly on any page can jump you to the top". Nor behind a popup) */
+    if (moving(900) || document.querySelector(".dt-pop, .sh-pop, .dict-ov, .overlay:not([hidden])")) { if (n < 240) redrawT = setTimeout(() => { if (location.hash === hash) redrawInPlace(n + 1); }, 500); return; }
+    const y = pageY(), ev = ["touchstart", "wheel", "keydown", "mousedown"];
     let moved = false; const mine = () => { moved = true; };
     ev.forEach((e) => window.addEventListener(e, mine, { capture: true, passive: true }));
-    const back = () => { if (!moved && location.hash === hash && Math.abs(pageY() - y) > 2) pageTo(y); };
-    quietShow = true;                                       // (no fade: it's the same page)
+    const back = () => { if ((!moved || (y > 40 && pageY() < 4)) && location.hash === hash && Math.abs(pageY() - y) > 2) pageTo(y); };
+    // (the page keeps its length while it is drawn again, so that nothing under you moves)
+    const el = $("#app"), my = ++redrawN; if (el && y > 0) el.style.minHeight = el.offsetHeight + "px";
+    quietShow = true; putBackAt = Date.now(); backY = y;     // (no fade: it's the same page — drawn at the height it was)
     const p = route(); quietShow = false;
     Promise.resolve(p).then(() => {
       back(); setTimeout(back, 300);
-      setTimeout(() => { back(); ev.forEach((e) => window.removeEventListener(e, mine, { capture: true })); }, 900);
+      setTimeout(() => { back(); if (el && my === redrawN) el.style.minHeight = ""; ev.forEach((e) => window.removeEventListener(e, mine, { capture: true })); }, 900);
     });
   }
   const FB_ERR = { EMAIL_EXISTS: "There's already an account with this email — sign in instead.", EMAIL_NOT_FOUND: "No account with this email.", INVALID_PASSWORD: "That password isn't right.",
@@ -14709,7 +14790,7 @@ ${d.text.slice(0, 16000)}`;
     if (acct) cloudSync();
   }
   window.addEventListener("storage", (e) => { if (e.key === "tanach:acct" || e.key === null) acctFromStorage(); });
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { acctFromStorage(); if (acct) cloudSync(); } });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { acctFromStorage(); if (acct) cloudSync(); } else cloudLeave(); });
   setInterval(() => { if (acct && document.visibilityState === "visible") cloudSync(); }, 4 * 60 * 1000);
 
   function renderSettings() {
@@ -15562,9 +15643,9 @@ ${d.text.slice(0, 16000)}`;
     const ae = document.activeElement, sl = getSelection();
     if (ae && ae.isContentEditable && app.contains(ae) && sl.rangeCount && ae.contains(sl.anchorNode)) {
       const cr = sl.getRangeAt(0).cloneRange(); cr.collapse(!sl.isCollapsed && sl.focusNode === sl.anchorNode && sl.focusOffset < sl.anchorOffset);
-      const at = () => { const rs = cr.getClientRects(); const b = rs.length ? rs[0] : cr.getBoundingClientRect(); return b && (b.height || b.top) ? b.top : null; };
-      const y0 = at();
-      if (y0 != null && y0 > top && y0 < innerHeight - 20) return () => requestAnimationFrame(() => requestAnimationFrame(() => {
+      const at = () => { const rs = cr.getClientRects(); const b = rs.length ? rs[0] : cr.getBoundingClientRect(); return b && (b.height || b.top) ? b.top + window.scrollY : null; };
+      const y0 = at(), s0 = window.scrollY;
+      if (y0 != null && y0 - s0 > top && y0 - s0 < innerHeight - 20) return () => requestAnimationFrame(() => requestAnimationFrame(() => {
         const y1 = at(); if (y1 != null && Math.abs(y1 - y0) > 1) window.scrollBy(0, y1 - y0);
       }));
     }
@@ -15587,13 +15668,16 @@ ${d.text.slice(0, 16000)}`;
       if (n && n.nodeType === 3 && app.contains(n) && n.data.length) { ch = [n, Math.min(o, n.data.length - 1)]; break; }
     }
     const rectOf = () => {
-      if (ch && ch[0].isConnected && ch[1] < ch[0].data.length) { const r = document.createRange(); r.setStart(ch[0], ch[1]); r.setEnd(ch[0], ch[1] + 1); const b = r.getClientRects()[0]; if (b) return b.top; }
+      if (ch && ch[0].isConnected && ch[1] < ch[0].data.length) { const r = document.createRange(); r.setStart(ch[0], ch[1]); r.setEnd(ch[0], ch[1] + 1); const b = r.getClientRects()[0]; if (b) return b.top + window.scrollY; }
       return null;
     };
-    const c0 = rectOf(), y0 = el.getBoundingClientRect().top;
+    /* (measured down the page, not down the screen: Safari's bar folding away as you scroll is a change of size too, and what
+       you scrolled in the meantime was taken back with it — the owner, 30 Dec 2026, "scrolling down quickly on any page can
+       jump you to the top") */
+    const c0 = rectOf(), y0 = el.getBoundingClientRect().top + window.scrollY;
     return () => requestAnimationFrame(() => requestAnimationFrame(() => {
       const c1 = c0 != null ? rectOf() : null;
-      const d = c1 != null ? c1 - c0 : el.isConnected ? el.getBoundingClientRect().top - y0 : 0;
+      const d = c1 != null ? c1 - c0 : el.isConnected ? el.getBoundingClientRect().top + window.scrollY - y0 : 0;
       if (Math.abs(d) > 1) window.scrollBy(0, d);
     }));
   }
