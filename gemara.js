@@ -501,7 +501,7 @@
     }
     const AA = `<svg viewBox="0 0 26 20" width="25" height="19" aria-hidden="true"><path d="M2 17L7.6 3h1L14.2 17M4 12.4h8.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M23.6 9.6V17M23.6 13.3a3.2 3.7 0 1 1-6.4 0 3.2 3.7 0 0 1 6.4 0z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`;
     // the divrei Torah that bring something of this amud (as beside a pasuk): a scroll — tap for them
-    const dvarsHere = () => { const l = (A.dvarsOn && A.dvarsOn(cur.m, cur.d)) || []; return l.length ? `<button type="button" class="gn-i gn-dt pg-dt" data-dts="${l.join(",")}" title="${l.length === 1 ? "A dvar Torah brings" : l.length + " divrei Torah bring"} this amud" aria-label="Divrei Torah on this amud">${A.icons.scroll}${l.length > 1 ? `<span>${l.length}</span>` : ""}</button>` : ""; };
+    const dvarsHere = () => { const l = (A.dvarsOn && A.dvarsOn(cur.m, cur.d)) || []; return l.length ? `<button type="button" class="gn-i gn-dt pg-dt" data-dts="${l.join(",")}" title="${l.length === 1 ? "A dvar Torah brings" : l.length + " divrei Torah bring"} ${MI(cur.m) ? "a mishnah here" : "this amud"}" aria-label="Divrei Torah on this ${MI(cur.m) ? "page" : "amud"}">${A.icons.scroll}${l.length > 1 ? `<span>${l.length}</span>` : ""}</button>` : ""; };
     const marked = () => bookmarks().some((x) => x.m === cur.m && x.d === cur.d);
     function draw() {
       const { m, d, data } = cur, v = viewOf(), a = /a$/.test(d), p = perekOf(m, d), n = num(d);
@@ -1734,6 +1734,11 @@
       const S = segsOf(data), gk = whatIs(data, S.findIndex((g) => g[1] > a));
       return { he, gk, en: st ? literal(await enStage(st)) : sf ? literal(await enPart(m, d, a, b)) : "" };
     }
+    // some mishnayot of a perek (or w: some words of the page they are on)
+    async function mishnah(m, p, v, v2, w) {
+      await index(); const d = M(m) && M(m).pg && pageAt(m, p, v); if (!d) return { he: "", en: "" }; if (w) return words(m, d, "g", w);
+      const data = await amudData(m, d), S = segsOf(data), on = S.filter((_, i) => { const n = mnAt(data, i); return n >= v && n <= (v2 || v); }); return on.length ? words(m, d, "g", [on[0][0], on[on.length - 1][1]]) : { he: "", en: "" };
+    }
     // a stage of yours, with a translation, over (most of) these words
     async function mine(m, d, l, a, b) {
       const ks = [chunkKey(m, d)]; if ((num(d) - num(M(m).from)) % IDX.per === 0 && num(d) > num(M(m).from)) ks.push(chunkKey(m, amud(num(d) - 1)));
@@ -1818,9 +1823,15 @@
       return SHARD.get(s);
     };
     let AMS = null;                                          // (the amudim of Shas in one row, as the index counts them)
-    const amAt = (n) => { if (!AMS) { AMS = []; let k = 0; for (const m of IDX.sedarim.flatMap((x) => x.m)) { const a = num(M(m).from), z = num(M(m).to); AMS.push([k, m, a]); k += z - a + 1; } } let i = AMS.length - 1; while (i > 0 && AMS[i][0] > n) i--; return { m: AMS[i][1], d: amud(AMS[i][2] + n - AMS[i][0]) }; };
+    // (and after them the pages of the masechtot that are only Mishnah — Avos, Zeraim, Taharos … — which have a file of their own, tools/build_mishfind.js)
+    const amAt = (n) => { if (!AMS) { AMS = []; let k = 0; const put = (m) => { const a = num(M(m).from), z = num(M(m).to); AMS.push([k, m, a]); k += z - a + 1; }; IDX.sedarim.flatMap((x) => x.m).forEach(put); AMS.mi = k; if (IDX.mish) IDX.mish.flatMap((x) => x.m).filter((m) => !M(m).g).forEach(put); } let i = AMS.length - 1; while (i > 0 && AMS[i][0] > n) i--; return { m: AMS[i][1], d: amud(AMS[i][2] + n - AMS[i][0]) }; };
+    let MFIND = null; const mishFind = () => MFIND || (MFIND = fetch("data/mishnah/find.bin").then((r) => { if (!r.ok) throw new Error(r.status + " find"); return r.arrayBuffer(); }).then((b) => new DataView(b)).catch((e) => { MFIND = null; throw e; }));
+    async function threesM(h) {
+      if (!IDX.mish) return []; amAt(0); const v = await mishFind(), N = v.byteLength / 7, out = []; let lo = 0, hi = N; while (lo < hi) { const c = (lo + hi) >> 1; if (v.getUint32(c * 7) < h) lo = c + 1; else hi = c; }
+      for (; lo < N && v.getUint32(lo * 7) === h; lo++) { const p = (v.getUint8(lo * 7 + 4) << 16) | v.getUint16(lo * 7 + 5); out.push((AMS.mi + (p >> 7)) * 512 + (p & 127)); } return out;
+    }
     async function threes(h) {
-      const v = await shard(h >>> 23), N = v.byteLength / 5, k = (h >>> 7) & 0xffff, out = []; let lo = 0, hi = N; while (lo < hi) { const c = (lo + hi) >> 1; if (v.getUint16(c * 5) < k) lo = c + 1; else hi = c; }
+      const [v, mi] = await Promise.all([shard(h >>> 23), threesM(h).catch(() => [])]), N = v.byteLength / 5, k = (h >>> 7) & 0xffff, out = mi; let lo = 0, hi = N; while (lo < hi) { const c = (lo + hi) >> 1; if (v.getUint16(c * 5) < k) lo = c + 1; else hi = c; }
       for (; lo < N && v.getUint16(lo * 5) === k; lo++) out.push((v.getUint8(lo * 5 + 2) << 16) | v.getUint16(lo * 5 + 3)); return out;
     }
     // the pieces and comments that have the runs of these words, the most of them first → [{ m, d, l, i, n }], many: how many have as many
@@ -1831,6 +1842,8 @@
       const l = [...votes].sort((x, y) => y[1] - x[1] || x[0] - y[0]), out = l.slice(0, 16).map(([p, n]) => Object.assign(amAt(p >> 9), { l: "grt"[(p >> 7) & 3], i: p & 127, n })); out.many = l.filter((x) => x[1] === l[0][1]).length;
       WH.set(id, out); if (WH.size > 300) WH.delete(WH.keys().next().value); return out;
     }
+    // (the same words in two places: where they are a mishnah, before where the Gemara brings it)
+    const mishFirst = ({ K, l, m, r }) => (l !== "g" || !r || r.s0 == null ? 0 : MI(m) ? 1 : whatIs(K.data, r.s0) === "m" ? 2 : 0);
     // words with no place given: where they are from — if it's plain (in one place, in two or three, or on a daf it speaks of).
     // p.run: the words that follow "אמרו חז״ל" — how many of them are the quotation isn't known
     async function fromAll(p, links) {
@@ -1851,7 +1864,7 @@
         else { r = inLane(p.D, K[x.l], x.l, x.l === "g" ? null : x.i); q = r && r.q >= .86 ? r.q : 0; }
         if (q) ok.push(Object.assign({}, x, { r, K, q, near: near(x) }));
       }
-      if (!ok.length) return null; const top = Math.max(...ok.map((x) => x.q)), best = ok.filter((x) => x.q >= top - .06).sort((x, y) => (y.near > 1) - (x.near > 1) || (y.l === "g") - (x.l === "g") || y.near - x.near || "grt".indexOf(x.l) - "grt".indexOf(y.l) || y.q - x.q);
+      if (!ok.length) return null; const top = Math.max(...ok.map((x) => x.q)), best = ok.filter((x) => x.q >= top - .06).sort((x, y) => (y.near > 1) - (x.near > 1) || (y.l === "g") - (x.l === "g") || (Math.abs(x.q - y.q) < .02 ? mishFirst(y) - mishFirst(x) : 0) || y.near - x.near || "grt".indexOf(x.l) - "grt".indexOf(y.l) || y.q - x.q);
       if (best[0].l !== "g" && !p.comm && best[0].near < 2) { const g = await inGem(p.D, c); if (g) return g; }
       return best[0].near || best.filter((x) => x.l === best[0].l).length <= 3 ? best[0] : null;
     }
@@ -1941,7 +1954,7 @@
           let best = null; const seen = new Set(), P = [];
           const tryAt = async (m, d, l, i, bonus, how) => {
             if (!M(m) || !has(m, num(d))) return; const id = `${m}|${d}|${l}|${l === "g" ? "" : i}`; if (seen.has(id)) return; seen.add(id); const K = await look(m, d), r = beside2(E, laneAt(K, l, i)); if (!r) return;
-            const v = r.let1 * r.cov + bonus; if (!best || v > best.v) best = { m, d, l, i, r, K, v, how };
+            const v = r.let1 * r.cov + bonus + (l === "g" ? mishFirst({ K, l, m, r: { s0: laneAt(K, l, i).W[laneAt(K, l, i).A[r.j0].n].s } }) * .3 : 0); if (!best || v > best.v) best = { m, d, l, i, r, K, v, how };
           };
           // on from the one before it (the next line, the next amud); on the daf that's named by it; and then in all of Shas
           const goes = prev && a > prev.b && a - prev.b < 2600 && !/\n[ \t]*\n[^\n]*[A-Za-z][^\n]*\n[ \t]*\n/.test(text.slice(prev.b, a)); if (goes) { await tryAt(prev.m, prev.d, prev.l, prev.i, 7, "on"); if (prev.l === "g") await tryAt(prev.m, amud(num(prev.d) + 1), "g", 0, 6, "on"); }
@@ -2080,7 +2093,7 @@
       }
       // 3. said in its own words (Hebrew), or in English
       for (let i = 0; i < links.length; i++) {
-        const x = links[i]; if (x.w || /\d/.test(x.ln || "")) continue; await rest();
+        const x = links[i]; if (x.w || x.mn || /\d/.test(x.ln || "")) continue; await rest();
         const [p0, p1] = para(x), a = Math.max(p0, i && links[i - 1].a >= p0 ? links[i - 1].b : p0, x.a - 600), b = Math.min(p1, i + 1 < links.length ? links[i + 1].a : p1, x.b + 500), before = text.slice(a, x.a), after = text.slice(x.b, b), all = before + " " + after;
         const heb = (all.match(/[א-ת]/g) || []).length, lat = (all.match(/[A-Za-z]/g) || []).length;
         if (heb > 14) {
@@ -2103,11 +2116,17 @@
         if (p.done || n >= 40 || used.some((u) => p.a < u[1] && u[0] < p.b)) continue; await rest(); n++; if (p.run) p.D = toks(p.a, p.b).filter((t) => t.w); p.comm = /רש["״]י|רשב["״]ם|תוס|Rashi|Rashbam|Tos[ae]?f/i.test(text.slice(Math.max(0, p.a - 90), p.a) + text.slice(p.b, p.b + 60)); let y = null; try { y = await fromAll(p, links); } catch { part = true; break; }        // (no connection: left as they are)
         if (!y) continue; const x = { m: y.m, d: y.d, a: p.run ? p.D[y.r.i].i : p.a, b: p.run ? p.D[y.r.ea].e : p.b, qt: true }; used.push([x.a, x.b]); if (y.l === "g") { x.w = [y.K.segs[y.r.s0][0], y.K.segs[y.r.s1][1]]; if (y.r.b > y.r.a) x.wx = [y.r.a, y.r.b]; } else setComm(x, y.d, y.l, y.i, y.K.data); links.push(x); p.done = true;
       }
+      // (a mishnah: all of it, where no words of it are brought; and its perek and mishnah, by where the words are)
+      for (const x of links) {
+        if (!MI(x.m)) continue; const data = await amudData(x.m, x.d).catch(() => null); if (!data) continue;
+        if (!x.w && x.mn) { const S = segsOf(data), on = S.filter((_, i) => { const v = mnAt(data, i); return v >= x.mn[1] && v <= (x.mn[2] || x.mn[1]); }); if (on.length) { x.w = [on[0][0], on[on.length - 1][1]]; x.all = 1; } }
+        const w = x.wx || x.w; x.at = w ? mnOf(x.m, x.d, data, w[0], w[1]) : x.mn; if (x.to && x.at) { const d2 = await amudData(x.m, x.to.d).catch(() => null), y = d2 && mnOf(x.m, x.to.d, d2, x.to.w[0], x.to.w[1]); if (y && y[0] === x.at[0]) x.at = [x.at[0], x.at[1], y[2]]; delete x.to; }
+      }
       return { links, quotes, zones, part };
     }
 
     return {
-      renderHome, renderDaf, openPick, words, yomiText,
+      renderHome, renderDaf, openPick, words, mishnah, pgOf, yomiText,
       // how an amud opens, for the home page
       opening: async (m, d) => { await index(); if (!M(m) || !has(m, num(d))) return null; const x = await amudData(m, d); return { he: nameHe(m, d), en: nameEn(m, d), t: x.g.slice(0, 6).join(" ").replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim().slice(0, 220) }; }, alike, fromText, sections, index, sync, settingsHTML, settingsWire, favourites, favCard, unfav, allStages, bookmarks, lastDaf, nameHe, nameEn, hash, hashOf: (m, d) => (IDX && M(m) && d && has(m, num(d)) ? hash(m, d) : ""), pageAt, dafHe, has: (m, d) => !!IDX && has(m, num(d)), yomi,
       gather: gatherMode,

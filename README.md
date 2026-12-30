@@ -44,6 +44,9 @@ All 63 masechtot, as pages like the Gemara's, with the Rambam on the inside and 
 - English: with Gemara, and Shekalim — William Davidson Edition (CC-BY-NC); Eduyot and Avot — The Mishna with Obadiah Bartenura, Rabbi Shraga Silverstein (CC-BY); the rest — Mishnah Yomit, Dr. Joshua Kulp (CC-BY), a rosh yeshiva of the Conservative Yeshiva in Jerusalem; all via Sefaria
 - Rambam: Vilna edition; Rash MiShantz: Talmud Bavli, Vilna 1880 (public domain); Bartenura: Torat Emet (CC-BY-NC); via Sefaria
 
+## Daily learning
+Tanach Yomi, Daf Yomi and Mishnah Yomi, each with a card on its own home page and a schedule to choose, or your own (`app.js`, "learning every day"). `data/yomi.json` — the days of Tanach Yomi (the sedarim of the Mesorah) and the amudim of Dirshu's Amud Yomi — is worked out with @hebcal/learning (BSD-2-Clause, © hebcal) by `tools/build_yomi.mjs`; the rest is counted on the site.
+
 ## Sefarim Chitzonim
 - Makabim I and II, Hebrew: Isaac Seckel Fränkel, Ketuvim Acharonim (1830), public domain — via Sefaria
 - Makabim I, English: Brenton's Septuagint, Wikisource edition (CC-BY-SA), as divided by Sefaria to Fränkel's verses; names adapted (the adapted text is CC-BY-SA too)

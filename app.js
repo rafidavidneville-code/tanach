@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "641a0e718c88";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "fbef5729722b";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -566,7 +566,7 @@
           $, $$, esc, settings, saveSettings: saveGemSet, toast, plainGem, store, writeClipboard, htmlToText, confirmInline, enOfPart, PANE, openDialog, closeAllDialogs, beside, openSettings, setPicker, openPicker,
           current: () => current || {}, today: () => hebCivil(), yomi: { card: yoCard, now: yoNow, wire: yoWire},
           setLabel: setPlace, shown: (m, d) => { if (PANE) paneDaf(m, d); }, visiting: gemVisiting, readDaf, still: whenStill, keptTab: () => { const t = KEPT && KEPT.hash === location.hash ? KEPT.tab : ""; if (KEPT) KEPT.tab = ""; return t; },
-          dvarsOn: (m, d) => dtIndex().get(`g:${m}:${d}`) || [],
+          dvarsOn: (m, d) => { const g = /^mishnah-/.test(m) && GEM && GEM.pgOf(m, d); return g ? [...new Set(Array.from({ length: g[2] - g[1] + 1 }, (_, i) => dtIndex().get(`g:${m}:${g[0]}:${g[1] + i}`) || []).flat())] : dtIndex().get(`g:${m}:${d}`) || []; },
           copyBtn: copyBtnIs, barBottom: () => { const b = $(".topbar"); return b ? b.getBoundingClientRect().bottom : 0; },
           icons: { copy: iconCopy, bookmark: iconBookmark, search: iconSearch, scroll: iconScrollDoc,
             settings: `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="16" cy="7" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="10" cy="17" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>` },
@@ -1923,7 +1923,7 @@
     splitOpen(x, { full: false });
   }, true);
   /* every source key → the divrei Torah that quote it ("p:s:c:v" for a pasuk, "c:cid:s:c:v:i" for a comment, "g:masechet:88a" for an amud) */
-  const gemKeys = (x) => (x.k === "o" && dafLink(x) ? (x.am ? [x.am] : ["a", "b"]).map((am) => `g:${x.sf.slice(2)}:${+x.daf}${am}`) : []);
+  const gemKeys = (x) => (x.k === "o" && /^m-/.test(x.sf || "") && mishAt(x.at) ? (([p, v, w]) => Array.from({ length: Math.min(30, w - v + 1) }, (_, i) => `g:mishnah-${x.sf.slice(2)}:${p}:${v + i}`))(mishAt(x.at)) : x.k === "o" && dafLink(x) ? (x.am ? [x.am] : ["a", "b"]).map((am) => `g:${x.sf.slice(2)}:${+x.daf}${am}`) : []);
   function dtIndex() {
     if (DT_INDEX) return DT_INDEX;
     DT_INDEX = new Map();
@@ -2268,6 +2268,8 @@
       if (v && !(v >= 1 && v <= book(s).verses[c - 1])) continue;
       found.push({ k: "p", s, c, v, a: m.index, b: m.index + m[0].length, ref: true });
     }
+    // the mishnayot named: they are the Mishnah's, whatever is in brackets after its name
+    const mish = await mishRefs(text); for (let k = found.length - 1; k >= 0; k--) if (mish.some((x) => found[k].a < x.b && x.a < found[k].b)) found.splice(k, 1);
     // references that lean on the one before: (שם) · (שם, ה) · (שם ג, ה) · (לב, כה) · (32:25) · (v. 25) · (פסוק כה)
     {
       const bare = [];
@@ -2285,7 +2287,13 @@
       bare.sort((x, y) => x.a - y.a);
       for (const r of bare) {
         const prev = found.filter((x) => x.b <= r.a).sort((x, y) => y.b - x.b)[0];
-        let s = prev ? prev.s : ctxS, c = r.c, v = r.v;
+        // (after "Devarim", it is Devarim's; after "Hilchos Teshuva", or a mishnah of Avos, no pasuk's at all)
+        const nm = r.need === "s" ? namedBefore(text, r.a) : "", mi = mish.filter((x) => x.b <= r.a).pop(); if (nm === "no" || mish.some((x) => r.a < x.b && x.a < r.b)) continue;
+        if (!nm && mi && (!prev || mi.b > prev.b) && r.a - mi.b < 900) {
+          const K = MIX && MIX.m[mi.m.slice(8)], p = r.need === "s" ? r.c : mi.mn[0], v = r.need === "scv" ? mi.mn[1] : r.v, i = K ? K.pg.findIndex(([q, a, b]) => q === p && v >= a && v <= b) : -1, n = 2 + i;
+          if (i >= 0 && r.need !== "sc") { mish.push({ a: r.a, b: r.b, m: mi.m, d: `${(n >> 1) + 1}${n & 1 ? "b" : "a"}`, am: true, mn: [p, v, v], br: true, lean: true }); mish.sort((x, y) => x.a - y.a); } continue;
+        }
+        let s = nm || (prev ? prev.s : ctxS), c = r.c, v = r.v;
         if (!s) continue;
         if (r.need === "sc" || r.need === "scv") { if (!prev) continue; c = prev.c; }
         if (r.need === "scv") v = prev.v;
@@ -2409,7 +2417,7 @@
        pasuk isn't taken for a pasuk, nor what the Yalkut has from them for the Yalkut (the owner, 30 Dec 2026: "some are linked wrong to
        possukim when they are Gemara … The site should be able to automatically ascertain where sections of Gemara are from by matching
        the text and source them automatically"). One that follows a meforash's name, or a Midrash's, waits until theirs were looked in */
-    let partly = false, GM = null, later = false; const gems = opt.noGem ? [] : gemFind(text, found.filter((f) => f.ref)), secs = [], secEn = [], gzones = [];
+    let partly = false, GM = null, later = false; const gems = opt.noGem ? [] : mish.concat(gemFind(text, found.filter((f) => f.ref)).filter((x) => !mish.some((y) => x.a < y.b && y.a < x.b))).sort((x, y) => x.a - y.a), secs = [], secEn = [], gzones = [];
     const NOTG = /(?:^|[^א-תA-Za-z])(?:[ובלכהדמש]{0,2}(?:מדרש(?:\s+רבה)?|תנחומא|ילקוט|פסיקתא|מכילתא|ספרי|ספרא|זוהר|זוה["״]ק|תוספתא|ירושלמי)|Midrash\w*|Medrash\w*|Tanchuma|Yalkut|Pesikta|Mechilta|Sifr[ei]|Sifra|Zohar|Tosefta|Yerushalmi)(?![א-תA-Za-z])/i;
     const secRun = async (o) => {
       const z = await GM.sections(text, gems, Object.assign({ refs: found.filter((f) => f.ref), pes: found.filter((f) => f.k === "p" && f.quote).map((f) => ({ a: f.own ? f.own[0] : f.a, b: f.own ? f.own[1] : f.b })), said: (t) => new RegExp(GSAID.source).test(t) }, o), breathe).catch((e) => { if (e === STALE) throw e; console.warn("gemara sections", e.message); return null; });
@@ -2595,7 +2603,8 @@
             // (a bracket with a pasuk and a daf: each its own)
             for (const f of found) { if (f.k !== "p" || !f.ref || !(f.a < g.b && g.a < f.b)) continue; if (f.bare || g.lean) { f.gone = true; continue; } const a0 = f.a0 != null ? f.a0 : f.a; if (a0 < g.a) { f.b = g.a; while (f.b > a0 && /[\s,;.:–—-]/.test(text[f.b - 1])) f.b--; } else { f.a = g.b; while (f.a < a0 && /[\s,;.:–—-]/.test(text[f.a])) f.a++; } }
             const to = g.to ? { daf: parseInt(g.to.d, 10), am: g.to.d.slice(-1), w: g.to.w } : null;
-            const x = Object.assign({ k: "o", sf: "b-" + g.m, daf: parseInt(g.d, 10), am: g.am || g.w || /\d/.test(g.ln || "") ? g.d.slice(-1) : undefined, a: g.a, b: g.b, ref: !g.qt }, g.ln && g.ln !== "g" ? { ln: g.ln } : {}, g.w ? { w: g.w } : {}, g.dhe ? { dh: g.dhe } : {}, g.by ? { by: g.by } : {}, g.qt ? { quote: true, qt: 1 } : {}, g.ws ? { ws: g.ws } : {}, g.tr ? { tr: g.tr } : {}, g.wx ? { wx: g.wx } : {}, to ? { to } : {}, g.cont ? { cont: 1 } : {});
+            const mi = /^mishnah-(.+)$/.exec(g.m), mn = mi && (g.at || g.mn); if (mi && !mn) continue;
+            const x = Object.assign(mi ? { k: "o", sf: "m-" + mi[1], at: `${plainGem(mn[0])}:${plainGem(mn[1])}${mn[2] > mn[1] ? "–" + plainGem(mn[2]) : ""}`, a: g.a, b: g.b, ref: !g.qt } : { k: "o", sf: "b-" + g.m, daf: parseInt(g.d, 10), am: g.am || g.w || /\d/.test(g.ln || "") ? g.d.slice(-1) : undefined, a: g.a, b: g.b, ref: !g.qt }, g.ln && g.ln !== "g" ? { ln: g.ln } : {}, g.w ? { w: g.w } : {}, g.dhe ? { dh: g.dhe } : {}, g.by ? { by: g.by } : {}, g.qt ? { quote: true, qt: 1 } : {}, g.ws ? { ws: g.ws } : {}, g.tr ? { tr: g.tr } : {}, g.wx ? { wx: g.wx } : {}, to ? { to } : {}, g.cont ? { cont: 1 } : {});
             // (a section linked by its words: on either side of the brackets in it, which are links of their own)
             const cut = g.qt ? found.filter((f) => f.ref && !f.gone && f.a > g.a && f.b < g.b).sort((u, v) => u.a - v.a) : []; let a = g.a, first = true;
             for (const f of cut.concat({ a: g.b, b: g.b })) { if ((text.slice(a, f.a).match(/[א-ת]/g) || []).length > 3 || !cut.length) { const y = Object.assign({}, x, { a, b: f.a }); if (!first) { delete y.ws; delete y.tr; y.cont = 1; } first = false; found.push(y); } a = f.b; }
@@ -3145,7 +3154,7 @@
         const y = oPick(x); y.gx = 1; if (x.m && !y.he && !y.en && !y.w && !y.ln && dq) y[lineDir(dq) === "rtl" ? "he" : "en"] = dq;
         // (a daf found in it, 29 Dec 2026: the Gemara's own words — the pieces of one amud that meet are one, and the bare
         // daf, or the same Rashi, is there once)
-        const same = x.m ? null : out.find((o) => o.k === "o" && !o.he && !o.en && o.sf === y.sf && +o.daf === +y.daf && ((o.am || "a") === (y.am || "a") || !y.am || !o.am) && ((o.ln || "") === (y.ln || "") ? !y.w || !o.w || (y.w[0] <= o.w[1] + 3 && o.w[0] <= y.w[1] + 3) : !y.w && (!y.ln || (y.ln.length === 1 && (o.ln || "")[0] === y.ln)) || (!o.w && (!o.ln || (o.ln.length === 1 && (y.ln || "")[0] === o.ln)))));
+        const same = x.m ? null : out.find((o) => o.k === "o" && !o.he && !o.en && o.sf === y.sf && (o.daf ? +o.daf === +y.daf : o.at === y.at) && ((o.am || "a") === (y.am || "a") || !y.am || !o.am) && ((o.ln || "") === (y.ln || "") ? !y.w || !o.w || (y.w[0] <= o.w[1] + 3 && o.w[0] <= y.w[1] + 3) : !y.w && (!y.ln || (y.ln.length === 1 && (o.ln || "")[0] === y.ln)) || (!o.w && (!o.ln || (o.ln.length === 1 && (y.ln || "")[0] === o.ln)))));
         if (same) { keepLink(x, same); if (y.w && same.w) same.w = [Math.min(y.w[0], same.w[0]), Math.max(y.w[1], same.w[1])]; else if ((y.w || (y.ln || "").length > 1) && !same.w && (same.ln || "").length < 2) for (const f of ["am", "w", "ln", "dh", "by"]) if (y[f]) same[f] = y[f]; continue; }
         push(y, at, dq); continue;
       }
@@ -3268,7 +3277,7 @@
     for (const o of notes) if (o.y && !gone.has(o.x) && !gone.has(o.y) && !hit.has(o.y) && (o.own || o.y.k === "c" || [...(used.get(o.y) || [])].every((l) => notes.some((q) => !gone.has(q.x) && q.y === o.y && q.links.has(l))))) {
       const w = srcs.find((q) => q.x === o.y); if (o.y.k === "p" && w && (w.he.length || w.en.length)) o.x.whole = 1; gone.add(o.y);
     }
-    { const L = out.concat(notes.map((o) => o.x)).filter((x) => !gone.has(x) && x.k === "n" && x.own && x.loc && x.loc.k === "o" && x.loc.w), at = (x) => `${x.loc.sf}|${x.loc.daf}${x.loc.am || ""}|${x.loc.ln || ""}`, big = (x) => x.loc.w[1] - x.loc.w[0];
+    { const L = out.concat(notes.map((o) => o.x)).filter((x) => !gone.has(x) && x.k === "n" && x.own && x.loc && x.loc.k === "o" && x.loc.w), at = (x) => `${x.loc.sf}|${x.loc.daf || x.loc.at}${x.loc.am || ""}|${x.loc.ln || ""}`, big = (x) => x.loc.w[1] - x.loc.w[0];
       for (const x of L) if (L.some((y) => y !== x && !gone.has(y) && at(y) === at(x) && big(y) > big(x) * 1.2 && y.loc.w[0] <= x.loc.w[0] + 4 && x.loc.w[1] <= y.loc.w[1] + 4)) gone.add(x); }
     return out.concat(notes.map((o) => o.x)).filter((x) => !gone.has(x)).map((x, i) => [x, i]).sort((p, q) => (p[0]._at === q[0]._at ? p[1] - q[1] : p[0]._at - q[0]._at)).map(([x]) => { delete x._at; return x; });
   }
@@ -3278,7 +3287,9 @@
      quotation isn't given to the next one too. */
   const REF_WORD = /(?:^|[\s,(])(?:פרק|פ["״]|הל(?:כות|כה|['׳])|סי(?:מן|['׳])|סע(?:יף|['׳])|דף|חלק|ח["״]|אות|שער|מאמר|דרוש|פרשת|עמ(?:וד|['׳])|כלל|שורש|מצוה|נתיב|שיחה|מכתב|תשובה|שו["״]ת|ספר|קונטרס|מדרש|זוהר|רמב["״]ם|שו["״]ע|טור|מהר["״]|של["״]ה|רש["״]י|תוס)|(?:chapter|ch\.|siman|se'?if|perek|hilch[oa][st]|laws? of|vol\.?|volume|page|section|sefer|midrash|zohar|rambam|shulchan|mishnah?|responsa)\b|\d+\s*[:.,]\s*\d+|\b[A-Z][\w'’.]+(?:\s+[\w'’.]+){0,5},?\s+\d+/i;
   function refWords(t, before = "") {
-    if (/^\s*(?:hil|הל(?:כות|['׳]))/i.test(t)) { const m = /(Rambam|רמב["״]ם)[\s,("“״:]*(?:(?:says|writes|rules|כותב|כתב|פוסק)[\s,:]*)?$/.exec(before); if (m) t = `${/[A-Za-z]/.test(m[1]) ? "Rambam, " : "רמב״ם "}${t.trim()}`; }
+    // ("Hilchos Teshuva (3:4)", "הלכות תשובה (ג, ד)": the name is before the bracket)
+    if (/^\s*(?:\d{1,3}(?:\s*[:.,]\s*\d{1,3})?|[א-ת]{1,3}["״'׳]?[א-ת]?(?:\s*[:,]\s*[א-ת]{1,3}["״'׳]?[א-ת]?)?)\s*$/.test(t)) { const m = NOT_TAN.exec(before) || NOT_TANH.exec(before); if (m) { before = before.slice(0, m.index); t = `${m[0].replace(/^[^א-תA-Za-z]+/, "").replace(/[\s,]+$/, "").replace(/^[וב](?=הלכות|הל['׳]|כוזרי|מורה|תניא|זוהר)/, "")} ${t.trim()}`; } }
+    if (/^\s*(?:hil|הל(?:כות|['׳]))/i.test(t)) { const m = /(Rambam|רמב["״]ם)[\s,("“״:]*(?:(?:says|writes|rules|כותב|כתב|פוסק)[\s,:]*)?(?:in\s+|ב)?$/.exec(before); if (m) t = `${/[A-Za-z]/.test(m[1]) ? "Rambam, " : "רמב״ם "}${t.trim()}`; }
     t = t.replace(/[\u2066-\u2069\u200e\u200f]/g, "").replace(/\s+/g, " ").replace(/^\s*(?:ראה|עיין|ע['׳]|עי['׳]|see|cf\.?|from|מתוך)\s+/i, "").replace(/[\s.,;:]+$/, "").trim();
     if (!t || t.length > 90 || t.split(" ").length > 12 || !/[א-תA-Za-z]{2}/.test(t)) return null;
     const top = sfSearch(t, 1)[0]; if (top && top.best >= 3.8) return Object.assign({ k: "o", sf: top.f.id }, top.at ? { at: top.at } : {});
@@ -3301,7 +3312,7 @@
     for (const r of runs) {
       if (got.has(r)) continue; const before = runs.filter((q) => q[1] <= r[0]).map((q) => q[1]).reduce((m, n) => Math.max(m, n), 0), lo = Math.max(before, r[0] - 150);
       let best = null; for (const x of links) if (x.b <= r[0] + 1 && x.a >= lo && !taken.has(x) && (!best || x.b > best.b)) best = { x, a: x.a, b: x.b };
-      for (const m of text.slice(lo, r[0]).matchAll(/[(\[]/g)) { const br = bracket(lo + m.index); if (!br || br.b > r[0] + 1 || taken.has(br.a) || inside(br.a, br.b) || (best && best.b >= br.b)) continue; const loc = refWords(br.t, text.slice(Math.max(0, br.a - 30), br.a)); if (loc) best = { loc, a: br.a, b: br.b }; }
+      for (const m of text.slice(lo, r[0]).matchAll(/[(\[]/g)) { const br = bracket(lo + m.index); if (!br || br.b > r[0] + 1 || taken.has(br.a) || inside(br.a, br.b) || (best && best.b >= br.b)) continue; const loc = refWords(br.t, text.slice(Math.max(0, br.a - 60), br.a)); if (loc) best = { loc, a: br.a, b: br.b }; }
       if (!best) continue; const gap = text.slice(best.b, r[0]); if (words(gap).length <= 6 && open(gap)) give(r, best.a, best.b, best.x, best.loc);
     }
     // 3. named just after it ("…" — ברכות כ.), unless it leads into the next one
@@ -3320,7 +3331,7 @@
     return got;
   }
   /* (raised when the way sources are found, or a source sheet is made of them, changes: what was made before is made again) */
-  const LINKS_V = 12, SHEET_V = 7;
+  const LINKS_V = 13, SHEET_V = 8;
   /* made again from the dvar Torah: its sources as they are in it now, with what you put on the sheet yourself — headings,
      your notes, your own sources, your wording for a pasuk or a comment — kept where it was */
   async function srcRemake(sh, d0, keepOld = true) {
@@ -3353,7 +3364,7 @@
   function takenOff(off, y) {
     if (!off || !off.length) return false; const z = placeAt(y); if (off.includes(offKey(y)) || (z && z !== y && z.k !== "o" && off.includes(itemKey(z)))) return true;
     if (y.k === "n" && off.some((k) => k.startsWith("n:") && qShare({ q: k.slice(2) }, y))) return true;
-    return !!z && z.k === "o" && !!z.w && off.some((k) => { const m = /^g:([^:]+):(\d+)([ab]?):([^:]*):(\d+)-(\d+)$/.exec(k); return m && m[1] === z.sf && +m[2] === +z.daf && m[3] === (z.am || "") && m[4] === (z.ln || "") && +m[5] < z.w[1] && +m[6] > z.w[0]; });
+    return !!z && z.k === "o" && !!z.w && off.some((k) => { const m = /^g:([^:]+):([^:]*):([^:]*):(\d+)-(\d+)$/.exec(k); return m && m[1] === z.sf && m[2] === (z.daf ? +z.daf + (z.am || "") : (z.at || "").replace(/:/g, ".")) && m[3] === (z.ln || "") && +m[4] < z.w[1] && +m[5] > z.w[0]; });
   }
   // (your own work on a box: its words, its source, what of it is shown)
   const byHand = (x) => !!(x.ov || x.ed || x.nol || x.cut || (x.k === "n" && ((x.loc && !x.la) || !x.q)) || (x.k === "o" && (x.he || x.en)));
@@ -3421,9 +3432,9 @@
     }
   }
   // (what you took off a source sheet stays off when new sources are added to it)
-  const offKey = (x) => (x.k === "n" ? `n:${x.q || srcBare(htmlToText(x.html || ""))}` : x.k === "o" && dafLink(x) && (x.gx || x.w || x.ln) ? `g:${x.sf}:${+x.daf}${x.am || ""}:${x.ln || ""}:${(x.w || []).join("-")}` : itemKey(x));
+  const offKey = (x) => (x.k === "n" ? `n:${x.q || srcBare(htmlToText(x.html || ""))}` : x.k === "o" && dafLink(x) && (x.gx || x.w || x.ln) ? `g:${x.sf}:${x.daf ? +x.daf + (x.am || "") : (x.at || "").replace(/:/g, ".")}:${x.ln || ""}:${(x.w || []).join("-")}` : itemKey(x));
   // (the same place in the Gemara: the same Rashi or Tosfos, or pieces of an amud that meet)
-  const sameDaf = (x, y) => x.k === "o" && y.k === "o" && !!dafLink(x) && x.sf === y.sf && +x.daf === +y.daf && (!x.am || !y.am || x.am === y.am) && (x.ln || "") === (y.ln || "") && (!x.w || !y.w || (x.w[0] <= y.w[1] + 3 && y.w[0] <= x.w[1] + 3));
+  const sameDaf = (x, y) => x.k === "o" && y.k === "o" && !!dafLink(x) && x.sf === y.sf && (x.daf ? +x.daf === +y.daf : (x.at || "").split("–")[0] === (y.at || "").split("–")[0]) && (!x.am || !y.am || x.am === y.am) && (x.ln || "") === (y.ln || "") && (!x.w || !y.w || (x.w[0] <= y.w[1] + 3 && y.w[0] <= x.w[1] + 3));
   function srcOff(sh, x) { if (sh.from && x) sh.off = [...new Set([...(sh.off || []), offKey(x)])]; }
   // (put on a sheet: how many were new — a quotation once, however often it is asked for)
   function addSrcItems(sh, items) {
@@ -3620,7 +3631,7 @@
          them when they're wanted (whole) */
       const y = x.loc, d = sheetItemData(x.whole ? Object.assign({}, y, { cut: x.cut, noEn: x.noEn }) : y, withEn), [e, h] = oLoc(y), kind = y.k === "p" ? "p" : y.k === "c" || y.k === "i" ? "c" : "o";
       const L = d || { kind, ref: `(${h})`, refEn: e, badge: { p: "פסוק", c: "מפרש", o: "מקור" }[kind], loc: h, rows: [] }; let rows = saidRows(x.html, !(x.whole && L.rows.length)); const auto = x.own && !x.ed && !x.whole && withEn;
-      if (auto && y.k === "o" && rows.length && !rows.some((z) => z.en)) { const t = L.rows.concat(y.to && y.w ? (sheetItemData(Object.assign({}, y, y.to, { to: null }), true) || { rows: [] }).rows : []).map((z) => z.en).filter(Boolean).join(" "); if (t) rows[rows.length - 1].en = t; }
+      if (auto && y.k === "o" && y.w && rows.length && !rows.some((z) => z.en)) { const t = L.rows.concat(y.to && y.w ? (sheetItemData(Object.assign({}, y, y.to, { to: null }), true) || { rows: [] }).rows : []).map((z) => z.en).filter(Boolean).join(" "); if (t) rows[rows.length - 1].en = t; }
       else if (auto && y.k === "c" && L.rows[0] && L.rows[0].en && !rows.some((z) => z.en)) { const t = enOfWords(commData(y), rows.map((z) => htmlToText(z.he)).join(" ")); if (t) rows[rows.length - 1].en = t; }
       else if (auto && y.k === "p" && L.rows.length === 1 && L.rows[0].en && !rows.some((z) => z.en)) { const t = enOfWords(L.rows[0], rows.map((z) => htmlToText(z.he)).join(" ")); if (t) rows[rows.length - 1].en = t; }      // (a mishnah of Avot)
       if (x.cut && !x.whole) rows = cutRows(rows, x.cut).map((z) => (withEn || !z.he ? z : { he: z.he, en: "" }));
@@ -3629,7 +3640,7 @@
     if (x.k === "o") {
       const [e, h] = oLoc(x), f = x.sf && sfOf(x.sf), g = f && SF_GROUPS.find((y) => y[0] === f.g), br = (t) => esc(t || "").replace(/\n/g, "<br>");
       const G = x.he || x.en ? null : GEMW.get(gemKey(x)), rows = x.he || x.en ? [{ he: br(x.he), en: withEn || !x.he ? br(x.en) : "" }] : G && G.he ? [{ he: G.he, en: withEn ? G.en || "" : "" }] : [], L = oLane(x);
-      const h1 = /^b-/.test(x.sf || "") ? h.replace(/^גמרא /, "") : h;
+      const h1 = /^b-/.test(x.sf || "") ? h.replace(/^גמרא /, "") : /^m-/.test(x.sf || "") ? h.replace(/^משנה /, "") : h;
       return { kind: L ? "o sh-c" : "o", rashi: !!L, ref: `(${h1})`, refEn: e, badge: L ? L[1] : /^b-/.test(x.sf || "") ? GKIND[x.gk || (G && G.gk) || "g"][1] : g && g[0] !== "u" ? g[2] : nameBadge(x.name), loc: L ? h1.replace(`${L[1]} `, "על ") : h1, rows };
     }
     if (isPart(x) && (x.k === "p" || x.k === "c")) {
@@ -8545,16 +8556,18 @@ ${d.text.slice(0, 16000)}`;
       const am = (y) => `${plainGem(y.daf)}${y.am === "b" ? ":" : y.am ? "." : ""}`;      // (to: it goes on over the amud)
       return [`${e} ${x.daf}${x.am || ""}${x.to ? `–${x.to.daf}${x.to.am}` : ""}`, `${h} ${am(x)}${x.to ? `–${am(x.to)}` : ""}${L && x.dh ? ` ד״ה ${x.dh}` : ""}`];
     }
+    const mi = x.at && /^m-/.test(x.sf || "") && mishAt(x.at); if (mi) return [`${e} ${mi[0]}:${mi[1]}${mi[2] > mi[1] ? `–${mi[2]}` : ""}`, `${h} ${plainGem(mi[0])}:${plainGem(mi[1])}${mi[2] > mi[1] ? `–${plainGem(mi[2])}` : ""}`];
     return x.at ? [`${e} ${x.at}`, `${h} ${x.at}`] : [e, h];
   };
   const oPick = (x) => { const o = { k: "o" }; for (const f of ["sf", "name", "daf", "am", "at", "he", "en", "ln", "w", "to", "dh", "by", "gk", "also", "cut", "noEn"]) if (x[f] && !(Array.isArray(x[f]) && !x[f].length)) o[f] = x[f]; return o; };
   /* the words of a daf that a dvar Torah brings — the piece of Gemara its words are in, the whole Rashi or Tosfos — are
      read from the Gemara itself when they're wanted, not kept with it (GEMW); your translation with them, or Sefaria's */
-  const GEMW = new Map(), gemKey = (x) => `${x.sf}|${x.daf}${x.am || "a"}|${x.ln || ""}|${(x.w || []).join("-")}`;
+  const GEMW = new Map(), gemKey = (x) => `${x.sf}|${x.daf ? x.daf + (x.am || "a") : x.at || ""}|${x.ln || ""}|${(x.w || []).join("-")}`;
   async function gemLoad(x) {
     if (x.to) { await gemLoad(Object.assign({}, x, x.to, { to: null })); }
     if (!dafLink(x) || x.he || x.en || GEMW.has(gemKey(x))) return;
-    const g = await loadGem(); GEMW.set(gemKey(x), await g.words(x.sf.slice(2), x.daf + (x.am === "b" ? "b" : "a"), x.ln || "g", x.w || null));
+    const g = await loadGem(), mi = /^m-/.test(x.sf) && mishAt(x.at); if (mi) { GEMW.set(gemKey(x), await g.mishnah("mishnah-" + x.sf.slice(2), mi[0], mi[1], mi[2], x.w || null)); return; }
+    GEMW.set(gemKey(x), await g.words(x.sf.slice(2), x.daf + (x.am === "b" ? "b" : "a"), x.ln || "g", x.w || null));
   }
   /* where it's from — by dropdowns (the owner, 29 Dec 2026: "Make adding a Gemara source to sheet/ source sheet easier with
      dropdowns … Dropdowns should be Tanach/Gemara, if Gemara, Seder, Masechtah (only showing those in that Seder), Daf, amud.
@@ -8628,6 +8641,16 @@ ${d.text.slice(0, 16000)}`;
       } else if (st.g === "b") {
         if (!X) { inn.innerHTML = `<span class="lf-wait">טוען…</span>`; GEMX().then((x) => { X = x; if (st.m) st.sd = sdOf(st.m); for (const y of st.also) y.sd = sdOf(y.m); if (box.isConnected) drawIn(); }).catch(() => { inn.innerHTML = `<span class="lf-wait">The Gemara couldn’t be loaded — check the connection</span>`; }); return; }
         if (st.m && !st.sd) st.sd = sdOf(st.m); gemRow(inn, st, false); drawAlso(); drawWords();
+      } else if (st.g === "m" && !st.add) {
+        // (the Mishnah: seder, masechet, perek, mishnah — and to which)
+        if (!MIX) { inn.innerHTML = `<span class="lf-wait">טוען…</span>`; fetchJSON("data/mishnah/index.json").then((x) => { MIX = x; if (box.isConnected) drawIn(); }).catch(() => { inn.innerHTML = `<span class="lf-wait">The Mishnah couldn’t be loaded — check the connection</span>`; }); return; }
+        const o = (v, t, on) => `<option value="${v}"${on ? " selected" : ""}>${esc(t)}</option>`, m = (st.sf || "").replace(/^m-/, ""), sd = MIX.sedarim.find((y) => y.m.includes(m)) || MIX.sedarim.find((y) => y.he === st.msd), K = m && MIX.m[m], [p, v, v2] = (st.at && mishAt(st.at)) || [0, 0, 0];
+        const pers = K ? [...new Set(K.pg.map((x) => x[0]))] : [], n = K && p ? Math.max(0, ...K.pg.filter((x) => x[0] === p).map((x) => x[2])) : 0, L = (w, l, on) => o("", w, !on) + l.map((x) => o(x, plainGem(x), x === on)).join(""), to = (a, b) => Array.from({ length: Math.max(0, b - a + 1) }, (_, i) => a + i);
+        inn.innerHTML = `<select data-x="sd" aria-label="Seder">${o("", "סדר", !sd)}${MIX.sedarim.map((y) => o(y.he, y.he, y === sd)).join("")}</select><select data-x="m" class="lf-m" aria-label="Masechet"${sd ? "" : " disabled"}>${o("", "מסכת", !m)}${(sd ? sd.m : []).map((k) => o(k, MIX.m[k].he, k === m)).join("")}</select><select data-x="daf" aria-label="Perek"${K ? "" : " disabled"}>${L("פרק", pers, p)}</select><select data-x="am" aria-label="Mishnah"${p ? "" : " disabled"}>${L("משנה", to(1, n), v)}</select><select data-x="am2" aria-label="To mishnah"${v ? "" : " disabled"}>${L("עד", to(v + 1, n), v2 > v ? v2 : 0)}</select>`;
+        inn.onchange = (e) => {
+          const k = e.target.dataset.x, x = e.target.value, at = (a, b, c) => (a ? `${plainGem(a)}:${plainGem(b || 1)}${c > (b || 1) ? "–" + plainGem(c) : ""}` : ""); hits.innerHTML = ""; q.value = "";
+          if (k === "sd") { st.msd = x; st.sf = null; st.at = ""; } else if (k === "m") { st.sf = x ? "m-" + x : null; st.at = ""; } else if (k === "daf") st.at = at(+x, 1); else if (k === "am") st.at = at(p, +x); else st.at = at(p, v, +x); drawIn();
+        };
       } else {
         const list = sfAll().filter((f) => (st.g === "bo" ? f.g === "b" && !(X ? X.m[f.id.slice(2)] : /^b-(?!shekalim)/.test(f.id)) : f.g === st.g)), short = (he) => (st.g === "m" ? he.replace(/^משנה /, "") : he);
         inn.innerHTML = `<select class="lf-sf" aria-label="Sefer"><option value="">ספר…</option>${list.map((f) => `<option value="${f.id}">${esc(short(f.he))}</option>`).join("")}<option value="+">＋ חדש…</option></select>${st.sf || st.add ? `<input type="text" class="lf-at" dir="auto" placeholder="פרק · סימן · דף" value="${esc(st.at || "")}" aria-label="Where in it">` : ""}`;
@@ -8828,8 +8851,8 @@ ${d.text.slice(0, 16000)}`;
   }
   // a source of your own that is a daf of Gemara: its address on the site
   // ("ב, ג", "2:3", "פרק ב משנה ג" → [2, 3])
-  const mishAt = (at) => { const l = String(at || "").replace(/פרק|משנה|משניות|perek|mishnah?/gi, " ").match(/\d+|[א-ת]{1,3}(?:["״][א-ת])?/g) || [], n = l.slice(0, 2).map((x) => (/\d/.test(x) ? +x : parseGematria(x))); return n[0] ? [n[0], n[1] || 1] : null; };
-  const dafLink = (it) => (it && it.k === "o" && /^m-/.test(it.sf || "") ? (mishAt(it.at) ? `#mishnah-${it.sf.slice(2)}-${mishAt(it.at).join("-")}` : null) : it && it.k === "o" && /^b-/.test(it.sf || "") && it.sf !== "b-shekalim" && +it.daf ? `#gemara-${it.sf.slice(2)}-${+it.daf}${it.am === "b" ? "b" : "a"}${/^[rt]\d*$/.test(it.ln || "") ? "-" + it.ln : it.w ? `-w${it.w[0]}x${it.w[1]}` : ""}` : null);
+  const mishAt = (at) => { const l = String(at || "").replace(/פרק|משנה|משניות|perek|mishnah?/gi, " ").match(/\d+|[א-ת]{1,3}(?:["״][א-ת])?/g) || [], n = l.slice(0, 3).map((x) => (/\d/.test(x) ? +x : parseGematria(x))); return n[0] ? [n[0], n[1] || 1, n[2] > (n[1] || 1) ? n[2] : n[1] || 1] : null; };
+  const dafLink = (it) => (it && it.k === "o" && /^m-/.test(it.sf || "") ? (mishAt(it.at) ? `#mishnah-${it.sf.slice(2)}-${mishAt(it.at).slice(0, 2).join("-")}` : null) : it && it.k === "o" && /^b-/.test(it.sf || "") && it.sf !== "b-shekalim" && +it.daf ? `#gemara-${it.sf.slice(2)}-${+it.daf}${it.am === "b" ? "b" : "a"}${/^[rt]\d*$/.test(it.ln || "") ? "-" + it.ln : it.w ? `-w${it.w[0]}x${it.w[1]}` : ""}` : null);
   function closeDvarPopup() { $$(".dt-pop").forEach((x) => x.remove()); }
   const toolsHTML = (tools) => tools ? `<div class="sp-acts sp-tools">${tools.map((t, i) => `<button type="button" class="sp-go" data-tool="${i}">${esc(t.label)}</button>`).join("")}</div>` : "";
   function toolTap(e, tools) {
@@ -8954,6 +8977,57 @@ ${d.text.slice(0, 16000)}`;
   const GOTHER = "ירושלמי|ירוש['׳]|תוספתא|תו[\"״]י|ספרא|סי?פרי|מכילתא|תורת\\s+כהנים|ת[\"״]כ|(?:ה?תו)[\"״][כה]|מדרש(?:ות)?|(?:איכה|רות|אסתר|קהלת)\\s+רבת?[הי]|ב[\"״]ר|ילקוט|תנחומא|פסיקתא|זו?הר|זוה[\"״][קח]|תיקוני[א-ת]*|רמב[\"״]ם|הלכות|הל['׳]|טור|ש[\"״]ע|שו[\"״]ת|ספר|מכלול|מורה\\s+נ[א-ת]+|כוזרי|ראב[\"״]ע|רד[\"״]ק|רמב[\"״]ן|אהלות|עוקצין|שיר\\s+השירים|שה[\"״]ש|יהושע|ישעיהו?|ירמיהו?|יחזקאל|תהי?לים|משלי|איוב|דניאל|דברי\\s+הימים|דה[\"״][יא]|פרשת",
     GOTHER2 = "אבות|מי?דות|כלים|נגעים|פרה|טהרות|מקוו?אות|מכשירין|זבים|ידים|עדי?ות|פאה|דמאי|כלאים|שביעית|תרומות|מעשרות|מעשר\\s+שני|חלה|ערלה|בי?כורים|שקלים|סופרים|בראשית|שמות|ויקרא|במדבר|דברים|שופטים|שמואל|מלכים|קהלת",
     GOTHER_BY = new RegExp(`(?:^|[^א-ת])(?:[ובלכהדמש]{0,3}(?:${GOTHER})|(?:[ושכד]?ב|מסכת\\s+|משנת\\s+)(?:${GOTHER2}))(?![א-ת"״])[^.:;()\\[\\]]{0,16}$`), GOTHER_IN = new RegExp(`(?:^|[^א-ת])[ובלכהדמש]{0,3}(?:${GOTHER}|${GOTHER2}|להלן|לעיל|לקמן|פסוק|פרק|פרשה|סימן|סי['׳]|הלכה|משנה|רמז|אות|[פהמ]["״][א-ת]{1,2})(?![א-ת])`);
+  /* the mishnayot a dvar Torah names: "Avos 4:1", "Pirkei Avos (4:1)", "(אבות ד, א)", "אבות פ״ד מ״א", "פרקי אבות פרק ד משנה א", "Mishnah
+     Berachos 1:1", "משנה ברכות א:א" → [{ a, b, m: "mishnah-avot", d (its page), am, mn: [perek, mishnah, to], br }]. A masechet that has Gemara
+     too: when it's called a mishnah, or by a perek and a mishnah (30 Dec 2026: "(4:1)" after Avos was taken for the sefer of the week's parsha) */
+  const MI_HE = Object.fromEntries(MASECHTOT.split("|").map((x) => x.split(":")).filter((x) => x[2].includes("m")).map((x) => [x[1], x[0]])), MI_EN = {};
+  for (const x of "ערובין:eruvin|גטין:gittin|קדושין:kiddushin|נידה:niddah|בכורים:bikkurim|ביכורים:bikkurim|עדויות:eduyot|מדות:middot|קנים:kinnim|אהילות:oholot|מקואות:mikvaot|מקוואות:mikvaot|ידיים:yadayim|עוקצים:uktzin|מציעא:bava-metzia|בתרא:bava-batra".split("|")) { const [h, k] = x.split(":"); MI_HE[h] = k; }
+  for (const k in GEM_EN) MI_EN[k] = GEM_EN[k];
+  for (const x of "peah:peah,pe'ah,peiah|demai:demai,d'mai,dmai|kilayim:kilayim,kil'ayim,kelayim|sheviit:sheviit,shevi'it,sheviis,shevi'is,shviis,shviit|terumot:terumot,terumos,trumos,trumot|maasrot:maasrot,ma'asrot,maasros,ma'asros,maaseros|maaser-sheni:maaser sheni,ma'aser sheni|challah:challah,chalah|orlah:orlah,arlah|bikkurim:bikkurim,bikurim|shekalim:shekalim,shkalim|eduyot:eduyot,eduyos,eidiyos,ediyos,eduyyot|avot:avot,avos,avoth,pirkei avot,pirkei avos,pirke avot,pirke avos,pirkei avoth,ethics of the fathers,ethics of our fathers|middot:middot,middos|kinnim:kinnim,kinim|kelim:kelim,keilim|oholot:oholot,oholos,ohalot,ohalos|negaim:negaim,nega'im|parah:parah|tahorot:tahorot,taharot,taharos,tehorot,tohorot|mikvaot:mikvaot,mikvaos,mikva'ot,mikva'os|makhshirin:makhshirin,machshirin|zavim:zavim|tevul-yom:tevul yom|yadayim:yadayim|uktzin:uktzin,uktzim,oktzin,okatzin".split("|")) { const [k, l] = x.split(":"); for (const n of l.split(",")) MI_EN[n] = k; }
+  const MI_NH = Object.keys(MI_HE).sort((a, b) => b.length - a.length).map((x) => x.replace(/ /g, "\\s+")).join("|"), MI_NE = Object.keys(MI_EN).sort((a, b) => b.length - a.length).map((n) => n.replace(/ /g, "\\s+").replace("'", "[’'ʼ]?")).join("|"), MI_NUM = `([א-ת]{1,2}["״'׳]?[א-ת]?['׳]?)`;
+  const RE_MIH = new RegExp(`(?<![א-ת])([ובדכמלש]{0,3})((?:משניות|משנה|משנת|מתני['׳]|מסכת|פרקי)\\s+)?(${MI_NH})['׳]?\\s*,?\\s*([(\\[]?)\\s*(פרק\\s+|פ["״'׳])?${MI_NUM}(?:\\s*([:,])\\s*(משנה\\s+|מ["״'׳])?|\\s+(משנה\\s+|מ["״'׳]))${MI_NUM}(?![א-ת"״])(?:\\s*[-–]\\s*(?:מ["״'׳])?${MI_NUM}(?![א-ת"״]))?`, "g");
+  const RE_MIE = new RegExp(`\\b((?:mishnah?|mishnayo[st]|mas+e[ck]h?ta?|masechet|maseches|tractate)\\s+)?(${MI_NE})\\b,?\\s*([(\\[]?)\\s*(?:(?:perek|chapter|ch\\.?)\\s*)?(\\d{1,2})\\s*(?::|,?\\s*mishnah?\\s*)\\s*(\\d{1,2})(?![\\d:])(?:\\s*[-–]\\s*(\\d{1,2})(?![\\d:]))?`, "gi");
+  const MI_NOT = /(?:הלכות|הל['׳]|תוספתא|ירושלמי|ירוש['׳]|רמב["״]ם|hil[ck]h?\w*\.?|tosefta|yerushalmi|rambam|mishneh\s+torah)\s*[,:]?\s*(?:מסכת\s+)?$/i;
+  let MIX = null;                                           // (data/mishnah/index.json: which mishnayot there are, and on which page)
+  async function mishRefs(text0) {
+    const text = text0.replace(/[\u0591-\u05bd\u05bf-\u05c7]/g, "\u0000"), out = []; RE_MIH.lastIndex = RE_MIE.lastIndex = 0; const M0 = [];
+    // (vowels are no part of a name: the words without them, and where each letter was)
+    let t = "", map = []; for (let i = 0; i < text.length; i++) if (text[i] !== "\u0000") { t += text[i]; map.push(i); } map.push(text.length);
+    const heN = (x) => { const k = (x || "").replace(/["״'׳]/g, ""), n = k ? parseGematria(k) : 0; return n && plainGem(n) === k ? n : 0; };
+    for (const m of t.matchAll(RE_MIH)) {
+      const slug = MI_HE[m[3].replace(/\s+/g, " ")], P = m[5] || "", mk = m[8] || m[9] || "", p = heN(m[6]), v = heN(m[10]), v2 = m[11] ? heN(m[11]) : 0; if (!p || !v) continue;
+      // (a masechet with Gemara: "ברכות ה, א" is a daf. By name of the Mishnah, or a perek and a mishnah)
+      if (GEM_LAST[slug] && !/משנ|מתני/.test(m[2] || "") && !(P && mk)) continue; if (MI_NOT.test(t.slice(Math.max(0, m.index - 24), m.index))) continue;
+      const lead = (m[1] || "").length + (/מסכת/.test(m[2] || "") ? m[2].length : 0); M0.push({ a: m.index + lead, b: m.index + m[0].length, slug, p, v, v2, open: !!m[4] });
+    }
+    for (const m of t.matchAll(RE_MIE)) {
+      const nm = m[2].toLowerCase().replace(/[’ʼ]/g, "'").replace(/\s+/g, " "), slug = MI_EN[nm] || MI_EN[nm.replace(/'/g, "")]; if (!slug || !/^[A-Z]/.test(m[2])) continue; if (MI_NOT.test(t.slice(Math.max(0, m.index - 24), m.index))) continue;
+      M0.push({ a: m.index + (/^mas|^trac/i.test(m[1] || "") ? m[1].length : 0), b: m.index + m[0].length, slug, p: +m[4], v: +m[5], v2: m[6] ? +m[6] : 0, open: !!m[3] });
+    }
+    if (!M0.length) return out; MIX = MIX || (await fetchJSON("data/mishnah/index.json").catch(() => null)); if (!MIX) return out;
+    for (const x of M0) {
+      const K = MIX.m[x.slug]; if (!K) continue; const i = K.pg.findIndex(([p, a, b]) => p === x.p && x.v >= a && x.v <= b); if (i < 0) continue; if (x.v2 && !(x.v2 > x.v && K.pg.some(([p, a, b]) => p === x.p && x.v2 >= a && x.v2 <= b))) x.v2 = 0;
+      let { a, b } = x; if (x.open) { const e = /^\s*[)\]]/.exec(t.slice(b)); if (!e) continue; b += e[0].length; } let br = false; if (/[(\[]/.test(t[a - 1] || "") && /[)\]]/.test(t[b] || "")) { a--; b++; br = true; }
+      const n = 2 + i; if (out.some((y) => map[a] < y.b && y.a < map[b - 1] + 1)) continue; out.push({ a: map[a], b: map[b - 1] + 1, m: "mishnah-" + x.slug, d: `${(n >> 1) + 1}${n & 1 ? "b" : "a"}`, am: true, mn: [x.p, x.v, x.v2 || x.v], br });
+    }
+    return out.sort((x, y) => x.a - y.a);
+  }
+  /* what is named right before "(4:1)": a sefer of Tanach → its slug; another sefer ("Hilchos Teshuva", "הלכות דעות", the Kuzari …) → "no"; else "" —
+     and it leans on the pasuk before it, or on what the dvar Torah is on */
+  const NOT_TAN = new RegExp(`(?:\\bhil(?:ch?|k)h?(?:os|ot|ois|oth)?\\.?\\s+[\\w'’]+(?:\\s+[\\w'’]+){0,2}|\\brambam(?:\\s+[\\w'’]+){0,3}|\\bkh?uzari|\\bmoreh(?:\\s+n\\w+)?|\\bguide(?:\\s+(?:for|to|of)\\s+the\\s+\\w+)?|\\btanya|\\bmishn\\w+(?:\\s+[\\w'’]+){0,2}|\\bshulchan\\s+aruch(?:\\s+\\w+){0,2}|\\borach\\s+chaim|\\byoreh\\s+de['’]?ah?|\\beven\\s+ha\\w+|\\bchoshen\\s+mishpat|\\btur|\\bzohar|\\btosefta\\w*(?:\\s+\\w+)?|\\byerushalmi(?:\\s+\\w+)?|\\bm[ei]dras?h(?:\\s+\\w+){0,2}|\\b\\w+\\s+rabb?ah?|\\btanchuma|\\bsifr[ei]|\\bsifra|\\bmechilta|\\bpirkei\\s+\\w+(?:\\s+\\w+)?|\\bpesikta\\w*(?:\\s+\\w+)?|\\byalkut(?:\\s+\\w+)?|\\bsefer\\s+ha\\w+|\\bchovo[st]\\s+\\w+|\\bmesill?a[st]\\s+\\w+|\\bshaarei?\\s+\\w+|\\bsiman|\\bhalacha)\\s*,?\\s*$`, "i");
+  const NOT_TANH = /(?:^|[^א-ת])[ובלכהדמש]{0,3}(?:ירושלמי|תוספתא|ספרא|סי?פרי|מכילתא|תורת\s+כהנים|מדרש(?:\s+[א-ת]+){0,2}|[א-ת]+\s+רב[הת]י?|ילקוט(?:\s+שמעוני)?|תנחומא|פסיקתא|זו?הר|רמב["״]ם(?:\s+[א-ת"״'׳]+){0,3}|הלכות(?:\s+[א-ת"״'׳]+){1,3}|הל['׳](?:\s+[א-ת"״'׳]+){1,3}|טור|ש["״]ע(?:\s+[א-ת"״'׳]+){0,2}|שולחן\s+ערוך(?:\s+[א-ת"״'׳]+){0,2}|או["״]ח|יו["״]ד|אה["״]ע|חו["״]מ|משנה\s+ברורה|מורה(?:\s+(?:ה?נבוכים|נבוכים))?|כוזרי|תניא|סימן|סי['׳]|סעיף)\s*,?\s*$/;
+  let TAN_TAIL = null;
+  function namedBefore(text, at) {
+    const pre = text.slice(Math.max(0, at - 60), at); if (/[.;!?)\]\n]\s*$/.test(pre)) return "";
+    if (/[א-ת]['׳"״]?\s*,?\s*$/.test(pre)) {
+      if (!TAN_TAIL) { const l = []; for (const [k, b] of Object.entries(INDEX.books)) l.push([b.he.replace(/["״׳']/g, ""), k]); for (const [a, k] of Object.entries(HE_ALIASES)) l.push([a, k]); l.sort((x, y) => y[0].length - x[0].length); TAN_TAIL = { l, re: new RegExp(`(?:^|[^א-ת])[ובלכהדמש]{0,3}(${l.map((x) => x[0].replace(/ /g, "\\s+")).join("|")})['׳]?\\s*,?\\s*$`) }; }
+      const bare = pre.replace(/[\u0591-\u05c7]/g, ""), m = TAN_TAIL.re.exec(bare); if (m && !new RegExp(`(?:מדרש|ילקוט|תנחומא|זוהר|רמב["״]?ן|ספרי)[^.]{0,12}$`).test(bare.slice(0, m.index + 1))) { const k = (TAN_TAIL.l.find((x) => x[0] === m[1].replace(/\s+/g, " ")) || [])[1]; if (k) return k; }
+      return /(?:פסוק|בפסוק|הפסוק|קרא|כתיב)\s*,?\s*$/.test(bare) ? "" : NOT_TANH.test(bare) ? "no" : "";
+    }
+    const m = /(?:^|[\s(\[—–-])(?:(I{1,2}|1|2|First|Second)\s+)?([A-Z][a-z'’]+(?:\s(?:[Hh]a[Ss]hirim|of\s(?:Songs|Samuel|Kings)|[Hh]a[Yy]amim))?)(?:\s+(I{1,2}|Aleph|Alef|Beis|Bet|Bais|Beth))?\s*,?\s*$/.exec(pre);
+    if (m) { let k = enSefer(m[1], m[2].replace(/['’]/g, ""), m[3]); if (!k && !m[3]) { const q = ((m[1] ? m[1] + " " : "") + m[2]).trim(), n = normEnBook(q), w = q.toLowerCase().replace(/[^a-z0-9]/g, ""); k = findBooks(q).filter((x) => ABBR[n] === x || (w.length >= 5 && (bookKeys(x).some((f) => f.startsWith(w)) || x.startsWith(n))))[0]; } if (k && INDEX.books[k] && !/\b(?:midrash|medrash|tanchuma|yalkut|zohar|ramban|sifrei)\s*$/i.test(pre.slice(0, m.index + 1))) return k; }
+    return NOT_TAN.test(pre) && !/\b(?:pas+uk|pos+uk|verse|perek)\s*,?\s*$/i.test(pre) ? "no" : "";
+  }
   // mef: in a meforash, who names much else — a pasuk, the Sifra, the Rambam — only what can't well be anything but the Gemara
   function gemFind(text, others = [], mef = false) {
     let t = "", map = []; for (let i = 0; i < text.length; i++) { const c = text[i]; if (c >= "\u0591" && c <= "\u05c7" && c !== "\u05be") continue; t += c; map.push(i); } map.push(text.length);
@@ -13357,20 +13431,28 @@ ${d.text.slice(0, 16000)}`;
     for (const suf of ["ings", "ing", "edly", "ed", "es", "s"]) if (w.length > suf.length + 3 && w.endsWith(suf)) return w.slice(0, -suf.length);
     return w;
   }
-  const lexEnSet = (t) => { const o = new Set(); for (const w of unB(t).match(/[A-Za-z’']+/g) || []) if (w.length > 2 && !EN_STOP.has(w.toLowerCase())) o.add(lexEnStem(w)); return o; };
+  /* …and the words the Gemara and the Mishnah are full of, which the pesukim and the meforshim that the dictionary was learned from have
+     little of: what's said to be written, who says it, and whose names they are (used for them alone) */
+  const GLEX = {}; for (const x of ("שנאמר:stated states written|כתיב:written|כתוב:written verse|הכתוב:verse|קרא:verse|פסוק:verse|רבי:rabbi|רב:rav|רבנן:sages rabbis|חכמים:sages wise|חכם:wise scholar|תנו:taught|תניא:taught baraita|תנא:taught tanna|תנן:learned mishna|מתניתין:mishna|משנה:mishna|ברייתא:baraita|" +
+    "מנין:derived|מנלן:derive|אלא:rather|קשיא:difficult|שמע:learn conclude hear|מינה:learn conclude|איבעיא:dilemma raised|בעי:dilemma raised|טעמא:reason|טעם:reason|פשיטא:obvious|מיתיבי:objection raised|תיובתא:refutation|הלכתא:halakha|הלכה:halakha|דין:court judgment|הקדוש:holy|ברוך:blessed|ישראל:jewish israel|גוי:gentile|נכרי:gentile|תורה:torah|מצוה:mitzva mitzvah|מצות:mitzvot mitzva|" +
+    "צדיק:righteous|צדיקים:righteous|רשע:wicked|רשעים:wicked|תלמיד:student disciple scholar|תלמידי:scholars students disciples|תלמידיו:students disciples|גבור:strong mighty hero|עשיר:rich wealthy|עני:poor|עניים:poor|מכבד:honor honored honors|כבוד:honor|עולם:world|שמים:heaven|שמיים:heaven|יראת:fear|יראה:fear|גיהנם:gehenna|עדן:eden|מלאכי:angels|מלאך:angel|השרת:ministering|כהן:priest|כהנים:priests|לוי:levite|מקדש:temple|קרבן:offering|חטאת:sin offering|" +
+    "שבת:shabbat|שלום:peace|אשה:woman wife|נשים:women wives|בעל:husband owner|בן:son ben|בת:daughter|אב:father|אביו:father|אם:mother|אמו:mother|אח:brother|אחיו:brother brothers|חבירו:another friend fellow colleague|חברו:another friend fellow|חבר:friend|פני:face|ברבים:public|דמים:blood money|נפש:soul life|גדול:great greater|קטן:small minor|מלך:king|מיתה:death|חייב:liable obligated|פטור:exempt|מותר:permitted|אסור:prohibited forbidden|טמא:impure unclean|טהור:pure clean|כשר:fit valid|פסול:unfit disqualified invalid|" +
+    "קודש:sacred holy|גט:divorce|עדים:witnesses|עד:witness|שטר:document|ממון:monetary money|גנב:thief stole|בשר:meat flesh|חלב:milk fat|יין:wine|מים:water|לחם:bread|פת:bread|לילה:night|יום:day|שנה:year|חדש:month new|שעה:hour time|ימים:days|שנים:years|שלשה:three|ארבעה:four|חמשה:five|ששה:six|שבעה:seven|עשרה:ten|מאה:hundred|אלף:thousand|יצר:inclination|יצרו:inclination|חלק:share portion|חלקו:portion lot|" +
+    "יהודה:yehuda judah|יוחנן:yohanan johanan|אליעזר:eliezer|אלעזר:elazar|יהושע:yehoshua joshua|עקיבא:akiva|שמעון:shimon simeon|מאיר:meir|יוסי:yosei yose|הונא:huna|חסדא:hisda|רבא:rava|אביי:abaye|אשי:ashi|שמואל:shmuel samuel|הלל:hillel|שמאי:shammai|גמליאל:gamliel|ישמעאל:yishmael ishmael|נחמן:nahman|פפא:pappa|זירא:zeira|אבהו:abbahu|לקיש:lakish|משה:moses|אהרן:aaron|דוד:david|שלמה:solomon|אברהם:abraham|יצחק:isaac yitzhak|יעקב:jacob|יוסף:joseph yosef|פרעה:pharaoh|מצרים:egypt|אליהו:elijah|זומא:zoma|עזאי:azzai").split("|")) { const [h, e] = x.split(":"); GLEX[h] = e.split(" ").map((w) => [lexEnStem(w), 55]); }
+  const lexEnSet = (t) => { const o = new Set(); for (const w of unB(t).normalize("NFD").replace(/[\u0300-\u036f]/g, "").match(/[A-Za-z’']+/g) || []) if (w.length > 2 && !EN_STOP.has(w.toLowerCase())) o.add(lexEnStem(w)); return o; };
   /* how much each Hebrew phrase's words are translated in each English phrase */
-  function lexMatrix(H, E) {
+  function lexMatrix(H, E, gem) {
     if (!LEX) return null;
-    const hw = H.map((h) => lexHeWords(h).map(lexHeFeats)), es = E.map(lexEnSet);
+    const hw = H.map((h) => lexHeWords(h).map((w) => (gem && w.length > 3 && w[0] === "ד" ? [...lexHeFeats(w), ...lexHeFeats(w.slice(1))] : lexHeFeats(w)))), es = E.map(lexEnSet);
     return H.map((_, k) => E.map((_, l) => {
       let sum = 0;
-      for (const feats of hw[k]) { let best = 0; for (const f of feats) { const ent = LEX[f]; if (ent) for (const [e, sc] of ent) if (sc > best && es[l].has(e)) best = sc; } sum += best; }
+      for (const feats of hw[k]) { let best = 0; for (const f of feats) for (const ent of gem ? [LEX[f], GLEX[f]] : [LEX[f]]) if (ent) for (const [e, sc] of ent) if (sc > best && es[l].has(e)) best = sc; sum += best; }
       return sum / 100;
     }));
   }
   let LEX_W = 2;
   /* dynamic-programming alignment (Gale–Church style: lengths, quoted Hebrew, and the word dictionary) */
-  function alignPhrases(H, E) {
+  function alignPhrases(H, E, gem) {
     const n = H.length, m = E.length;
     if (!n) return [];
     if (!m) return H.map((h) => ({ he: [h], en: [] }));
@@ -13400,7 +13482,7 @@ ${d.text.slice(0, 16000)}`;
     // word-dictionary support for putting Hebrew i..ni with English j..nj together (2-D prefix sums)
     // each English phrase: what share of its dictionary matches lies in each Hebrew phrase; and each Hebrew
     // phrase: what share of its words' matches lies in each English phrase — so every phrase counts the same
-    const S = lexMatrix(H, E), P = S ? Array.from({ length: n + 1 }, () => new Float64Array(m + 1)) : null;
+    const S = lexMatrix(H, E, gem), P = S ? Array.from({ length: n + 1 }, () => new Float64Array(m + 1)) : null;
     if (S) {
       const colT = E.map((_, l) => H.reduce((t, __, k) => t + S[k][l], 0)), rowT = S.map((r) => r.reduce((t, x) => t + x, 0));
       for (let a = 1; a <= n; a++) for (let b = 1; b <= m; b++) {
@@ -13468,7 +13550,7 @@ ${d.text.slice(0, 16000)}`;
     let on = false; const only = (t) => { let o = ""; for (const ch of t) { if (ch === B0) on = true; else if (ch === B1) on = false; else o += on || !/[\p{L}\d]/u.test(ch) ? ch : ""; } return o.replace(/\s+/g, " ").trim(); }, n = (t) => (t.match(/[\p{L}\d]/gu) || []).length;
     let rows; if (lit && n(only(T)) > n(unB(T)) * .08) {
       const G = []; on = false; for (const s of splitPhrases(T, "en")) { const b = only(s); if (n(b) || !G.length) G.push({ f: [s], b }); else G[G.length - 1].f.push(s); } if (G.length > 1 && !n(G[0].b)) { G[1].f.unshift(...G[0].f); G.shift(); }
-      let k = 0; rows = alignPhrases(splitPhrases(H, "he"), G.map((g) => g.b)).map((r) => ({ he: r.he, en: r.en.flatMap(() => G[k++].f) }));
+      let k = 0; rows = alignPhrases(splitPhrases(H, "he"), G.map((g) => g.b), true).map((r) => ({ he: r.he, en: r.en.flatMap(() => G[k++].f) }));
     } else rows = alignComment(H, T);
     const h = boldSeq(rows.map((r) => r.en.join(" "))); return rows.map((r, i) => ({ he: r.he.join(" "), en: h[i] }));
   }
@@ -13488,7 +13570,7 @@ ${d.text.slice(0, 16000)}`;
     const amp = (t) => t.replace(/&amp;/g, "&\u0001\u0001\u0001\u0001"), T = runs.map((x) => amp(x[0])).join(""), B = [0]; for (const [t, bd] of runs) for (const ch of amp(t)) B.push(B[B.length - 1] + (bd && /[\p{L}\d]/u.test(ch) ? 1 : 0));
     const lit = gem && B[T.length] > T.length * .06, C = [0]; for (const m of T.matchAll(/(?:[.,;:?!][”"’)\]]*|\)|\s[—–])\s+(?=\S)/g)) { const e = m.index + m[0].length, w = T[m.index] === "." ? (T.slice(0, m.index).match(/([^\s(\[“"]+)$/) || ["", ""])[1].toLowerCase() : ""; if (T[m.index] === "." && (w.length <= 1 || w.includes(".") || NO_BREAK.has(w))) continue; if (T.slice(C[C.length - 1], e).trim().split(/\s+/).length >= 2 && T.length - e > 6) C.push(e); } C.push(T.length); if (C.length < 3) return plain();
     const far = lit ? (x) => B[x] / B[T.length] : (x) => x / T.length, told = (u, w) => { if (!lit) return T.slice(u, w); let o = ""; for (let x = u; x < w; x++) o += B[x + 1] > B[x] ? T[x] : /[^\p{L}\d]/u.test(T[x]) ? T[x] : " "; return o; };
-    const E = C.slice(1).map((e, i) => told(C[i], e)), S = lexMatrix(H, E), m = E.length, no = E.map((e) => lit && !/[\p{L}\d]/u.test(e));
+    const E = C.slice(1).map((e, i) => told(C[i], e)), S = lexMatrix(H, E, gem), m = E.length, no = E.map((e) => lit && !/[\p{L}\d]/u.test(e));
     // (how each clause's words are shared among what is before it, the words themselves, and what is after)
     const sh = [0, 1, 2].map((h) => { const o = [0]; E.forEach((e, l) => { const t = S[0][l] + S[1][l] + S[2][l], w = Math.min(1.6, .5 + e.trim().split(/\s+/).length / 9); o.push(o[o.length - 1] + (t > .1 ? (S[h][l] / t) * w : 0)); }); return o; });
     let best = null; const f0 = heCount(H[0]) / all, f1 = (heCount(H[0]) + n) / all;
@@ -13496,9 +13578,14 @@ ${d.text.slice(0, 16000)}`;
     if (!best) return plain();
     // back to its letters, bold where it was
     const x0 = C[best.i], x1 = C[best.j]; let c = 0, out = ""; for (const [t, bd] of runs) { const L = amp(t).length, u = Math.max(0, x0 - c), w = Math.min(L, x1 - c); c += L; if (w > u && t.slice(u, w)) out += bd ? `<b>${t.slice(u, w)}</b>` : t.slice(u, w); }
-    return out.replace(/<b>(\s*)<\/b>/g, "$1").trim();
+    // (the end of a bracket that began before it, or the beginning of one that goes on after it: not half of it)
+    return out.replace(/<b>(\s*)<\/b>/g, "$1").replace(/^(<b>)?[^\[\]]{0,60}?\]\s*/, "$1").replace(/\s*\[[^\]]{0,60}$/, (m) => (/<\/b>/.test(m) ? "</b>" : "")).trim().replace(/[\s,;:–—]+(<\/b>)?$/, "$1");
   }
-  const enOfPart = async (he, en, p, q) => { await loadLex(); return enBetween(enUnits(he, en, true), p, q, true); };       // (a piece of Gemara's)
+  // (a piece of Gemara's. A translation with no bold in it, that explains in square brackets — the Mishnah's: what's outside them is the translation)
+  const enOfPart = async (he, en, p, q) => {
+    await loadLex(); const n = (t) => (t.replace(/<[^>]+>/g, "").match(/[\p{L}\d]/gu) || []).length, bold = (en.match(/<b>[\s\S]*?<\/b>/g) || []).join(""); if (n(bold) > n(en) * .08 || !/\[[^\]]{12,}\]/.test(en)) return enBetween(enUnits(he, en, true), p, q, true);
+    const x = en.replace(/<\/?b>/g, "").split(/(\[[^\]]*\])/).map((t) => (t[0] === "[" ? t : t ? `<b>${t}</b>` : "")).join(""); return enBetween(enUnits(he, x, true), p, q, true).replace(/<\/?b>/g, "");
+  };
   const lenOk = (hp, ep, r, tol) => { const hL = hp.reduce((t, x) => t + heLen(x), 0), eL = ep.reduce((t, x) => t + unB(x).length, 0); return Math.abs(Math.log((eL + 6) / (r * hL + 6))) < tol; };
   const ALIGN_MEMO = new Map();
   function alignComment(heText, enText) {
