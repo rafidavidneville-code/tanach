@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "f6dc974c7e6a";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "753536a2927c";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -562,7 +562,7 @@
       const el = document.createElement("script"); el.src = "gemara.js?v=" + SITE_V;
       el.onload = () => {
         GEM = window.TanachGemara({
-          $, $$, esc, settings, saveSettings: saveGemSet, toast, plainGem, store, writeClipboard, htmlToText, confirmInline, PANE, openDialog, closeAllDialogs, openSettings, setPicker, openPicker,
+          $, $$, esc, settings, saveSettings: saveGemSet, toast, plainGem, store, writeClipboard, htmlToText, confirmInline, PANE, openDialog, closeAllDialogs, beside, openSettings, setPicker, openPicker,
           current: () => current || {}, today: () => hebCivil(),
           setLabel: setPlace, shown: (m, d) => { if (PANE) paneDaf(m, d); }, visiting: gemVisiting, readDaf, still: whenStill, keptTab: () => { const t = KEPT && KEPT.hash === location.hash ? KEPT.tab : ""; if (KEPT) KEPT.tab = ""; return t; },
           dvarsOn: (m, d) => dtIndex().get(`g:${m}:${d}`) || [],
@@ -751,7 +751,7 @@
     if (current && atHome()) BACKS = [];
     // a step that has been reached some other way (the page's own "← Divrei Torah", say) isn't offered any more
     while (backTop() && current && backTop().hash === location.hash && backTop().from === current.view) BACKS.pop();
-    const t = backTop(), on = !!t && !!current && current.view !== "dvar-edit";
+    const t = backTop(), own = dvBackBar(), on = !!t && !!current && current.view !== "dvar-edit" && !own;
     document.body.classList.toggle("has-back", on);
     document.body.classList.toggle("ref-back", on && !!t.ref);      // (in Pages and beside, shown for these too)
     if (!on) { if (b) b.hidden = true; return; }
@@ -763,6 +763,15 @@
     b.innerHTML = `<span aria-hidden="true">←</span> <span class="bp-t" dir="auto">${esc(t.label)}</span><span class="bp-s" lang="he">חזרה</span>`; b.setAttribute("aria-label", t.label);
     b.title = t.label + (BACKS.length > 1 ? ` (and ${BACKS.length - 1} more step${BACKS.length > 2 ? "s" : ""} back)` : "");
     b.hidden = false;
+  }
+  /* a dvar Torah come to from its source sheet: the way back is the first thing in its own bar, and says where to (the owner,
+     30 Dec 2026: "After clicking view in dvar Torah create a back to source sheet button") → whether it is */
+  function dvBackBar() {
+    const a = $("#app .dvar-view .dvar-top > .dvar-back"), t = backTop(), r = t && t.from === "sheet" && current && current.view === "dvar" ? parseRoute(t.hash) : null; if (!a) return false;
+    if (!r) { if (a.matches("button")) a.outerHTML = `<a href="#divrei-torah" class="dvar-back">← Divrei Torah</a>`; return false; }
+    const sh = r.auto ? null : sheets.find((x) => x.id === r.id), src = !!(sh && sh.from); if (a.matches("button")) return true;
+    const b = document.createElement("button"); b.type = "button"; b.className = "dvar-back to-sheet"; b.innerHTML = `<span aria-hidden="true">←</span> <span class="ts-en"><span class="ts-b">Back to </span>${src ? "source sheet" : "the sheet"}</span> <span class="he">${src ? "לדף המקורות" : "לדף"}</span>`; b.setAttribute("aria-label", src ? "Back to the source sheet" : "Back to the sheet");
+    b.addEventListener("click", goBack); a.replaceWith(b); return true;
   }
   /* from any page but Home and the reader, a place in Tanach — a perek from "Choose a sefer", a favourite — opens in the
      split screen first (the owner, 14 Dec 2026: "whenever opening choose a Sefer or clicking on a favourite pasuk, from
@@ -3664,7 +3673,7 @@
     if (!ov) {
       ov = document.createElement("div"); ov.id = "sheetBox"; ov.className = "overlay"; ov.hidden = true;
       ov.innerHTML = `<div class="dialog sheet-box" role="dialog" aria-modal="true" aria-labelledby="sheetBoxT"><div class="dialog-head"><h2 id="sheetBoxT"></h2><button type="button" class="icon-btn" data-x aria-label="Close">${iconX}</button></div><div class="dialog-body"></div></div>`;
-      document.body.append(ov); ov.addEventListener("click", (e) => { if (e.target === ov || e.target.closest("[data-x]")) closeAllDialogs(); });
+      document.body.append(ov); ov.addEventListener("click", (e) => { if (beside(e, ov, true) || e.target.closest(".dialog-head [data-x]")) closeAllDialogs(); });      // (the head's ✕ alone: the dropdowns of a place have a data-x too)
     }
     const old = $(".dialog-body", ov), body = old.cloneNode(false); old.replaceWith(body); $(".sheet-box", ov).className = "dialog sheet-box " + cls;
     $("#sheetBoxT").innerHTML = `${esc(en)} <span class="he">${esc(he)}</span>`; openDialog("#sheetBox"); body.scrollTop = 0; return body;
@@ -5513,7 +5522,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
             return from.length ? `<h2 class="dvar-sh">Linked from <span class="he">מקושר מ־</span></h2><div class="dvar-srcs">${from.map((y) => `<div class="dt-srow"><a href="#dvar-${y.id}" class="dt-from"><bdi class="sl-t" dir="${lineDir(dvTitle(y))}">${esc(dvTitle(y))}</bdi>${dvRabbisOf(y).length ? `<bdi class="sl-r" dir="${lineDir(dvRabbisOf(y).join(" · "))}">${esc(dvRabbisOf(y).join(" · "))}</bdi>` : ""}</a></div>`).join("")}</div>` : ""; })()}
         </article>
       </div>`;
-    wireDvarSources($(".dvar", app), d);
+    wireDvarSources($(".dvar", app), d); dvBackBar();
     if (!V) refreshSummary(d);
     { const sel = $(".dvar-ver", app); if (sel) sel.addEventListener("change", () => { if (sel.value === "__sheet") { openSrcSheet(d0, d).then((ok) => { if (!ok) sel.value = V ? V.id : ""; }); return; } goNow(`#dvar-${id}${sel.value ? "~" + sel.value : ""}`); }); }
     { const del = $(".dvar-verdel", app); if (del) del.addEventListener("click", () => {
@@ -15454,6 +15463,16 @@ ${d.text.slice(0, 16000)}`;
   /* ───────── Dialog plumbing ───────── */
   function openDialog(sel) { closeAllDialogs(); $(sel).hidden = false; document.body.style.overflow = "hidden"; }
   function closeAllDialogs() { $$(".overlay").forEach((o) => (o.hidden = true)); document.body.style.overflow = ""; }
+  /* A tap beside a box closes it — one that began there too: words marked by dragging out of the box, or a button that moved from
+     under the finger, end beside it and aren't that. With "keep", while you are typing in it the tap only puts the keyboard away.
+     (the owner, 30 Dec 2026: "Editing where a source is from changes closes the pop up randomly") */
+  let PRESS = { on: null, typing: false };
+  window.addEventListener("pointerdown", (e) => { const f = document.activeElement; PRESS = { on: e.target, typing: !!(f && f.matches && f.matches("input:not([type=checkbox]):not([type=radio]), textarea, [contenteditable=true]")) }; }, { capture: true, passive: true });
+  function beside(e, ov, keep) {
+    if (e.target !== ov || (PRESS.on && PRESS.on !== ov)) return false;
+    if (keep && PRESS.typing) { const f = document.activeElement; if (f && f.blur) f.blur(); return false; }
+    return true;
+  }
 
   /* phones (≤560px): find, favourites, account and settings go into a ⋯ menu, so the top bar always fits */
   function closeMore() { const m = $("#moreMenu"), b = $("#moreBtn"); if (m && !m.hidden) { m.hidden = true; b && b.setAttribute("aria-expanded", "false"); setTimeout(selBack, 0); } }
@@ -15542,7 +15561,7 @@ ${d.text.slice(0, 16000)}`;
       const b = e.target.closest("button"); if (!b) return;
       settings.copyFmt = b.dataset.v; saveSettings(); updateCopyBar();
     });
-    $$(".overlay").forEach((o) => o.addEventListener("click", (e) => { if (e.target === o || e.target.closest("[data-close]")) closeAllDialogs(); }));
+    $$(".overlay").forEach((o) => o.addEventListener("click", (e) => { if (beside(e, o) || e.target.closest("[data-close]")) closeAllDialogs(); }));
     $$(".overlay").forEach((o) => o.addEventListener("click", (e) => { const a = e.target.closest("a[href^='#']"); if (a && !a.dataset.book) closeAllDialogs(); }));
     $("#searchInput").addEventListener("input", renderSearch);
     $("#searchInput").addEventListener("keydown", (e) => {

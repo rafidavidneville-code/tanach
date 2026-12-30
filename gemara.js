@@ -19,6 +19,7 @@
   "use strict";
   window.TanachGemara = (A) => {
     const { $, $$, esc, settings, saveSettings, toast, plainGem, store, writeClipboard, htmlToText, confirmInline, PANE } = A;
+    const beside = A.beside || ((e, ov) => e.target === ov);         // (a tap beside a box, that began there: closes it)
     const app = () => $("#app");
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -237,7 +238,7 @@
         ov.innerHTML = `<div class="dialog picker gem-picker" role="dialog" aria-modal="true" aria-labelledby="gemPickT"><div class="dialog-head"><button class="icon-btn back" type="button" data-back aria-label="All masechtot" title="All masechtot"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M12 4l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><h2 id="gemPickT"></h2><span class="gp-mi"></span><button type="button" class="pk-sw he" data-tan>תנ״ך ›</button><button class="icon-btn" type="button" data-x aria-label="Close">✕</button></div><div class="dialog-body"></div></div>`;
         document.body.append(ov);
         ov.addEventListener("click", (e) => {
-          if (e.target === ov || e.target.closest("[data-x]")) { A.closeAllDialogs(); return; }
+          if (beside(e, ov) || e.target.closest("[data-x]")) { A.closeAllDialogs(); return; }
           if (e.target.closest("[data-back]")) { showAll(); return; }
           if (e.target.closest("[data-tan]")) { A.closeAllDialogs(); A.openPicker(null); return; }
           { const q = e.target.closest("[data-mi]"); if (q) { setDev("mi", q.dataset.mi === "1"); const at = ov._m; if (at && M(at).g) showDapim(at.slice(8)); else if (at && !MI(at) && IDX.m["mishnah-" + at]) showDapim("mishnah-" + at); else if (at) showDapim(at); else showAll(); return; } }
@@ -1504,7 +1505,7 @@
         const gone = under(q, new Set(ins.map((x) => x.id))), left = cutDown(gone, q); await commit([s, ...left.puts], [...left.dels, ...ins], left.puts.some((x) => x.en || x.sf) ? "Stage made — the translation that was there is on the rest of its stage" : left.puts.length ? "Stage made" : inside.length > 1 ? "Joined into one stage" : p && !part ? "Saved" : "Stage made", s.id, [...ins, ...gone]);
       };
       ov.addEventListener("click", async (e) => {
-        if (e.target === ov || e.target.closest(".ge-x")) { if (changed() && !confirmInline($(".ge-x", ov), "Close without saving?")) return; clearTimeout(dT); draft(null); closeEditor(); return; }
+        if (beside(e, ov) || e.target.closest(".ge-x")) { if (changed() && !confirmInline($(".ge-x", ov), "Close without saving?")) return; clearTimeout(dT); draft(null); closeEditor(); return; }
         const c = e.target.closest("[data-ty]"); if (c) { save(c.dataset.ty === ty && st ? "" : c.dataset.ty); return; }
         if (e.target.closest(".ge-save")) { save(ty); return; }
         if (e.target.closest(".ge-link") && before) { clearTimeout(dT); draft(null); closeEditor(); await link(before, q); return; }
@@ -1579,7 +1580,7 @@
       const ov = document.createElement("div"); ov.className = "gem-ed gem-ty-ov"; ov.setAttribute("role", "dialog"); ov.setAttribute("aria-label", "Kinds of stage");
       ov.innerHTML = `<div class="ge-card"><div class="ge-head"><b>Kinds of stage</b><span class="he">סוגי שלבים</span><button type="button" class="ge-x" aria-label="Close">✕</button></div><div class="gy"></div></div>`;
       document.body.append(ov); aboveKeys(ov); still(ov); typesWire($(".gy", ov), changed);
-      ov.addEventListener("click", (e) => { if (e.target === ov || e.target.closest(".ge-x")) { e.stopPropagation(); ov.remove(); } });
+      ov.addEventListener("click", (e) => { if (beside(e, ov) || e.target.closest(".ge-x")) { e.stopPropagation(); ov.remove(); } });
       ov.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); ov.remove(); } });
     }
 
