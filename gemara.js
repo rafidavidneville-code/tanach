@@ -392,6 +392,17 @@
     }
     // Sefaria's words for the letters a–b of an amud: of each piece most of which is in them, or which they lie in
     const sefIn = (S, sf, a, b) => S.map(([x, y], i) => { const n = Math.min(y, b) - Math.max(x, a); return n > 0 && sf[i] && (n * 2 >= y - x || n * 2 > b - a) ? sf[i] : ""; }).filter(Boolean).join(" ");
+    /* the English of just the words quoted from a piece — by which of its clauses say what those words do (A.enOfPart) — and not all that
+       Sefaria has on the piece (30 Dec 2026) */
+    async function enPart(m, d, a, b) {
+      const data = await amudData(m, d), sf = await enData(m, d).catch(() => null); if (!sf) return ""; const S = segsOf(data), out = [];
+      for (let i = 0; i < S.length; i++) {
+        const [x, y] = S[i], p = Math.max(a, x), q = Math.min(b, y), n = q - p; if (n <= 0 || !sf[i]) continue;
+        if (n >= (y - x) * .85) { out.push(sf[i]); continue; } if (n < 9 && n * 6 < b - a) continue;      // (a word over its edge)
+        let t = ""; try { t = await A.enOfPart(String(data.g[i]).replace(/<[^>]*>/g, ""), sf[i], p - x, q - x); } catch {} out.push(t || sf[i]);
+      }
+      return out.join(" ");
+    }
     // a stage's translation: yours, or Sefaria's
     async function enStage(st) {
       if (st.en || !st.sf) return st.en || ""; const out = [];
@@ -1664,7 +1675,7 @@
       const a = w[0], b = Math.min(w[1], L.n), he = cut(a, b); if (!he) return { he: "", en: "" };
       const st = await mine(m, d, "g", a, b), sf = st ? null : await enData(m, d).catch(() => null);
       const S = segsOf(data), gk = whatIs(data, S.findIndex((g) => g[1] > a));
-      return { he, gk, en: st ? literal(await enStage(st)) : sf ? literal(sefIn(segsOf(data), sf, a, b)) : "" };
+      return { he, gk, en: st ? literal(await enStage(st)) : sf ? literal(await enPart(m, d, a, b)) : "" };
     }
     // a stage of yours, with a translation, over (most of) these words
     async function mine(m, d, l, a, b) {
@@ -1766,7 +1777,13 @@
     // words with no place given: where they are from — if it's plain (in one place, in two or three, or on a daf it speaks of).
     // p.run: the words that follow "אמרו חז״ל" — how many of them are the quotation isn't known
     async function fromAll(p, links) {
-      const n = p.D.reduce((n, x) => n + x.w.length, 0); if (p.D.length < 4 || n < 13 || (!p.q && !p.run && p.D.length < 5 && n < 17)) return null;
+      const n = p.D.reduce((n, x) => n + x.w.length, 0), three = p.q && p.D.length === 3 && n >= 13;      // ("ארבעה נכנסו בפרדס": three words in marks, if it's only one place that has them)
+      if (three) {
+        const c = await whence(p.t), seen = new Set(), ok = []; if (!c.length || c.many > 8) return null;
+        for (const x of c) { if (x.l !== "g" || seen.has(x.m + x.d)) continue; seen.add(x.m + x.d); const K = await look(x.m, x.d), r = inLane(p.D, K.g, "g", null); if (r && r.q >= .94) ok.push(Object.assign({}, x, { r, K })); }
+        return ok.length === 1 ? ok[0] : null;
+      }
+      if (p.D.length < 4 || n < 13 || (!p.q && !p.run && p.D.length < 5 && n < 17)) return null;
       const c = await whence(p.t); if (!c.length || (p.run && c[0].n < 2)) return null;
       const near = (x) => (links.some((y) => y.m === x.m && y.d === x.d) ? 2 : links.some((y) => y.m === x.m) ? 1 : 0), ok = [], seen = new Set();
       const l = c.filter((x) => x.n * 2 >= c[0].n).sort((x, y) => (y.n - x.n) || near(y) - near(x) || "grt".indexOf(x.l) - "grt".indexOf(y.l)); if (c.many > 10 && !near(l[0])) return null;
@@ -1778,7 +1795,22 @@
         if (q) ok.push(Object.assign({}, x, { r, K, q, near: near(x) }));
       }
       if (!ok.length) return null; const top = Math.max(...ok.map((x) => x.q)), best = ok.filter((x) => x.q >= top - .06).sort((x, y) => (y.near > 1) - (x.near > 1) || (y.l === "g") - (x.l === "g") || y.near - x.near || "grt".indexOf(x.l) - "grt".indexOf(y.l) || y.q - x.q);
+      if (best[0].l !== "g" && !p.comm && best[0].near < 2) { const g = await inGem(p.D, c); if (g) return g; }
       return best[0].near || best.filter((x) => x.l === best[0].l).length <= 3 ? best[0] : null;
+    }
+    /* word for word only in a Rashi or a Tosfos that speaks of it ("באותה שעה נראתה לו דיוקנו של אביו" — Tosfos in Shabbat, of the Gemara in
+       Sotah) and nobody said Rashi or Tosfos: the Gemara, if the same words are together there in another order or form */
+    async function inGem(D, c) {
+      if (D.length < 5) return null; const all = D.reduce((n, x) => n + x.w.length, 0), seen = new Set(); let best = null;
+      for (const x of c) {
+        if (x.l !== "g" || seen.has(x.m + x.d)) continue; seen.add(x.m + x.d); const K = await look(x.m, x.d), W = K.g;
+        for (let j = 0; j < W.length; j++) {
+          if (!D.some((y) => sim(y, W[j]) >= .8)) continue; const on = new Set(); let t = 0, e = j, k = 0;
+          for (let z = j; z < Math.min(W.length, j + D.length + 6); z++) { const i = D.findIndex((y, i) => !on.has(i) && sim(y, W[z]) >= .8); if (i < 0) continue; on.add(i); t += D[i].w.length; e = z; k++; }
+          if (k >= 5 && t >= all * .8 && (!best || t - (e - j) * .2 > best.v)) best = { v: t - (e - j) * .2, y: Object.assign({}, x, { K, r: { q: t / all, s0: W[j].s, s1: W[e].s, a: W[j].a, b: W[e].b } }) };
+        }
+      }
+      return best && best.y;
     }
     /* ── sections of the Gemara (the owner, 30 Dec 2026: "The site should be able to automatically ascertain where sections of
        Gemara are from by matching the text and source them automatically also … What im getting now is if the daf and amud is
@@ -1867,13 +1899,14 @@
           }
           if (!best) continue; const { r } = best, how = best.how, mine = E.slice(r.i0, r.i1), pas = mine.filter((x) => pasuk(W[x.n])).length / mine.length, out = mine.length - mine.filter((x) => pasuk(W[x.n])).length;
           const ok = how === "found" ? r.hit >= 5 && r.let1 >= 17 && r.cov >= (r.hit > 9 ? .7 : .8) && pas < .7 && (best.few < 12 || r.hit >= 9) : how === "on" ? r.hit >= 3 && r.let1 >= 9 && r.cov >= .7 && (out > 1 || r.j0 < 9 || (prev.d === best.d && r.j0 >= prev.j1 - 4 && r.j0 < prev.j1 + 26)) : r.hit >= 4 && r.let1 >= 12 && r.cov >= .62 && (pas < .8 || out > 2);
-          if (!ok) continue; await rest();
+          if (!ok || (o.strict && !(r.hit >= 8 && r.cov >= .9))) continue; await rest();
           // the whole of what's quoted: a word or two at its ends that the site's text has otherwise is part of it
           let i0 = lo + r.i0, i1 = lo + r.i1; const n0 = D[i0].n, n1 = D[i1 - 1].n, big = r.i1 - r.i0; let f = n0, t = n1; const lead = W.slice(D[lo].n, n0), tail = W.slice(n1 + 1, hi < D.length ? D[hi].n : W.length);
           if (lead.length && lead.length <= Math.min(4, big * .3) && !/[:(\[]|\.\s|,\s*$/.test(text.slice(lead[0].i, W[n0].i)) && !o.said?.(text.slice(lead[0].i, W[n0].i))) f = n0 - lead.length;
           if (tail.length && tail.length <= Math.min(4, big * .3) && !/[(\[]|[.:]\s/.test(text.slice(W[n1].e, tail[0].i + 1))) t = n1 + tail.length;
           const G = laneAt(best.K, best.l, best.i), w = [G.W[G.A[r.j0].n].a, G.W[G.A[r.j1 - 1].n].b], s0 = G.W[G.A[r.j0].n].s;
-          const x = { a: W[f].i, b: W[t].e, m: best.m, d: best.d, l: best.l, i: best.l === "g" ? s0 : best.i, w, j0: r.j0, j1: r.j1, hit: r.hit, let1: r.let1, cov: r.cov, how };
+          let xa = W[f].i, xb = W[t].e; if ((text.slice(xa, xb).match(/(?<![א-ת\u0591-\u05c7])["״“”„]|["״“”„](?![א-ת])/g) || []).length % 2) { if (/["״“„]/.test(text[xa - 1] || "")) xa--; else if (/["״”]/.test(text[xb] || "")) xb++; }
+          const x = { a: xa, b: xb, m: best.m, d: best.d, l: best.l, i: best.l === "g" ? s0 : best.i, w, j0: r.j0, j1: r.j1, hit: r.hit, let1: r.let1, cov: r.cov, how };
           // (the marks about it, and the stop after it, are left out; an abbreviation's own stays)
           secs.push(x); secs.sort((u, v) => u.a - v.a); if (lo < i0) todo.push([lo, i0]); if (i1 < hi) todo.push([i1, hi]);
         }
@@ -1941,6 +1974,8 @@
           if (z.also && z.also !== root.x) { const y = links[refs.indexOf(z.also)]; await set(y); y.cont = true; }
         }
       }
+      // (its translation, copied with it)
+      for (const z of (found && found.en) || []) { const x = own.get(z.of.of || z.of); if (x) (x.tr || (x.tr = [])).push([z.a, z.b]); }
       links.sort((x, y) => x.a - y.a);
       for (let i = 0; i < links.length; i++) {
         const x = links[i]; if (x.ws || x.cont || used.some((u) => x.a < u[1] && u[0] < x.b)) continue; if (!/^\s*[(\[]/.test(text.slice(x.a, x.b)) && !/^[א-ת״"'׳]+\s*[(\[]/.test(text.slice(x.a, x.b))) continue;
@@ -1983,7 +2018,7 @@
           if (hit) break;
         }
         if (!hit) continue; const { x, d, l, r, K } = hit; p.done = true; quotes.push({ a: p.a, b: p.b }); used.push([p.a, p.b]);
-        if (l === "g") { if (/^[rt]/.test(x.ln || "")) continue; const w = [K.segs[r.s0][0], K.segs[r.s1][1]]; if (x.ws) { if (w[0] < x.w[1] && w[1] > x.w[0]) continue; const y = { m: x.m, d, a: p.a, b: p.b, qt: true, w }; quotes.splice(quotes.findIndex((q) => q.a === p.a && q.b === p.b), 1); links.push(y); continue; } if (!x.w || x.d !== d) { if (!x.w) { x.d = d; x.w = w; x.wd = p.a <= x.a ? x.a - p.b : p.a - x.b; } } else if (w[0] <= x.w[1] + 400 && w[1] >= x.w[0] - 400) x.w = [Math.min(x.w[0], w[0]), Math.max(x.w[1], w[1])]; }
+        if (l === "g") { if (/^[rt]/.test(x.ln || "")) continue; const w = [K.segs[r.s0][0], K.segs[r.s1][1]]; if (x.ws) { if (w[0] < x.w[1] && w[1] > x.w[0]) continue; const y = { m: x.m, d, a: p.a, b: p.b, qt: true, w, wx: [r.a, r.b] }; quotes.splice(quotes.findIndex((q) => q.a === p.a && q.b === p.b), 1); links.push(y); continue; } if (!x.w || x.d !== d) { if (!x.w) { x.d = d; x.w = w; x.wx = [r.a, r.b]; x.wd = p.a <= x.a ? x.a - p.b : p.a - x.b; } } else if (w[0] <= x.w[1] + 400 && w[1] >= x.w[0] - 400) { x.w = [Math.min(x.w[0], w[0]), Math.max(x.w[1], w[1])]; delete x.wx; } }
         else if (!/\d/.test(x.ln || "") && (x.ln || !x.w)) setComm(x, d, l, r.s0, K.data);
       }
       // 3. said in its own words (Hebrew), or in English
@@ -2008,8 +2043,8 @@
       // 4. words that name no place: looked up in all of Shas
       let n = 0, part = false;
       for (const p of P) {
-        if (p.done || n >= 40 || used.some((u) => p.a < u[1] && u[0] < p.b)) continue; await rest(); n++; if (p.run) p.D = toks(p.a, p.b).filter((t) => t.w); let y = null; try { y = await fromAll(p, links); } catch { part = true; break; }        // (no connection: left as they are)
-        if (!y) continue; const x = { m: y.m, d: y.d, a: p.run ? p.D[y.r.i].i : p.a, b: p.run ? p.D[y.r.ea].e : p.b, qt: true }; used.push([x.a, x.b]); if (y.l === "g") x.w = [y.K.segs[y.r.s0][0], y.K.segs[y.r.s1][1]]; else setComm(x, y.d, y.l, y.i, y.K.data); links.push(x); p.done = true;
+        if (p.done || n >= 40 || used.some((u) => p.a < u[1] && u[0] < p.b)) continue; await rest(); n++; if (p.run) p.D = toks(p.a, p.b).filter((t) => t.w); p.comm = /רש["״]י|רשב["״]ם|תוס|Rashi|Rashbam|Tos[ae]?f/i.test(text.slice(Math.max(0, p.a - 90), p.a) + text.slice(p.b, p.b + 60)); let y = null; try { y = await fromAll(p, links); } catch { part = true; break; }        // (no connection: left as they are)
+        if (!y) continue; const x = { m: y.m, d: y.d, a: p.run ? p.D[y.r.i].i : p.a, b: p.run ? p.D[y.r.ea].e : p.b, qt: true }; used.push([x.a, x.b]); if (y.l === "g") { x.w = [y.K.segs[y.r.s0][0], y.K.segs[y.r.s1][1]]; if (y.r.b > y.r.a) x.wx = [y.r.a, y.r.b]; } else setComm(x, y.d, y.l, y.i, y.K.data); links.push(x); p.done = true;
       }
       return { links, quotes, zones, part };
     }
@@ -2021,7 +2056,7 @@
       gather: gatherMode,
       leave() { document.body.classList.remove("gem-gather"); closeStrip(); closeSel(); closeEditor(); closeView(); cur = null; }, cur: () => cur, title: () => (cur ? nameHe(cur.m, cur.d) : ""),
       settingsChanged() { if (cur && $(".gem .daf")) { const at = topWord(); draw(); putWord(at); } },
-      types, _: { layout, wordsOn, wordAt, setPick, topWord, letters, readSel, pickAB: (l, a, b) => { closeSel(); if (!l) return; const k = l[0], W = wordsOn(k), on = W ? W.words.filter((w) => w.l === l && w.a < b && a < w.b) : []; if (on.length) { setPick(k, on[0].i, on[on.length - 1].i); selBar(); } }, editor, act, tidy, seq, dapimIn, take, link, pieceBefore, literal, enOf, fromText, sections, seek, beside2, atomsOf, laneAt, words, whence, inLane, look, matchDH, wordsOf, enPlace, alike, whatIs, amudData, clearOwn, ownStages, get gather() { return gather; } },
+      types, _: { enData, inGem, layout, wordsOn, wordAt, setPick, topWord, letters, readSel, pickAB: (l, a, b) => { closeSel(); if (!l) return; const k = l[0], W = wordsOn(k), on = W ? W.words.filter((w) => w.l === l && w.a < b && a < w.b) : []; if (on.length) { setPick(k, on[0].i, on[on.length - 1].i); selBar(); } }, editor, act, tidy, seq, dapimIn, take, link, pieceBefore, literal, enOf, fromText, sections, seek, beside2, atomsOf, laneAt, words, whence, inLane, look, matchDH, wordsOf, enPlace, alike, whatIs, amudData, clearOwn, ownStages, get gather() { return gather; } },
     };
   };
 })();

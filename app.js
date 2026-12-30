@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "111024abdce8";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "505c25ba0ee2";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -562,7 +562,7 @@
       const el = document.createElement("script"); el.src = "gemara.js?v=" + SITE_V;
       el.onload = () => {
         GEM = window.TanachGemara({
-          $, $$, esc, settings, saveSettings: saveGemSet, toast, plainGem, store, writeClipboard, htmlToText, confirmInline, PANE, openDialog, closeAllDialogs, beside, openSettings, setPicker, openPicker,
+          $, $$, esc, settings, saveSettings: saveGemSet, toast, plainGem, store, writeClipboard, htmlToText, confirmInline, enOfPart, PANE, openDialog, closeAllDialogs, beside, openSettings, setPicker, openPicker,
           current: () => current || {}, today: () => hebCivil(),
           setLabel: setPlace, shown: (m, d) => { if (PANE) paneDaf(m, d); }, visiting: gemVisiting, readDaf, still: whenStill, keptTab: () => { const t = KEPT && KEPT.hash === location.hash ? KEPT.tab : ""; if (KEPT) KEPT.tab = ""; return t; },
           dvarsOn: (m, d) => dtIndex().get(`g:${m}:${d}`) || [],
@@ -1368,9 +1368,12 @@
     const root = richHolder(html), { nodes } = richText(root);
     const order = src.map((x, n) => [x, n]).concat((qs || []).map((x) => [Object.assign({ qOnly: true }, x), -1])).filter(([x]) => x.b > x.a).sort((p, q) => q[0].a - p[0].a);
     let lastA = Infinity;
+    /* (a whole passage of Gemara found by its words, with nothing saying where it's from: as a quotation, not underlined from end to end,
+       with its place after it — after the last of its lines) */
+    const long = new Set(), ends = new Map(); { let root = null, end = null; const put = () => { if (root) ends.set(end, oLoc(oPick(root))[1].replace(/^גמרא /, "")); }; for (const x of (src || []).slice().sort((p, q) => p.a - q.a)) { if (x.k !== "o" || !x.qt) continue; if (x.cont) { if (root && x.sf === root.sf && x.a - end.b < 1500) { long.add(x); end = x; } continue; } put(); root = end = null; if (x.b - x.a > 90) { long.add(x); root = end = x; } } put(); }
     for (const [x, n] of order) {
       if (x.b > lastA) continue;                                                  // overlaps a later one
-      lastA = x.a;
+      lastA = x.a; let tail = ends.get(x);
       for (let k = nodes.length - 1; k >= 0; k--) {
         const [node, st] = nodes[k], en = st + node.data.length;
         if (en <= x.a || st >= x.b) continue;
@@ -1378,6 +1381,7 @@
         const mid = node.splitText(s); mid.splitText(e - s);
         if (x.qOnly) { const sp = document.createElement("span"); sp.className = "dt-qt"; mid.parentNode.insertBefore(sp, mid); sp.appendChild(mid); continue; }   // a pasuk's words beside their reference: red
         const a = document.createElement("a"); a.className = "dt-src" + (x.k === "d" ? " dt-dv" : "") + (srcFav(x) ? " fav" : "") + (srcIsQuote(x, x.q) ? " dt-q" : ""); a.href = x.k === "d" ? `#dvar-${x.id}` : "#"; a.dataset.n = n; a.title = srcLabel(x)[0];
+        if (long.has(x)) { a.classList.add("dt-long"); if (tail && mid.data.trim()) { a.dataset.at = `(${tail})`; tail = ""; } }
         mid.parentNode.insertBefore(a, mid); a.appendChild(mid);
       }
     }
@@ -1576,6 +1580,8 @@
   /* what a dvar Torah is on: {s: sefer, p: parsha id, c: perek, v: pasuk, topic} — chosen when it is saved (filled in
      from its sources if left empty), and what the Divrei Torah page filters by; and who said it (d.rabbi) */
   function plainToRich(text) { return (text || "").split(/\n{2,}/).map((p) => `<p dir="auto">${esc(p).replace(/\n/g, "<br>")}</p>`).join(""); }
+  // where the words of a section of Gemara are in the dvar Torah (ws), and its translation (tr), moved as its link is
+  const movedSpans = (x, f) => Object.fromEntries(["ws", "tr"].filter((k) => x[k]).map((k) => [k, x[k].map(([a, b]) => [f(a), f(b)])]));
   function remapSrc(oldT, newT, src) {
     const map = new Array(oldT.length + 1); let i = 0, j = 0;
     while (i < oldT.length) {
@@ -1585,7 +1591,7 @@
       map[i++] = j; if (j < newT.length) j++;
     }
     map[oldT.length] = newT.length;
-    return src.map((x) => Object.assign({}, x, { a: map[x.a] ?? x.a, b: map[x.b] ?? x.b }));
+    return src.map((x) => Object.assign({}, x, { a: map[x.a] ?? x.a, b: map[x.b] ?? x.b }, movedSpans(x, (i) => map[i] ?? i)));
   }
   function guessOn(src) {
     const pes = src.filter((x) => x.v || x.c); if (!pes.length) return {};
@@ -1962,7 +1968,7 @@
       const godName = /^[הד]['׳]$/.test(w);
       w = w.replace(/["'״׳]/g, "");
       if (godName || w === "יקוק" || w === "יהוה" || w === "ה") w = "יהוה";
-      else if (/^(אלקים|אלוקים|אלוהים)$/.test(w)) w = "אלהים";
+      else if (/^[ובלכמשהד]{0,3}אלו?[קה](?:י|ים|ינו|יך|יכם|יהם|יו|יה|יהן|ייך)$/.test(w)) w = w.replace(/אלו?[קה](?=י)/, "אלה");
       // a quotation mark closing a quote is not part of the word (gershayim always stand before a word's last letter)
       out.push({ w, a: m.index, b: m.index + m[0].length - (/["״]$/.test(m[0]) ? 1 : 0) });
     }
@@ -2398,8 +2404,24 @@
         found.push({ k: "p", s: pick.s, c: pick.c, v: pick.v, a, b, quote: true });
       }
     }
+    /* 2½. sections of the Gemara, and of a Rashi or a Tosfos on it, by their own words — first of all, so that what they bring from a
+       pasuk isn't taken for a pasuk, nor what the Yalkut has from them for the Yalkut (the owner, 30 Dec 2026: "some are linked wrong to
+       possukim when they are Gemara … The site should be able to automatically ascertain where sections of Gemara are from by matching
+       the text and source them automatically"). One that follows a meforash's name, or a Midrash's, waits until theirs were looked in */
+    let partly = false, GM = null, later = false; const gems = opt.noGem ? [] : gemFind(text, found.filter((f) => f.ref)), secs = [], secEn = [], gzones = [];
+    const NOTG = /(?:^|[^א-תA-Za-z])(?:[ובלכהדמש]{0,2}(?:מדרש(?:\s+רבה)?|תנחומא|ילקוט|פסיקתא|מכילתא|ספרי|ספרא|זוהר|זוה["״]ק|תוספתא|ירושלמי)|Midrash\w*|Medrash\w*|Tanchuma|Yalkut|Pesikta|Mechilta|Sifr[ei]|Sifra|Zohar|Tosefta|Yerushalmi)(?![א-תA-Za-z])/i;
+    const secRun = async (o) => {
+      const z = await GM.sections(text, gems, Object.assign({ refs: found.filter((f) => f.ref), pes: found.filter((f) => f.k === "p" && f.quote), said: (t) => new RegExp(GSAID.source).test(t) }, o), breathe).catch((e) => { if (e === STALE) throw e; console.warn("gemara sections", e.message); return null; });
+      if (!z || z.part) partly = true; if (!z) return; secs.push(...z.secs); secEn.push(...z.en); for (const x of z.secs.concat(z.en)) gzones.push({ a: x.a, b: x.b });
+      const inz = (f) => gzones.some((x) => f.a < x.b && x.a < f.b); for (let k = found.length - 1; k >= 0; k--) if (inz(found[k])) { if (found[k].ref) found[k].in = 1; else found.splice(k, 1); }
+      T.forEach((t, i) => { if (z.secs.some((x) => t.a >= x.a && t.b <= x.b)) taken[i] = true; });
+    };
+    if (!opt.noGem && T.length > 2) {
+      let n = 1, most = 0; for (let i = 0; i < T.length; i++) { n = i && !/[A-Za-z\n]/.test(text.slice(T[i - 1].b, T[i].a)) ? n + 1 : 1; most = Math.max(most, n); }
+      if (gems.length || most > 4) { GM = await loadGem().catch(() => null); if (!GM) partly = true; else await secRun({ skip: (a) => { let p0 = text.lastIndexOf("\n", a - 1) + 1, pre = text.slice(Math.max(p0, a - 70), a); if ((pre.match(/[א-תA-Za-z]/g) || []).length < 4 && p0 > 1) pre = text.slice(Math.max(0, p0 - 80), a); const y = !!mefIn(pre) || NOTG.test(pre); if (y) later = true; return y; } }); }
+    }
     // 3. meforshim — only their own words: what a comment says after its dibbur hamatchil, and not the pasuk's words
-    const pes = found.filter((f) => f.k === "p" && f.v);
+    const pes = found.filter((f) => f.k === "p" && f.v && !f.in);
     const sefarim = [...new Set(pes.map((f) => f.s))].slice(0, 4);
     const avail = (cid, s) => (INDEX.comm[cid] || []).includes(s);
     await Promise.allSettled(sefarim.flatMap((s) => COMMENTARIES.filter((cm) => avail(cm.id, s)).map((cm) => loadComm(cm.id, s))));
@@ -2486,6 +2508,7 @@
       // one of the very pesukim the reference names (a pasuk quoted, a few words of explanation, the next pasuk …, then the bracket)
       const covers = (R, Q) => Q.k === "p" && Q.quote && R.c && Q.s === R.s && ((Q.c === R.c && (!R.v || Q.v === R.v)) || (R.more || []).some(([s, c, v]) => s === Q.s && c === Q.c && v === Q.v));
       const takes = (Q, R) => !Q.ref && (Q.k === "p" ? Q.quote && (R.br || inRef(Q, R)) : Q.k === "c" ? Q.s === R.s && (!R.c || Q.c === R.c) : false);
+      const other = (Q, R) => (R.took && R.took !== Q.k ? true : ((R.took = Q.k), false));      // ("שמות יט:יז", the pasuk, and then Rashi on it: Rashi's words aren't the place's too)
       const take = (Q, R) => {
         // (a quotation of several pesukim can be found once for each, over the same words: all of them go)
         const same = found.filter((x) => !x.ref && !x.gone && x.a < Q.b && Q.a < x.b);
@@ -2504,10 +2527,10 @@
           if (Q.b > edge || !takes(Q, R)) break;
           const gap = text.slice(Q.b, edge);
           if (!GAP.test(gap.trim() ? gap.replace(/\s+/g, " ") : "") && !(covers(R, Q) && gap.length <= 240 && !/\n/.test(gap))) break;
-          take(Q, R); edge = Q.a; k--;
+          if (other(Q, R)) break; take(Q, R); edge = Q.a; k--;
         }
         k = found.indexOf(R) + 1; edge = R.b;
-        while (k < found.length) { const Q = found[k]; if (Q.gone) { k++; continue; } if (Q.a < edge || !GAP.test(text.slice(edge, Q.a).trim() ? text.slice(edge, Q.a).replace(/\s+/g, " ") : "") || !takes(Q, R)) break; take(Q, R); edge = Q.b; k++; }
+        while (k < found.length) { const Q = found[k]; if (Q.gone) { k++; continue; } if (Q.a < edge || !GAP.test(text.slice(edge, Q.a).trim() ? text.slice(edge, Q.a).replace(/\s+/g, " ") : "") || !takes(Q, R) || other(Q, R)) break; take(Q, R); edge = Q.b; k++; }
       }
       // and anywhere in the same paragraph: a pasuk quoted there that a reference in it names is that reference's —
       // only the reference is linked, the quotation red (the nearest such reference)
@@ -2530,7 +2553,7 @@
     // pasuk; which of them, by the words around it (the owner, 30 Dec 2026)
     const marks = gemMarks(text);
     for (const R of found) {
-      if (!R.ref || R.k !== "p" || !R.v) continue;
+      if (!R.ref || R.k !== "p" || !R.v || R.in) continue;
       let to = R.a; const q = marks.filter((z) => z[1] <= R.a && /^["“”„״'’\s.,;:–—-]*$/.test(text.slice(z[1], R.a))).pop(); if (q) { to = q[0]; while (to > 0 && /["“„״'\s]/.test(text[to - 1])) to--; }      // (named before the quotation: Rashi says "…" (49:22))
       const pre = text.slice(Math.max(0, to - 48), to), before = mefIn(pre), mf = mefIn(text.slice(R.a, R.b)) || (before && /^\s*(?:says|writes|explains|comments|asks|teaches|adds|brings|פירש|כתב|אומר|מפרש|מביא)?\s*(?:on|to|in|that|ad loc\.?|על|ל|ב|ש)?\s*(?:the (?:pasuk|verse)|here|there|שם|כאן)?\s*[,:]?\s*$/i.test(pre.slice(before.b)) ? before : null)
         || (R.bare && /^\(\s*(?:שם|ibid\.?)\s*\)$/i.test(text.slice(R.a, R.b)) ? found.filter((x) => x.ref && x.b <= R.a && x.k === "c" && x.s === R.s && x.c === R.c && x.v === R.v && !found.some((y) => y.ref && y !== x && y.a >= x.b && y.b <= R.a)).pop() : null);      // ("(שם)": the meforash named there just before)
@@ -2539,12 +2562,17 @@
       const p0 = text.lastIndexOf("\n", R.a) + 1, e = text.indexOf("\n", R.b), got = await pickComment(mf.cid, R.s, R.c, R.v, text.slice(p0, R.a) + " " + text.slice(R.b, e < 0 ? text.length : e), text.slice(R.a, R.b));
       if (got) Object.assign(R, { k: "c", cid: mf.cid, i: got[1] });
     }
+    for (const R of found) if (R.ref && R.k === "c" && !R.gone) for (const Q of found) {
+      if (Q.k !== "c" || !Q.quote || Q.ref || Q.named || Q.gone || (Q.cid === R.cid && Q.i === R.i && Q.v === R.v)) continue;
+      const gap = Q.a >= R.b ? text.slice(R.b, Q.a) : Q.b <= R.a ? text.slice(Q.b, R.a) : ""; if (!gap || gap.length > 44 || /\n|\.\s/.test(gap)) continue;
+      const W = heTokens(text.slice(Q.a, Q.b)).map((x) => SKEL(x.w)), C = (bodyTokens(R.cid, R.s, R.c, R.v)[R.i] || []).map(SKEL); if (W.length > 2 && lcsSk(W, C).n >= W.length * .85) { Q.gone = true; qspans.push({ a: Q.a, b: Q.b }); }
+    }
+    for (let k = found.length - 1; k >= 0; k--) if (found[k].gone) found.splice(k, 1);
     // 4. the Gemara, Rashi and Tosfos: the dapim named, and the words brought from them (partly: they couldn't all be read — no connection)
-    let partly = false;
     if (!opt.noGem) {
-      const gems = gemFind(text, found.filter((f) => f.ref));
+      if (later && GM) await secRun({ skip: (a, b) => found.some((f) => f.k === "c" && f.a < b && a < f.b) || secs.some((x) => x.a < b && a < x.b), strict: true });
       // the Hebrew it brings that isn't a pasuk's or a meforash's: in quotation marks, or by itself among English
-      const isTaken = (a, b) => found.some((f) => f.a < b && a < f.b) || qspans.some((q) => q.a < b && a < q.b) || gems.some((g) => g.a < b && a < g.b);
+      const isTaken = (a, b) => gzones.some((x) => x.a < b && a < x.b) || found.some((f) => f.a < b && a < f.b) || qspans.some((q) => q.a < b && a < q.b) || gems.some((g) => g.a < b && a < g.b);
       const phrases = [], addP = (l, q) => { const x = l.filter((i) => !taken[i] && usable(T[i]) && !isTaken(T[i].a, T[i].b)); if (x.length < 3 || x.length * 2 < l.length || l.filter((i) => vague[i]).length * 2 > l.length) return; let a = T[q ? l[0] : x[0]].a, b = T[q ? l[l.length - 1] : x[x.length - 1]].b, t = text.slice(a, b);
         // (a quotation in its marks is all of it, a pasuk it brings included — without the bracket that says which)
         if (q) for (const f of found.filter((f) => f.ref && f.a >= a && f.b <= b).sort((u, v) => v.a - u.a)) t = t.slice(0, f.a - a) + " " + t.slice(f.b - a);
@@ -2554,18 +2582,22 @@
       for (let i = 0; i < T.length; ) { let j = i + 1; while (j < T.length && !/[A-Za-z\n]/.test(text.slice(T[j - 1].b, T[j].a))) j++; if (j - i >= 3 && j - i <= 60) { const p0 = text.lastIndexOf("\n", T[i].a) + 1, e = text.indexOf("\n", T[j - 1].b), para = text.slice(p0, e < 0 ? text.length : e); if ((para.match(/[A-Za-z]/g) || []).length > 9) addP(Array.from({ length: j - i }, (_, k) => i + k), false); } i = j; }
       // and in a Hebrew text, the words after "אמרו חז״ל", "איתא בגמרא", "כתבו התוספות" — as many of them as are there
       if (HE) for (const m of text.matchAll(GSAID)) { const l = []; for (let i = firstAt(m.index + m[0].length); i < T.length && l.length < 30 && !/[A-Za-z\n]/.test(text.slice(i ? T[i - 1].b : 0, T[i].a)); i++) l.push(i); while (l.length && isTaken(T[l[l.length - 1]].a, T[l[l.length - 1]].b)) l.pop(); if (l.length > 4 && !phrases.some((p) => p.a < T[l[l.length - 1]].b && T[l[0]].a < p.b)) { addP(l, false); const p = phrases[phrases.length - 1]; if (p && p.a >= T[l[0]].a && p.b <= T[l[l.length - 1]].b) p.run = true; } }
-      if (gems.length || phrases.length) {
-        const GM = await loadGem().catch(() => null); if (!GM) partly = true;
+      if (gems.length || phrases.length || secs.length) {
+        if (!GM) GM = await loadGem().catch(() => null); if (!GM) partly = true;
         if (GM) {
-          const r = await GM.fromText(text, gems, phrases, breathe).catch((e) => { if (e === STALE) throw e; console.warn("gemara links", e.message); return null; });
+          const r = await GM.fromText(text, gems, phrases, breathe, { secs, en: secEn }).catch((e) => { if (e === STALE) throw e; console.warn("gemara links", e.message); return null; });
           if (!r || r.part) partly = true;
           // (what's copied from a daf: only a bracket in it is linked, not the pesukim and the names it brings)
           const inBr = (f) => f.ref && /^\s*[(\[]/.test(text.slice(f.a, f.b));
-          for (const z of (r && r.zones) || []) for (const l of [found, qspans, named]) for (let k = l.length - 1; k >= 0; k--) if (l[k].a < z.b && z.a < l[k].b && !(l === found && inBr(l[k]))) l.splice(k, 1);
+          for (const z of ((r && r.zones) || []).concat(gzones)) for (const l of [found, qspans, named]) for (let k = l.length - 1; k >= 0; k--) if (l[k].a < z.b && z.a < l[k].b) { if (l === found && inBr(l[k])) l[k].in = 1; else l.splice(k, 1); }
           for (const g of (r && r.links) || gems) {
             // (a bracket with a pasuk and a daf: each its own)
             for (const f of found) { if (f.k !== "p" || !f.ref || !(f.a < g.b && g.a < f.b)) continue; if (f.bare || g.lean) { f.gone = true; continue; } const a0 = f.a0 != null ? f.a0 : f.a; if (a0 < g.a) { f.b = g.a; while (f.b > a0 && /[\s,;.:–—-]/.test(text[f.b - 1])) f.b--; } else { f.a = g.b; while (f.a < a0 && /[\s,;.:–—-]/.test(text[f.a])) f.a++; } }
-            found.push(Object.assign({ k: "o", sf: "b-" + g.m, daf: parseInt(g.d, 10), am: g.am || g.w || /\d/.test(g.ln || "") ? g.d.slice(-1) : undefined, a: g.a, b: g.b, ref: !g.qt }, g.ln && g.ln !== "g" ? { ln: g.ln } : {}, g.w ? { w: g.w } : {}, g.dhe ? { dh: g.dhe } : {}, g.by ? { by: g.by } : {}, g.qt ? { quote: true, qt: 1 } : {}));
+            const to = g.to ? { daf: parseInt(g.to.d, 10), am: g.to.d.slice(-1), w: g.to.w } : null;
+            const x = Object.assign({ k: "o", sf: "b-" + g.m, daf: parseInt(g.d, 10), am: g.am || g.w || /\d/.test(g.ln || "") ? g.d.slice(-1) : undefined, a: g.a, b: g.b, ref: !g.qt }, g.ln && g.ln !== "g" ? { ln: g.ln } : {}, g.w ? { w: g.w } : {}, g.dhe ? { dh: g.dhe } : {}, g.by ? { by: g.by } : {}, g.qt ? { quote: true, qt: 1 } : {}, g.ws ? { ws: g.ws } : {}, g.tr ? { tr: g.tr } : {}, g.wx ? { wx: g.wx } : {}, to ? { to } : {}, g.cont ? { cont: 1 } : {});
+            // (a section linked by its words: on either side of the brackets in it, which are links of their own)
+            const cut = g.qt ? found.filter((f) => f.ref && !f.gone && f.a > g.a && f.b < g.b).sort((u, v) => u.a - v.a) : []; let a = g.a, first = true;
+            for (const f of cut.concat({ a: g.b, b: g.b })) { if ((text.slice(a, f.a).match(/[א-ת]/g) || []).length > 3 || !cut.length) { const y = Object.assign({}, x, { a, b: f.a }); if (!first) { delete y.ws; delete y.tr; y.cont = 1; } first = false; found.push(y); } a = f.b; }
           }
           // (the words brought, red — around the brackets linked in them)
           for (const q of (r && r.quotes) || []) {
@@ -2619,8 +2651,8 @@
     for (let k = mentions.length - 1; k >= 0; k--) if (zones.some((z) => mentions[k].a < z.zb && mentions[k].b > z.a)) mentions.splice(k, 1);
     mentions.sort((x, y) => x.a - y.a);
     return {
-      src: out.map((x) => { if (x.k === "o") return Object.assign(oPick(x), { a: x.a, b: x.b, q: text0.slice(x.a, x.b) }, x.m ? { m: 1 } : {}, x.qt ? { qt: 1 } : {}); if (x.k === "d") return { k: "d", id: x.id, a: x.a, b: x.b, m: 1, q: text0.slice(x.a, x.b) };
-        const o = x.k === "i" ? { k: "i", s: x.s, cid: x.cid, key: x.key, parsha: x.parsha || null, c: x.c || null, t: x.t, a: x.a, b: x.b } : x.k === "c" ? { k: "c", s: x.s, c: x.c, v: x.v, cid: x.cid, i: x.i, a: x.a, b: x.b } : { k: "p", s: x.s, c: x.c, v: x.v, a: x.a, b: x.b }; if (x.m) o.m = 1; if (x.k === "p" && x.quote && !x.ref) o.qt = 1; if (x.more) o.more = x.more; o.q = text0.slice(x.a, x.b); return o; }),
+      src: out.map((x) => { if (x.k === "o") return Object.assign(oPick(x), { a: x.a, b: x.b, q: text0.slice(x.a, x.b) }, x.m ? { m: 1 } : {}, x.qt ? { qt: 1 } : {}, x.ws ? { ws: x.ws } : {}, x.tr ? { tr: x.tr } : {}, x.wx ? { wx: x.wx } : {}, x.cont ? { cont: 1 } : {}, x.in ? { in: 1 } : {}); if (x.k === "d") return { k: "d", id: x.id, a: x.a, b: x.b, m: 1, q: text0.slice(x.a, x.b) };
+        const o = x.k === "i" ? { k: "i", s: x.s, cid: x.cid, key: x.key, parsha: x.parsha || null, c: x.c || null, t: x.t, a: x.a, b: x.b } : x.k === "c" ? { k: "c", s: x.s, c: x.c, v: x.v, cid: x.cid, i: x.i, a: x.a, b: x.b } : { k: "p", s: x.s, c: x.c, v: x.v, a: x.a, b: x.b }; if (x.m) o.m = 1; if (x.k === "p" && x.quote && !x.ref) o.qt = 1; if (x.in) o.in = 1; if (x.more) o.more = x.more; o.q = text0.slice(x.a, x.b); return o; }),
       mentions: mentions.map((x) => Object.assign(x, { q: text0.slice(x.a, x.b) })),
       part: partly,
       quotes: qspans.filter((x) => !out.some((y) => x.a < y.b && y.a < x.b)).map((x) => ({ a: x.a, b: x.b, q: text0.slice(x.a, x.b) })),
@@ -2763,7 +2795,7 @@
       if (text.slice(x.a, x.b) === x.q) { out.push(x); continue; }
       let best = -1, d = Infinity, p = text.indexOf(x.q);
       while (p >= 0) { if (Math.abs(p - x.a) < d) { d = Math.abs(p - x.a); best = p; } p = text.indexOf(x.q, p + 1); }
-      if (best >= 0 && x.q) out.push(Object.assign({}, x, { a: best, b: best + x.q.length }));
+      if (best >= 0 && x.q) out.push(Object.assign({}, x, { a: best, b: best + x.q.length }, movedSpans(x, (i) => i + best - x.a)));
     }
     return out;
   }
@@ -3091,14 +3123,23 @@
       if (l && !/\n/.test(gap) && !/[^\s,.;:״"“”]/.test(gap)) l[1] = b; else joinedRuns.push([a, b]);
     }
     const zones = (await copiedMidrash(text).catch(() => [])).concat(await copiedComm(text).catch(() => [])).filter((z) => src.some((x) => x.a < z.b && z.a < x.b)), inner = new Set();
+    /* a section of the Gemara (a daf's link, or its words' own, with where they are: ws): one source, in the words of the dvar Torah.
+       What's linked inside it, or inside its translation, is part of it (the owner, 30 Dec 2026: "In source sheets, only the quote/
+       text itself should be included") */
+    const secs = src.filter((x) => x.ws && !x.cont && x.ws.some(([a, b]) => /[א-ת]{2}/.test(text.slice(a, b)))), inSec = (a, b) => secs.some((x) => x.ws.concat(x.tr || []).some((w) => a < w[1] && w[0] < b));
     for (const x of src) {
       if (x.a == null || x.k === "d") continue;
+      if (secs.includes(x)) continue; if (x.in || x.cont || inSec(x.a, x.b)) { inner.add(x); continue; }
       if (zones.some((z) => x.a >= z.b && x.b <= z.zb)) { inner.add(x); continue; }
       const own = count(text.slice(x.a, x.b)); if (joinedRuns.some(([a, b]) => a <= x.a + 1 && x.b <= b + 1 && ((all) => all - own > Math.max(3, all * 0.4))(count(text.slice(a, b))))) inner.add(x);
     }
     for (const x of src) {
       if (inner.has(x)) continue; link = x;
       const at = x.a != null ? x.a : Infinity, dq = say(x);
+      if (secs.includes(x)) {
+        const said = x.ws.map(([a, b]) => text.slice(a, b)), lines = said.join("\n").split("\n").map(clean).filter(Boolean), y = { k: "n", q: srcBare(said.join(" ")).slice(0, 400), dq: "", html: lines.map((l) => `<p dir="${lineDir(l)}"><span class="qt">${esc(l)}</span></p>`).join(""), loc: Object.assign(oPick(x), { he: undefined, en: undefined }), la: 1, own: 1 };
+        delete y.loc.he; delete y.loc.en; push(y, Math.min(at, x.ws[0][0]), lines[0]); continue;
+      }
       if (x.k === "o") {                                     // (your own: with no words written for it, the words linked)
         const y = oPick(x); y.gx = 1; if (x.m && !y.he && !y.en && !y.w && !y.ln && dq) y[lineDir(dq) === "rtl" ? "he" : "en"] = dq;
         // (a daf found in it, 29 Dec 2026: the Gemara's own words — the pieces of one amud that meet are one, and the bare
@@ -3128,6 +3169,9 @@
       push(y, Infinity);
     }
     try { await sheetLoad(out); } catch {}
+    // (a daf that's only named, with no words of it here or found by what's said of it: nothing to put on a sheet — the owner, 30 Dec
+    // 2026: "if the daf and amud is said before, that is created as an empty source from that location")
+    for (let i = out.length - 1; i >= 0; i--) { const y = out[i]; if (y.k === "o" && dafLink(y) && !y.he && !y.en && !y.w && !/\d/.test(y.ln || "") && ![...(used.get(y) || [])].some((l) => l.m)) out.splice(i, 1); }
     const words = [...text.matchAll(/[^\s\u05be\-–—]+/g)].map((m) => ({ w: srcBare(m[0]), i: m.index, e: m.index + m[0].length })).filter((t) => t.w);
     const wordsOf = (x, en) => { const it = sheetItemData(x, true); return it ? bare(it.rows.map((r) => htmlToText((en ? r.en : r.he) || "")).join(" ")).split(" ").filter(Boolean) : []; };
     const srcs = out.map((x) => ({ x, he: wordsOf(x), en: wordsOf(x, true) }));
@@ -3166,17 +3210,20 @@
       for (const o of srcs) if (o !== q && !gone.has(o.x) && o.x._at >= p0 && o.x._at < p1) gone.add(o.x);
     }
     const live = srcs.filter((q) => !gone.has(q.x)), hit = new Set();      // (hit: sources whose own words are quoted)
-    const notes = [], besides = sourceBeside(text, joinedRuns, src.filter((x) => !inner.has(x) && x.a != null && x.k !== "d"));
+    const notes = [], besides = sourceBeside(text, joinedRuns.filter(([a, b]) => !inSec(a, b)), src.filter((x) => !inner.has(x) && !secs.includes(x) && x.a != null && x.k !== "d"));
     for (const [a, b] of joinedRuns) {
+      if (inSec(a, b)) continue;
       const w = clean(text.slice(a, b)).replace(/^["“”„״]+|["“”„״]+$/g, "").trim();
       const said = w.replace(/\([^()]*\)|\[[^\[\]]*\]/g, " "), key = srcBare(said); if (!key) continue;    // (a reference inside the quotation marks isn't quoted words)
       const all = count(said);
       // the words of it that are linked as a source
       let on = 0; for (const x of src) if (!inner.has(x) && x.a != null && x.k !== "d" && x.a < b && a < x.b) on += count(text.slice(Math.max(a, x.a), Math.min(b, x.b)).replace(/\([^()]*\)/g, " "));
-      if (on && all - on <= Math.max(3, all * 0.4)) { for (const x of src) if (!inner.has(x) && x.a != null && x.a < b && a < x.b) hit.add(itemOf(x)); continue; }
+      const note = (by, own) => notes.push({ by, own, key, all, words: key.split(" "), x: Object.assign({ k: "n", q: key, dq: w.slice(0, 160), html: `<p dir="${lineDir(w)}"><span class="qt">${esc(w)}</span></p>`, _at: a }, own ? { own: 1 } : {}) });
+      /* the words of a Gemara or of a meforash: what's quoted, under his name — not the rest of the comment, or of the piece of Gemara (the
+         owner, 30 Dec 2026: "In source sheets, only the quote/ text itself should be included"); all but all of it quoted, it is it itself */
+      const heb = (w.match(/[\u05d0-\u05ea]/g) || []).length >= (w.match(/[A-Za-z]/g) || []).length;
       const beside = src.some((x) => !inner.has(x) && x.a != null && x.k !== "d" && Math.min(Math.abs(x.a - b), Math.abs(a - x.b)) <= 90 && !/\n\n/.test(text.slice(Math.min(b, x.b), Math.max(a, x.a))));
       const red = (d.qs || []).some((x) => x.a < b && a < x.b);
-      const heb = (w.match(/[\u05d0-\u05ea]/g) || []).length >= (w.match(/[A-Za-z]/g) || []).length;
       const segs = said.split(/\.\.\.|…|וגו['׳]?|וכו['׳]?|וגומר|etc\.?/).map((t) => bare(t).split(" ").filter(Boolean)).filter((t) => t.length);
       const need = heb ? (red || beside ? 0.5 : 0.7) : all <= 4 ? 0.8 : red || beside ? 0.45 : 0.6;
       // (English is compared by its telling words: translations differ in the small ones)
@@ -3186,12 +3233,18 @@
         for (const g0 of segs) { const g = heb ? g0 : tell(g0); if (!g.length) continue; m += g.length; t += wShare(g, hay) * g.length; }
         return m > (heb ? 0 : 1) || (m && all <= 2) ? t / m : 0;
       };
+      const by = besides.get(joinedRuns.find((z) => z[0] === a && z[1] === b)), mine = by && by.x && itemOf(by.x), own = mine && srcs.find((q) => q.x === mine && !gone.has(q.x));
+      const part = (y, l) => { if (!y || (y.k !== "c" && !(y.k === "o" && dafLink(y))) || isPart(y) || !l) return false; const q = srcs.find((z) => z.x === y); if (!q || !q.he.length || all >= q.he.length * 0.8) return false; note({ x: l }, true); return true; };
+      if (on && all - on <= Math.max(3, all * 0.4)) {
+        const l = src.filter((x) => !inner.has(x) && !secs.includes(x) && x.a != null && x.k !== "d" && x.a < b && a < x.b), top = l.slice().sort((x, y) => (y.b - y.a) - (x.b - x.a))[0];
+        if (heb && own && mine !== itemOf(top) && got(own) >= (all <= 2 ? 1 : need)) { if (part(mine, by.x)) continue; hit.add(mine); continue; }
+        if (heb && part(itemOf(top), top)) continue; for (const x of l) hit.add(itemOf(x)); continue;
+      }
       const hosts = live.map((q) => [got(q), q]).sort((x, y) => y[0] - x[0]);
       // (named beside the quotation, and its words there: that one, before any other that has them)
-      const by = besides.get(joinedRuns.find((z) => z[0] === a && z[1] === b)), mine = by && by.x && itemOf(by.x), own = mine && hosts.find((z) => z[1].x === mine);
-      const host = own && own[0] >= (all <= 2 ? 1 : need) ? own : hosts[0];
-      if (host && host[0] >= (all <= 2 ? 1 : need)) { hit.add(host[1].x); if (a < host[1].x._at) host[1].x._at = a; continue; }
-      notes.push({ by, key, all, words: key.split(" "), x: { k: "n", q: key, dq: w.slice(0, 160), html: `<p dir="${lineDir(w)}"><span class="qt">${esc(w)}</span></p>`, _at: a } });
+      const own1 = mine && hosts.find((z) => z[1].x === mine), host = own1 && own1[0] >= (all <= 2 ? 1 : need) ? own1 : hosts[0];
+      if (host && host[0] >= (all <= 2 ? 1 : need)) { const y = host[1].x, l = by && by.x && itemOf(by.x) === y ? by.x : [...(used.get(y) || [])][0]; if (heb && part(y, l)) continue; hit.add(y); if (a < y._at) y._at = a; continue; }
+      note(by, false);
     }
     // (the same words quoted twice, or inside a longer quotation: once)
     notes.forEach((o, n) => {
@@ -3199,20 +3252,23 @@
       if (host) into(o.x, host.x);
     });
     /* its source with it, in one box (the owner, 30 Dec 2026: "When quotes are automatically given a source on source sheet, it
-       shouldn't be a seperate boxes but attached to that quote box"): the words quoted, under the source's name — and under them
-       the source's own words, when they are here and it isn't on the sheet for itself */
+       shouldn't be a seperate boxes but attached to that quote box"): the words quoted, under the source's name — and under words of
+       yours for a pasuk, the pasuk */
     let last = null; const place = (y) => { const z = Object.assign({}, y); for (const f of ["_at", "dq", "qt", "gx", "id"]) delete z[f]; return z; };
     for (const o of notes.filter((o) => !gone.has(o.x) && o.by).sort((p, q) => p.x._at - q.x._at)) {
       const y = o.by.x ? itemOf(o.by.x) : null, loc = y ? place(y) : o.by.loc; if (!loc || (y && y.k === "n")) continue;
+      if (o.own && o.by.x.wx) { loc.w = o.by.x.wx; if (o.by.x.am) loc.am = o.by.x.am; }
       o.x.loc = loc; o.x.la = 1;
       // (two quotations from one place, one after the other: one box)
       const between = last && out.concat(notes.map((q) => q.x)).some((z) => !gone.has(z) && z !== y && z._at > last.x._at && z._at < o.x._at);
       if (last && !between && itemKey(last.x.loc) === itemKey(loc)) { last.x.html += o.x.html; last.x.q += "|" + o.x.q; gone.add(o.x); if (y) (last.links || (last.links = new Set())).add(o.by.x); continue; }
       last = o; o.y = y; o.links = new Set(y ? [o.by.x] : []);
     }
-    for (const o of notes) if (o.y && !gone.has(o.x) && !gone.has(o.y) && !hit.has(o.y) && [...(used.get(o.y) || [])].every((l) => notes.some((q) => !gone.has(q.x) && q.y === o.y && q.links.has(l)))) {
-      const w = srcs.find((q) => q.x === o.y); if (w && (w.he.length || w.en.length)) o.x.whole = 1; gone.add(o.y);
+    for (const o of notes) if (o.y && !gone.has(o.x) && !gone.has(o.y) && !hit.has(o.y) && (o.own || o.y.k === "c" || [...(used.get(o.y) || [])].every((l) => notes.some((q) => !gone.has(q.x) && q.y === o.y && q.links.has(l))))) {
+      const w = srcs.find((q) => q.x === o.y); if (o.y.k === "p" && w && (w.he.length || w.en.length)) o.x.whole = 1; gone.add(o.y);
     }
+    { const L = out.concat(notes.map((o) => o.x)).filter((x) => !gone.has(x) && x.k === "n" && x.own && x.loc && x.loc.k === "o" && x.loc.w), at = (x) => `${x.loc.sf}|${x.loc.daf}${x.loc.am || ""}|${x.loc.ln || ""}`, big = (x) => x.loc.w[1] - x.loc.w[0];
+      for (const x of L) if (L.some((y) => y !== x && !gone.has(y) && at(y) === at(x) && big(y) > big(x) * 1.2 && y.loc.w[0] <= x.loc.w[0] + 4 && x.loc.w[1] <= y.loc.w[1] + 4)) gone.add(x); }
     return out.concat(notes.map((o) => o.x)).filter((x) => !gone.has(x)).map((x, i) => [x, i]).sort((p, q) => (p[0]._at === q[0]._at ? p[1] - q[1] : p[0]._at - q[0]._at)).map(([x]) => { delete x._at; return x; });
   }
   /* where each quotation is from, by what stands beside it: the bracket right after it; a place named just before it in the same
@@ -3263,45 +3319,72 @@
     return got;
   }
   /* (raised when the way sources are found, or a source sheet is made of them, changes: what was made before is made again) */
-  const LINKS_V = 11, SHEET_V = 6;
+  const LINKS_V = 12, SHEET_V = 7;
   /* made again from the dvar Torah: its sources as they are in it now, with what you put on the sheet yourself — headings,
      your notes, your own sources, your wording for a pasuk or a comment — kept where it was */
   async function srcRemake(sh, d0, keepOld = true) {
     const items = await dvSourceItems(d0), old = sh.items || [];
     if (!items.length) { sh.sv = SHEET_V; saveSheets(sh); return false; }
     const t = { items: [], from: sh.from }; addSrcItems(t, items);
-    const now = t.items, over = (x, y) => x.k === "p" && y.k === "p" && x.s === y.s && !isPart(x) && !isPart(y) && (([a, b], [c, e]) => a <= e && c <= b)(pSpan(x), pSpan(y));
-    const twin = (x) => now.find((y) => offKey(y) === offKey(x)) || now.find((y) => over(x, y) || sameDaf(x, y));
-    let at = -1;
+    const now = t.items; let at = -1;
     for (const x of old) {
-      const y = twin(x);
-      if (y) { for (const f of ["cut", "noEn"]) if (x[f]) y[f] = x[f]; if (x.k === "n" && y.k === "n") { if (x.ed) { y.html = x.html; y.ed = 1; } if (x.loc && !x.la) { y.loc = x.loc; delete y.la; delete y.whole; if (x.whole) y.whole = 1; } else if (x.nol) { delete y.loc; delete y.la; delete y.whole; y.nol = 1; } }
-        if (x.ov) y.ov = Object.assign({}, y.ov, x.ov); if (x.k === "o" && y.gx) for (const f of ["he", "en", "gk", "also"]) if (x[f]) y[f] = x[f]; at = now.indexOf(y); continue; }
-      if (x.k === "h" || x.k === "dt" || (x.k === "o" && !x.gx) || (x.k === "n" && !x.q)) now.splice(++at, 0, x);
+      const T = x.k === "h" || x.k === "dt" ? [] : srcTwins(now, x);
+      if (T.length) { at = Math.max(...T.map((y) => now.indexOf(y))); if (T.length === 1 || offKey(T[0]) === offKey(x)) { keepHand(x, T[0]); continue; } if (!(x.k === "o" && (x.he || x.en))) continue; }
+      if (x.k === "h" || x.k === "dt" || (x.k === "o" && (!x.gx || x.he || x.en)) || (x.k === "n" && (!x.q || x.ed || (x.loc && !x.la)))) now.splice(++at, 0, x);
     }
     const strip = (l) => JSON.stringify(l.map((x) => Object.assign({}, x, { dq: undefined, id: undefined })));
     if (strip(now) !== strip(old) && keepOld) sh.was = old;
     sh.items = now; sh.sv = SHEET_V; delete sh.off; sh.u = Date.now(); if (!keepOld) sh.t = sh.u; saveSheets(sh);
     return true;
   }
-  /* a source sheet made before quotations had their sources with them (30 Dec 2026): each quotation is given its source, and the box
-     that source had for itself goes into it; a source that was only taken for one by its words, and isn't, goes. The order, what
-     you took off and what you wrote stay as they are */
-  async function srcAttach(sh, d0) {
-    const now = await dvSourceItems(d0), old = JSON.stringify(sh.items || []), items = sh.items = (sh.items || []).map((x) => Object.assign({}, x)); if (!now.length) { sh.sv = SHEET_V; saveSheets(sh); return; }
-    const named = (x) => now.some((y) => offKey(y) === offKey(x) || sameDaf(y, x) || (y.k === "p" && x.k === "p" && y.s === x.s && (([a, b], [c, e]) => a <= e && c <= b)(pSpan(y), pSpan(x))));
-    for (const y of now) {
-      if (y.k !== "n" || !y.loc) continue; const qs = y.q.split("|"), mine = items.filter((x) => x.k === "n" && x.q && qs.includes(x.q)); if (!mine.length) continue;
-      const x = mine[0]; if (!x.loc) { x.loc = y.loc; x.la = 1; if (y.whole) x.whole = 1; }
-      if (mine.length > 1 && mine.every((z) => !z.loc || z === x)) { x.html = mine.map((z) => z.html).join(""); x.q = mine.map((z) => z.q).join("|"); for (const z of mine.slice(1)) items.splice(items.indexOf(z), 1); }
-      const own = items.findIndex((z) => z !== x && z.k !== "n" && !z.ov && offKey(z) === offKey(Object.assign({ gx: 1 }, y.loc))); if (own >= 0 && !named(y.loc)) { const at = items.indexOf(x); if (own < at) { items.splice(at, 1); items.splice(own, 1, x); } else items.splice(own, 1); }
-    }
-    for (let i = items.length - 1; i >= 0; i--) { const x = items[i]; if (x.dq && x.k === "c" && !x.ov && !named(x)) items.splice(i, 1); else if (x.k === "n" && x.q && !x.loc && !x.ed && !now.some((y) => y.k === "n" && y.q.split("|").includes(x.q))) items.splice(i, 1); }      // (…and a quotation that is one of the sources' own words)
-    // (a bracket that names a meforash, on it as the pasuk: the meforash)
-    for (const y of now) if (y.k === "c" && !named2(items, y)) { const i = items.findIndex((x) => x.k === "p" && !x.ov && x.dq && y.dq && x.dq.replace(/\W/g, "") === y.dq.replace(/\W/g, "") && srcBare(x.dq) === srcBare(y.dq) && !named(x)); if (i >= 0) items[i] = Object.assign({}, y); else if (!(sh.off || []).includes(offKey(y))) { const l = now.indexOf(y), k = now.slice(0, l).reverse().map((z) => items.findIndex((w) => offKey(w) === offKey(z))).find((n) => n >= 0); items.splice(k == null ? 0 : k + 1, 0, Object.assign({}, y)); } }
-    if (JSON.stringify(items) !== old) sh.was = JSON.parse(old); sh.sv = SHEET_V; sh.u = Date.now(); saveSheets(sh);
+  /* what stands now, among the sources found in a dvar Torah, for a box made of it before: the same one; the same pasuk, comment or daf;
+     the quotation with these words in it. (More than one when a daf that had a box of its own is quoted twice.) */
+  const placeAt = (x) => (x.k === "n" ? x.loc : x) || null;
+  const qBits = (x) => (x.q || srcBare(htmlToText(x.html || ""))).split("|").map((t) => t.trim()).filter(Boolean);
+  const qShare = (x, y) => qBits(x).some((a) => qBits(y).some((b) => (a.length < b.length ? b.includes(a) : a.includes(b)) || (Math.min(a.length, b.length) > 14 && wShare(...[a, b].sort((m, n) => m.length - n.length).map((t) => t.split(" "))) >= .7)));
+  const spanMeets = (x, y) => x.k === "p" && y.k === "p" && x.s === y.s && !isPart(x) && !isPart(y) && (([a, b], [c, e]) => a <= e && c <= b)(pSpan(x), pSpan(y));
+  function srcTwins(now, x) {
+    const one = now.find((y) => offKey(y) === offKey(x)); if (one) return [one]; const at = placeAt(x);
+    if (x.k === "n") { const l = now.filter((y) => y.k === "n" && qShare(x, y)); if (l.length || !at) return l; }
+    return !at ? [] : now.filter((y) => { const z = placeAt(y); return z && (itemKey(z) === itemKey(at) || spanMeets(z, at) || sameDaf(z, at)); });
   }
-  const named2 = (items, y) => items.some((x) => offKey(x) === offKey(y) || (x.k === "n" && x.loc && itemKey(x.loc) === itemKey(y)));
+  // (what you took off a source sheet: itself, or words of the same passage — but not for the empty box of a daf, whose words weren't there)
+  function takenOff(off, y) {
+    if (!off || !off.length) return false; const z = placeAt(y); if (off.includes(offKey(y)) || (z && z !== y && z.k !== "o" && off.includes(itemKey(z)))) return true;
+    if (y.k === "n" && off.some((k) => k.startsWith("n:") && qShare({ q: k.slice(2) }, y))) return true;
+    return !!z && z.k === "o" && !!z.w && off.some((k) => { const m = /^g:([^:]+):(\d+)([ab]?):([^:]*):(\d+)-(\d+)$/.exec(k); return m && m[1] === z.sf && +m[2] === +z.daf && m[3] === (z.am || "") && m[4] === (z.ln || "") && +m[5] < z.w[1] && +m[6] > z.w[0]; });
+  }
+  // (your own work on a box: its words, its source, what of it is shown)
+  const byHand = (x) => !!(x.ov || x.ed || x.nol || x.cut || (x.k === "n" && ((x.loc && !x.la) || !x.q)) || (x.k === "o" && (x.he || x.en)));
+  const itsOwn = (x) => !(x.dq || x.q || x.gx);          // (put on the sheet by you, not made of the dvar Torah)
+  function keepHand(x, y) {
+    if (x.noEn) y.noEn = x.noEn; if (x.cut && offKey(x) === offKey(y)) y.cut = x.cut;
+    if (x.k === "n" && y.k === "n") {
+      if (x.ed) { y.html = x.html; y.ed = 1; }
+      if (x.loc && !x.la) { y.loc = x.loc; delete y.la; delete y.whole; delete y.own; for (const f of ["whole", "own"]) if (x[f]) y[f] = x[f]; } else if (x.nol) { delete y.loc; delete y.la; delete y.whole; delete y.own; y.nol = 1; }
+    }
+    if (x.ov) y.ov = Object.assign({}, y.ov, x.ov);
+    if (x.k === "o" && y.k === "o") for (const f of ["he", "en", "gk", "also"]) if (x[f]) y[f] = x[f];
+  }
+  /* a source sheet you have worked on, gone over again when the way its sources are found has changed (the owner, 30 Dec 2026: "part of quotes
+     are missing and some are linked wrong to possukim when they are Gemara … if the daf and amud is said before, that is created as an
+     empty source"): each box gives its place to what stands for it now — the passage of Gemara in the dvar Torah's words, where there was only
+     its daf —; what had only been taken for a source goes; what is new comes after the source before it. The order, what you took off and
+     whatever you wrote, worded or gave a source yourself stay */
+  async function srcAttach(sh, d0) {
+    const now = await dvSourceItems(d0), old = JSON.stringify(sh.items || []), items = JSON.parse(old), off = sh.off || [], L = [], on = new Set(); const done = () => { sh.sv = SHEET_V; sh.u = Date.now(); saveSheets(sh); };
+    if (!now.length) { done(); return; }
+    const gone = (y) => takenOff(off, y);
+    for (const x of items) {
+      if (x.k === "h" || x.k === "dt" || itsOwn(x)) { L.push(x); continue; }
+      const T = srcTwins(now, x), fresh = T.filter((y) => !on.has(y)); let kept = false;
+      for (const y of fresh) { on.add(y); const z = Object.assign({}, y, x.id ? { id: x.id } : {}); if (T.length === 1 || offKey(x) === offKey(y)) { keepHand(x, z); kept = true; } L.push(z); }
+      if (byHand(x) && !kept && (x.k !== "n" || x.ed || !T.length)) L.push(x);
+    }
+    now.forEach((y, n) => { if (on.has(y) || gone(y)) return; on.add(y); let at = 0; for (let i = n - 1; i >= 0; i--) { const k = L.findIndex((x) => offKey(x) === offKey(now[i])); if (k >= 0) { at = k + 1; break; } } L.splice(at, 0, Object.assign({}, y)); });
+    const bare = (l) => JSON.stringify(l.map((x) => Object.assign({}, x, { dq: undefined, id: undefined })));
+    if (bare(L) !== bare(items)) sh.was = items; for (const x of L) if (x.k === "n" && !x.id) x.id = newId(); sh.items = L; done();
+  }
   /* "View in the dvar Torah" (the owner, 29 Dec 2026: "Add a view in dvar Torah button for each source, with a back
      button"): the dvar Torah at the very words the source or the quotation comes from, lit up; ← Back returns to the sheet */
   function wordsRange(root, words) {
@@ -3345,7 +3428,7 @@
   function addSrcItems(sh, items) {
     let n = 0;
     for (const x of items) {
-      if ((sh.off || []).includes(offKey(x)) || (x.k === "o" && (sh.off || []).includes(itemKey(x)))) continue;
+      if (takenOff(sh.off, x) || (x.k === "o" && (sh.off || []).includes(itemKey(x)))) continue;
       // (a passage of Gemara that's there — with your wording for it, perhaps, or a little shorter: that one)
       const g = x.k === "o" && x.gx && (sh.items || []).find((y) => sameDaf(x, y));
       if (g) { if (g.gx && !g.he && !g.en && x.w && (!g.w || x.w[0] < g.w[0] || x.w[1] > g.w[1])) { g.w = g.w ? [Math.min(x.w[0], g.w[0]), Math.max(x.w[1], g.w[1])] : x.w; if (x.am) g.am = x.am; n++; } continue; }
@@ -3490,6 +3573,7 @@
       else if (x.k === "i" && commMeta(x.cid) && commMeta(x.cid).introDir) jobs.push(fetchJSON(commMeta(x.cid).introDir + x.s + ".json"));
       else if (x.k === "o") jobs.push(gemLoad(x));
     }
+    if (items.some((y) => y.k === "n" && y.own)) jobs.push(loadLex());
     await Promise.allSettled(jobs);
   }
   // what an item says, ready to show: {kind, ref (Hebrew), refEn, rows [{he, en}], dt}
@@ -3515,6 +3599,14 @@
     if (!cut) return rows; const all = (f) => rows.map((r) => r[f]).filter(Boolean).join(" ");
     return [{ he: cut.he != null ? cut.he : all("he"), en: cut.en != null ? cut.en : all("en") }].filter((r) => r.he || r.en);
   }
+  /* the English of some words of a comment, or of a passage: only what says them — or nothing, when they can't be found in it */
+  function enOfWords(cd, said) {
+    if (!cd || !cd.he || !cd.en) return ""; const q = srcBare(said).split(" ").filter(Boolean); if (q.length < 2) return ""; let U = []; try { U = commUnits(cd.he, cd.en).map((u) => ({ he: u.he, en: u.html || esc(u.en || "") })); } catch { return ""; }
+    // (where they are in it, in letters)
+    const he = U.map((u) => u.he).join(" "), W = []; let c = 0; for (const m of he.matchAll(/\S+/g)) { const n = heCount(m[0]); for (const w of srcBare(m[0]).split(" ").filter(Boolean)) W.push([w, c, c + n]); c += n; }
+    let best = null; const N = q.length; for (let i = 0; i < W.length; i++) { if (!q.slice(0, 3).some((w) => wNear(w, W[i][0]))) continue; const win = W.slice(i, i + N + Math.ceil(N / 4) + 1); let k = 0, last = -1, hit = 0; for (const w of q) { let j = k; while (j < win.length && j < k + 4 && !wNear(w, win[j][0])) j++; if (j < win.length && j < k + 4) { hit++; last = j; k = j + 1; } } if (hit && (!best || hit > best.hit)) best = { hit, a: win[0][1], b: win[last][2] }; }
+    return best && best.hit >= N * .7 ? enBetween(U, best.a, best.b) : "";
+  }
   function sheetItemData(x, withEn = true) {
     if (x.noEn) withEn = false;
     if (x.cut && x.k !== "n") { const d = sheetItemData(Object.assign({}, x, { cut: null }), true); return d && d.rows ? Object.assign({}, d, { cutd: true, rows: cutRows(d.rows, x.cut).map((y) => (withEn || !y.he ? y : { he: y.he, en: "" })) }) : d; }
@@ -3526,7 +3618,11 @@
          brackets underneath"): a source as any other — its kind, its place, and the words quoted from it; its own words under
          them when they're wanted (whole) */
       const y = x.loc, d = sheetItemData(x.whole ? Object.assign({}, y, { cut: x.cut, noEn: x.noEn }) : y, withEn), [e, h] = oLoc(y), kind = y.k === "p" ? "p" : y.k === "c" || y.k === "i" ? "c" : "o";
-      const L = d || { kind, ref: `(${h})`, refEn: e, badge: { p: "פסוק", c: "מפרש", o: "מקור" }[kind], loc: h, rows: [] }, rows = saidRows(x.html, !(x.whole && L.rows.length));
+      const L = d || { kind, ref: `(${h})`, refEn: e, badge: { p: "פסוק", c: "מפרש", o: "מקור" }[kind], loc: h, rows: [] }; let rows = saidRows(x.html, !(x.whole && L.rows.length)); const auto = x.own && !x.ed && !x.whole && withEn;
+      if (auto && y.k === "o" && rows.length && !rows.some((z) => z.en)) { const t = L.rows.concat(y.to && y.w ? (sheetItemData(Object.assign({}, y, y.to, { to: null }), true) || { rows: [] }).rows : []).map((z) => z.en).filter(Boolean).join(" "); if (t) rows[rows.length - 1].en = t; }
+      else if (auto && y.k === "c" && L.rows[0] && L.rows[0].en && !rows.some((z) => z.en)) { const t = enOfWords(commData(y), rows.map((z) => htmlToText(z.he)).join(" ")); if (t) rows[rows.length - 1].en = t; }
+      else if (auto && y.k === "p" && L.rows.length === 1 && L.rows[0].en && !rows.some((z) => z.en)) { const t = enOfWords(L.rows[0], rows.map((z) => htmlToText(z.he)).join(" ")); if (t) rows[rows.length - 1].en = t; }      // (a mishnah of Avot)
+      if (x.cut && !x.whole) rows = cutRows(rows, x.cut).map((z) => (withEn || !z.he ? z : { he: z.he, en: "" }));
       return Object.assign({}, L, { said: rows.length, rows: rows.map((z) => Object.assign({ said: 1 }, z)).concat(x.whole ? L.rows : []) });
     }
     if (x.k === "o") {
@@ -3725,7 +3821,7 @@
           <header class="sh-head"><h1 class="sh-title" dir="auto" contenteditable="true" role="textbox" aria-label="The sheet’s name" data-ph="The sheet’s name · שם הדף" enterkeyhint="done">${esc(S.title)}</h1>${S.he ? `<div class="sh-he-t">${esc(S.he)}</div>` : ""}
           <div class="sh-subt" dir="auto" contenteditable="true" role="textbox" aria-label="A line under the name" data-ph="A line under it — for whom, when" enterkeyhint="done">${esc(S.sub || "")}</div>
           ${dFrom ? `<div class="dvar-vers sh-from">${dvVersHTML(dFrom, "__sheet")}</div>` : ""}</header>
-          ${note ? `<p class="sh-autonote">${note}</p>` : ""}${S.was ? `<p class="sh-autonote sh-wasn">Gone over again from the dvar Torah, each quotation with its source. <button type="button" class="sh-was">↺ Put the old one back</button> <button type="button" class="sh-wasx" aria-label="Dismiss">✕</button></p>` : ""}
+          ${note ? `<p class="sh-autonote">${note}</p>` : ""}${S.was ? `<p class="sh-autonote sh-wasn">Gone over again from the dvar Torah: a passage of Gemara in its own words, with where it’s from. <button type="button" class="sh-was">↺ Put the old one back</button> <button type="button" class="sh-wasx" aria-label="Dismiss">✕</button></p>` : ""}
           <div class="sh-newsrc" hidden></div>
           <div class="sh-list"></div>
           <div class="sh-end no-copy">${[S.from ? null : ["dt", "Divrei Torah", "דברי תורה"], ["p", "Pesukim", "פסוקים"], ["c", "Meforash", "מפרש"], ["o", "Gemara, any sefer", "גמרא, כל ספר"], ["h", "Heading", "כותרת"], ["n", "Note", "הערה"]].filter(Boolean).map(([k, en, he]) => `<button type="button" data-end="${k}">＋ ${en} <span class="he">${he}</span></button>`).join("")}</div>
@@ -3738,7 +3834,7 @@
       wireCards(); if (Math.abs(scrollY - y) > 1) window.scrollTo(0, y); if (aside) aside.draw(); undoBtn();
     }
     // the notes are small editors; a dvar Torah's words, tapped, open it to be edited at that place
-    const noteSave = (ed) => { const x = S.items[+ed.closest(".sh-it").dataset.i]; if (!x) return; x.html = sanitizeRich(ed.innerHTML); if (x.q) x.ed = 1; save(true); };
+    const noteSave = (ed) => { const x = S.items[+ed.closest(".sh-it").dataset.i]; if (!x) return; x.html = sanitizeRich(ed.innerHTML); if (x.q) { x.ed = 1; if (!x.whole) delete x.cut; } save(true); };
     const wireNote = (ed) => {
       if (ed.dataset.w) return; ed.dataset.w = "1"; wireRichEditor(ed, () => {});
       ed.addEventListener("focus", mark); ed.addEventListener("input", () => noteSave(ed));
@@ -3799,9 +3895,11 @@
     });
     // ── the words of it: yours on this sheet, or a source of your own
     const srcItem = (k) => S.items[k];
+    // (the English under words of the Gemara or of a meforash is Sefaria's: in the box with them, to be changed as they are)
+    const withTheEn = (x) => { if (x.cut && !x.whole) { const d = sheetItemData(x, true); return d.rows.map((y) => `${y.he ? `<p dir="rtl">${y.he}</p>` : ""}${y.en ? `<p dir="ltr">${y.en}</p>` : ""}`).join(""); } const d = x.own && !x.ed && !x.whole && x.loc && !x.noEn && !S.noEn ? sheetItemData(x, true) : null, l = d ? (d.rows[d.rows.length - 1] || {}).en || "" : ""; return (x.html || "") + (l && !saidRows(x.html).some((y) => y.en) ? `<p dir="ltr">${l}</p>` : ""); };
     function editWords(k) {
       const x = srcItem(k), sec = cardAt(k); if (!x || !sec) return; mark(); const box = $(".sh-body", sec), done = `<div class="sh-edend"><button type="button" class="sh-ok">Done <span class="he">סיום</span></button></div>`; sec.classList.add("editing");
-      if (x.k === "n") { box.innerHTML = `<div class="she-ntools on" role="toolbar" aria-label="Formatting"><button type="button" data-nc="bold" aria-label="Bold"><b>B</b></button><button type="button" data-nc="italic" aria-label="Italic"><i>I</i></button><button type="button" data-nc="underline" aria-label="Underline"><u>U</u></button><button type="button" data-nq title="Quote — red and bold" aria-label="Quote">${iconQuote}</button></div><div class="she-nin dv-rich" contenteditable="true" dir="auto" role="textbox" aria-multiline="true" aria-label="The words quoted">${x.html || ""}</div>${done}`; const ed = $(".she-nin", box); wireNote(ed); caretEnd(ed); return; }
+      if (x.k === "n") { box.innerHTML = `<div class="she-ntools on" role="toolbar" aria-label="Formatting"><button type="button" data-nc="bold" aria-label="Bold"><b>B</b></button><button type="button" data-nc="italic" aria-label="Italic"><i>I</i></button><button type="button" data-nc="underline" aria-label="Underline"><u>U</u></button><button type="button" data-nq title="Quote — red and bold" aria-label="Quote">${iconQuote}</button></div><div class="she-nin dv-rich" contenteditable="true" dir="auto" role="textbox" aria-multiline="true" aria-label="The words quoted">${withTheEn(x)}</div>${done}`; const ed = $(".she-nin", box); wireNote(ed); caretEnd(ed); return; }
       // (Gemara, or a source of your own: begun from the words there are)
       const d = sheetItemData(Object.assign({}, x, { cut: null, noEn: false }), true) || { rows: [] }, was = { he: d.rows.map((y) => htmlToText((y.he || "").replace(/<br>/g, "\u2028"))).filter(Boolean).join("\n").replace(/\s*\u2028\s*/g, "\n"), en: d.rows.map((y) => htmlToText((y.en || "").replace(/<br>/g, "\u2028"))).filter(Boolean).join("\n").replace(/\s*\u2028\s*/g, "\n") }, mineBefore = !!(x.he || x.en);
       box.innerHTML = `<textarea class="own-he" dir="rtl" rows="2" placeholder="הטקסט בעברית" aria-label="The Hebrew"></textarea><textarea class="own-en" dir="ltr" rows="2" placeholder="English (if you like)" aria-label="The English"></textarea>${done}`;
@@ -3840,7 +3938,7 @@
         "-",
         src && { t: "Edit the words", he: "עריכה", run: () => { if (x.k === "n" || x.k === "o") editWords(k); else openCard(null, cardAt(k), k); } },
         (x.k === "n" || x.k === "o") && src && { t: x.k === "n" && !x.loc ? "Where is it from?" : "Change where it’s from", he: "מקור", run: () => whereFrom(k) },
-        x.k === "n" && x.loc && hasWords(x.loc) && { t: x.whole ? "Only the words quoted" : "The source’s own words under it", he: x.whole ? "רק הציטוט" : "לשון המקור", run: () => change(() => { if (x.whole) { delete x.whole; delete x.cut; } else x.whole = 1; }) },
+        x.k === "n" && x.loc && hasWords(x.loc) && { t: x.whole ? "Only the words quoted" : "The source’s own words under it", he: x.whole ? "רק הציטוט" : "לשון המקור", run: () => change(() => { delete x.cut; if (x.whole) delete x.whole; else x.whole = 1; }) },
         (x.cut || isPart(x)) && { t: "The whole of it", he: "הכל", run: () => change(() => { delete x.cut; delete x.part; delete x.partEn; }) },
         src && !S.noEn && (x.noEn || rows.some((y) => y.he && y.en)) && { t: x.noEn ? "Show its English" : "Without its English", he: "אנגלית", run: () => change(() => { if (x.noEn) delete x.noEn; else x.noEn = 1; }) },
         "-",
@@ -3882,7 +3980,7 @@
     const onSel = () => {
       if (!art.isConnected) { document.removeEventListener("selectionchange", onSel); cut.remove(); return; }
       const sl = getSelection(); let k = -1;
-      if (sl.rangeCount && !sl.isCollapsed && sl.toString().trim().length > 1 && !document.body.classList.contains("copy-mode")) { const g = sl.getRangeAt(0), a = elOf(g.startContainer), sec = a && a.closest(".sh-src[data-i]"); if (sec && list.contains(sec) && !sec.classList.contains("editing") && (sec.contains(g.endContainer) || !g.endOffset) && $$(".sh-row:not(.sh-said) .sh-he, .sh-row:not(.sh-said) .sh-en", sec).some((p) => g.intersectsNode(p))) { const x = srcItem(+sec.dataset.i); if (x && !(x.k === "n" && !x.whole)) k = +sec.dataset.i; } }
+      if (sl.rangeCount && !sl.isCollapsed && sl.toString().trim().length > 1 && !document.body.classList.contains("copy-mode")) { const g = sl.getRangeAt(0), a = elOf(g.startContainer), sec = a && a.closest(".sh-src[data-i]"); if (sec && list.contains(sec) && !sec.classList.contains("editing") && (sec.contains(g.endContainer) || !g.endOffset) && $$(".sh-row:not(.sh-said) .sh-he, .sh-row:not(.sh-said) .sh-en", sec).some((p) => g.intersectsNode(p))) { const x = srcItem(+sec.dataset.i); if (x && !(x.k === "n" && !x.loc)) k = +sec.dataset.i; } }
       cutK = k; cut.hidden = k < 0;
     };
     document.addEventListener("selectionchange", onSel);
@@ -3895,6 +3993,7 @@
       change(() => { const c = Object.assign({}, x.cut); if (got.he.length) c.he = got.he.join(" "); if (got.en.length) c.en = got.en.join(" ");
         // (of several pesukim: the English of those they're in)
         if (got.he.length && !got.en.length && c.en == null && touched.size < rows.length) c.en = rows.filter((_, i) => touched.has(i)).map((row) => { const p = $(".sh-en", row); return p ? inlineOnly(p.innerHTML) : ""; }).filter(Boolean).join(" ");
+        else if (got.he.length && c.en == null && x.k !== "p") { const d = sheetItemData(Object.assign({}, x, { cut: null, noEn: false }), true), all = (f) => d.rows.filter((y) => !(x.whole && y.said)).map((y) => y[f]).filter(Boolean).join(" "), t = d && d.rows && enOfWords({ he: all("he"), en: all("en") }, htmlToText(c.he)); if (t) c.en = t; }
         x.cut = c; }); toast("Only those words — ⋯ has “The whole of it”"); flash(k);
     });
     // ── ＋
@@ -3937,7 +4036,7 @@
     const onSheet = (y) => S.items.some((z) => same2(z, y) || (z.k === "n" && z.loc && (itemKey(z.loc) === itemKey(y) || overP(z.loc, y))));
     // (sources that came into the dvar Torah since: offered, once)
     if (dFrom && (S.du || 0) < (dFrom.u || dFrom.t || 0)) dvSourceItems(dFrom).then(async (l) => {
-      const seen = (x) => (S.off || []).includes(offKey(x)) || onSheet(x), fresh = l.filter((x) => !seen(x)), box = $(".sh-newsrc", app), did = () => { S.du = dFrom.u || dFrom.t || Date.now(); saveSheets(S); box.hidden = true; }; if (!box || !box.isConnected) return; if (!fresh.length) { if (S.id) did(); return; }
+      const seen = (x) => takenOff(S.off, x) || onSheet(x), fresh = l.filter((x) => !seen(x)), box = $(".sh-newsrc", app), did = () => { S.du = dFrom.u || dFrom.t || Date.now(); saveSheets(S); box.hidden = true; }; if (!box || !box.isConnected) return; if (!fresh.length) { if (S.id) did(); return; }
       await sheetLoad(fresh).catch(() => {}); box.hidden = false; box.innerHTML = `<span>${fresh.length} ${fresh.length === 1 ? "source" : "sources"} in the dvar Torah ${fresh.length === 1 ? "isn’t" : "aren’t"} here: <bdi dir="rtl">${esc(fresh.slice(0, 3).map((x) => { const d = sheetItemData(x, false) || {}; return d.loc || htmlToText(d.html || "").slice(0, 30); }).filter(Boolean).join(" · "))}${fresh.length > 3 ? "…" : ""}</bdi></span><button type="button" class="nw-add">＋ Add</button><button type="button" class="nw-x" aria-label="Dismiss">✕</button>`;
       box.onclick = (e) => {
         if (e.target.closest(".nw-x")) { did(); return; } if (!e.target.closest(".nw-add")) return; mark(); let first = -1;
@@ -3950,6 +4049,7 @@
       const hasP = sheetContext(S).ps.size > 0, nums = S.from ? !S.nonum : !!S.num;
       popMenu(b, [
         { t: "Number the sources", he: "מספרים", on: nums, run: () => { own(); if (S.from) { if (nums) S.nonum = 1; else delete S.nonum; } else if (nums) delete S.num; else S.num = 1; save(); drawList(); } },
+        (() => { const l = S.items.filter((x) => x.k === "n" && x.loc && hasWords(x.loc) && !(placeAt(x).k === "p" && x.la)), all = l.length > 1 && l.every((x) => x.whole); return l.length > 1 && { t: "The sources’ own words too", he: "לשון המקורות", on: all, sub: all ? "Under the words quoted, in every box" : "Now: the words quoted, and where they’re from", run: () => change(() => { for (const x of l) if (all) { delete x.whole; delete x.cut; } else if (!x.whole) { delete x.cut; x.whole = 1; } }) }; })(),
         hasP && !S.from && { t: "“Our parsha”", he: "פרשתנו", on: !!ourpOf(S), run: () => ourMenu(b) },
         dFrom && { t: "Sources of the dvar Torah", he: "מדבר התורה", sub: "Every one there is, to put back or add", run: () => addBox(S.items.length, "dv") },
         dFrom && { t: "Make it again from the dvar Torah", he: "מחדש", sub: "What you wrote on it yourself is kept", confirm: "Make it again? Tap again", run: async () => { mark(); const h = HIST[HIST.length - 1]; if (!(await srcRemake(S, dFrom))) { toast("No sources or quoted words in it"); return; } delete S.was; await sheetLoad(S.items); drawList(); if (HIST[HIST.length - 1] !== h) HIST.push(h); undoBtn(); toast("Made again from the dvar Torah", { label: "Undo", run: () => { $("#toast").classList.remove("show"); undo(); } }); } },
@@ -4577,7 +4677,7 @@
         if (v && typeof v === "object") { n += await walk(v); continue; }
         if (typeof v !== "string" || !KEYS.test(k) || !sign.test(v)) continue;
         const edits = await shUndoEdits(v, verse); if (!edits.length) continue;
-        if (linked && k === "text") for (const list of [o.src, o.qs]) if (Array.isArray(list)) for (const y of list) { if (y && y.a != null) { y.a = shMove(y.a, edits); y.b = shMove(y.b, edits); } }
+        if (linked && k === "text") for (const list of [o.src, o.qs]) if (Array.isArray(list)) for (const y of list) { if (y && y.a != null) { y.a = shMove(y.a, edits); y.b = shMove(y.b, edits); Object.assign(y, movedSpans(y, (i) => shMove(i, edits))); } }
         o[k] = shApply(v, edits); n += edits.length;
       }
       return n;
@@ -5572,7 +5672,9 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
   }
   async function refindSources(d, quiet) {
     try {
-      const text = d.text || "", r = await findSources(text, { s: (d.on || {}).s || null, ps: dvPtags(d.on), keep: (d.src || []).filter((x) => x.m).map((x) => Object.assign({}, x, { q: text.slice(x.a, x.b) })), rejected: new Set(d.rej || []), breathe: quiet });
+      // (its words as they are in it: links kept by a text a few letters out would begin and end in the middle of words)
+      const nt = d.html ? textOfRich(d.html) : d.text || "", ot = d.text || ""; if (nt !== ot) { d.src = remapSrc(ot, nt, d.src || []); if (d.qs) d.qs = remapSrc(ot, nt, d.qs); d.text = nt; }
+      const text = nt, r = await findSources(text, { s: (d.on || {}).s || null, ps: dvPtags(d.on), keep: (d.src || []).filter((x) => x.m).map((x) => Object.assign({}, x, { q: text.slice(x.a, x.b) })), rejected: new Set(d.rej || []), breathe: quiet });
       // (it may have come again meanwhile, from the split screen or the account — or been changed)
       const x = divrei.includes(d) ? d : divrei.find((y) => y.id === d.id); if (!x || (x.text || "") !== text) return false;
       const src = r.src.map((y) => { const o = Object.assign({}, y); delete o.q; return o; }), qs = (r.quotes || []).map((y) => ({ a: y.a, b: y.b }));
@@ -8439,15 +8541,17 @@ ${d.text.slice(0, 16000)}`;
     if (x.daf) {
       // (a Rashi or a Tosfos on it, by its dibbur hamatchil)
       const L = oLane(x); if (L) { e = `${L[0]} on ${e.replace(/^Gemara /, "")}`; h = `${L[1]} ${h.replace(/^גמרא /, "")}`; }
-      return [`${e} ${x.daf}${x.am || ""}`, `${h} ${plainGem(x.daf)}${x.am === "b" ? ":" : x.am ? "." : ""}${L && x.dh ? ` ד״ה ${x.dh}` : ""}`];
+      const am = (y) => `${plainGem(y.daf)}${y.am === "b" ? ":" : y.am ? "." : ""}`;      // (to: it goes on over the amud)
+      return [`${e} ${x.daf}${x.am || ""}${x.to ? `–${x.to.daf}${x.to.am}` : ""}`, `${h} ${am(x)}${x.to ? `–${am(x.to)}` : ""}${L && x.dh ? ` ד״ה ${x.dh}` : ""}`];
     }
     return x.at ? [`${e} ${x.at}`, `${h} ${x.at}`] : [e, h];
   };
-  const oPick = (x) => { const o = { k: "o" }; for (const f of ["sf", "name", "daf", "am", "at", "he", "en", "ln", "w", "dh", "by", "gk", "also", "cut", "noEn"]) if (x[f] && !(Array.isArray(x[f]) && !x[f].length)) o[f] = x[f]; return o; };
+  const oPick = (x) => { const o = { k: "o" }; for (const f of ["sf", "name", "daf", "am", "at", "he", "en", "ln", "w", "to", "dh", "by", "gk", "also", "cut", "noEn"]) if (x[f] && !(Array.isArray(x[f]) && !x[f].length)) o[f] = x[f]; return o; };
   /* the words of a daf that a dvar Torah brings — the piece of Gemara its words are in, the whole Rashi or Tosfos — are
      read from the Gemara itself when they're wanted, not kept with it (GEMW); your translation with them, or Sefaria's */
   const GEMW = new Map(), gemKey = (x) => `${x.sf}|${x.daf}${x.am || "a"}|${x.ln || ""}|${(x.w || []).join("-")}`;
   async function gemLoad(x) {
+    if (x.to) { await gemLoad(Object.assign({}, x, x.to, { to: null })); }
     if (!dafLink(x) || x.he || x.en || GEMW.has(gemKey(x))) return;
     const g = await loadGem(); GEMW.set(gemKey(x), await g.words(x.sf.slice(2), x.daf + (x.am === "b" ? "b" : "a"), x.ln || "g", x.w || null));
   }
@@ -13260,6 +13364,44 @@ ${d.text.slice(0, 16000)}`;
     const last = text.slice(start).trim(); if (last) out.push(last);
     return out;
   }
+  /* a piece of Hebrew and its English, cut into the stretches that say the same → [{ he, en (its HTML) }]. Where the bold is the
+     translation and the rest explains it (Sefaria's on the Gemara), it is the bold that is laid beside the Hebrew: what explains it goes along */
+  function enUnits(he, en, lit) {
+    const H = htmlToText(he), T = en.replace(/<(?:b|strong)>/gi, B0).replace(/<\/(?:b|strong)>/gi, B1).replace(/<br\s*\/?>/gi, " ").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+    let on = false; const only = (t) => { let o = ""; for (const ch of t) { if (ch === B0) on = true; else if (ch === B1) on = false; else o += on || !/[\p{L}\d]/u.test(ch) ? ch : ""; } return o.replace(/\s+/g, " ").trim(); }, n = (t) => (t.match(/[\p{L}\d]/gu) || []).length;
+    let rows; if (lit && n(only(T)) > n(unB(T)) * .08) {
+      const G = []; on = false; for (const s of splitPhrases(T, "en")) { const b = only(s); if (n(b) || !G.length) G.push({ f: [s], b }); else G[G.length - 1].f.push(s); } if (G.length > 1 && !n(G[0].b)) { G[1].f.unshift(...G[0].f); G.shift(); }
+      let k = 0; rows = alignPhrases(splitPhrases(H, "he"), G.map((g) => g.b)).map((r) => ({ he: r.he, en: r.en.flatMap(() => G[k++].f) }));
+    } else rows = alignComment(H, T);
+    const h = boldSeq(rows.map((r) => r.en.join(" "))); return rows.map((r, i) => ({ he: r.he.join(" "), en: h[i] }));
+  }
+  const heCount = (t) => (String(t).match(/[א-ת]/g) || []).length;
+  /* the English of the letters p–q of a piece, whose Hebrew and English are cut into stretches (enUnits): of the stretches round them,
+     the clauses that say what those words do — by the dictionary, clause by clause, with where they are in it to decide where it can't */
+  function enBetween(U, p, q, gem) {
+    let k = 0; const at = U.map((u) => { const a = k; k += heCount(u.he); return [a, k]; }), n = q - p, on = at.map(([a, b], i) => (Math.min(b, q) - Math.max(a, p) > 0 ? i : -1)).filter((i) => i >= 0); if (!on.length) return "";
+    const good = on.filter((i) => { const l = Math.min(at[i][1], q) - Math.max(at[i][0], p); return l >= (at[i][1] - at[i][0]) * .3 || l * 2 >= n; }), plain = () => (good.length ? good : on).map((i) => U[i].en).filter(Boolean).join(" ");
+    if (!LEX) return plain();
+    // (a stretch more on each side, where they may have come out one along)
+    const i0 = Math.max(0, on[0] - 1), i1 = Math.min(U.length - 1, on[on.length - 1] + 1), he = U.slice(i0, i1 + 1).map((u) => u.he).join(" "), base = at[i0][0], all = at[i1][1] - base; if (n > all * .94) return plain();
+    const cutAt = (m) => { let c = 0; for (let i = 0; i < he.length; i++) { if (c >= m && !/[\u0591-\u05c7]/.test(he[i])) return i; if (/[א-ת]/.test(he[i])) c++; } return he.length; }, a = cutAt(p - base), b = cutAt(q - base), H = [he.slice(0, a), he.slice(a, b), he.slice(b)];
+    /* its English in clauses. Where the bold is the translation and the rest explains it (Sefaria's on the Gemara), only the bold counts for
+       what a clause says and how far along it is, and a clause that only explains is left out at the ends */
+    const runs = []; let bold = false; for (const x of U.slice(i0, i1 + 1).map((u) => u.en).filter(Boolean).join(" ").split(/(<\/?b>)/)) { if (x === "<b>") bold = true; else if (x === "</b>") bold = false; else if (x) runs.push([x, bold]); }
+    const amp = (t) => t.replace(/&amp;/g, "&\u0001\u0001\u0001\u0001"), T = runs.map((x) => amp(x[0])).join(""), B = [0]; for (const [t, bd] of runs) for (const ch of amp(t)) B.push(B[B.length - 1] + (bd && /[\p{L}\d]/u.test(ch) ? 1 : 0));
+    const lit = gem && B[T.length] > T.length * .06, C = [0]; for (const m of T.matchAll(/(?:[.,;:?!][”"’)\]]*|\)|\s[—–])\s+(?=\S)/g)) { const e = m.index + m[0].length, w = T[m.index] === "." ? (T.slice(0, m.index).match(/([^\s(\[“"]+)$/) || ["", ""])[1].toLowerCase() : ""; if (T[m.index] === "." && (w.length <= 1 || w.includes(".") || NO_BREAK.has(w))) continue; if (T.slice(C[C.length - 1], e).trim().split(/\s+/).length >= 2 && T.length - e > 6) C.push(e); } C.push(T.length); if (C.length < 3) return plain();
+    const far = lit ? (x) => B[x] / B[T.length] : (x) => x / T.length, told = (u, w) => { if (!lit) return T.slice(u, w); let o = ""; for (let x = u; x < w; x++) o += B[x + 1] > B[x] ? T[x] : /[^\p{L}\d]/u.test(T[x]) ? T[x] : " "; return o; };
+    const E = C.slice(1).map((e, i) => told(C[i], e)), S = lexMatrix(H, E), m = E.length, no = E.map((e) => lit && !/[\p{L}\d]/u.test(e));
+    // (how each clause's words are shared among what is before it, the words themselves, and what is after)
+    const sh = [0, 1, 2].map((h) => { const o = [0]; E.forEach((e, l) => { const t = S[0][l] + S[1][l] + S[2][l], w = Math.min(1.6, .5 + e.trim().split(/\s+/).length / 9); o.push(o[o.length - 1] + (t > .1 ? (S[h][l] / t) * w : 0)); }); return o; });
+    let best = null; const f0 = heCount(H[0]) / all, f1 = (heCount(H[0]) + n) / all;
+    for (let i = 0; i < m; i++) for (let j = i + 1; j <= m; j++) { if (no[i] || no[j - 1]) continue; const v = sh[0][i] + sh[1][j] - sh[1][i] + sh[2][m] - sh[2][j] - 3.2 * (Math.abs(far(C[i]) - f0) + Math.abs(far(C[j]) - f1)); if (!best || v > best.v) best = { v, i, j }; }
+    if (!best) return plain();
+    // back to its letters, bold where it was
+    const x0 = C[best.i], x1 = C[best.j]; let c = 0, out = ""; for (const [t, bd] of runs) { const L = amp(t).length, u = Math.max(0, x0 - c), w = Math.min(L, x1 - c); c += L; if (w > u && t.slice(u, w)) out += bd ? `<b>${t.slice(u, w)}</b>` : t.slice(u, w); }
+    return out.replace(/<b>(\s*)<\/b>/g, "$1").trim();
+  }
+  const enOfPart = async (he, en, p, q) => { await loadLex(); return enBetween(enUnits(he, en, true), p, q, true); };       // (a piece of Gemara's)
   const lenOk = (hp, ep, r, tol) => { const hL = hp.reduce((t, x) => t + heLen(x), 0), eL = ep.reduce((t, x) => t + unB(x).length, 0); return Math.abs(Math.log((eL + 6) / (r * hL + 6))) < tol; };
   const ALIGN_MEMO = new Map();
   function alignComment(heText, enText) {
@@ -16201,7 +16343,7 @@ ${d.text.slice(0, 16000)}`;
     if (!location.hash || location.hash === "#") history.replaceState(null, "", location.pathname + location.search + chapterHash(ORDER[0], 1));
   }
   // for checking the phrase matching from tests (no effect on the page)
-  window.__tanachDebug = { get gem() { return GEM && GEM._; }, cloudTookIn, openSource, cHold, dvSourceItems, sheetItemData, findSources, gemRefs, gemFind, gemMef, srcPopup, commParts, commUnits, splitPhrases, alignPhrases, alignComment, sentencesOf, extractDH, heComm, boldSeq, unB, loadLex, lexMatrix, setLexW: (w) => { LEX_W = w; } };
+  window.__tanachDebug = { get gem() { return GEM && GEM._; }, cloudTookIn, openSource, cHold, dvSourceItems, sheetItemData, sheetLoad, textOfRich, refindSources, enUnits, enBetween, enOfPart, enOfWords, findSources, gemRefs, gemFind, gemMef, srcPopup, commParts, commUnits, splitPhrases, alignPhrases, alignComment, sentencesOf, extractDH, heComm, boldSeq, unB, loadLex, lexMatrix, setLexW: (w) => { LEX_W = w; } };
   async function boot() {
     applySettings();
     wireChrome(); wireSplitBtn(); splitSize();
