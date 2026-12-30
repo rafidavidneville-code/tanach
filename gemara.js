@@ -68,7 +68,7 @@
        each bit of it is of, with its letters in the comment; <sup title="…"> a note; <aside><h5>Overview</h5>… what R. Piekarski says before
        and after the Tosfos itself; <cite> his "Tosfos asks:"; <dfn> the dibbur hamatchil where bold isn't what the words say */
     const cenData = async (m, d) => { const l = M(m) && M(m).cen; return (l && l.includes(fileNo(m, d)) && (await amudData(m + "/cen", d, m))) || {}; };
-    const WHO = { p: "R. Ephraim Piekarski", b: "Jan Buckler", s: "Sefaria volunteers" };
+    const WHO = { p: "R. Ephraim Piekarski", b: "Jan Buckler", s: "Sefaria volunteers", v: "R. Shraga Silverstein", a: "R. Robert Alpert (Conservative)" };      // (v, a: the Bartenura — tools/build_cenm.py)
     // only its words: for a copy, a sheet, writing your own
     const bareEn = (h) => (!h || !/<(?:aside|q|sup|cite)\b/.test(h) ? h || "" : h.replace(/<aside>[\s\S]*?<\/aside>/g, "<br>").replace(/<q\b[^>]*>[\s\S]*?<\/q>/g, " ").replace(/<sup\b[^>]*>[\s\S]*?<\/sup>/g, "").replace(/<\/?cite>/g, "").replace(/\s*<br>(?:\s|<br>)*/g, "<br>").replace(/^(?:<br>|\s)+|(?:<br>|\s)+$/g, "").replace(/ {2,}/g, " "));
     const dfnB = (h) => String(h || "").replace(/<(\/?)dfn>/g, "<$1b>"), noB = (h) => !/<(?:b|strong)\b/i.test(h || "");
