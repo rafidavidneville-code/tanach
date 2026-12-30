@@ -44,6 +44,10 @@ All 63 masechtot, as pages like the Gemara's, with the Rambam on the inside and 
 - English: with Gemara, and Shekalim — William Davidson Edition (CC-BY-NC); Eduyot and Avot — The Mishna with Obadiah Bartenura, Rabbi Shraga Silverstein (CC-BY); the rest — Mishnah Yomit, Dr. Joshua Kulp (CC-BY), a rosh yeshiva of the Conservative Yeshiva in Jerusalem; all via Sefaria
 - Rambam: Vilna edition; Rash MiShantz: Talmud Bavli, Vilna 1880 (public domain); Bartenura: Torat Emet (CC-BY-NC); via Sefaria
 
+## Tosefta
+All of it, 61 masechtot (there is none on Avot, Tamid, Middot and Kinnim, and three on Kelim), as pages like the Mishnah's with nothing beside them: a page is a perek. `data/tosefta` is made by `tools/build_tosefta.py` (run after `build_mishnah.py`), which also works out which perek goes with which perek of the Mishnah, for the buttons גמרא · משנה · תוספתא. In `gemara.js` a masechet of it is `tosefta-<masechet>`, and `#tosefta-berakhot-4-1` opens it at a halacha. The halachos are numbered as in the Vilna edition; one named in a dvar Torah by another edition's number is found by the words quoted.
+- Hebrew: Vilna edition, from Mechon Mamre, via Sefaria (public domain). No English: there is only Sefaria's volunteers', on about half of it, and on Berakhot Eliyahu Gurevich's (Tosefta Online), whose licence isn't stated
+
 ## Daily learning
 Tanach Yomi, Daf Yomi and Mishnah Yomi, each with a card on its own home page and a schedule to choose, or your own (`app.js`, "learning every day"). `data/yomi.json` — the days of Tanach Yomi (the sedarim of the Mesorah) and the amudim of Dirshu's Amud Yomi — is worked out with @hebcal/learning (BSD-2-Clause, © hebcal) by `tools/build_yomi.mjs`; the rest is counted on the site.
 
