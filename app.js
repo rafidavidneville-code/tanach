@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "fbef5729722b";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "3c219e1e4160";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -2269,7 +2269,7 @@
       found.push({ k: "p", s, c, v, a: m.index, b: m.index + m[0].length, ref: true });
     }
     // the mishnayot named: they are the Mishnah's, whatever is in brackets after its name
-    const mish = await mishRefs(text); for (let k = found.length - 1; k >= 0; k--) if (mish.some((x) => found[k].a < x.b && x.a < found[k].b)) found.splice(k, 1);
+    const mish = await mishRefs(text, (c, v) => !!ctxS && inCtx(ctxS, c, v)); for (let k = found.length - 1; k >= 0; k--) if (mish.some((x) => found[k].a < x.b && x.a < found[k].b)) found.splice(k, 1);
     // references that lean on the one before: (שם) · (שם, ה) · (שם ג, ה) · (לב, כה) · (32:25) · (v. 25) · (פסוק כה)
     {
       const bare = [];
@@ -2289,9 +2289,12 @@
         const prev = found.filter((x) => x.b <= r.a).sort((x, y) => y.b - x.b)[0];
         // (after "Devarim", it is Devarim's; after "Hilchos Teshuva", or a mishnah of Avos, no pasuk's at all)
         const nm = r.need === "s" ? namedBefore(text, r.a) : "", mi = mish.filter((x) => x.b <= r.a).pop(); if (nm === "no" || mish.some((x) => r.a < x.b && x.a < r.b)) continue;
-        if (!nm && mi && (!prev || mi.b > prev.b) && r.a - mi.b < 900) {
+        const there = /שם|ibid|there/i.test(text.slice(r.a, r.b));
+        if (!nm && mi && (!prev || mi.b > prev.b) && r.a - mi.b < 900 && (r.need === "s" || there)) {
           const K = MIX && MIX.m[mi.m.slice(8)], p = r.need === "s" ? r.c : mi.mn[0], v = r.need === "scv" ? mi.mn[1] : r.v, i = K ? K.pg.findIndex(([q, a, b]) => q === p && v >= a && v <= b) : -1, n = 2 + i;
-          if (i >= 0 && r.need !== "sc") { mish.push({ a: r.a, b: r.b, m: mi.m, d: `${(n >> 1) + 1}${n & 1 ? "b" : "a"}`, am: true, mn: [p, v, v], br: true, lean: true }); mish.sort((x, y) => x.a - y.a); } continue;
+          // ("Avos (4:1) … and (4:2)" is Avos too; "(19:17)" after it can't be, nor in another paragraph a pasuk of the parsha)
+          if (i >= 0 && !(r.need === "s" && !there && /\n/.test(text.slice(mi.b, r.a)) && ctxS && inCtx(ctxS, p, v))) { mish.push({ a: r.a, b: r.b, m: mi.m, d: `${(n >> 1) + 1}${n & 1 ? "b" : "a"}`, am: true, mn: [p, v, v], br: true, lean: true }); mish.sort((x, y) => x.a - y.a); continue; }
+          if (there) continue;
         }
         let s = nm || (prev ? prev.s : ctxS), c = r.c, v = r.v;
         if (!s) continue;
@@ -3331,7 +3334,7 @@
     return got;
   }
   /* (raised when the way sources are found, or a source sheet is made of them, changes: what was made before is made again) */
-  const LINKS_V = 13, SHEET_V = 8;
+  const LINKS_V = 14, SHEET_V = 9;
   /* made again from the dvar Torah: its sources as they are in it now, with what you put on the sheet yourself — headings,
      your notes, your own sources, your wording for a pasuk or a comment — kept where it was */
   async function srcRemake(sh, d0, keepOld = true) {
@@ -8985,11 +8988,12 @@ ${d.text.slice(0, 16000)}`;
   for (const k in GEM_EN) MI_EN[k] = GEM_EN[k];
   for (const x of "peah:peah,pe'ah,peiah|demai:demai,d'mai,dmai|kilayim:kilayim,kil'ayim,kelayim|sheviit:sheviit,shevi'it,sheviis,shevi'is,shviis,shviit|terumot:terumot,terumos,trumos,trumot|maasrot:maasrot,ma'asrot,maasros,ma'asros,maaseros|maaser-sheni:maaser sheni,ma'aser sheni|challah:challah,chalah|orlah:orlah,arlah|bikkurim:bikkurim,bikurim|shekalim:shekalim,shkalim|eduyot:eduyot,eduyos,eidiyos,ediyos,eduyyot|avot:avot,avos,avoth,pirkei avot,pirkei avos,pirke avot,pirke avos,pirkei avoth,ethics of the fathers,ethics of our fathers|middot:middot,middos|kinnim:kinnim,kinim|kelim:kelim,keilim|oholot:oholot,oholos,ohalot,ohalos|negaim:negaim,nega'im|parah:parah|tahorot:tahorot,taharot,taharos,tehorot,tohorot|mikvaot:mikvaot,mikvaos,mikva'ot,mikva'os|makhshirin:makhshirin,machshirin|zavim:zavim|tevul-yom:tevul yom|yadayim:yadayim|uktzin:uktzin,uktzim,oktzin,okatzin".split("|")) { const [k, l] = x.split(":"); for (const n of l.split(",")) MI_EN[n] = k; }
   const MI_NH = Object.keys(MI_HE).sort((a, b) => b.length - a.length).map((x) => x.replace(/ /g, "\\s+")).join("|"), MI_NE = Object.keys(MI_EN).sort((a, b) => b.length - a.length).map((n) => n.replace(/ /g, "\\s+").replace("'", "[’'ʼ]?")).join("|"), MI_NUM = `([א-ת]{1,2}["״'׳]?[א-ת]?['׳]?)`;
-  const RE_MIH = new RegExp(`(?<![א-ת])([ובדכמלש]{0,3})((?:משניות|משנה|משנת|מתני['׳]|מסכת|פרקי)\\s+)?(${MI_NH})['׳]?\\s*,?\\s*([(\\[]?)\\s*(פרק\\s+|פ["״'׳])?${MI_NUM}(?:\\s*([:,])\\s*(משנה\\s+|מ["״'׳])?|\\s+(משנה\\s+|מ["״'׳]))${MI_NUM}(?![א-ת"״])(?:\\s*[-–]\\s*(?:מ["״'׳])?${MI_NUM}(?![א-ת"״]))?`, "g");
+  const RE_MIH = new RegExp(`(?<![א-ת])((?:[ושדכ]?ב|ד)?)((?:משניות|משנה|משנת|מתני['׳]|מסכת|פרקי)\\s+)?(${MI_NH})['׳]?\\s*,?\\s*([(\\[]?)\\s*(פרק\\s+|פ["״'׳])?${MI_NUM}(?:\\s*([:,])\\s*(משנה\\s+|מ["״'׳])?|\\s+(משנה\\s+|מ["״'׳]))${MI_NUM}(?![א-ת"״])(?:\\s*[-–]\\s*(?:מ["״'׳])?${MI_NUM}(?![א-ת"״]))?`, "g");
   const RE_MIE = new RegExp(`\\b((?:mishnah?|mishnayo[st]|mas+e[ck]h?ta?|masechet|maseches|tractate)\\s+)?(${MI_NE})\\b,?\\s*([(\\[]?)\\s*(?:(?:perek|chapter|ch\\.?)\\s*)?(\\d{1,2})\\s*(?::|,?\\s*mishnah?\\s*)\\s*(\\d{1,2})(?![\\d:])(?:\\s*[-–]\\s*(\\d{1,2})(?![\\d:]))?`, "gi");
   const MI_NOT = /(?:הלכות|הל['׳]|תוספתא|ירושלמי|ירוש['׳]|רמב["״]ם|hil[ck]h?\w*\.?|tosefta|yerushalmi|rambam|mishneh\s+torah)\s*[,:]?\s*(?:מסכת\s+)?$/i;
   let MIX = null;                                           // (data/mishnah/index.json: which mishnayot there are, and on which page)
-  async function mishRefs(text0) {
+  // (here: a perek and a pasuk of the parsha it is on — "the nazir (6:2)", in Naso — is a pasuk, unless it says the Mishnah)
+  async function mishRefs(text0, here = () => false) {
     const text = text0.replace(/[\u0591-\u05bd\u05bf-\u05c7]/g, "\u0000"), out = []; RE_MIH.lastIndex = RE_MIE.lastIndex = 0; const M0 = [];
     // (vowels are no part of a name: the words without them, and where each letter was)
     let t = "", map = []; for (let i = 0; i < text.length; i++) if (text[i] !== "\u0000") { t += text[i]; map.push(i); } map.push(text.length);
@@ -8998,15 +9002,15 @@ ${d.text.slice(0, 16000)}`;
       const slug = MI_HE[m[3].replace(/\s+/g, " ")], P = m[5] || "", mk = m[8] || m[9] || "", p = heN(m[6]), v = heN(m[10]), v2 = m[11] ? heN(m[11]) : 0; if (!p || !v) continue;
       // (a masechet with Gemara: "ברכות ה, א" is a daf. By name of the Mishnah, or a perek and a mishnah)
       if (GEM_LAST[slug] && !/משנ|מתני/.test(m[2] || "") && !(P && mk)) continue; if (MI_NOT.test(t.slice(Math.max(0, m.index - 24), m.index))) continue;
-      const lead = (m[1] || "").length + (/מסכת/.test(m[2] || "") ? m[2].length : 0); M0.push({ a: m.index + lead, b: m.index + m[0].length, slug, p, v, v2, open: !!m[4] });
+      const lead = (m[1] || "").length + (/מסכת/.test(m[2] || "") ? m[2].length : 0); M0.push({ a: m.index + lead, b: m.index + m[0].length, slug, p, v, v2, open: !!m[4], sure: !!m[2] || !!mk || slug === "avot" });
     }
     for (const m of t.matchAll(RE_MIE)) {
       const nm = m[2].toLowerCase().replace(/[’ʼ]/g, "'").replace(/\s+/g, " "), slug = MI_EN[nm] || MI_EN[nm.replace(/'/g, "")]; if (!slug || !/^[A-Z]/.test(m[2])) continue; if (MI_NOT.test(t.slice(Math.max(0, m.index - 24), m.index))) continue;
-      M0.push({ a: m.index + (/^mas|^trac/i.test(m[1] || "") ? m[1].length : 0), b: m.index + m[0].length, slug, p: +m[4], v: +m[5], v2: m[6] ? +m[6] : 0, open: !!m[3] });
+      M0.push({ a: m.index + (/^mas|^trac/i.test(m[1] || "") ? m[1].length : 0), b: m.index + m[0].length, slug, p: +m[4], v: +m[5], v2: m[6] ? +m[6] : 0, open: !!m[3], sure: !!m[1] || slug === "avot" });
     }
     if (!M0.length) return out; MIX = MIX || (await fetchJSON("data/mishnah/index.json").catch(() => null)); if (!MIX) return out;
     for (const x of M0) {
-      const K = MIX.m[x.slug]; if (!K) continue; const i = K.pg.findIndex(([p, a, b]) => p === x.p && x.v >= a && x.v <= b); if (i < 0) continue; if (x.v2 && !(x.v2 > x.v && K.pg.some(([p, a, b]) => p === x.p && x.v2 >= a && x.v2 <= b))) x.v2 = 0;
+      const K = MIX.m[x.slug]; if (!K || (x.open && !x.sure && here(x.p, x.v))) continue; const i = K.pg.findIndex(([p, a, b]) => p === x.p && x.v >= a && x.v <= b); if (i < 0) continue; if (x.v2 && !(x.v2 > x.v && K.pg.some(([p, a, b]) => p === x.p && x.v2 >= a && x.v2 <= b))) x.v2 = 0;
       let { a, b } = x; if (x.open) { const e = /^\s*[)\]]/.exec(t.slice(b)); if (!e) continue; b += e[0].length; } let br = false; if (/[(\[]/.test(t[a - 1] || "") && /[)\]]/.test(t[b] || "")) { a--; b++; br = true; }
       const n = 2 + i; if (out.some((y) => map[a] < y.b && y.a < map[b - 1] + 1)) continue; out.push({ a: map[a], b: map[b - 1] + 1, m: "mishnah-" + x.slug, d: `${(n >> 1) + 1}${n & 1 ? "b" : "a"}`, am: true, mn: [x.p, x.v, x.v2 || x.v], br });
     }

@@ -1932,6 +1932,8 @@
       await Promise.all(some.map(async (h) => { const P = await threes(h); if (!P.length) return; few = Math.min(few, P.length); if (P.length > 90) return; const w = 1 / (1 + Math.log2(P.length)); for (const k of new Set(P.map((p) => (((p >> 7) & 3) ? p : (p >> 9) << 9)))) { const x = V.get(k) || V.set(k, { v: 0, n: 0 }).get(k); x.v += w; x.n++; } }));
       const out = [...V].map(([k, x]) => Object.assign(amAt(k >> 9), { l: "grt"[(k >> 7) & 3], i: k & 127 }, x)).sort((x, y) => y.v - x.v || "grt".indexOf(x.l) - "grt".indexOf(y.l)); out.few = few; return out;
     }
+    // (words on a page of the Mishnah are of the mishnah that's named: "(אבות א, ב) … (שם, ו)" are two)
+    const ofMn = (y, m, d, data, w) => { if (!y.mn) return true; const a = mnOf(m, d, data, w[0], w[1]); return !a || (a[0] === y.mn[0] && a[1] <= y.mn[2] && a[2] >= y.mn[1]); };
     /* o: { refs: the other places named (pesukim), pes: pesukim's words found, skip(a, b): said to be another's (a meforash, a Midrash) }
        → { secs: [{ a, b (in the text), m, d, l, i, w, x (the link that names it), of (the first of them it goes on from) }], en: [{ a, b }] (its translation, copied with it), part } */
     async function sections(text, links, o = {}, breathe) {
@@ -1976,7 +1978,7 @@
           if (tail.length && tail.length <= Math.min(4, big * .3) && !/[(\[]|[.:]\s/.test(text.slice(W[n1].e, tail[0].i + 1))) t = n1 + tail.length;
           const G = laneAt(best.K, best.l, best.i), w = [G.W[G.A[r.j0].n].a, G.W[G.A[r.j1 - 1].n].b], s0 = G.W[G.A[r.j0].n].s;
           let xa = W[f].i, xb = W[t].e; if ((text.slice(xa, xb).match(/(?<![א-ת\u0591-\u05c7])["״“”„]|["״“”„](?![א-ת])/g) || []).length % 2) { if (/["״“„]/.test(text[xa - 1] || "")) xa--; else if (/["״”]/.test(text[xb] || "")) xb++; }
-          const x = { a: xa, b: xb, m: best.m, d: best.d, l: best.l, i: best.l === "g" ? s0 : best.i, w, j0: r.j0, j1: r.j1, hit: r.hit, let1: r.let1, cov: r.cov, how };
+          const x = { a: xa, b: xb, m: best.m, d: best.d, l: best.l, i: best.l === "g" ? s0 : best.i, w, j0: r.j0, j1: r.j1, hit: r.hit, let1: r.let1, cov: r.cov, how, data: best.K.data };
           // (the marks about it, and the stop after it, are left out; an abbreviation's own stays)
           secs.push(x); secs.sort((u, v) => u.a - v.a); if (lo < i0) todo.push([lo, i0]); if (i1 < hi) todo.push([i1, hi]);
         }
@@ -1997,7 +1999,7 @@
         const between = (a, b) => text.slice(a, b), prev = last;
         // (it goes on from the one before: the next words of the amud, or the next amud's first)
         const on = prev && prev.m === x.m && prev.l === x.l && (x.l === "g" || (prev.i === x.i && prev.d === x.d)) && !/[A-Za-z]{3}/.test(en.filter((z) => z.a >= prev.b && z.b <= x.a).reduce((t, z) => t.replace(text.slice(z.a, z.b), ""), between(prev.b, x.a))) && ((x.d === prev.d && x.j0 >= prev.j1 - 3) || num(x.d) === num(prev.d) + 1); last = x;
-        const ln = (y) => !y.ln || (/^[rt]\d+$/.test(y.ln) ? y.ln === x.l + x.i : y.ln === "rt" ? x.l !== "g" : (y.ln === "b" ? "r" : y.ln) === x.l), fits = (y) => y.m === x.m && Math.abs(num(y.d) - num(x.d)) <= (y.am ? 1 : 2) && ln(y) && !(y.ln && x.l === "g");
+        const ln = (y) => !y.ln || (/^[rt]\d+$/.test(y.ln) ? y.ln === x.l + x.i : y.ln === "rt" ? x.l !== "g" : (y.ln === "b" ? "r" : y.ln) === x.l), fits = (y) => y.m === x.m && Math.abs(num(y.d) - num(x.d)) <= (y.am ? 1 : 2) && ln(y) && !(y.ln && x.l === "g") && (x.l !== "g" || ofMn(y, x.m, x.d, x.data, x.w));
         const free = (y) => !secs.some((z) => z !== x && z.x === y && !(on && (z === prev || z.of === (prev.of || prev))));
         const bef = links.filter((y) => y.b <= x.a && fits(y) && free(y)).sort((u, v) => v.b - u.b)[0], aft = links.filter((y) => y.a >= x.b && fits(y) && free(y)).sort((u, v) => u.a - v.a)[0];
         const okB = bef && x.a - bef.b < 420 && !secs.some((z) => z !== x && z.a >= bef.b && z.b <= x.a) && !links.some((y) => y !== bef && y.a >= bef.b && y.b <= x.a && !fits(y)) && !/\n[ \t]*\n[^\n]*\n[ \t]*\n/.test(between(bef.b, x.a)), okA = aft && aft.a - x.b < 90 && !/[A-Za-zא-ת]{2}[^\n]{30}|\n[^\n]*\n/.test(between(x.b, aft.a)) && !secs.some((z) => z !== x && z.a >= x.b && z.b <= aft.a);
@@ -2088,7 +2090,7 @@
           if (hit) break;
         }
         if (!hit) continue; const { x, d, l, r, K } = hit; p.done = true; quotes.push({ a: p.a, b: p.b }); used.push([p.a, p.b]);
-        if (l === "g") { if (/^[rt]/.test(x.ln || "")) continue; const w = [K.segs[r.s0][0], K.segs[r.s1][1]]; if (x.ws) { if (w[0] < x.w[1] && w[1] > x.w[0]) continue; const y = { m: x.m, d, a: p.a, b: p.b, qt: true, w, wx: [r.a, r.b] }; quotes.splice(quotes.findIndex((q) => q.a === p.a && q.b === p.b), 1); links.push(y); continue; } if (!x.w || x.d !== d) { if (!x.w) { x.d = d; x.w = w; x.wx = [r.a, r.b]; x.wd = p.a <= x.a ? x.a - p.b : p.a - x.b; } } else if (w[0] <= x.w[1] + 400 && w[1] >= x.w[0] - 400) { x.w = [Math.min(x.w[0], w[0]), Math.max(x.w[1], w[1])]; delete x.wx; } }
+        if (l === "g") { if (/^[rt]/.test(x.ln || "")) continue; const w = [K.segs[r.s0][0], K.segs[r.s1][1]]; if (x.ws || !ofMn(x, x.m, d, K.data, [r.a, r.b])) { if (x.ws && w[0] < x.w[1] && w[1] > x.w[0]) continue; const y = { m: x.m, d, a: p.a, b: p.b, qt: true, w, wx: [r.a, r.b] }; quotes.splice(quotes.findIndex((q) => q.a === p.a && q.b === p.b), 1); links.push(y); continue; } if (!x.w || x.d !== d) { if (!x.w) { x.d = d; x.w = w; x.wx = [r.a, r.b]; x.wd = p.a <= x.a ? x.a - p.b : p.a - x.b; } } else if (w[0] <= x.w[1] + 400 && w[1] >= x.w[0] - 400) { x.w = [Math.min(x.w[0], w[0]), Math.max(x.w[1], w[1])]; delete x.wx; } }
         else if (!/\d/.test(x.ln || "") && (x.ln || !x.w)) setComm(x, d, l, r.s0, K.data);
       }
       // 3. said in its own words (Hebrew), or in English
