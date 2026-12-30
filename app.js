@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "14f79f7521b0";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "54bf1d585d6b";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -1552,6 +1552,61 @@
     walk(body); endList();
     return sanitizeRich(blocks.join(""));
   }
+  /* ───────── bold, italics and underline as you type ─────────
+     Pressed with only the cursor there, they are for what is typed next: on (or off) until pressed again, or until the cursor is put elsewhere. The
+     browser keeps such a choice only as long as nothing at all touches the cursor or the words about it, so it is kept here: each letter typed is
+     looked at, and put right if it came out otherwise (the owner, 30 Dec 2026: "Bold underline itallix still not working in dt" · "Before the bold
+     wasn’t working (and others) when typing, you should be able to type bold not just change highlights"). For every box that has these buttons:
+     a dvar Torah, the notes of a sheet, your translations. */
+  const TYPE = (() => {
+    const K = ["bold", "italic", "underline"]; let w = null, busy = false, chk = 0;      // w: { ed, bold, italic, underline, at: where the cursor is, in letters }
+    const q = (k) => { try { return document.queryCommandState(k); } catch { return false; } };
+    const cmd = (k) => { try { document.execCommand("styleWithCSS", false, false); } catch {} document.execCommand(k); };
+    const caret = (ed) => { const s = getSelection(); return s.rangeCount && s.isCollapsed && ed && ed.contains(s.anchorNode) ? s : null; };
+    const placeOf = (ed) => { const s = caret(ed); if (!s) return -1; const r = document.createRange(); r.selectNodeContents(ed); r.setEnd(s.anchorNode, s.anchorOffset); return r.toString().length; };
+    const look = (n) => { const e = n.parentElement, c = getComputedStyle(e); return { bold: +c.fontWeight >= 600, italic: c.fontStyle !== "normal", underline: !!e.closest("u, ins") }; };
+    // one of them pressed → true: only the cursor was there, and it is for what you type now
+    const press = (ed, k) => {
+      if (!K.includes(k) || !caret(ed)) { w = null; return false; }
+      const now = w && w.ed === ed ? w : { ed, bold: q("bold"), italic: q("italic"), underline: q("underline") }; now[k] = !now[k];
+      busy = true; try { cmd(k); } finally { busy = false; } now.at = placeOf(ed); w = now; soon(); return true;
+    };
+    // the letters just typed, before the cursor
+    const right = (len) => {
+      const s = w && caret(w.ed); if (!s) return; let n = s.anchorNode, o = s.anchorOffset; if (n.nodeType === 1) { let x = o ? n.childNodes[o - 1] : null; while (x && x.lastChild) x = x.lastChild; if (!x || x.nodeType !== 3) return; n = x; o = x.data.length; }
+      const a = Math.max(0, o - Math.max(1, len || 1)); if (a >= o) return; const now = look(n), bad = K.filter((k) => now[k] !== w[k]); if (!bad.length) return;
+      busy = true;
+      try {
+        const r = document.createRange(); r.setStart(n, a); r.setEnd(n, o); s.removeAllRanges(); s.addRange(r); for (const k of bad) cmd(k);
+        // (and the cursor inside what was made, at its end: the next letter goes on from it)
+        if (s.rangeCount) { const e = s.getRangeAt(0); let x = e.endContainer, i = e.endOffset; if (x.nodeType === 1 && i) { x = x.childNodes[i - 1]; while (x && x.lastChild) x = x.lastChild; if (x && x.nodeType === 3) i = x.data.length; else { x = e.endContainer; i = e.endOffset; } } s.collapse(x, i); }
+      } finally { busy = false; }
+    };
+    const mine = (e) => w && !busy && w.ed.contains(e.target);
+    document.addEventListener("input", (e) => {
+      if (!mine(e)) return; if (e.isComposing) return;
+      if (/^insert(?:Text|ReplacementText|FromComposition|CompositionText)$/.test(e.inputType || "")) { let t = e.data; if (t == null) try { t = e.dataTransfer ? e.dataTransfer.getData("text/plain") : ""; } catch { t = ""; } right([...(t || "")].join("").length); }
+      w.at = placeOf(w.ed);
+    }, true);
+    document.addEventListener("beforeinput", (e) => { if (!mine(e) || e.isComposing) return; clearTimeout(chk); const at = placeOf(w.ed); if (at >= 0 && at !== w.at) off(); }, true);
+    document.addEventListener("compositionend", (e) => { if (!mine(e)) return; const n = (e.data || "").length; setTimeout(() => { if (w && n) { right(n); w.at = placeOf(w.ed); } }, 0); }, true);
+    // (the cursor put elsewhere, by a tap, the arrows, or the keyboard as a trackpad: as the words there are)
+    const off = () => { if (!w) return; const ed = w.ed; w = null; ed.dispatchEvent(new Event("typestyle")); soon(); };
+    // (the buttons of a note and of your translation lit as the cursor is; a dvar Torah's bar does its own: toolNow)
+    let raf = 0; const BTN = [['[data-nc="bold"], .cmp-b', "bold"], ['[data-nc="italic"], .cmp-i', "italic"], ['[data-nc="underline"], .cmp-u', "underline"]];
+    const soon = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; const s = getSelection(); for (const [sel, k] of BTN) for (const b of $$(sel)) { const box = b.closest(".sh-it, .cm-pop, .sheet-box"), ed = box && $(".she-nin, .cmp-ta", box); b.classList.toggle("on", !!ed && !!s.rangeCount && ed.contains(s.anchorNode) && (w && w.ed === ed ? w[k] : q(k))); } }); };
+    document.addEventListener("keydown", (e) => {
+      if (mine(e) && /^(?:Arrow|Home|End|Page)/.test(e.key)) { off(); return; }
+      const k = { KeyB: "bold", KeyI: "italic", KeyU: "underline" }[e.code]; if (!k || !(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || e.defaultPrevented) return;
+      const ed = e.target.closest && e.target.closest('.she-nin, .cmp-ta'); if (ed && ed.isContentEditable && press(ed, k)) e.preventDefault();
+    });
+    document.addEventListener("pointerdown", (e) => { if (mine(e)) off(); }, true);
+    document.addEventListener("selectionchange", () => {
+      if (document.querySelector("[data-nc], .cmp-b")) soon(); if (!w || busy) return; const s = getSelection(); if (s.rangeCount && !s.isCollapsed && w.ed.contains(s.anchorNode)) { off(); return; }
+      clearTimeout(chk); chk = setTimeout(() => { if (!w || busy || !caret(w.ed)) return; if (placeOf(w.ed) !== w.at) off(); }, 60);
+    });
+    return { press, off, of: (ed) => (w && w.ed === ed ? w : null) };
+  })();
   /* pasting into the editor: HTML (Word, web pages), else RTF (some apps), else plain text — always cleaned */
   function wireRichEditor(ed, onChange, before = () => {}) {
     const insert = (html) => {
@@ -1997,7 +2052,7 @@
   }
   const SKEL = (w) => w.replace(/[וי]/g, "");
   const PFX = /^[והבלמכש]/;
-  const sameWord = (a, b) => a === b || SKEL(a) === SKEL(b) || (a.length > 2 && PFX.test(a) && SKEL(a.slice(1)) === SKEL(b)) || (b.length > 2 && PFX.test(b) && SKEL(a) === SKEL(b.slice(1)));
+  const sameWord = (a, b) => a === b || SKEL(a) === SKEL(b) || (a.length > 3 && a.length === b.length && /[םן]$/.test(a) && /[םן]$/.test(b) && a.slice(0, -1) === b.slice(0, -1)) || (a.length > 2 && PFX.test(a) && SKEL(a.slice(1)) === SKEL(b)) || (b.length > 2 && PFX.test(b) && SKEL(a) === SKEL(b.slice(1)));
   const ETC = new Set(["וגו", "וגומר", "וכו", "וכולי", "וגומ"]);
   /* a quotation is linked whole: if quotation marks are just around what was found, out to them */
   function toQuoteMarks(text, a, b) {
@@ -2238,6 +2293,14 @@
     rachel: "rachel", leah: "leah", sarah: "sarah", judah: "yehudah", yehudah: "yehudah", noah: "noach", noach: "noach", eve: "chavah", chavah: "chavah", canaan: "kenaan", kenaan: "kenaan" };
   const enQWords = (t) => t.toLowerCase().replace(/<[^>]+>/g, " ").replace(/g-d/g, "gd").replace(/[’']/g, "").replace(/[^a-z]+/g, " ").trim().split(" ").filter(Boolean).map((w) => EN_SAME[w] || w);
   const STALE = new Error("the words have changed");
+  /* what the Talmud's own search found (gemara.js: fromText, places), as a source of ours: a daf, a Rashi or a Tosfos on it, a mishnah */
+  function gemO(g) {
+    const to = g.to ? { daf: parseInt(g.to.d, 10), am: g.to.d.slice(-1), w: g.to.w } : null;
+    const mi = /^(?:mishnah|tosefta)-/.test(g.m), mn = mi && (g.at || g.mn); if (mi && (!mn || (g.loose && !g.w))) return null;
+    return Object.assign(mi ? { k: "o", sf: miSf(g.m), at: `${plainGem(mn[0])}:${plainGem(mn[1])}${mn[2] > mn[1] ? "–" + plainGem(mn[2]) : ""}` } : { k: "o", sf: "b-" + g.m, daf: parseInt(g.d, 10), am: g.am || g.w || /\d/.test(g.ln || "") ? g.d.slice(-1) : undefined }, g.ln && g.ln !== "g" ? { ln: g.ln } : {}, g.w ? { w: g.w } : {}, g.dhe ? { dh: g.dhe } : {}, g.by ? { by: g.by } : {}, g.qt ? { quote: true, qt: 1 } : {}, g.ws ? { ws: g.ws } : {}, g.tr ? { tr: g.tr } : {}, g.wx ? { wx: g.wx } : {}, to ? { to } : {}, g.cont ? { cont: 1 } : {});
+  }
+  // the places in Shas and the Mishnah that have these words, the likeliest first → [[a source, how much of them is there]]
+  const inShasAll = async (t, max = 4) => { try { const g = await loadGem(), l = await g.places(t, max); return l.map((x) => [gemO(x), x.q]).filter((x) => x[0]).map(([x, q]) => [oPick(x), q]); } catch { return []; } };
   async function findSources(text0, opt = {}) {
     // read with direction marks and soft hyphens as spaces and a maqaf as a dash (the same length: offsets hold)
     const text = text0.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069\u00ad\u00a0]/g, " ").replace(/[\u05be\u2010\u2011]/g, "-");
@@ -2442,6 +2505,16 @@
        the text and source them automatically"). One that follows a meforash's name, or a Midrash's, waits until theirs were looked in */
     let partly = false, GM = null, later = false; const gems = opt.noGem ? [] : mish.concat(gemFind(text, found.filter((f) => f.ref)).filter((x) => !mish.some((y) => x.a < y.b && y.a < x.b))).sort((x, y) => x.a - y.a), secs = [], secEn = [], gzones = [];
     const NOTG = /(?:^|[^א-תA-Za-z])(?:[ובלכהדמש]{0,2}(?:מדרש(?:\s+רבה)?|תנחומא|ילקוט|פסיקתא|מכילתא|ספרי|ספרא|זוהר|זוה["״]ק|תוספתא|ירושלמי)|Midrash\w*|Medrash\w*|Tanchuma|Yalkut|Pesikta|Mechilta|Sifr[ei]|Sifra|Zohar|Tosefta|Yerushalmi)(?![א-תA-Za-z])/i;
+    // whose words are said to be: a meforash named right before them, in their sentence, or in brackets right after them → his id
+    const MIDR = new Set(["midrash", "tanchuma", "yalkut", "lekachtov"]), SAYG = /גמרא|גמ['׳]|תלמוד|ש["״]ס|חז["״]ל|חכמים|חכמינו|רבותינו|אמרינן|איתא|תנן|תניא|משנה|ברייתא|\b(?:Gemara|Talmud|Chazal|Mishnah?|Braisa|Beraisa|Sages)\b/i;
+    const lastNamed = (t) => { let best = null; for (const [cid, re] of MEF_NAMES) { re.lastIndex = 0; for (const x of t.matchAll(re)) { const a = x.index, b = a + x[0].length; if (!/[A-Za-z]/.test(x[0]) && !mefWhole(t, a, b)) continue; if (!best || b > best.b || (b === best.b && a < best.a)) best = { cid, a, b }; } } return best; };
+    const saidOf = (a, b) => {
+      const l0 = Math.max(text.lastIndexOf("\n", a - 1) + 1, a - 150), pre = text.slice(l0, a), n = lastNamed(pre);
+      if (n) { const gap = pre.slice(n.b).replace(/\([^()]*\)/g, " "); if (!/[.!?]["”״׳')]*\s/.test(gap) && !SAYG.test(gap) && !gems.some((g) => g.b > l0 + n.a && g.a < a)) return n.cid; }
+      const nl = text.indexOf("\n", b), post = text.slice(b, Math.min(nl < 0 ? text.length : nl, b + 40)), r = /^["”״׳'\s.,]*(?:[(\[]|[–—-]\s)\s*/.exec(post);
+      if (r) { const n2 = lastNamed(post.slice(r[0].length, r[0].length + 22)); if (n2 && n2.a < 3 && !gems.some((g) => g.b > b && g.a < b + r[0].length + n2.b + 14)) return n2.cid; }
+      return null;
+    };
     const secRun = async (o) => {
       const z = await GM.sections(text, gems, Object.assign({ refs: found.filter((f) => f.ref), pes: found.filter((f) => f.k === "p" && f.quote).map((f) => ({ a: f.own ? f.own[0] : f.a, b: f.own ? f.own[1] : f.b })), said: (t) => new RegExp(GSAID.source).test(t) }, o), breathe).catch((e) => { if (e === STALE) throw e; console.warn("gemara sections", e.message); return null; });
       if (!z || z.part) partly = true; if (!z) return; secs.push(...z.secs); secEn.push(...z.en); for (const x of z.secs.concat(z.en)) gzones.push({ a: x.a, b: x.b });
@@ -2450,7 +2523,7 @@
     };
     if (!opt.noGem && T.length > 2) {
       let n = 1, most = 0; for (let i = 0; i < T.length; i++) { n = i && !/[A-Za-z\n]/.test(text.slice(T[i - 1].b, T[i].a)) ? n + 1 : 1; most = Math.max(most, n); }
-      if (gems.length || most > 4) { GM = await loadGem().catch(() => null); if (!GM) partly = true; else await secRun({ skip: (a) => { let p0 = text.lastIndexOf("\n", a - 1) + 1, pre = text.slice(Math.max(p0, a - 70), a); if ((pre.match(/[א-תA-Za-z]/g) || []).length < 4 && p0 > 1) pre = text.slice(Math.max(0, p0 - 80), a); const y = !!mefIn(pre) || NOTG.test(pre); if (y) later = true; return y; } }); }
+      if (gems.length || most > 4) { GM = await loadGem().catch(() => null); if (!GM) partly = true; else await secRun({ skip: (a) => { let p0 = text.lastIndexOf("\n", a - 1) + 1, pre = text.slice(Math.max(p0, a - 70), a); if ((pre.match(/[א-תA-Za-z]/g) || []).length < 4 && p0 > 1) pre = text.slice(Math.max(0, p0 - 80), a); const y = !!mefIn(pre) || NOTG.test(pre); if (y) later = true; return y; }, his: (a, b) => { const y = !!saidOf(a, b); if (y) later = true; return y; } }); }
     }
     // 3. meforshim — only their own words: what a comment says after its dibbur hamatchil, and not the pasuk's words
     const pes = found.filter((f) => f.k === "p" && f.v && !f.in);
@@ -2486,49 +2559,121 @@
       }
       return best;
     };
-    const named = [];
-    for (const [cid, re] of MEF_NAMES) {
-      if (!COMMENTARIES.some((cm) => cm.id === cid)) continue;
-      re.lastIndex = 0;
-      while ((m = re.exec(text))) {
-        await breathe();
-        const at0 = m.index, at1 = at0 + m[0].length;
-        if (/[A-Za-z]/.test(m[0]) || !mefWhole(text, at0, at1)) continue;   // (never English; only a whole word — not the רשי in מפרשים)
-        const para0 = text.lastIndexOf("\n\n", at0) + 1, para1 = (text.indexOf("\n\n", at0) + 1 || text.length + 1) - 1;
-        const before = pes.filter((f) => f.b <= at0 && f.a >= para0).sort((x, y) => y.b - x.b)[0];
-        const after = pes.filter((f) => f.a >= at0 && f.a <= Math.min(para1, at0 + 160)).sort((x, y) => x.a - y.a)[0];
-        let best = null;
-        for (const q of [before, after].filter(Boolean)) for (let dv = -2; dv <= 2; dv++) {
-          const v = q.v + dv; if (v < 1 || v > book(q.s).verses[q.c - 1] || !avail(cid, q.s)) continue;
-          bodyTokens(cid, q.s, q.c, v).forEach((toks, i) => {
-            const qq = quoteIn(toks, at0, Math.min(para1, at0 + 1200), q.s, q.c, v, 3);
-            if (!qq) return;
-            const sc = qq.n * 10 - Math.abs(dv) - (q === before ? 0 : .5) - (T[qq.i].a - at1) / 200;
-            if (!best || sc > best.sc) best = { s: q.s, c: q.c, v, i, q: qq, sc };
-          });
+    /* the words brought, one source after another (the owner, 30 Dec 2026: "When linking things automatically the order should be first look for
+       a possuk, then a Gemara/ mishna then a meforash"). The pesukim have been found by now (2); words that are said to be a meforash's — he is
+       named right before them, in their sentence, or in brackets right after them — are looked for in him (mef(true)); then, all the rest of
+       them, in Shas and the Mishnah (4, talmud()); and only what isn't there is a meforash's whom nobody named (mef(false)) */
+    const isHis = (cid, said) => !!said && (cid === said || (said === "midrash" && MIDR.has(cid)));
+    const named = [], linked = new Set(), spoken = new Set(); for (const [cid, re] of MEF_NAMES) { re.lastIndex = 0; if (re.test(text)) { spoken.add(cid); if (cid === "midrash") MIDR.forEach((x) => spoken.add(x)); } re.lastIndex = 0; }
+    let whose = async () => false;                        // (words nobody was named for: are they in Shas after all? — 4, below)
+    const mef = async (first) => {
+      for (const [cid, re] of MEF_NAMES) {
+        if (!COMMENTARIES.some((cm) => cm.id === cid)) continue;
+        re.lastIndex = 0;
+        for (const m of [...text.matchAll(re)]) {
+          await breathe();
+          const at0 = m.index, at1 = at0 + m[0].length, id = cid + at0;
+          if (linked.has(id) || /[A-Za-z]/.test(m[0]) || !mefWhole(text, at0, at1)) continue;   // (never English; only a whole word — not the רשי in מפרשים)
+          const para0 = text.lastIndexOf("\n\n", at0) + 1, para1 = (text.indexOf("\n\n", at0) + 1 || text.length + 1) - 1;
+          const before = pes.filter((f) => f.b <= at0 && f.a >= para0).sort((x, y) => y.b - x.b)[0];
+          const after = pes.filter((f) => f.a >= at0 && f.a <= Math.min(para1, at0 + 160)).sort((x, y) => x.a - y.a)[0];
+          let best = null;
+          for (const q of [before, after].filter(Boolean)) for (let dv = -2; dv <= 2; dv++) {
+            const v = q.v + dv; if (v < 1 || v > book(q.s).verses[q.c - 1] || !avail(cid, q.s)) continue;
+            bodyTokens(cid, q.s, q.c, v).forEach((toks, i) => {
+              const qq = quoteIn(toks, at0, Math.min(para1, first ? at1 + 150 : at0 + 1200), q.s, q.c, v, 3);
+              if (!qq || (first && !isHis(cid, saidOf(T[qq.i].a, T[qq.i + qq.n - 1].b)))) return;
+              const sc = qq.n * 10 - Math.abs(dv) - (q === before ? 0 : .5) - (T[qq.i].a - at1) / 200;
+              if (!best || sc > best.sc) best = { s: q.s, c: q.c, v, i, q: qq, sc };
+            });
+          }
+          if (!best) { if (!first) named.push({ cid, a: at0, b: at1 }); continue; }
+          const { q } = best;
+          let n = q.n; const toks = bodyTokens(cid, best.s, best.c, best.v)[best.i];
+          while (q.i + n < T.length && q.j + n < toks.length && !taken[q.i + n] && sameWord(T[q.i + n].w, toks[q.j + n])) n++;
+          if (!first && await whose(q.i, n)) { named.push({ cid, a: at0, b: at1 }); continue; }
+          for (let t = q.i; t < q.i + n; t++) taken[t] = true;
+          let [a, b] = toQuoteMarks(text, T[q.i].a, T[q.i + n - 1].b);
+          if (a - at1 <= 120 && !/\n/.test(text.slice(at1, a)) && /[א-ת]/.test(m[0]) && !/[A-Za-z]/.test(text.slice(at1, a)) && !found.some((f) => f.k === "o" && f.a < a && at0 < f.b)) a = at0;   // "ופירש רש״י …quoted words…" is one link (Hebrew only — English isn't linked)
+          linked.add(id); found.push({ k: "c", cid, s: best.s, c: best.c, v: best.v, i: best.i, a, b, quote: true, named: true });
         }
-        if (!best) { named.push({ cid, a: at0, b: at1 }); continue; }
-        const { q } = best;
-        let n = q.n; const toks = bodyTokens(cid, best.s, best.c, best.v)[best.i];
-        while (q.i + n < T.length && q.j + n < toks.length && !taken[q.i + n] && sameWord(T[q.i + n].w, toks[q.j + n])) n++;
-        for (let t = q.i; t < q.i + n; t++) taken[t] = true;
-        let [a, b] = toQuoteMarks(text, T[q.i].a, T[q.i + n - 1].b);
-        if (a - at1 <= 120 && !/\n/.test(text.slice(at1, a)) && /[א-ת]/.test(m[0]) && !/[A-Za-z]/.test(text.slice(at1, a))) a = at0;   // "ופירש רש״י …quoted words…" is one link (Hebrew only — English isn't linked)
-        found.push({ k: "c", cid, s: best.s, c: best.c, v: best.v, i: best.i, a, b, quote: true, named: true });
       }
-    }
-    // quoted comments on the pesukim it speaks of, even unnamed (four or more of the comment's own words)
-    for (const p of pes) for (const cm of COMMENTARIES) {
-      if (!avail(cm.id, p.s)) continue;
-      await breathe();
-      bodyTokens(cm.id, p.s, p.c, p.v).forEach((toks, i) => {
-        const q = quoteIn(toks, 0, text.length, p.s, p.c, p.v, 4);
-        if (!q) return;
-        for (let t = q.i; t < q.i + q.n; t++) taken[t] = true;
-        const [a, b] = toQuoteMarks(text, T[q.i].a, T[q.i + q.n - 1].b);
-        found.push({ k: "c", cid: cm.id, s: p.s, c: p.c, v: p.v, i, a, b, quote: true });
-      });
-    }
+      // quoted comments on the pesukim it speaks of, his name in English or not there at all (four or more of the comment's own words)
+      for (const p of pes) for (const cm of COMMENTARIES) {
+        if (!avail(cm.id, p.s) || (first && !spoken.has(cm.id))) continue;
+        await breathe();
+        for (const [i, toks] of bodyTokens(cm.id, p.s, p.c, p.v).entries()) {
+          let q = quoteIn(toks, 0, text.length, p.s, p.c, p.v, 4);
+          if (!first) for (let k = 0; q && k < 4 && await whose(q.i, q.n); k++) q = quoteIn(toks, 0, text.length, p.s, p.c, p.v, 4);      // (in Shas: and what else is there of his?)
+          if (!q || taken[q.i] || (first && !isHis(cm.id, saidOf(T[q.i].a, T[q.i + q.n - 1].b)))) continue;
+          for (let t = q.i; t < q.i + q.n; t++) taken[t] = true;
+          const [a, b] = toQuoteMarks(text, T[q.i].a, T[q.i + q.n - 1].b);
+          found.push({ k: "c", cid: cm.id, s: p.s, c: p.c, v: p.v, i, a, b, quote: true });
+        }
+      }
+    };
+    // 4. (talmud(): below)
+    // 4. the Gemara, Rashi and Tosfos: the dapim named, and the words brought from them (partly: they couldn't all be read — no connection)
+    const phrases = [], zones4 = [], inBr = (f) => f.ref && /^\s*[(\[]/.test(text.slice(f.a, f.b));
+    const outOf = (l) => { for (let k = l.length - 1; k >= 0; k--) if (zones4.some((z) => l[k].a < z.b && z.a < l[k].b)) { if (l === found && inBr(l[k])) l[k].in = 1; else if (l !== found || l[k].k !== "o") l.splice(k, 1); } };
+    // (what was found there, as links — and its words, that nobody else has them)
+    const put4 = (r, bare) => {
+      for (const g of (r && r.links) || bare || []) {
+        // (a bracket with a pasuk and a daf: each its own)
+        for (const f of found) { if (f.k !== "p" || !f.ref || !(f.a < g.b && g.a < f.b) || (g.qt && f.a >= g.a && f.b <= g.b)) continue; if (f.bare || g.lean) { f.gone = true; continue; } const a0 = f.a0 != null ? f.a0 : f.a; if (a0 < g.a) { f.b = g.a; while (f.b > a0 && /[\s,;.:–—-]/.test(text[f.b - 1])) f.b--; } else { f.a = g.b; while (f.a < a0 && /[\s,;.:–—-]/.test(text[f.a])) f.a++; } }
+        const x = gemO(g); if (!x) continue; Object.assign(x, { a: g.a, b: g.b, ref: !g.qt });
+        // (a section linked by its words: on either side of the brackets in it, which are links of their own)
+        const cut = g.qt ? found.filter((f) => f.ref && !f.gone && f.a > g.a && f.b < g.b).sort((u, v) => u.a - v.a) : []; let a = g.a, first = true;
+        for (const f of cut.concat({ a: g.b, b: g.b })) { if ((text.slice(a, f.a).match(/[א-ת]/g) || []).length > 3 || !cut.length) { const y = Object.assign({}, x, { a, b: f.a }); if (!first) { delete y.ws; delete y.tr; y.cont = 1; } first = false; found.push(y); } a = f.b; }
+      }
+      // (the words brought, red — around the brackets linked in them)
+      for (const q of (r && r.quotes) || []) {
+        let a = q.a; const cut = found.filter((f) => !f.gone && f.a < q.b && q.a < f.b).sort((x, y) => x.a - y.a);
+        for (const f of cut.concat({ a: q.b, b: q.b })) { let e = Math.min(f.a, q.b); while (e > a && /\s/.test(text[e - 1])) e--; while (a < e && /[\s,.;:]/.test(text[a])) a++; if ((text.slice(a, e).match(/[א-ת]/g) || []).length > 3) qspans.push({ a, b: e }); a = Math.max(a, f.b); }
+      }
+      for (let k = found.length - 1; k >= 0; k--) if (found[k].gone) found.splice(k, 1);
+      found.sort((x, y) => x.a - y.a);
+      const mine = found.filter((f) => f.k === "o" && !f.ref).concat((r && r.quotes) || [], zones4); T.forEach((t, i) => { if (!taken[i] && mine.some((x) => t.a >= x.a && t.b <= x.b)) taken[i] = true; });
+    };
+    const talmud = async () => {
+      if (opt.noGem) return;
+      if (later && GM) await secRun({ skip: (a, b) => found.some((f) => f.k === "c" && f.a < b && a < f.b) || secs.some((x) => x.a < b && a < x.b), strict: true });
+      // the Hebrew it brings that isn't a pasuk's or a meforash's: in quotation marks, or by itself among English
+      const isTaken = (a, b) => gzones.some((x) => x.a < b && a < x.b) || found.some((f) => f.a < b && a < f.b) || qspans.some((q) => q.a < b && a < q.b) || gems.some((g) => g.a < b && a < g.b);
+      const addP = (l, q) => { const x = l.filter((i) => !taken[i] && usable(T[i]) && !isTaken(T[i].a, T[i].b)); if (x.length < 3 || x.length * 2 < l.length || l.filter((i) => vague[i]).length * 2 > l.length) return; let a = T[q ? l[0] : x[0]].a, b = T[q ? l[l.length - 1] : x[x.length - 1]].b, t = text.slice(a, b);
+        // (a quotation in its marks is all of it, a pasuk it brings included — without the bracket that says which)
+        if (q) for (const f of found.filter((f) => f.ref && f.a >= a && f.b <= b).sort((u, v) => v.a - u.a)) t = t.slice(0, f.a - a) + " " + t.slice(f.b - a);
+        while (a < b && /["״“”]/.test(text[a])) a++; while (b > a && /["״“”]/.test(text[b - 1])) b--; if (!phrases.some((p) => p.a < b && a < p.b)) phrases.push({ a, b, q, t }); };
+      const inMarks = gemMarks(text);
+      for (const [a, b] of inMarks) { const l = []; for (let i = firstAt(a); i < T.length && T[i].b <= b + 1; i++) l.push(i); if (l.length >= 3) addP(l, true); }
+      for (let i = 0; i < T.length; ) { let j = i + 1; while (j < T.length && !/[A-Za-z\n]/.test(text.slice(T[j - 1].b, T[j].a))) j++; if (j - i >= 3 && j - i <= 60) { const p0 = text.lastIndexOf("\n", T[i].a) + 1, e = text.indexOf("\n", T[j - 1].b), para = text.slice(p0, e < 0 ? text.length : e); if ((para.match(/[A-Za-z]/g) || []).length > 9) addP(Array.from({ length: j - i }, (_, k) => i + k), false); } i = j; }
+      // and in a Hebrew text, the words after "אמרו חז״ל", "איתא בגמרא", "כתבו התוספות" — as many of them as are there
+      if (HE) for (const m of text.matchAll(GSAID)) { const l = []; for (let i = firstAt(m.index + m[0].length); i < T.length && l.length < 30 && !/[A-Za-z\n]/.test(text.slice(i ? T[i - 1].b : 0, T[i].a)); i++) l.push(i); while (l.length && isTaken(T[l[l.length - 1]].a, T[l[l.length - 1]].b)) l.pop(); if (l.length > 4 && !phrases.some((p) => p.a < T[l[l.length - 1]].b && T[l[0]].a < p.b)) { addP(l, false); const p = phrases[phrases.length - 1]; if (p && p.a >= T[l[0]].a && p.b <= T[l[l.length - 1]].b) p.run = true; } }
+      if (gems.length || phrases.length || secs.length) {
+        if (!GM) GM = await loadGem().catch(() => null); if (!GM) partly = true;
+        if (GM) {
+          const r = await GM.fromText(text, gems, phrases, breathe, { secs, en: secEn }).catch((e) => { if (e === STALE) throw e; console.warn("gemara links", e.message); return null; });
+          if (!r || r.part) partly = true;
+          // (what's copied from a daf: only a bracket in it is linked, not the pesukim and the names it brings)
+          zones4.push(...((r && r.zones) || []), ...gzones); outOf(found); outOf(qspans); outOf(named); put4(r, gems);
+        }
+      }
+    };
+    /* (words nobody was named for, that a meforash has — asked for in Shas by themselves, if they weren't yet) */
+    let asks = 0; const asked = new Set();
+    whose = async (i, n) => {
+      const a = T[i].a, b = T[i + n - 1].b, id = a + ":" + b; if (opt.noGem || asked.has(id) || asks > 14 || phrases.some((p) => p.a <= a && b <= p.b && !p.run)) return false; asked.add(id); asks++;
+      if (!GM) GM = await loadGem().catch(() => null); if (!GM) { partly = true; return false; }
+      const [a1, b1] = toQuoteMarks(text, a, b), r = await GM.fromText(text, [], [{ a: a1, b: b1, q: false, t: text.slice(a, b) }], breathe, { secs: [], en: [] }).catch((e) => { if (e === STALE) throw e; return null; });
+      if (!r || r.part) partly = true; if (!r || !r.links.some((g) => g.qt)) return false; put4(r); return true;
+    };
+    const after4 = () => {
+      // (words with a daf's bracket right after them are from there — not from a meforash who brings them too, 30 Dec 2026)
+      for (const g of found) if (g.k === "o" && g.ref && !g.gone) for (const Q of found) if (Q.k === "c" && Q.quote && !Q.named && !Q.ref && !Q.gone && Q.b <= g.a && /^[\s,.:;("“”״'׳–—-]{0,6}$/.test(text.slice(Q.b, g.a))) { Q.gone = true; qspans.push({ a: Q.a, b: Q.b }); }
+      for (let k = found.length - 1; k >= 0; k--) if (found[k].gone) found.splice(k, 1);
+      outOf(named); found.sort((x, y) => x.a - y.a);
+    };
+    await mef(true); await talmud(); await mef(false); after4();
     // a reference takes in the quotations right beside it — one pasuk or several, before it or after it: only the
     // reference (the whole bracket) is linked; a quoted pasuk stays red, not linked; a quoted meforash's link moves
     // onto the reference
@@ -2543,7 +2688,7 @@
       const other = (Q, R) => (R.took && R.took !== Q.k ? true : ((R.took = Q.k), false));      // ("שמות יט:יז", the pasuk, and then Rashi on it: Rashi's words aren't the place's too)
       const take = (Q, R) => {
         // (a quotation of several pesukim can be found once for each, over the same words: all of them go)
-        const same = found.filter((x) => !x.ref && !x.gone && x.a < Q.b && Q.a < x.b);
+        const same = found.filter((x) => !x.ref && !x.gone && x.k !== "o" && x.a < Q.b && Q.a < x.b);
         const a0 = Math.min(...same.map((x) => x.a)), b0 = Math.max(...same.map((x) => x.b));
         if (same.some((x) => x.k === "p")) qspans.push({ a: a0, b: b0 });
         const qc = same.find((x) => x.k === "c");
@@ -2600,50 +2745,6 @@
       const W = heTokens(text.slice(Q.a, Q.b)).map((x) => SKEL(x.w)), C = (bodyTokens(R.cid, R.s, R.c, R.v)[R.i] || []).map(SKEL); if (W.length > 2 && lcsSk(W, C).n >= W.length * .85) { Q.gone = true; qspans.push({ a: Q.a, b: Q.b }); }
     }
     for (let k = found.length - 1; k >= 0; k--) if (found[k].gone) found.splice(k, 1);
-    // 4. the Gemara, Rashi and Tosfos: the dapim named, and the words brought from them (partly: they couldn't all be read — no connection)
-    if (!opt.noGem) {
-      if (later && GM) await secRun({ skip: (a, b) => found.some((f) => f.k === "c" && f.a < b && a < f.b) || secs.some((x) => x.a < b && a < x.b), strict: true });
-      // the Hebrew it brings that isn't a pasuk's or a meforash's: in quotation marks, or by itself among English
-      const isTaken = (a, b) => gzones.some((x) => x.a < b && a < x.b) || found.some((f) => f.a < b && a < f.b) || qspans.some((q) => q.a < b && a < q.b) || gems.some((g) => g.a < b && a < g.b);
-      const phrases = [], addP = (l, q) => { const x = l.filter((i) => !taken[i] && usable(T[i]) && !isTaken(T[i].a, T[i].b)); if (x.length < 3 || x.length * 2 < l.length || l.filter((i) => vague[i]).length * 2 > l.length) return; let a = T[q ? l[0] : x[0]].a, b = T[q ? l[l.length - 1] : x[x.length - 1]].b, t = text.slice(a, b);
-        // (a quotation in its marks is all of it, a pasuk it brings included — without the bracket that says which)
-        if (q) for (const f of found.filter((f) => f.ref && f.a >= a && f.b <= b).sort((u, v) => v.a - u.a)) t = t.slice(0, f.a - a) + " " + t.slice(f.b - a);
-        while (a < b && /["״“”]/.test(text[a])) a++; while (b > a && /["״“”]/.test(text[b - 1])) b--; if (!phrases.some((p) => p.a < b && a < p.b)) phrases.push({ a, b, q, t }); };
-      const inMarks = gemMarks(text);
-      for (const [a, b] of inMarks) { const l = []; for (let i = firstAt(a); i < T.length && T[i].b <= b + 1; i++) l.push(i); if (l.length >= 3) addP(l, true); }
-      for (let i = 0; i < T.length; ) { let j = i + 1; while (j < T.length && !/[A-Za-z\n]/.test(text.slice(T[j - 1].b, T[j].a))) j++; if (j - i >= 3 && j - i <= 60) { const p0 = text.lastIndexOf("\n", T[i].a) + 1, e = text.indexOf("\n", T[j - 1].b), para = text.slice(p0, e < 0 ? text.length : e); if ((para.match(/[A-Za-z]/g) || []).length > 9) addP(Array.from({ length: j - i }, (_, k) => i + k), false); } i = j; }
-      // and in a Hebrew text, the words after "אמרו חז״ל", "איתא בגמרא", "כתבו התוספות" — as many of them as are there
-      if (HE) for (const m of text.matchAll(GSAID)) { const l = []; for (let i = firstAt(m.index + m[0].length); i < T.length && l.length < 30 && !/[A-Za-z\n]/.test(text.slice(i ? T[i - 1].b : 0, T[i].a)); i++) l.push(i); while (l.length && isTaken(T[l[l.length - 1]].a, T[l[l.length - 1]].b)) l.pop(); if (l.length > 4 && !phrases.some((p) => p.a < T[l[l.length - 1]].b && T[l[0]].a < p.b)) { addP(l, false); const p = phrases[phrases.length - 1]; if (p && p.a >= T[l[0]].a && p.b <= T[l[l.length - 1]].b) p.run = true; } }
-      if (gems.length || phrases.length || secs.length) {
-        if (!GM) GM = await loadGem().catch(() => null); if (!GM) partly = true;
-        if (GM) {
-          const r = await GM.fromText(text, gems, phrases, breathe, { secs, en: secEn }).catch((e) => { if (e === STALE) throw e; console.warn("gemara links", e.message); return null; });
-          if (!r || r.part) partly = true;
-          // (what's copied from a daf: only a bracket in it is linked, not the pesukim and the names it brings)
-          const inBr = (f) => f.ref && /^\s*[(\[]/.test(text.slice(f.a, f.b));
-          for (const z of ((r && r.zones) || []).concat(gzones)) for (const l of [found, qspans, named]) for (let k = l.length - 1; k >= 0; k--) if (l[k].a < z.b && z.a < l[k].b) { if (l === found && inBr(l[k])) l[k].in = 1; else l.splice(k, 1); }
-          for (const g of (r && r.links) || gems) {
-            // (a bracket with a pasuk and a daf: each its own)
-            for (const f of found) { if (f.k !== "p" || !f.ref || !(f.a < g.b && g.a < f.b) || (g.qt && f.a >= g.a && f.b <= g.b)) continue; if (f.bare || g.lean) { f.gone = true; continue; } const a0 = f.a0 != null ? f.a0 : f.a; if (a0 < g.a) { f.b = g.a; while (f.b > a0 && /[\s,;.:–—-]/.test(text[f.b - 1])) f.b--; } else { f.a = g.b; while (f.a < a0 && /[\s,;.:–—-]/.test(text[f.a])) f.a++; } }
-            const to = g.to ? { daf: parseInt(g.to.d, 10), am: g.to.d.slice(-1), w: g.to.w } : null;
-            const mi = /^(?:mishnah|tosefta)-/.test(g.m), mn = mi && (g.at || g.mn); if (mi && (!mn || (g.loose && !g.w))) continue;
-            const x = Object.assign(mi ? { k: "o", sf: miSf(g.m), at: `${plainGem(mn[0])}:${plainGem(mn[1])}${mn[2] > mn[1] ? "–" + plainGem(mn[2]) : ""}`, a: g.a, b: g.b, ref: !g.qt } : { k: "o", sf: "b-" + g.m, daf: parseInt(g.d, 10), am: g.am || g.w || /\d/.test(g.ln || "") ? g.d.slice(-1) : undefined, a: g.a, b: g.b, ref: !g.qt }, g.ln && g.ln !== "g" ? { ln: g.ln } : {}, g.w ? { w: g.w } : {}, g.dhe ? { dh: g.dhe } : {}, g.by ? { by: g.by } : {}, g.qt ? { quote: true, qt: 1 } : {}, g.ws ? { ws: g.ws } : {}, g.tr ? { tr: g.tr } : {}, g.wx ? { wx: g.wx } : {}, to ? { to } : {}, g.cont ? { cont: 1 } : {});
-            // (a section linked by its words: on either side of the brackets in it, which are links of their own)
-            const cut = g.qt ? found.filter((f) => f.ref && !f.gone && f.a > g.a && f.b < g.b).sort((u, v) => u.a - v.a) : []; let a = g.a, first = true;
-            for (const f of cut.concat({ a: g.b, b: g.b })) { if ((text.slice(a, f.a).match(/[א-ת]/g) || []).length > 3 || !cut.length) { const y = Object.assign({}, x, { a, b: f.a }); if (!first) { delete y.ws; delete y.tr; y.cont = 1; } first = false; found.push(y); } a = f.b; }
-          }
-          // (the words brought, red — around the brackets linked in them)
-          for (const q of (r && r.quotes) || []) {
-            let a = q.a; const cut = found.filter((f) => !f.gone && f.a < q.b && q.a < f.b).sort((x, y) => x.a - y.a);
-            for (const f of cut.concat({ a: q.b, b: q.b })) { let e = Math.min(f.a, q.b); while (e > a && /\s/.test(text[e - 1])) e--; while (a < e && /[\s,.;:]/.test(text[a])) a++; if ((text.slice(a, e).match(/[א-ת]/g) || []).length > 3) qspans.push({ a, b: e }); a = Math.max(a, f.b); }
-          }
-          // (words with a daf's bracket right after them are from there — not from a meforash who brings them too, 30 Dec 2026)
-          for (const g of found) if (g.k === "o" && g.ref && !g.gone) for (const Q of found) if (Q.k === "c" && Q.quote && !Q.named && !Q.ref && !Q.gone && Q.b <= g.a && /^[\s,.:;("“”״'׳–—-]{0,6}$/.test(text.slice(Q.b, g.a))) { Q.gone = true; qspans.push({ a: Q.a, b: Q.b }); }
-          for (let k = found.length - 1; k >= 0; k--) if (found[k].gone) found.splice(k, 1);
-          found.sort((x, y) => x.a - y.a);
-        }
-      }
-    }
     // two pieces of one quotation (no reference between them) are one link
     for (let t = 0; t + 1 < found.length; t++) {
       const x = found[t], y = found[t + 1];
@@ -3434,7 +3535,7 @@
     return got;
   }
   /* (raised when the way sources are found, or a source sheet is made of them, changes: what was made before is made again) */
-  const LINKS_V = 17, SHEET_V = 12;
+  const LINKS_V = 18, SHEET_V = 12;
   /* made again from the dvar Torah: its sources as they are in it now, with what you put on the sheet yourself — headings,
      your notes, your own sources, your wording for a pasuk or a comment — kept where it was */
   async function srcRemake(sh, d0, keepOld = true) {
@@ -4032,8 +4133,8 @@
       body.innerHTML = `${q ? `<blockquote class="wf-q" dir="${lineDir(text)}">${esc(text.slice(0, 260))}${text.length > 260 ? "…" : ""}</blockquote><div class="wf-sug" hidden></div>` : ""}<div class="own-loc"></div><div class="wf-end"><button type="button" class="wf-ok">Save <span class="he">שמירה</span></button>${q && x.loc ? `<button type="button" class="wf-off">Take its source off</button>` : ""}</div>`;
       let loc = null; const form = (init) => { const box = $(".own-loc", body); box.innerHTML = ""; loc = locForm(box, init, { tanach: true, mef: true, words: !q && !x.he && !x.en, like: text }); }; form(was);
       // (its words looked for in Tanach, the meforshim and Shas)
-      if (q && !x.loc && /[א-ת]{2}.*[א-ת]{2}/.test(text)) findSources(`"${text}"`, { s: dFrom ? (dFrom.on || {}).s || null : null, ps: dFrom ? dvPtags(dFrom.on) : [] }).then((f) => {
-        const seen = new Set(), l = f.src.filter((y) => /^[pco]$/.test(y.k)).map((y) => (y.k === "o" ? oPick(y) : y.k === "c" ? { k: "c", cid: y.cid, s: y.s, c: y.c, v: y.v, i: y.i } : { k: "p", s: y.s, c: y.c, v: y.v })).filter((y) => { const t = oLoc(y)[1]; return !seen.has(t) && seen.add(t); }).slice(0, 5), el = $(".wf-sug", body); if (!l.length || !el || !el.isConnected) return;
+      if (q && !x.loc && /[א-ת]{2}.*[א-ת]{2}/.test(text)) Promise.all([findSources(`"${text}"`, { s: dFrom ? (dFrom.on || {}).s || null : null, ps: dFrom ? dvPtags(dFrom.on) : [] }), inShasAll(text, 3)]).then(([f, sh]) => {
+        const seen = new Set(), l = f.src.filter((y) => /^[pco]$/.test(y.k)).concat(sh.map((y) => y[0])).sort((x, y) => "poc".indexOf(x.k) - "poc".indexOf(y.k)).map((y) => (y.k === "o" ? oPick(y) : y.k === "c" ? { k: "c", cid: y.cid, s: y.s, c: y.c, v: y.v, i: y.i } : { k: "p", s: y.s, c: y.c, v: y.v })).filter((y) => { const t = oLoc(y)[1]; return !seen.has(t) && seen.add(t); }).slice(0, 5), el = $(".wf-sug", body); if (!l.length || !el || !el.isConnected) return;
         el.hidden = false; el.innerHTML = `<small>נמצא ב־</small>${l.map((y, n) => `<button type="button" data-n="${n}">${esc(oLoc(y)[1])}</button>`).join("")}`; el.onclick = (e) => { const b = e.target.closest("[data-n]"); if (b) { form(l[+b.dataset.n]); $$("button", el).forEach((z) => z.classList.toggle("on", z === b)); } };
       }).catch(() => {});
       $(".wf-end", body).addEventListener("click", async (e) => {
@@ -4199,7 +4300,7 @@
       if (on(".sh-ok")) { clearTimeout(saveT); saveSheets(S); drawList(); return; }
       if ((b = on("[data-nc], [data-nq]"))) {
         const ed = $(".she-nin", sec); if (!ed) return;
-        if (b.dataset.nc) { if (!ed.contains(getSelection().anchorNode)) ed.focus(); document.execCommand(b.dataset.nc); } else { const ab = selOffsets(ed); if (!ab) { toast("Select the words to make a quote"); return; } if (toggleQuote(ed, ab[0], ab[1]) != null) reselect(ed, ab[0], ab[1]); }
+        if (b.dataset.nc) { if (!ed.contains(getSelection().anchorNode)) ed.focus(); if (!TYPE.press(ed, b.dataset.nc)) document.execCommand(b.dataset.nc); } else { const ab = selOffsets(ed); if (!ab) { toast("Select the words to make a quote"); return; } if (toggleQuote(ed, ab[0], ab[1]) != null) reselect(ed, ab[0], ab[1]); }
         noteSave(ed); return;
       }
       if (sec.classList.contains("editing") || on("a, button, [contenteditable=true], textarea") || document.body.classList.contains("copy-mode") || !on(".sh-src")) return;
@@ -6975,7 +7076,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     /* a link made, changed or taken off, the words as they were: a step of its own for ⌘Z, and a search for sources that was under way
        (which knows nothing of it, and would put things back) given up and made again */
     const linkStep = (f) => { commit(); const was = snapNow(); f(); edits++; clearTimeout(timer); timer = setTimeout(detect, 1400); hist.push(was); if (hist.length > 300) hist.shift(); fut = []; curSnap = snapNow(); histBtns(); };
-    const restore = (sn) => {
+    const restore = (sn) => { TYPE.off();
       if (sn.rej) { rejected.clear(); for (const x of sn.rej) rejected.add(x); }
       ed.innerHTML = sn.html; src = sn.src.slice(); mentions = sn.mentions.slice(); qspans = sn.qspans.slice(); fixIsoDirs(ed); live = richText(ed);
       if (sn.caret) { const r = rangeAt(ed, live.nodes, sn.caret[0], sn.caret[1]); if (r) { ed.focus(); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(r); } }
@@ -7272,12 +7373,13 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       return true;
     };
     // the toolbar shows what the cursor is in: bold, a subheading, centred …
+    ed.addEventListener("typestyle", () => toolState());
     let toolRaf = 0;
     const toolState = () => { if (!toolRaf) toolRaf = requestAnimationFrame(toolNow); };
     const toolNow = () => {
       toolRaf = 0; if (!ed.isConnected) return;
       const sl = getSelection(); if (!sl.rangeCount || !ed.contains(sl.anchorNode)) return;
-      const q = (c) => { try { return document.queryCommandState(c); } catch { return false; } };
+      const T = TYPE.of(ed), q = (c) => { if (T && c in T) return T[c]; try { return document.queryCommandState(c); } catch { return false; } };
       for (const b of $$("[data-cmd]", tools)) b.classList.toggle("on", q(b.dataset.cmd));
       const bl = blockOf(sl.anchorNode), al = bl && /(?:^|\s)al-([lcr])(?:\s|$)/.exec(bl.className || "");
       for (const b of $$("[data-al]", tools)) b.classList.toggle("on", !!al && al[1] === b.dataset.al);
@@ -7353,7 +7455,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       try { document.execCommand("styleWithCSS", false, false); } catch {}
       /* (with no words chosen it is what you type next that is bold — the browser keeps that only as long as the cursor isn't touched, and
          putting it back "where it was" took it away: the owner, 30 Dec 2026, "Bold underline itallix still not working in dt") */
-      if (c && /^(?:bold|italic|underline)$/.test(c.dataset.cmd)) { const s0 = getSelection(); if (s0.rangeCount && s0.isCollapsed && ed.contains(s0.anchorNode)) { document.execCommand(c.dataset.cmd); toolState(); return; } }
+      if (c && TYPE.press(ed, c.dataset.cmd)) { toolState(); return; }
       const was = caretAt();
       if (c) document.execCommand(c.dataset.cmd); else indent(+n.dataset.ind);
       // (making a list can leave the caret at the item's start: back where it was, to go on typing)
@@ -7560,10 +7662,10 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
           const cms = commsOf(P.s), ics = introsOf(P.s);
           panel.innerHTML = `<div class="dv-pick">
             <div class="dv-pq dvp-head"><span dir="auto">${TAG ? "Add a source" : `Link “${esc(t.slice(a, b).slice(0, 90))}” to…`}</span><button type="button" class="dvp-x dvp-xx" aria-label="Close">${iconX}</button></div>
-            ${chipsHTML(cms, ics)}<div class="own-box"></div>
-            <div class="dv-btns"><button type="button" class="dvp-x">Cancel</button></div></div>`;
+            ${chipsHTML(cms, ics)}<div class="dvp-sugg"></div><div class="own-box"></div>
+            <div class="dv-btns"><button type="button" class="dvp-own">${TAG ? "Add" : "Link"}</button><button type="button" class="dvp-x">Cancel</button></div></div>`;
           if (TAG) $(".sp-chips", panel).classList.add("dvp-tag");
-          ownForm($(".own-box", panel), P.o, TAG ? "Add" : "Link", (v) => { P.o = v; doLink(); }, TAG ? "" : "With no words chosen, the words you’re linking are used.", { tanach: false });
+          ownForm($(".own-box", panel), P.o, TAG ? "Add" : "Link", (v) => { P.o = v; doLink(); }, TAG ? "" : "With no words chosen, the words you’re linking are used.", { tanach: false }); suggest();
           return;
         }
         const cms = commsOf(P.s), ics = introsOf(P.s);
@@ -7593,12 +7695,12 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
              dvar Torah's own sefer and parshiot, and the pesukim near its links, first.
          The best goes into the boxes (Link is ready) unless you have chosen something already; the rest are under them. */
       let G = TAG ? [] : null, touched = false, sugSeq = 0, PART = null;
-      const gKey = (g) => (g.k === "c" ? `c:${g.cid}:${g.s}:${g.c}:${g.v}:${g.i}` : `p:${g.s}:${g.c}:${g.v}`);
-      const curKey = () => (P.k === "c" ? `c:${P.cid}:${P.s}:${P.c}:${P.v}:${P.i}` : P.k === "p" ? `p:${P.s}:${P.c}:${P.v}` : "");
-      const gLabel = (g) => (g.k === "c" ? `${cmHe(commMeta(g.cid) || {}, g.s)} · ${refHe(g.s, g.c, g.v)}` : refHe(g.s, g.c, g.v));
+      const gKey = (g) => (g.k === "o" ? "o:" + oLoc(g.o)[1] : g.k === "c" ? `c:${g.cid}:${g.s}:${g.c}:${g.v}:${g.i}` : `p:${g.s}:${g.c}:${g.v}`);
+      const curKey = () => (P.k === "o" ? (P.o ? "o:" + oLoc(P.o)[1] : "") : P.k === "c" ? `c:${P.cid}:${P.s}:${P.c}:${P.v}:${P.i}` : P.k === "p" ? `p:${P.s}:${P.c}:${P.v}` : "");
+      const gLabel = (g) => (g.k === "o" ? oLoc(g.o)[1] : g.k === "c" ? `${cmHe(commMeta(g.cid) || {}, g.s)} · ${refHe(g.s, g.c, g.v)}` : refHe(g.s, g.c, g.v));
       const linkGuesses = async () => {
         const sel = t.slice(a, b), out = new Map();
-        const add = (g) => { if (!g.s || !g.c || !g.v || (g.k === "c" && (g.i == null || !g.cid))) return; const k = gKey(g), o = out.get(k); if (!o || g.sc < o.sc) out.set(k, Object.assign({}, g, { key: k })); };
+        const add = (g) => { if (g.k !== "o" && (!g.s || !g.c || !g.v || (g.k === "c" && (g.i == null || !g.cid)))) return; const k = gKey(g), o = out.get(k); if (!o || g.sc < o.sc) out.set(k, Object.assign({}, g, { key: k })); };
         const ctxSrc = src.filter((x) => x.s && x.c && (x.k === "p" || x.k === "c"));
         const near = (s2, c2, v2) => ctxSrc.reduce((m2, x) => Math.min(m2, x.s === s2 ? Math.abs(x.c - c2) * 40 + Math.abs((x.v || 1) - v2) : 9999), 9999);
         const ctxP = ptags.map((x) => parshaById(String(x).split(":")[0])).filter(Boolean);
@@ -7633,8 +7735,9 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
         // 1. the whole dvar Torah read again
         let all = null; try { all = await allFound(t); } catch {}
         for (const x of (all && all.src) || []) {
-          if (!(x.a < b && a < x.b) || !(x.k === "p" || x.k === "c") || !x.s || !x.c) continue;
-          const ov = (Math.min(b, x.b) - Math.max(a, x.a)) / Math.max(1, b - a);
+          if (!(x.a < b && a < x.b)) continue; const ov = (Math.min(b, x.b) - Math.max(a, x.a)) / Math.max(1, b - a);
+          if (x.k === "o") { add({ k: "o", o: oPick(x), sc: 2 - ov, why: x.qt ? "its words, quoted here" : "the place in these words", strong: ov >= 0.35 }); continue; }
+          if (!(x.k === "p" || x.k === "c") || !x.s || !x.c) continue;
           add(Object.assign(pick(x), { sc: 2 - ov, why: x.k === "c" ? "his words, quoted here" : x.qt || x.quote ? "its words, quoted here" : "the reference in these words", strong: ov >= 0.35 }));
           if (x.k === "p" && !x.v && x.c) add({ k: "p", s: x.s, c: x.c, v: 1, sc: 3, why: "the perek these words name — its first pasuk", strong: false });
         }
@@ -7682,7 +7785,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
         if (toks.length >= 2) {
           const q = toks.map(SKEL);
           const HE = await fetchJSON("data/search/he.json").catch(() => null);
-          if (HE) for (const h of loosePesukim(HE, q, 14)) add({ k: "p", s: h.s, c: h.c, v: h.v, sc: 4 + (1 - h.cov) * 6 + (h.run === q.length ? -1 : 0) + place(h.s, h.c, h.v), why: h.cov >= 0.999 ? (h.run === q.length ? "has these words" : "has all these words") : `has ${h.n} of these ${q.length} words`, strong: h.cov >= 0.85 && q.length >= 3 });
+          if (HE) for (const h of loosePesukim(HE, q, 14)) add({ k: "p", s: h.s, c: h.c, v: h.v, sc: 4 + (1 - h.cov) * 6 + (h.run === q.length ? -1 : 0) + place(h.s, h.c, h.v), why: h.cov >= 0.999 ? (h.run === q.length ? "has these words" : "has all these words") : `has ${h.n} of these ${q.length} words`, strong: h.cov >= 0.85 && q.length >= 3, exact: h.cov >= 0.999 && h.run === q.length && q.length > 2 });
           // a meforash's words: the one named (or the one just before), those this dvar Torah links to, Rashi and the Ramban
           const bestP = [...out.values()].filter((g) => g.k === "p").reduce((m5, g) => Math.min(m5, g.sc), 99);
           const cids = cid ? [cid] : [];
@@ -7701,27 +7804,34 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
             if (EN) for (const h of looseEnglish(EN, q, 8)) add({ k: "p", s: h.s, c: h.c, v: h.v, sc: 5 + (1 - h.cov) * 6 + place(h.s, h.c, h.v), why: h.cov >= 0.999 ? "its English has these words" : `its English has ${h.n} of these ${q.length} words`, strong: h.cov >= 0.999 && q.length >= 3 });
           }
         }
+        /* first a pasuk that has these very words, then Shas and the Mishnah, and then a meforash nobody named (the owner, 30 Dec 2026: "When linking
+           things automatically the order should be first look for a possuk, then a Gemara/ mishna then a meforash") */
+        if (toks.length > 2) {
+          for (const g of out.values()) { if (g.k === "p" && g.exact) g.sc = Math.min(g.sc, 2.9); else if (g.k === "c" && g.cid !== cid && g.sc > 2.2) g.sc = Math.max(g.sc, 3.8); }
+          (await inShasAll(sel, 4)).forEach(([o, q], n) => add({ k: "o", o, sc: 3 + (1 - q) * 4 + n * 0.05, why: q > 0.97 ? "has these words" : "has most of these words", strong: q >= 0.9 && toks.length > 3 }));
+        }
         return [...out.values()].sort((x, y) => x.sc - y.sc).slice(0, 8);
       };
       const suggest = () => {
         const box = $(".dvp-sugg", panel); if (!box) return;
-        if (TAG || (P.k !== "p" && P.k !== "c")) { box.innerHTML = ""; return; }
+        if (TAG || !/^[pco]$/.test(P.k)) { box.innerHTML = ""; return; }
         if (G == null) { box.innerHTML = `<p class="dv-note" dir="ltr">Looking for what these words are…</p>`; return; }
         const list = G, part = PART && P.why === PART.why;
         // (a Hebrew name inside the English kept in its own order: "these words name מלכים א ב׳ — which pasuk?")
         const bd = (x) => esc(x).replace(/[\u05d0-\u05ea][\u05d0-\u05ea\u0591-\u05c7\s"'׳״,:.\-]*[\u05d0-\u05ea׳״'"]|[\u05d0-\u05ea]/g, (h) => `<bdi dir="rtl">${h}</bdi>`);
-        box.innerHTML = part && !list.length ? `<p class="dv-note" dir="ltr"><b>${bd(P.why)}</b></p>` : list.length ? `<p class="dv-note" dir="ltr">${part ? `<b>${bd(P.why)}</b> Or — tap one to see it` : P.why ? `Suggested: <b>${bd(P.why)}</b>. Others — tap one to see it` : list.length > 1 ? "Most likely — tap one to see it" : "Most likely — tap to see it"}</p><div class="dvp-sugs">${list.slice(0, 7).map((g) => `<button type="button" class="dvp-sug${g.key === curKey() ? " on" : ""}" data-sug="${g.k}:${g.s}:${g.c}:${g.v}:${g.i == null ? 0 : g.i}:${g.cid || ""}" title="${esc(g.why)}"><b>${esc(gLabel(g))}</b> <span dir="ltr">${bd(g.why)}</span></button>`).join("")}</div>` : "";
+        box.innerHTML = part && !list.length ? `<p class="dv-note" dir="ltr"><b>${bd(P.why)}</b></p>` : list.length ? `<p class="dv-note" dir="ltr">${part ? `<b>${bd(P.why)}</b> Or — tap one to see it` : P.why ? `Suggested: <b>${bd(P.why)}</b>. Others — tap one to see it` : list.length > 1 ? "Most likely — tap one to see it" : "Most likely — tap to see it"}</p><div class="dvp-sugs">${list.slice(0, 7).map((g) => `<button type="button" class="dvp-sug${g.key === curKey() ? " on" : ""}" data-sug="${list.indexOf(g)}" title="${esc(g.why)}"><b>${esc(gLabel(g))}</b> <span dir="ltr">${bd(g.why)}</span></button>`).join("")}</div>` : "";
       };
       if (!TAG) (async () => {
         const my = ++sugSeq; let g = []; try { g = await linkGuesses(); } catch (e) { g = []; try { console.warn("link suggestions:", e); } catch {} }
         G = g;
-        if (my !== sugSeq || !sheetLive(pTok) || !(P.k === "p" || P.k === "c")) return;
+        if (my !== sugSeq || !sheetLive(pTok) || !/^[pco]$/.test(P.k)) return;
         const best = g[0];
         // (the best into the boxes: when it is a good guess, and you haven't chosen anything yet — or chose only by
         //  being in a meforash's words, or by changing an existing link to something the guess agrees with)
         if (best && best.strong && !touched && !(pre.s && pre.c && pre.v)) {
+          if (best.k === "o") { P.k = "o"; P.o = oPick(best.o); P.why = best.why; drawAll(); return; }
           Object.assign(P, { k: best.k, s: best.s, c: best.c, v: best.v, why: best.why }); if (best.k === "c") { P.cid = best.cid; P.i = best.i; } else P.i = null;
-          if (P.k === "p" || P.k === "c") { drawAll(); return; }
+          drawAll(); return;
         }
         // (the words say where, but not which pasuk: that sefer and perek in the boxes, and its pesukim to choose from)
         if (PART && !touched && !(pre.s && pre.c && pre.v) && !(best && best.strong)) {
@@ -7811,11 +7921,13 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
         }
         const sg = e.target.closest("[data-sug]");
         if (sg) {
-          const [k, s2, c2, v2, i2, cid2] = sg.dataset.sug.split(":"), y = k === "c" ? { k: "c", cid: cid2 || P.cid, s: s2, c: +c2, v: +v2, i: +i2 } : { k: "p", s: s2, c: +c2, v: +v2 };
+          const g = (G || [])[+sg.dataset.sug]; if (!g) return; if (g.k === "o") { const o = oPick(g.o); see(o, () => { P.k = "o"; P.o = o; doLink(); }); return; }
+          const y = g.k === "c" ? { k: "c", cid: g.cid || P.cid, s: g.s, c: g.c, v: g.v, i: g.i || 0 } : { k: "p", s: g.s, c: g.c, v: g.v };
           see(y, () => { Object.assign(P, { k: y.k, s: y.s, c: y.c, v: y.v }); if (y.k === "c") { P.cid = y.cid; P.i = y.i; } doLink(); });
           return;
         }
         if (e.target.closest(".dvp-x")) { closePanel(); return; }
+        if (e.target.closest(".dvp-own")) { const ok = $(".own-ok", panel); if (ok) ok.click(); return; }      // (the source's own button, always in sight)
         if (e.target.closest(".dvp-ok")) askLink();
       };
       /* the link made (no "Done": it is kept as you go). Linking words that are part of a link changes only those words —
@@ -12277,9 +12389,9 @@ ${d.text.slice(0, 16000)}`;
       if (e.target.closest(".cmp-swap")) { showPub = !showPub; drawEn(); return; }
       if (e.target.closest(".cmp-edit")) { editing = true; linking = false; drawEn(); drawBar(); return; }
       if (e.target.closest(".cmp-cancel")) { editing = false; drawEn(); return; }
-      if (e.target.closest(".cmp-b")) { try { document.execCommand("styleWithCSS", false, false); } catch {} document.execCommand("bold"); return; }
-      if (e.target.closest(".cmp-i")) { try { document.execCommand("styleWithCSS", false, false); } catch {} document.execCommand("italic"); return; }
-      if (e.target.closest(".cmp-u")) { try { document.execCommand("styleWithCSS", false, false); } catch {} document.execCommand("underline"); return; }
+      if (e.target.closest(".cmp-b")) { const ta = $(".cmp-ta", enCol); if (ta && TYPE.press(ta, "bold")) return; try { document.execCommand("styleWithCSS", false, false); } catch {} document.execCommand("bold"); return; }
+      if (e.target.closest(".cmp-i")) { const ta = $(".cmp-ta", enCol); if (ta && TYPE.press(ta, "italic")) return; try { document.execCommand("styleWithCSS", false, false); } catch {} document.execCommand("italic"); return; }
+      if (e.target.closest(".cmp-u")) { const ta = $(".cmp-ta", enCol); if (ta && TYPE.press(ta, "underline")) return; try { document.execCommand("styleWithCSS", false, false); } catch {} document.execCommand("underline"); return; }
       if (e.target.closest(".cmp-save")) {
         const t = richSerialize($(".cmp-ta", enCol));
         txSet(t.replace(/<[^>]+>/g, "").trim() ? t : null); pop._changed = true; editing = false; showPub = false; drawEn(); toast(t ? "Your translation is saved" : "Your translation is removed"); return;
@@ -15001,6 +15113,18 @@ ${d.text.slice(0, 16000)}`;
         if (me && pl) nav.classList.toggle("xl", !!x && v === "daf" && pl.textContent.length > 16); if (me && pl) nav.classList.toggle("long", !!x && pl.textContent.length > (nav.id === "siteTabs" && current && current.view === "daf" ? 9 : 14));      // (דברי הימים א כ״ט: a little smaller on a phone, so it isn't cut)
       }
     }
+    fitTabs();
+  }
+  /* (on a phone, the bubble is as wide as there is room for between the site's name and the buttons, whatever the place is called: "תלמוד" ran under
+     the copy button, 30 Dec 2026) */
+  let fitQ = 0;
+  function fitTabs() {
+    cancelAnimationFrame(fitQ); fitQ = requestAnimationFrame(() => {
+      const nav = $("#siteTabs"), bar = nav && nav.closest(".topbar"); if (!bar) return; nav.style.zoom = ""; if (innerWidth > 560) return;
+      const n = nav.getBoundingClientRect(); if (!n.width) return; let to = bar.getBoundingClientRect().right - 6, from = 6;
+      for (const e of bar.querySelectorAll("button, a, input")) { if (nav.contains(e) || e.closest(".top-lists")) continue; const r = e.getBoundingClientRect(); if (r.width < 3 || r.top > n.bottom - 4 || r.bottom < n.top + 4) continue; if (r.left > n.left + 12) to = Math.min(to, r.left - 5); else if (r.right > from) from = Math.max(from, r.right + 5); }
+      const k = (to - Math.max(from, Math.min(n.left, from + 2))) / n.width; if (k < 1 || n.right > to + 1) nav.style.zoom = Math.max(.7, Math.min(1, k)).toFixed(3);
+    });
   }
   // Continue reading, in the Tanach and in the Gemara
   // (`seen`: the page last seen in this visit, if that is newer — going between the two, you come back to the very page you left)
@@ -16979,6 +17103,7 @@ ${d.text.slice(0, 16000)}`;
     cloudNote(k, e.data.prev, store.get(k, null)); cloudTookIn([k], true);
   });
   window.addEventListener("resize", () => { if (!PANE && SPLIT.on) { splitSize(); STILL.hold(); } });
+  window.addEventListener("resize", fitTabs);
   function wireSplitBtn() {
     const b = $("#splitBtn"); if (!b) return;
     b.addEventListener("click", () => { if (SPLIT.on) splitClose(); else splitOpen(null); });

@@ -1427,6 +1427,8 @@ html.dv-sheet-on, html.dv-sheet-on body { overscroll-behavior-y: none; }
 .brand .hd-short { display: none; }
 @media (max-width: 900px) { .brand .hd-long { display: none; } .brand .hd-short { display: inline; } }
 @media (max-width: 380px) { .brand .heb-date { display: none !important; } }
+/* (on a phone, where the copy button is in the bar too, the date makes way: "תלמוד" ran under it) */
+@media (max-width: 440px) { body:has(.topbar #copyModeBtn:not([hidden])):not([data-view="home"]) .brand .heb-date { display: none !important; } }
 .home { position: relative; }
 .home-date { position: absolute; top: max(12px, env(safe-area-inset-top)); left: 16px; font-family: var(--f-he-display); font-size: 1rem; color: var(--ink-2); }
 
@@ -2020,7 +2022,7 @@ body[data-view="dvar-edit"].split-tb.split-on:not(.split-full) #app { padding-bo
 .she-ntools { display: none; flex-wrap: wrap; gap: 2px; margin-bottom: 2px; }
 
 .she-ntools button { border: 0; background: none; height: 28px; min-width: 28px; padding: 0 7px; border-radius: 6px; font: inherit; font-size: .84rem; color: var(--ink-2); cursor: pointer; }
-.she-ntools button:hover { background: color-mix(in srgb, var(--gold) 13%, transparent); }
+.she-ntools button:hover { background: color-mix(in srgb, var(--gold) 13%, transparent); } .she-ntools button.on, .cmp-ta-tools button.on { background: color-mix(in srgb, var(--gold) 28%, var(--card)); color: var(--accent); }
 .she-ntools [data-nq] { color: var(--accent); }
 /* an edited automatic sheet */
 .shp-ed { color: var(--gold); font-size: .8rem; margin-inline-start: -3px; }
@@ -3243,6 +3245,7 @@ body.home-view.split-tb.split-on #app { padding-bottom: 0 !important; }
 .lf-hits:empty, .lf-is:empty { display: none; }
 .lf-hits button { font: inherit; font-size: .85rem; border: 1px solid var(--rule); border-radius: 999px; background: transparent; color: inherit; padding: 4px 12px; cursor: pointer; }
 .lf-is { font-size: .9rem; color: var(--ink-3); direction: rtl; }
+.dv-pop .own-ok { display: none; } .dv-pop .dvp-own { background: var(--accent); border-color: var(--accent); color: #fff; }
 .own-ok { align-self: center; font: inherit; font-weight: 600; background: var(--gold); color: #fff; border: 0; border-radius: 999px; padding: 9px 28px; cursor: pointer; }
 
 /* adding or linking: the pop up as tall as it can be, so less of the text is out of sight */

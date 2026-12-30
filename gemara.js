@@ -1883,7 +1883,9 @@
     async function whence(t, z = 9) {
       const id = z + t; if (WH.has(id)) return WH.get(id); const { H } = runsOf(t), hs = [...new Set(H)], votes = new Map(), some = hs.length > z ? hs.filter((_, i) => Math.floor(i * z / hs.length) !== Math.floor((i - 1) * z / hs.length)) : hs;
       await Promise.all(some.map(async (h) => { for (const p of await threes(h)) votes.set(p, (votes.get(p) || 0) + 1); }));
-      const l = [...votes].sort((x, y) => y[1] - x[1] || x[0] - y[0]), out = l.slice(0, 16).map(([p, n]) => Object.assign(amAt(p >> 9), { l: "grt"[(p >> 7) & 3], i: p & 127, n })); out.many = l.filter((x) => x[1] === l[0][1]).length;
+      const l = [...votes].sort((x, y) => y[1] - x[1] || x[0] - y[0]), of = ([p, n]) => Object.assign(amAt(p >> 9), { l: "grt"[(p >> 7) & 3], i: p & 127, n, p }), out = l.slice(0, 16).map(of), top = l.filter((x) => x[1] === l[0][1]); out.many = top.length;
+      // (a saying that's all over Shas: the first amud that speaks of it — it's there again and again, in the Gemara and in Rashi and Tosfos on it)
+      if (top.length > 10) { const by = new Map(); for (const [p] of top) by.set(p >> 9, (by.get(p >> 9) || 0) + 1); const most = Math.max(...by.values()), a = [...by].filter((x) => x[1] >= Math.max(3, most * .6)).sort((x, y) => x[0] - y[0])[0]; if (a) out.home = top.filter(([p]) => p >> 9 === a[0]).map(of); }
       WH.set(id, out); if (WH.size > 300) WH.delete(WH.keys().next().value); return out;
     }
     // (the same words in two places: where they are a mishnah, before where the Gemara brings it)
@@ -1900,17 +1902,17 @@
       if (p.D.length < 4 || n < 13 || (!p.q && !p.run && p.D.length < 5 && n < 17)) return null;
       const c = await whence(p.t); if (!c.length || (p.run && c[0].n < 2)) return null;
       const near = (x) => (links.some((y) => y.m === x.m && y.d === x.d) ? 2 : links.some((y) => y.m === x.m) ? 1 : 0), ok = [], seen = new Set();
-      const l = c.filter((x) => x.n * 2 >= c[0].n).sort((x, y) => (y.n - x.n) || near(y) - near(x) || "grt".indexOf(x.l) - "grt".indexOf(y.l)); if (c.many > 10 && !near(l[0])) return null;
-      for (const x of l) {
+      const l = c.filter((x) => x.n * 2 >= c[0].n).sort((x, y) => (y.n - x.n) || near(y) - near(x) || "grt".indexOf(x.l) - "grt".indexOf(y.l) || x.p - y.p), all = c.many > 10 && !near(l[0]), said = p.q || p.D.length > 4; if (all && !(said && c.home)) return null;
+      for (const x of all ? c.home : l) {
         const k = x.m + x.d + x.l + (x.l === "g" ? "" : x.i); if (seen.has(k)) continue; seen.add(k); if (seen.size > 6) break;
         const K = await look(x.m, x.d); let r = null, q = 0;
         if (p.run) { r = runIn(p.D, x.l === "g" ? K.g : K[x.l].filter((y) => y.s === x.i)); if (r && r.hit >= 4 && r.let1 >= 15) { q = r.let1 / 100; r.s0 = K[x.l === "g" ? "g" : x.l][0] && (x.l === "g" ? K.g[r.j].s : x.i); r.s1 = x.l === "g" ? K.g[r.eb].s : x.i; } }
         else { r = inLane(p.D, K[x.l], x.l, x.l === "g" ? null : x.i); q = r && r.q >= .86 ? r.q : 0; }
         if (q) ok.push(Object.assign({}, x, { r, K, q, near: near(x) }));
       }
-      if (!ok.length) return null; const top = Math.max(...ok.map((x) => x.q)), best = ok.filter((x) => x.q >= top - .06).sort((x, y) => (y.near > 1) - (x.near > 1) || (y.l === "g") - (x.l === "g") || (Math.abs(x.q - y.q) < .02 ? mishFirst(y) - mishFirst(x) : 0) || y.near - x.near || "grt".indexOf(x.l) - "grt".indexOf(y.l) || y.q - x.q);
+      if (!ok.length) return null; const top = Math.max(...ok.map((x) => x.q)), best = ok.filter((x) => x.q >= top - .06).sort((x, y) => (y.near > 1) - (x.near > 1) || (y.l === "g") - (x.l === "g") || (Math.abs(x.q - y.q) < .02 ? mishFirst(y) - mishFirst(x) : 0) || y.near - x.near || "grt".indexOf(x.l) - "grt".indexOf(y.l) || (Math.abs(x.q - y.q) < .07 ? x.p - y.p : y.q - x.q));      // (the same words in several places: where they're said first)
       if (best[0].l !== "g" && !p.comm && best[0].near < 2) { const g = await inGem(p.D, c); if (g) return g; }
-      return best[0].near || best.filter((x) => x.l === best[0].l).length <= 3 ? best[0] : null;
+      return best[0].near || said || best.filter((x) => x.l === best[0].l).length <= 3 ? best[0] : null;
     }
     /* word for word only in a Rashi or a Tosfos that speaks of it ("באותה שעה נראתה לו דיוקנו של אביו" — Tosfos in Shabbat, of the Gemara in
        Sotah) and nobody said Rashi or Tosfos: the Gemara, if the same words are together there in another order or form */
@@ -2024,6 +2026,7 @@
           if (tail.length && tail.length <= Math.min(4, big * .3) && !/[(\[]|[.:]\s|^["״“”]\s/.test(text.slice(W[n1].e, tail[0].i + 1))) t = n1 + tail.length;
           const G = laneAt(best.K, best.l, best.i), w = [G.W[G.A[r.j0].n].a, G.W[G.A[r.j1 - 1].n].b], s0 = G.W[G.A[r.j0].n].s;
           let xa = W[f].i, xb = W[t].e; if ((text.slice(xa, xb).match(/(?<![א-ת\u0591-\u05c7])["״“”„]|["״“”„](?![א-ת])/g) || []).length % 2) { if (/["״“„]/.test(text[xa - 1] || "")) xa--; else if (/["״”]/.test(text[xb] || "")) xb++; }
+          if (o.his && o.his(xa, xb)) { if (lo < i0) todo.push([lo, i0]); if (i1 < hi) todo.push([i1, hi]); continue; }      // (said to be a meforash's, who brings it: his, if he has it)
           const x = { a: xa, b: xb, m: best.m, d: best.d, l: best.l, i: best.l === "g" ? s0 : best.i, w, j0: r.j0, j1: r.j1, hit: r.hit, let1: r.let1, cov: r.cov, how, data: best.K.data };
           // (the marks about it, and the stop after it, are left out; an abbreviation's own stays)
           secs.push(x); secs.sort((u, v) => u.a - v.a); if (lo < i0) todo.push([lo, i0]); if (i1 < hi) todo.push([i1, hi]);
@@ -2178,15 +2181,29 @@
       }
       return { links, quotes, zones, part };
     }
+    /* every place in Shas and the Mishnah that has these words — a word otherwise, or left out, and all —, the likeliest first: offered when you link by
+       hand, and where a quotation is asked where it's from (the owner, 30 Dec 2026: "first look for a possuk, then a Gemara/ mishna then a
+       meforash") → links as fromText's, with q: how much of the words is there (up to 1) */
+    async function places(t, max = 4) {
+      await index(); const D = atomsOf(say(t)), C = new Map(), out = [], add = (x) => { const k = `${x.m}|${x.d}|${x.l}|${x.l === "g" ? 0 : x.i}`; if (!C.has(k)) C.set(k, x); }; if (D.length < 3) return out;
+      const c = await whence(t); (c.home || []).forEach(add); c.forEach(add); (await seek(D, 0, D.length)).slice(0, 10).forEach(add); const L = IDX.sedarim.concat(IDX.mish || []).flatMap((z) => z.m), rank = (x) => L.indexOf(x.m) * 1e3 + num(x.d);
+      for (const x of [...C.values()].slice(0, 20)) {
+        const K = await look(x.m, x.d), W = laneAt(K, x.l, x.l === "g" ? 0 : x.i), r = beside2(D, W); if (!r || r.hit < Math.max(3, D.length * .6) || r.let1 < 9) continue; const a = W.W[W.A[r.j0].n], b = W.W[W.A[r.j1 - 1].n];
+        const y = { m: x.m, d: x.d, qt: true, q: Math.min(1, r.hit / D.length) * (.5 + r.cov / 2), g: x.l === "g", mf: mishFirst({ K, l: x.l, m: x.m, r: { s0: a.s } }), o: rank(x) };
+        if (y.g) { y.w = [K.segs[a.s][0], K.segs[b.s][1]]; y.wx = [a.a, b.b]; if (MI(x.m)) { y.at = mnOf(x.m, x.d, K.data, a.a, b.b); if (!y.at) continue; } } else { const z = K.data[x.l][x.i]; y.ln = x.l + x.i; y.dhe = dhShort(z); if (z[3]) y.by = z[3]; }
+        out.push(y);
+      }
+      const top = Math.max(0, ...out.map((x) => x.q)); return out.filter((x) => x.q >= top - .25).sort((x, y) => Math.round((y.q - x.q) * 9) || y.g - x.g || y.mf - x.mf || x.o - y.o).slice(0, max);
+    }
 
     return {
       renderHome, renderDaf, openPick, words, mishnah, pgOf, yomiText,
       // how an amud opens, for the home page
-      opening: async (m, d, h) => { await index(); if (!M(m) || !has(m, num(d))) return null; const x = await amudData(m, d), v = TO(m) ? +(/-(\d+)$/.exec(h || "") || [])[1] || 1 : 0, i = v ? Math.max(0, x.mn.findIndex((y) => y[1] === v)) : 0, k = v ? x.mn[i][0] : 0, nm = v ? refMn(m, d, x.mn[i][1]) : [nameHe(m, d), nameEn(m, d)]; return { he: nm[0], en: nm[1], t: x.g.slice(k, k + 6).join(" ").replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim().slice(0, 220) }; }, alike, fromText, sections, index, sync, settingsHTML, settingsWire, favourites, favCard, unfav, allStages, bookmarks, lastDaf, nameHe, nameEn, hash, hashOf: (m, d) => (IDX && M(m) && d && has(m, num(d)) ? hash(m, d) : ""), pageAt, dafHe, has: (m, d) => !!IDX && has(m, num(d)),
+      opening: async (m, d, h) => { await index(); if (!M(m) || !has(m, num(d))) return null; const x = await amudData(m, d), v = TO(m) ? +(/-(\d+)$/.exec(h || "") || [])[1] || 1 : 0, i = v ? Math.max(0, x.mn.findIndex((y) => y[1] === v)) : 0, k = v ? x.mn[i][0] : 0, nm = v ? refMn(m, d, x.mn[i][1]) : [nameHe(m, d), nameEn(m, d)]; return { he: nm[0], en: nm[1], t: x.g.slice(k, k + 6).join(" ").replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim().slice(0, 220) }; }, alike, fromText, places, sections, index, sync, settingsHTML, settingsWire, favourites, favCard, unfav, allStages, bookmarks, lastDaf, nameHe, nameEn, hash, hashOf: (m, d) => (IDX && M(m) && d && has(m, num(d)) ? hash(m, d) : ""), pageAt, dafHe, has: (m, d) => !!IDX && has(m, num(d)),
       gather: gatherMode,
       leave() { document.body.classList.remove("gem-gather"); closeStrip(); closeSel(); closeEditor(); closeView(); cur = null; }, cur: () => cur, title: () => (cur ? nameHe(cur.m, cur.d) : ""),
       noteSpot, sameSpot, refit, settingsChanged() { if (cur && $(".gem .daf")) { const at = topWord(); draw(); putWord(at); } },
-      types, _: { enData, cenData, cenPart, bitsOf, get now() { return cur; }, spotAt: () => (spotA && !spotA.top ? { k: spotA.k, i: spotA.i } : null), spot: (at) => { const W = at && wordsOn(at.k), w = W && W.words[at.i]; return w ? $(".gem .daf").getBoundingClientRect().top + W.lines[w.ln].mid * zOf() : null; }, inGem, mishSpan, layout, wordsOn, wordAt, setPick, topWord, letters, readSel, pickAB: (l, a, b) => { closeSel(); if (!l) return; const k = l[0], W = wordsOn(k), on = W ? W.words.filter((w) => w.l === l && w.a < b && a < w.b) : []; if (on.length) { setPick(k, on[0].i, on[on.length - 1].i); selBar(); } }, editor, act, tidy, seq, dapimIn, take, link, pieceBefore, literal, enOf, fromText, sections, seek, beside2, atomsOf, laneAt, words, whence, inLane, look, matchDH, wordsOf, enPlace, alike, whatIs, amudData, clearOwn, ownStages, get gather() { return gather; } },
+      types, _: { enData, cenData, cenPart, bitsOf, get now() { return cur; }, spotAt: () => (spotA && !spotA.top ? { k: spotA.k, i: spotA.i } : null), spot: (at) => { const W = at && wordsOn(at.k), w = W && W.words[at.i]; return w ? $(".gem .daf").getBoundingClientRect().top + W.lines[w.ln].mid * zOf() : null; }, inGem, mishSpan, layout, wordsOn, wordAt, setPick, topWord, letters, readSel, pickAB: (l, a, b) => { closeSel(); if (!l) return; const k = l[0], W = wordsOn(k), on = W ? W.words.filter((w) => w.l === l && w.a < b && a < w.b) : []; if (on.length) { setPick(k, on[0].i, on[on.length - 1].i); selBar(); } }, editor, act, tidy, seq, dapimIn, take, link, pieceBefore, literal, enOf, fromText, places, sections, seek, beside2, atomsOf, laneAt, words, whence, inLane, look, matchDH, wordsOf, enPlace, alike, whatIs, amudData, clearOwn, ownStages, get gather() { return gather; } },
     };
   };
 })();
