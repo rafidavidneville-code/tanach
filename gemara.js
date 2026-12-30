@@ -1932,6 +1932,7 @@
       await Promise.all(some.map(async (h) => { const P = await threes(h); if (!P.length) return; few = Math.min(few, P.length); if (P.length > 90) return; const w = 1 / (1 + Math.log2(P.length)); for (const k of new Set(P.map((p) => (((p >> 7) & 3) ? p : (p >> 9) << 9)))) { const x = V.get(k) || V.set(k, { v: 0, n: 0 }).get(k); x.v += w; x.n++; } }));
       const out = [...V].map(([k, x]) => Object.assign(amAt(k >> 9), { l: "grt"[(k >> 7) & 3], i: k & 127 }, x)).sort((x, y) => y.v - x.v || "grt".indexOf(x.l) - "grt".indexOf(y.l)); out.few = few; return out;
     }
+    const COMM_SAID = /רש["״]י|רשב["״]ם|תוס|Rashi|Rashbam|Tos[ae]?f/i;
     // (words on a page of the Mishnah are of the mishnah that's named: "(אבות א, ב) … (שם, ו)" are two)
     const ofMn = (y, m, d, data, w) => { if (!y.mn) return true; const a = mnOf(m, d, data, w[0], w[1]); return !a || (a[0] === y.mn[0] && a[1] <= y.mn[2] && a[2] >= y.mn[1]); };
     /* o: { refs: the other places named (pesukim), pes: pesukim's words found, skip(a, b): said to be another's (a meforash, a Midrash) }
@@ -1967,7 +1968,8 @@
           const sure = best && best.r.cov >= .8 && best.r.hit >= E.length * .75;
           if (!sure && E.length >= 5 && letters >= 16 && all < .75 && asked < 60 && !(o.skip && o.skip(a, b))) {
             asked++; let l = []; try { l = await seek(E, 0, E.length); } catch { part = true; }
-            for (const x of l.slice(0, 5)) { if (x.n < 2 && E.length > 8 && l[0].n > 2) break; await tryAt(x.m, x.d, x.l, x.i, x.l === "g" ? 1 : 0, "found"); } if (best) best.few = l.few;
+            // (what a Rashi or a Tosfos says over of the Gemara is the Gemara's, unless they are named)
+            const comm = COMM_SAID.test(text.slice(Math.max(0, a - 90), a) + text.slice(b, b + 60)); for (const x of l.slice(0, 5)) { if (x.n < 2 && E.length > 8 && l[0].n > 2) break; await tryAt(x.m, x.d, x.l, x.i, x.l !== "g" ? 0 : comm ? 1 : 1 + letters * .18, "found"); } if (best) best.few = l.few;
           }
           if (!best) continue; const { r } = best, how = best.how, mine = E.slice(r.i0, r.i1), pas = mine.filter((x) => pasuk(W[x.n])).length / mine.length, out = mine.length - mine.filter((x) => pasuk(W[x.n])).length;
           const ok = how === "found" ? r.hit >= 5 && r.let1 >= 17 && r.cov >= (r.hit > 9 ? .7 : .8) && pas < .7 && (best.few < 12 || r.hit >= 9) : how === "on" ? r.hit >= 3 && r.let1 >= 9 && r.cov >= .7 && (out > 1 || r.j0 < 9 || (prev.d === best.d && r.j0 >= prev.j1 - 4 && r.j0 < prev.j1 + 26)) : r.hit >= 4 && r.let1 >= 12 && r.cov >= .62 && (pas < .8 || out > 2);
@@ -2115,7 +2117,7 @@
       // 4. words that name no place: looked up in all of Shas
       let n = 0, part = false;
       for (const p of P) {
-        if (p.done || n >= 40 || used.some((u) => p.a < u[1] && u[0] < p.b)) continue; await rest(); n++; if (p.run) p.D = toks(p.a, p.b).filter((t) => t.w); p.comm = /רש["״]י|רשב["״]ם|תוס|Rashi|Rashbam|Tos[ae]?f/i.test(text.slice(Math.max(0, p.a - 90), p.a) + text.slice(p.b, p.b + 60)); let y = null; try { y = await fromAll(p, links); } catch { part = true; break; }        // (no connection: left as they are)
+        if (p.done || n >= 40 || used.some((u) => p.a < u[1] && u[0] < p.b)) continue; await rest(); n++; if (p.run) p.D = toks(p.a, p.b).filter((t) => t.w); p.comm = COMM_SAID.test(text.slice(Math.max(0, p.a - 90), p.a) + text.slice(p.b, p.b + 60)); let y = null; try { y = await fromAll(p, links); } catch { part = true; break; }        // (no connection: left as they are)
         if (!y) continue; const x = { m: y.m, d: y.d, a: p.run ? p.D[y.r.i].i : p.a, b: p.run ? p.D[y.r.ea].e : p.b, qt: true }; used.push([x.a, x.b]); if (y.l === "g") { x.w = [y.K.segs[y.r.s0][0], y.K.segs[y.r.s1][1]]; if (y.r.b > y.r.a) x.wx = [y.r.a, y.r.b]; } else setComm(x, y.d, y.l, y.i, y.K.data); links.push(x); p.done = true;
       }
       // (a mishnah: all of it, where no words of it are brought; and its perek and mishnah, by where the words are)
