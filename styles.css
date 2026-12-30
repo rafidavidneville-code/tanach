@@ -3271,6 +3271,16 @@ body.copy-mode .sheet:not(.sheet-edit) > .dvar-top { top: calc(var(--topbar-h) +
 .sp-tools { border-top: 1px solid var(--rule); padding-top: 8px; margin-top: 8px; flex-wrap: wrap; }
 .sheet .sh-note[data-i] { cursor: pointer; }
 ::highlight(bref) { color: var(--accent); text-decoration: underline; }
+/* the daf a meforash's words are from, after them; and on a daf that was only looked at, the way back to your own */
+.gq { display: inline; padding: 2px 1px; border: 0; background: none; color: var(--accent); font-family: var(--f-he-display); font-size: .74em; font-weight: 400; line-height: 1; white-space: nowrap; cursor: pointer; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: .2em; unicode-bidi: isolate; }
+.gq-en { display: none; } .mode-en .gq-en { display: inline; } .gq-en .gq { font-family: var(--f-ui); font-size: .8em; direction: ltr; }
+.gem-was { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(66px + env(safe-area-inset-bottom)); z-index: 34; display: flex; align-items: stretch; max-width: calc(100vw - 24px); border: 1px solid var(--rule); border-radius: 999px; background: var(--card); box-shadow: var(--shadow); font-size: .9rem; overflow: hidden; }
+.gem-was button { border: 0; background: none; color: var(--accent); font: inherit; cursor: pointer; min-height: 42px; }
+.gem-was .gw-go { padding: 6px 6px 6px 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .gem-was .gw-go .he { font-size: 1.12em; }
+.gem-was .gw-x { padding: 4px 14px 4px 8px; color: var(--ink-3); font-size: 1.25rem; line-height: 1; }
+body.pane.ref-back .gem-was { bottom: 122px; }
+body.gem-open .gem-was, body.gem-sel .gem-was, body.gem-gather .gem-was, body:not([data-view="daf"]) .gem-was { display: none; }
+body.split-on.split-tb:not(.split-full) .gem-was { bottom: calc(var(--split-h) + 58px); } body.split-full .gem-was { display: none; }
 .dvar-body .flash { background: color-mix(in srgb, var(--accent) 22%, transparent); }
 body.pages-mode.ref-back .back-pill { display: inline-flex; }
 body.pages-mode.ref-back .pg-back { display: none; }

@@ -365,7 +365,7 @@
       document.title = `${nameHe(r.m, r.d)} — גמרא`;
       A.setLabel(`<span class="he">${esc(nameHe(r.m, r.d))}</span>`);
       if (A.shown) A.shown(r.m, r.d);
-      { const by = A.readBy && A.readBy(); store.set("gemlast", Object.assign({ m: r.m, d: r.d, he: nameHe(r.m, r.d), t: Date.now() }, by ? { by } : {})); }
+      if (!(A.visiting && A.visiting(r.m, r.d))) { const by = A.readBy && A.readBy(); store.set("gemlast", Object.assign({ m: r.m, d: r.d, he: nameHe(r.m, r.d), t: Date.now() }, by ? { by } : {})); }
       draw(); unzoom(); footSoon();
       // what it was opened for: a stage of a favourite, the first one after turning the page with ‹ ›
       if (r.at || pend) (late ? Promise.race([sfp, sleep(2500)]) : Promise.resolve()).then(() => sleep(60)).then(() => {
