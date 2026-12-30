@@ -14,7 +14,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "c50cf155872e";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "656966f3fd59";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -10779,7 +10779,7 @@ ${d.text.slice(0, 16000)}`;
     if (!m.h) return mineHTML(m.en);
     const t = document.createElement("template"); t.innerHTML = m.en;
     const walk = (node) => [...node.childNodes].map((n) => n.nodeType === 3 ? esc(n.data) : n.nodeName === "BR" ? "<br>" : n.nodeName === "SPAN" && n.classList.contains("pp") ? PP
-      : /^(B|STRONG)$/.test(n.nodeName) ? `<b>${walk(n)}</b>` : /^(I|EM)$/.test(n.nodeName) ? `<i>${walk(n)}</i>` : walk(n)).join("");
+      : /^(B|STRONG)$/.test(n.nodeName) ? `<b>${walk(n)}</b>` : /^(I|EM)$/.test(n.nodeName) ? `<i>${walk(n)}</i>` : /^(U|INS)$/.test(n.nodeName) ? `<u>${walk(n)}</u>` : walk(n)).join("");
     return walk(t.content);
   }
   /* what's in a rich editor (your translation), back to stored HTML: text, bold, italics, line and paragraph breaks */
@@ -10792,28 +10792,28 @@ ${d.text.slice(0, 16000)}`;
         else if (n.nodeName === "BR") out += "<br>";
         else if (n.nodeName === "SPAN" && n.classList.contains("pp")) out += PP;
         else if (/^(DIV|P)$/.test(n.nodeName)) { if (out) out += PP; walk(n); }
-        else if (/^(B|STRONG)$/.test(n.nodeName) || (n.nodeType === 1 && parseInt(getComputedStyle(n).fontWeight, 10) >= 600 && n.nodeName === "SPAN")) { out += "<b>"; walk(n); out += "</b>"; }
-        else if (/^(I|EM)$/.test(n.nodeName)) { out += "<i>"; walk(n); out += "</i>"; }
-        else if (n.nodeType === 1) walk(n);
+        else if (n.nodeType === 1) {
+          const st = n.style || {}, on = [/^(B|STRONG)$/.test(n.nodeName) || (n.nodeName === "SPAN" && (parseInt(st.fontWeight, 10) >= 600 || st.fontWeight === "bold" || parseInt(getComputedStyle(n).fontWeight, 10) >= 600)) ? "b" : "", /^(I|EM)$/.test(n.nodeName) || (n.nodeName === "SPAN" && /italic|oblique/.test(st.fontStyle || "")) ? "i" : "", /^(U|INS)$/.test(n.nodeName) || /underline/.test(st.textDecorationLine || st.textDecoration || "") ? "u" : ""].filter(Boolean);
+          out += on.map((t) => `<${t}>`).join(""); walk(n); out += on.reverse().map((t) => `</${t}>`).join("");
+        }
         k++;
       }
     };
     walk(ed);
     const P = PP.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     return out.replace(/\u00A0/g, " ").replace(new RegExp(`(\\s*(${P}|<br>)\\s*){2,}`, "g"), PP).replace(new RegExp(`^(\\s*(${P}|<br>))+|((${P}|<br>)\\s*)+$`, "g"), "")
-      .replace(/<b>(\s*)<\/b>/g, "$1").replace(/<i>(\s*)<\/i>/g, "$1").trim();
+      .replace(/<([biu])>(\s*)<\/\1>/g, "$2").trim();
   }
-  /* [a, b) of an element's text as HTML, bold kept (the English of a piece in the My Translation bar) */
+  /* [a, b) of an element's text as HTML, bold, italics and underlining kept (the English of a piece in the My Translation bar) */
   function htmlSlice(root, a, b) {
-    const { list } = textNodes(root); let out = "", bold = false;
+    const { list } = textNodes(root); let out = "", on = 0; const TG = [[1, "b", "b, strong"], [2, "i", "i, em"], [4, "u", "u"]], to = (f) => { if (f === on) return; for (const [k, t] of TG.slice().reverse()) if (on & k) out += `</${t}>`; for (const [k, t] of TG) if (f & k) out += `<${t}>`; on = f; };
     for (const { n, a: s0 } of list) {
       const s1 = s0 + n.data.length; if (s1 <= a || s0 >= b) continue;
       const t = n.data.slice(Math.max(0, a - s0), Math.min(n.data.length, b - s0));
-      const bb = n.parentElement && n.parentElement.closest("b, strong"), isB = !!(bb && root.contains(bb));
-      if (isB && !bold) { out += "<b>"; bold = true; } else if (!isB && bold) { out += "</b>"; bold = false; }
-      out += esc(t);
+      let f = 0; for (const [k, , sel] of TG) { const bb = n.parentElement && n.parentElement.closest(sel); if (bb && root.contains(bb)) f |= k; }
+      to(f); out += esc(t);
     }
-    if (bold) out += "</b>";
+    to(0);
     return out.replace(/\s+/g, " ").trim();
   }
   /* is all of [a, b) of an element's text bold? */
@@ -11226,17 +11226,17 @@ ${d.text.slice(0, 16000)}`;
     const saveEn = () => {
       clearTimeout(enT);
       const ta = $(".cmp-ta", enCol); if (!ta) return;
-      const t = richSerialize(ta), flat = (h) => htmlToText(h || "").replace(/\s+/g, " ").trim();
-      if (!mine() && flat(t) === flat(en)) return;                 // (nothing changed from the published one)
+      const t = richSerialize(ta), flat = (h) => htmlToText(h || "").replace(/\s+/g, " ").trim(), was = document.createElement("div"); was.innerHTML = en || "";
+      if (!mine() && t.replace(/\s+/g, " ") === richSerialize(was).replace(/\s+/g, " ")) return;       // (nothing changed from the published one — words made bold are: the owner, 30 Dec 2026, "Bolding, underlining and itallix no longer work when editing possukim")
       if (mine() && t === mine().en) return;
       txSet(flat(t) ? t : null); pop._changed = true; paintRevAll();
     };
     function drawEn(at) {
       if (editing) {
-        edbarFor("en", `<div class="cmp-ta-tools"><button type="button" class="cmp-b" title="Bold — select words first (${esc(keyLabel("M:KeyB"))})"><b>B</b></button><button type="button" class="cmp-i" title="Italic (${esc(keyLabel("M:KeyI"))})"><i>I</i></button><span class="cmp-ta-st">Writing — kept as you type</span><button type="button" class="cmp-done">Done</button>${mine() ? `<button type="button" class="cmp-del" title="Back to the published English">Remove mine</button>` : ""}</div>`);
+        edbarFor("en", `<div class="cmp-ta-tools"><button type="button" class="cmp-b" title="Bold — select words first (${esc(keyLabel("M:KeyB"))})"><b>B</b></button><button type="button" class="cmp-i" title="Italic (${esc(keyLabel("M:KeyI"))})"><i>I</i></button><button type="button" class="cmp-u" title="Underline (${esc(keyLabel("M:KeyU"))})"><u>U</u></button><span class="cmp-ta-st">Writing — kept as you type</span><button type="button" class="cmp-done">Done</button>${mine() ? `<button type="button" class="cmp-del" title="Back to the published English">Remove mine</button>` : ""}</div>`);
         enCol.innerHTML = `          <div class="cmp-ta" contenteditable="true" dir="ltr" data-ph="Type your English for this ${pas ? "pasuk" : comm ? "comment" : "paragraph"}…">${mine() ? myTxHTML(mine()) : en}</div>`;
         const ta = $(".cmp-ta", enCol);
-        const keep = (e) => { if (e.target.closest(".cmp-b, .cmp-i")) e.preventDefault(); };
+        const keep = (e) => { if (e.target.closest(".cmp-b, .cmp-i, .cmp-u")) e.preventDefault(); };
         $(".cmp-ta-tools", edbar).addEventListener("pointerdown", keep); $(".cmp-ta-tools", edbar).addEventListener("mousedown", keep);
         ta.addEventListener("input", () => { clearTimeout(enT); enT = setTimeout(saveEn, 500); clearTimeout(ta._g); ta._g = setTimeout(paintEnEd, 150); });
         ta.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); saveEn(); editing = false; drawEn(); } });
@@ -11441,7 +11441,7 @@ ${d.text.slice(0, 16000)}`;
       if (rs.length) CSS.highlights.set("heedit", new Highlight(...rs)); else CSS.highlights.delete("heedit");
     };
     function drawHeEditor() {
-      edbarFor("he", `<div class="he-tools" title="${esc(HE_HINT)}"><button type="button" class="he-b" title="Bold — select words first (⌘B)"><b>B</b></button><button type="button" class="he-i" title="Italics — select words first (⌘I)" aria-label="Italics"><i>I</i></button><button type="button" class="he-para" title="A new paragraph where the cursor is">¶</button><span class="he-vs" role="group" aria-label="ניקוד" dir="rtl">${HE_V.map(([m, nm]) => `<button type="button" class="he-v" data-m="${m}" title="${nm} — on the letter before the cursor">${m === "\u05C1" || m === "\u05C2" ? "ש" : "ב"}${m}</button>`).join("")}<button type="button" class="he-v he-v0" data-m="" title="Take off the vowels you added — on the letter before the cursor">✕</button></span><span class="cmp-ta-st">Kept as you go · changes in green</span><button type="button" class="he-done">Done</button></div>`);
+      edbarFor("he", `<div class="he-tools" title="${esc(HE_HINT)}"><button type="button" class="he-b" title="Bold — select words first (⌘B)"><b>B</b></button><button type="button" class="he-i" title="Italics — select words first (⌘I)" aria-label="Italics"><i>I</i></button><button type="button" class="he-u" title="Underline — select words first (⌘U)" aria-label="Underline"><u>U</u></button><button type="button" class="he-para" title="A new paragraph where the cursor is">¶</button><span class="he-vs" role="group" aria-label="ניקוד" dir="rtl">${HE_V.map(([m, nm]) => `<button type="button" class="he-v" data-m="${m}" title="${nm} — on the letter before the cursor">${m === "\u05C1" || m === "\u05C2" ? "ש" : "ב"}${m}</button>`).join("")}<button type="button" class="he-v he-v0" data-m="" title="Take off the vowels you added — on the letter before the cursor">✕</button></span><span class="cmp-ta-st">Kept as you go · changes in green</span><button type="button" class="he-done">Done</button></div>`);
       heCol.innerHTML = `<div class="he-ed" contenteditable="true" dir="rtl" spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off">${heEditHTML(curHe())}</div>`;
       const ed = $(".he-ed", heCol); heGood = ed.innerHTML;
       // (the owner, 19 Dec 2026: "remove the refusal note" — what can't be done just doesn't happen)
@@ -11537,7 +11537,7 @@ ${d.text.slice(0, 16000)}`;
         kept();
       };
       $$(".he-v", edbar).forEach((b) => b.addEventListener("click", (e) => { e.preventDefault(); putMark(b.dataset.m || ""); }));
-      const keep = (e) => { if (e.target.closest(".he-b, .he-i, .he-para, .he-v")) e.preventDefault(); };   // the buttons mustn't take the cursor away
+      const keep = (e) => { if (e.target.closest(".he-b, .he-i, .he-u, .he-para, .he-v")) e.preventDefault(); };   // the buttons mustn't take the cursor away
       $(".he-tools", edbar).addEventListener("pointerdown", keep); $(".he-tools", edbar).addEventListener("mousedown", keep);
       ed.focus({ preventScroll: true });
       paintHeEd(); setTimeout(paintHeEd, 350);       // (again once the keyboard's up and the page has settled)
@@ -11729,6 +11729,7 @@ ${d.text.slice(0, 16000)}`;
       if (e.target.closest(".he-cancel")) { heEditing = false; drawHe(); paintHeBtns(); return; }
       if (e.target.closest(".he-b")) { try { document.execCommand("styleWithCSS", false, false); } catch {} document.execCommand("bold"); return; }
       if (e.target.closest(".he-i")) { try { document.execCommand("styleWithCSS", false, false); } catch {} document.execCommand("italic"); return; }
+      if (e.target.closest(".he-u")) { try { document.execCommand("styleWithCSS", false, false); } catch {} document.execCommand("underline"); return; }
       if (e.target.closest(".he-para")) { const ed = $(".he-ed", heCol); if (ed && ed.contains(getSelection().anchorNode)) document.execCommand("insertParagraph"); return; }
       if (e.target.closest(".he-save")) {
         const ed = $(".he-ed", heCol); if (!ed) return;
@@ -11747,6 +11748,7 @@ ${d.text.slice(0, 16000)}`;
       if (e.target.closest(".cmp-cancel")) { editing = false; drawEn(); return; }
       if (e.target.closest(".cmp-b")) { try { document.execCommand("styleWithCSS", false, false); } catch {} document.execCommand("bold"); return; }
       if (e.target.closest(".cmp-i")) { try { document.execCommand("styleWithCSS", false, false); } catch {} document.execCommand("italic"); return; }
+      if (e.target.closest(".cmp-u")) { try { document.execCommand("styleWithCSS", false, false); } catch {} document.execCommand("underline"); return; }
       if (e.target.closest(".cmp-save")) {
         const t = richSerialize($(".cmp-ta", enCol));
         txSet(t.replace(/<[^>]+>/g, "").trim() ? t : null); pop._changed = true; editing = false; showPub = false; drawEn(); toast(t ? "Your translation is saved" : "Your translation is removed"); return;
@@ -15995,6 +15997,11 @@ ${d.text.slice(0, 16000)}`;
   }
   const srcHash = (x) => typeof x === "string" ? x : chapterHash(x.s, x.c || 1, x.k === "i" ? null : x.v || null);
   const paneApi = () => { try { const w = SPLIT.frame && SPLIT.frame.contentWindow; return w && w.__tanachPane ? w.__tanachPane : null; } catch { return null; } };
+  /* (the owner, 30 Dec 2026: "Ensure that if you open tanach split screen you don't see Gemara first for a second"): on its way from the
+     Gemara to the Tanach, or back, what was in it before isn't seen — it comes up with the new page drawn */
+  let waitT = 0;
+  const splitWait = (on) => { clearTimeout(waitT); if (SPLIT.el) SPLIT.el.classList.toggle("wait", on); if (on) waitT = setTimeout(() => splitWait(false), 3500); };
+  const paneGoes = (api, h, x) => { let at = ""; try { at = SPLIT.frame.contentWindow.location.hash; } catch {} if (at && besideKind(at) !== besideKind(h)) splitWait(true); api.go(x || h); };
   function splitOpen(x, opts = {}) {
     if (PANE) { paneGo(x, !!opts.full); return; }
     if (current && atHome()) return;                // (never on Home)
@@ -16010,7 +16017,7 @@ ${d.text.slice(0, 16000)}`;
     else if (api) {
       api.setFull(SPLIT.full, x);
       // (opened again: where it was, unless something else was read since)
-      const h = x || was || (current && current.view === "daf") ? null : splitStart(); if (x) api.go(x); else if (h && h !== splitSessAt()) { SPLIT.kind = besideKind(h); api.go(h); }
+      const h = x || was || (current && current.view === "daf") ? null : splitStart(); if (x) paneGoes(api, srcHash(x), x); else if (h && h !== splitSessAt()) { SPLIT.kind = besideKind(h); paneGoes(api, h); }
     }
     else SPLIT.pending = x || SPLIT.pending;                     // (still loading: it asks for this when ready)
     SPLIT.on = true; el.hidden = false; document.body.classList.add("split-on"); paintTabs();
@@ -16039,7 +16046,7 @@ ${d.text.slice(0, 16000)}`;
   window.__tanachSplit = {
     ready: () => { const t = SPLIT.pending; SPLIT.pending = null; return { target: t, full: SPLIT.full }; },
     close: splitClose, full: splitFull,
-    at: (h) => { if (!SPLIT.on) return; const k = besideKind(h); if (SPLIT.kind !== k) { SPLIT.kind = k; paintTabs(); } try { localStorage.setItem("tanach:splitat", h); sessionStorage.setItem("tanach:splitat:s", h); } catch {} },
+    at: (h) => { if (!SPLIT.on) return; const k = besideKind(h); if (SPLIT.el.classList.contains("wait") && k === SPLIT.kind) requestAnimationFrame(() => requestAnimationFrame(() => splitWait(false))); if (SPLIT.kind !== k) { SPLIT.kind = k; paintTabs(); } try { localStorage.setItem("tanach:splitat", h); sessionStorage.setItem("tanach:splitat:s", h); } catch {} },
   };
   // what the pane writes (a favourite, a translation of yours, a sheet …): taken in here and sent on with your account
   window.addEventListener("message", (e) => {

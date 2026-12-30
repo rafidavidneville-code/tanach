@@ -1903,7 +1903,7 @@
       }
       return { secs, en, part };
     }
-    async function fromText(text, refs, phrases, breathe) {
+    async function fromText(text, refs, phrases, breathe, found) {
       await index(); const links = refs.map((x) => Object.assign({}, x)), quotes = [], P = phrases.map((p) => Object.assign({ D: say(p.t) }, p)); const rest = breathe || (async () => {});
       const sides = (x) => { const o = amud(num(x.d) ^ 1), l = [x.d]; if (!x.am) l.push(o); else l.push(o); for (const k of [1, 2, -1, -2]) { const y = num(x.d) + k; if (has(x.m, y) && !l.includes(amud(y))) l.push(amud(y)); } return l.filter((d) => has(x.m, num(d))); };
       const lanes = (x) => (x.ln === "r" || x.ln === "b" ? ["r"] : x.ln === "t" ? ["t"] : x.ln === "rt" ? ["r", "t"] : ["g", "r", "t"]);
@@ -1927,8 +1927,23 @@
       // 1½. copied from a daf, its place in brackets after it — "… (שבת פח.)" — word for word, however long, a stage at a time
       // with the English between: what's in it isn't linked by itself (as in a comment that's copied)
       const zones = [], isH = (c) => c >= "\u05d0" && c <= "\u05ea";
+      // (whole sections of it, found by their words — sections(), above: each the place that names it, or a link by itself)
+      const own = new Map();
+      for (const z of (found && found.secs) || []) {
+        const root = z.of || z, li = z.l !== "g"; used.push([z.a, z.b]); zones.push({ a: z.a, b: z.b }); for (const p of P) if (p.a < z.b && z.a < p.b) p.done = true;
+        const set = async (x) => { if (li) setComm(x, z.d, z.l, z.i, (await look(z.m, z.d)).data); else { x.d = z.d; x.w = z.w.slice(); } };
+        if (!z.of) {
+          let x = z.x ? links[refs.indexOf(z.x)] : null; if (x) quotes.push({ a: z.a, b: z.b }); else { x = { m: z.m, d: z.d, a: z.a, b: z.b, qt: true }; links.push(x); }
+          await set(x); x.ws = [[z.a, z.b]]; own.set(z, x);
+        } else {
+          const x = own.get(root); if (!x) continue; x.ws.push([z.a, z.b]); if (!li && z.d === x.d) { x.w = [Math.min(x.w[0], z.w[0]), Math.max(x.w[1], z.w[1])]; } else if (!li) { if (x.to && x.to.d === z.d) x.to.w = [Math.min(x.to.w[0], z.w[0]), Math.max(x.to.w[1], z.w[1])]; else x.to = { d: z.d, w: z.w.slice() }; }
+          if (root.x) quotes.push({ a: z.a, b: z.b }); else { const y = { m: z.m, d: z.d, a: z.a, b: z.b, qt: true, cont: true }; await set(y); links.push(y); }
+          if (z.also && z.also !== root.x) { const y = links[refs.indexOf(z.also)]; await set(y); y.cont = true; }
+        }
+      }
+      links.sort((x, y) => x.a - y.a);
       for (let i = 0; i < links.length; i++) {
-        const x = links[i]; if (!/^\s*[(\[]/.test(text.slice(x.a, x.b)) && !/^[א-ת״"'׳]+\s*[(\[]/.test(text.slice(x.a, x.b))) continue;
+        const x = links[i]; if (x.ws || x.cont || used.some((u) => x.a < u[1] && u[0] < x.b)) continue; if (!/^\s*[(\[]/.test(text.slice(x.a, x.b)) && !/^[א-ת״"'׳]+\s*[(\[]/.test(text.slice(x.a, x.b))) continue;
                 const back = (e) => { const p = [], c = []; let k = e; for (; k >= 0 && text[k] !== "\n" && p.length < 4000; k--) if (isH(text[k])) { p.push(k); c.push(text[k]); } return { p: p.reverse(), s: c.reverse().join(""), k }; };
         const B = back(x.a - 1); if (B.s.length < 14) continue; await rest(); const li = /^([rt])(\d+)$/.exec(x.ln || ""), tail = B.s.slice(-14); let best = null;
         for (const d of li ? [x.d] : [...new Set([x.d, ...sides(x).slice(0, 2)])]) {
@@ -1953,9 +1968,10 @@
         for (const p of P) if (used.some((u) => p.a < u[1] && u[0] < p.b)) p.done = true;
       }
       // 2. the words brought, on the dapim named by them
+      const spoken = links.filter((x) => x.qt || x.cont);
       for (const p of P) {
         if (p.D.length < 2 || p.run || p.done) continue; await rest();
-        const near = links.map((x, i) => ({ x, i, d: x.b <= p.a ? p.a - x.b : x.a >= p.b ? x.a - p.b : 0 })).filter(({ x, d }) => { const [a, b] = para(x); return (p.a >= a && p.b <= b) || (d < 700 && !/\n\n[\s\S]*\n\n/.test(text.slice(Math.min(p.b, x.b), Math.max(p.a, x.a)))); }).sort((u, v) => u.d - v.d).slice(0, 4);
+        const near = links.filter((x) => !spoken.includes(x)).map((x, i) => ({ x, i, d: x.b <= p.a ? p.a - x.b : x.a >= p.b ? x.a - p.b : 0 })).filter(({ x, d }) => { const [a, b] = para(x); return (p.a >= a && p.b <= b) || (d < 700 && !/\n\n[\s\S]*\n\n/.test(text.slice(Math.min(p.b, x.b), Math.max(p.a, x.a)))); }).sort((u, v) => u.d - v.d).slice(0, 4);
         let hit = null;
         for (const { x } of near) {
           const li = /^([rt])(\d+)$/.exec(x.ln || ""), ds = li ? [x.d] : sides(x); 
@@ -1967,7 +1983,7 @@
           if (hit) break;
         }
         if (!hit) continue; const { x, d, l, r, K } = hit; p.done = true; quotes.push({ a: p.a, b: p.b }); used.push([p.a, p.b]);
-        if (l === "g") { if (/^[rt]/.test(x.ln || "")) continue; const w = [K.segs[r.s0][0], K.segs[r.s1][1]]; if (!x.w || x.d !== d) { if (!x.w) { x.d = d; x.w = w; x.wd = p.a <= x.a ? x.a - p.b : p.a - x.b; } } else if (w[0] <= x.w[1] + 400 && w[1] >= x.w[0] - 400) x.w = [Math.min(x.w[0], w[0]), Math.max(x.w[1], w[1])]; }
+        if (l === "g") { if (/^[rt]/.test(x.ln || "")) continue; const w = [K.segs[r.s0][0], K.segs[r.s1][1]]; if (x.ws) { if (w[0] < x.w[1] && w[1] > x.w[0]) continue; const y = { m: x.m, d, a: p.a, b: p.b, qt: true, w }; quotes.splice(quotes.findIndex((q) => q.a === p.a && q.b === p.b), 1); links.push(y); continue; } if (!x.w || x.d !== d) { if (!x.w) { x.d = d; x.w = w; x.wd = p.a <= x.a ? x.a - p.b : p.a - x.b; } } else if (w[0] <= x.w[1] + 400 && w[1] >= x.w[0] - 400) x.w = [Math.min(x.w[0], w[0]), Math.max(x.w[1], w[1])]; }
         else if (!/\d/.test(x.ln || "") && (x.ln || !x.w)) setComm(x, d, l, r.s0, K.data);
       }
       // 3. said in its own words (Hebrew), or in English
