@@ -107,9 +107,9 @@
   function draw() {
     if (ov) paint();
     if (state !== "done" || ov) return;
-    R = rows(); const day = Date.now() - 40 * 36e5, l = R.filter((r) => r.last > day && r.best > 2); if (!l.length || !document.body) return;
+    R = rows(); const day = Date.now() - 40 * 36e5, l = R.filter((r) => !r.n || (r.last > day && r.best > 2)).sort((a, b) => !!b.n - !!a.n); if (!l.length || !document.body) return;
     if (!bar) { style(); bar = document.createElement("div"); bar.className = "rsq-bar"; document.body.appendChild(bar); bar.addEventListener("click", (e) => { const x = e.target.closest(".x"); bar.remove(); if (!x) show(); }); }
-    bar.innerHTML = `<span>Found earlier versions of ${l.length === 1 ? `“${esc(l[0].title.slice(0, 40))}”` : `${l.length} divrei Torah`}</span><button type="button">Open</button><button type="button" class="x" aria-label="Not now">✕</button>`;
+    bar.innerHTML = `<span>Found: ${l.slice(0, 2).map((r) => `“${esc(r.title.slice(0, 34))}”${r.n ? "" : " (deleted)"}`).join(", ")}${l.length > 2 ? ` and ${l.length - 2} more` : ""}</span><button type="button">Open</button><button type="button" class="x" aria-label="Not now">✕</button>`;
   }
   function paint() {
     R = rows(); const y = ov.scrollTop;
@@ -141,6 +141,8 @@
   let allP = null; const all = () => allP || (allP = (async () => { state = "looking"; if (ov) paint(); await kept(); if (ov) paint(); state = "more"; await account(); state = "done"; draw(); })());
   addRaw(raw, `this device, when the site was opened ${hm(T0)}`, T0);
   (async () => {
+    // (what has moved to the browser's larger store, further on: from there)
+    for (const k of parse(localStorage.getItem("tanach:over")) || []) try { raw[k] = await new Promise((ok, no) => { const r = indexedDB.open("tanach-store", 1); r.onupgradeneeded = () => r.result.createObjectStore("kv"); r.onerror = r.onblocked = () => no(r.error); r.onsuccess = () => { const d = r.result, g = d.transaction("kv").objectStore("kv").get(k); g.onsuccess = () => { ok(g.result); d.close(); }; g.onerror = () => { no(g.error); d.close(); }; }; }); addRaw({ [k]: raw[k] }, `this device, when the site was opened ${hm(T0)}`, T0); } catch (e) { info.errs.push(`larger store: ${k} ${e && e.message}`); }
     // the copy of this device, kept — unless nothing has changed since the last one
     const ks = (await keys()).filter((k) => k.startsWith("d:")).sort(), last = ks.length ? await tx("readonly", (s) => s.get(ks[ks.length - 1])) : null, same = (a, b) => ["divrei", "sheets", "mytx", "pairs", "myhe"].every((k) => (a[k] || "") === (b[k] || "")) && Object.keys(b).every((k) => !k.startsWith("dvdraft:") || a[k] === b[k]);
     if (!last || !same(last.raw || {}, raw)) { await tx("readwrite", (s) => s.put({ t: T0, raw }, `d:${T0}`)); const old = ks.filter((k) => T0 - +k.slice(2) > 4 * 864e5), day = new Set(); for (const k of old) { const d = new Date(+k.slice(2)).toDateString(); if (day.has(d) || T0 - +k.slice(2) > 30 * 864e5) await tx("readwrite", (s) => s.delete(k)); day.add(d); } const rest = ks.filter((k) => !old.includes(k)); for (const k of rest.slice(0, Math.max(0, rest.length - 24))) await tx("readwrite", (s) => s.delete(k)); }
@@ -160,7 +162,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "52497e91f418";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "530de43a9a98";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -245,17 +247,61 @@
   const saveAcct = () => { try { if (acct) localStorage.setItem("tanach:acct", JSON.stringify(acct)); else localStorage.removeItem("tanach:acct"); } catch {} };
   const saveMeta = () => { try { localStorage.setItem("tanach:syncmeta", JSON.stringify(syncMeta)); } catch {} };
   const cloudReady = () => !!(CLOUD.apiKey && CLOUD.projectId);
+  /* A browser gives a site 5 MB of this storage — on an iPad some two and a half million letters — and once it is full it refuses, and says so only to
+     the page: what was written after that was in the open page alone, and gone the next time it was opened (the owner, 31 Dec 2026: "i was working on
+     something last night and it doesn't seem to have saved"). So then the longest of your lists moves to the browser's larger store (IndexedDB
+     "tanach-store"), and is read from there before anything is drawn.
+       OVER  name → its JSON, of those that are kept there      WAIT  those not read from it yet: nothing is written over them
+       PEND  what had no room until one of the long ones moved  tanach:over  the names of what is there */
+  const OVER = new Map(), PEND = new Map(), OVK = "tanach:over", BIGS = ["divrei", "sheets", "mytx", "myhe", "pairs", "mytl", "favourites"], nap = (ms) => new Promise((r) => setTimeout(r, ms));
+  const overL = () => { try { const l = JSON.parse(localStorage.getItem(OVK) || "[]"); return Array.isArray(l) ? l.filter((k) => BIGS.includes(k)) : []; } catch { return []; } }, WAIT = new Set(overL());
+  let bigP = null, bigBusy = null, UNKEPT = "";
+  const bigDB = () => bigP || (bigP = new Promise((res, no) => { const t = setTimeout(() => no(new Error("slow")), 5000); try { const r = indexedDB.open("tanach-store", 1); r.onupgradeneeded = () => r.result.createObjectStore("kv"); r.onsuccess = () => { clearTimeout(t); r.result.onclose = r.result.onversionchange = () => { bigP = null; }; res(r.result); }; r.onerror = r.onblocked = () => no(r.error || new Error("blocked")); } catch (e) { no(e); } }));
+  // (an iPad drops the connection of a page that was put away: opened again, and tried again)
+  const bigTx = async (mode, f) => { for (let n = 0; ; n++) { try { const d = await bigDB(); return await new Promise((ok, no) => { const t = d.transaction("kv", mode), q = f(t.objectStore("kv")); t.oncomplete = () => ok(q && q.result); t.onerror = t.onabort = () => no(t.error || new Error("store")); }); } catch (e) { bigP = null; if (n >= 3) throw e; await nap(200 * (n + 1)); } } };
+  const bigC = (() => { try { return new BroadcastChannel("tanach-store"); } catch { return null; } })(), BIGQ = new Map();
+  // (its place in the small storage is given up only once it is safe in the large one)
+  const bigFlush = () => bigBusy || (bigBusy = (async () => {
+    try {
+      while (BIGQ.size) {
+        const [k, s] = BIGQ.entries().next().value;
+        try { await bigTx("readwrite", (o) => o.put(s, k)); } catch (e) { UNKEPT = k; toast("There's no room on this device for what you write. It's only in this open page — copy it before you close it", { label: "Try again", run: () => bigFlush() }); console.error(e); return; }
+        if (BIGQ.get(k) === s) BIGQ.delete(k); if (UNKEPT === k) UNKEPT = "";
+        if (!overL().includes(k)) { try { localStorage.removeItem("tanach:" + k); localStorage.setItem(OVK, JSON.stringify([...overL(), k])); } catch (e) { console.error(e); } }
+        if (bigC) bigC.postMessage({ k, s });
+        for (const [n, v] of [...PEND]) { try { localStorage.setItem("tanach:" + n, v); PEND.delete(n); } catch { makeRoom(n, v); } }
+      }
+    } finally { bigBusy = null; }
+  })());
+  function makeRoom(k, s) {
+    // (a copy of your things from before a change of the site's own, in the way: it is kept with the earlier versions)
+    if (localStorage.getItem("tanach:names-before") != null) { localStorage.removeItem("tanach:names-before"); try { localStorage.setItem("tanach:" + k, s); PEND.delete(k); return; } catch {} }
+    const len = (n) => (n === k ? s.length : (localStorage.getItem("tanach:" + n) || "").length), big = BIGS.filter((n) => !OVER.has(n) && !WAIT.has(n)).sort((a, b) => len(b) - len(a))[0];
+    if (big && big !== k) PEND.set(k, s);
+    if (!big) { UNKEPT = k; toast("There's no room on this device for what you change now"); return; }
+    const v = big === k ? s : PEND.has(big) ? PEND.get(big) : localStorage.getItem("tanach:" + big); if (v == null) return; PEND.delete(big);
+    OVER.set(big, v); BIGQ.set(big, v); bigFlush();
+  }
   const store = {
-    get(k, d) { try { const v = localStorage.getItem("tanach:" + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+    raw(k) { try { return OVER.has(k) ? OVER.get(k) : PEND.has(k) ? PEND.get(k) : localStorage.getItem("tanach:" + k); } catch { return null; } },
+    get(k, d) { try { const v = store.raw(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
     set(k, v) {
       if (PANE && k === "settings") return;                     // (the pane's view is its own; its place is Continue reading too —
                                                                  //  the owner, 14 Dec 2026: "the last place you read should go to continue reading")
-      let prev = null; try { prev = localStorage.getItem("tanach:" + k); } catch {}
-      try { localStorage.setItem("tanach:" + k, JSON.stringify(v)); } catch {}
-      if (PANE) { try { window.parent.postMessage({ tanachPane: "wrote", k, prev }, location.origin); } catch {} return; }   // (the main page sends it on)
+      if (WAIT.has(k)) { console.warn("not read yet:", k); return; }
+      const prev = store.raw(k), s = JSON.stringify(v);
+      if (OVER.has(k)) { OVER.set(k, s); BIGQ.set(k, s); bigFlush(); } else try { localStorage.setItem("tanach:" + k, s); PEND.delete(k); } catch { makeRoom(k, s); }
+      if (PANE) { try { window.parent.postMessage({ tanachPane: "wrote", k, prev, s: OVER.has(k) ? s : null }, location.origin); } catch {} return; }   // (the main page sends it on)
       cloudNote(k, prev, v);                                   // your account: note the change and send it on
     },
   };
+  // what is kept there, read before the page is drawn (boot) and before the account is asked for anything (cloudSync)
+  const bigIn = async (l) => { const got = []; for (const k of l) { try { const s = await bigTx("readonly", (o) => o.get(k)); if (s != null) { OVER.set(k, s); got.push(k); } WAIT.delete(k); } catch (e) { console.error(e); } } if (got.length) cloudTookIn(got, true); if (WAIT.size) toast("Some of what you wrote couldn't be read on this device just now — close the site and open it again"); };
+  const BIG_READY = WAIT.size ? Promise.resolve().then(() => bigIn([...WAIT])) : Promise.resolve();
+  if (bigC) bigC.onmessage = (e) => { const { k, s } = e.data || {}; if (!BIGS.includes(k) || typeof s !== "string") return; OVER.set(k, s); WAIT.delete(k); PEND.delete(k); cloudTookIn([k], true); };
+  /* another tab of the site, or the pane beside: what it wrote is taken in at once — a page left open from before would otherwise write its old
+     list over it with the next thing you change in it */
+  window.addEventListener("storage", (e) => { if (!e.key || !e.key.startsWith("tanach:")) return; const k = e.key.slice(7); if (!SYNCED[k] || SYNCED[k].whole || OVER.has(k) || (e.newValue == null && overL().includes(k))) return; cloudTookIn([k], true); });
 
   const DEFAULTS = {
     mode: "side", nikkud: true, taamim: true, theme: "paper",
@@ -17314,7 +17360,7 @@ ${d.text.slice(0, 16000)}`;
     if (PANE || e.origin !== location.origin || !e.data) return;
     if (e.data.tanachPane === "gemset") { gemSetIn(); return; }
     if (e.data.tanachPane !== "wrote") return;
-    const k = e.data.k; if (!SYNCED[k]) return;
+    const k = e.data.k; if (!SYNCED[k]) return; if (e.data.s != null) { OVER.set(k, e.data.s); PEND.delete(k); }
     cloudNote(k, e.data.prev, store.get(k, null)); cloudTookIn([k], true);
   });
   window.addEventListener("resize", () => { if (!PANE && SPLIT.on) { splitSize(); STILL.hold(); } });
@@ -17454,7 +17500,7 @@ ${d.text.slice(0, 16000)}`;
       try { window.parent.location.hash = h; if (PANE_FULL) window.parent.__tanachSplit.close(); } catch {}
     }, true);
     // the main page's changes (a favourite, a sheet …): taken in, nothing drawn again
-    window.addEventListener("storage", (e) => { if (!e.key || !e.key.startsWith("tanach:")) return; const k = e.key.slice(7); if (k === "settings") gemSetIn(); else if (SYNCED[k]) cloudTookIn([k], true); });
+    window.addEventListener("storage", (e) => { if (!e.key || !e.key.startsWith("tanach:")) return; const k = e.key.slice(7); if (k === "settings") gemSetIn(); else if (SYNCED[k] && !OVER.has(k) && !(e.newValue == null && overL().includes(k))) cloudTookIn([k], true); });
     let st = null; try { st = window.parent.__tanachSplit.ready(); } catch {}
     if (st && st.full) { PANE_FULL = true; document.body.classList.add("pane-full"); paneBtns(); }
     if (st && st.target) { const h = paneTarget(st.target); if (location.hash !== h) history.replaceState(null, "", location.pathname + location.search + h); }
@@ -17476,6 +17522,7 @@ ${d.text.slice(0, 16000)}`;
     if (PANE) paneBoot();
     const back = takePlace();
     if (back) { pendingAnchor = { s: back.s, c: back.c, v: back.v, top: back.top, back: true }; suppressOpen = true; restoreSel = back.sel || null; }
+    await Promise.race([BIG_READY, nap(9000)]);
     // (before anything of yours is shown, but never held up by it)
     if (!PANE) { try { await Promise.race([shRestore(), new Promise((r) => setTimeout(r, 2500))]); } catch (e) { console.error(e); } }
     KEPT = takeOther(); if (KEPT) backY = KEPT.y;
