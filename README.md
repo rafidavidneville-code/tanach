@@ -4,6 +4,10 @@ The whole Tanach with Hebrew (vowels and cantillation), English, Rashi, Ibn Ezra
 
 A static site: open `index.html` through any web server. All data is in `data/`; `data/manifest.json` lists every file with its size and fingerprint for offline downloads (`sw.js`).
 
+**Before every push run `python3 tools/build_manifest.py`.** The site is opened from the copy kept on the device, not from the server: `sw.js` looks at `version.json` each time it is opened, fetches a newer version behind the page, checks each file by its mark there, and then offers it ("Reload"). The tool writes the version into `app.js`, `index.html` and `version.json`; a change pushed without it isn't seen by anyone who already has the site. A new file the site is opened with goes into `SHELL_FILES` in `sw.js`.
+
+The fonts are the site's own (`fonts/`, all under the SIL Open Font License: `fonts/OFL.txt`).
+
 ## Sources
 - Hebrew: Miqra according to the Masorah (CC-BY-SA), via Sefaria
 - English: JPS Tanakh 1985 (CC-BY-NC), via Sefaria

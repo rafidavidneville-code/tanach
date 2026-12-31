@@ -481,6 +481,11 @@
     /* where on the page you are — the word at the head of what is seen —, and gone back to: as high on the screen, whatever its size (app.js: keepDaf) */
     const spotNow = () => { if (!cur || !$(".gem .daf")) return null; const at = topWord(4), o = { m: cur.m, d: cur.d, tab: cur.tab || "" }; return at ? Object.assign(o, { k: at.k, i: at.i, y: Math.round(at.y) }) : o; };
     function toKept(x) { if (!cur || !x || !x.k || cur.m !== x.m || cur.d !== x.d) return; if (viewOf() === "text" && x.k !== (cur.tab || "g") && $(`.gem-tabs [data-tab="${x.k}"]`)) tab(x.k); putWord(x); }
+    // what a daf is made of, fetched before it is gone to: the page you're on stays until it is here (needsOf, in app.js)
+    async function needs(r) {
+      await index(); if (r.view !== "daf") return; const d = r.pm && M(r.m) && M(r.m).pg ? pageAt(r.m, r.pm[0], r.pm[1]) || r.d : r.d; if (!M(r.m) || !d || !has(r.m, num(d))) return;
+      await Promise.allSettled([amudData(r.m, d), enData(r.m, d), cenData(r.m, d), pqOf(r.m, d)]);
+    }
     async function renderDaf(r) {
       const place = () => { if (r.pm && IDX && M(r.m) && M(r.m).pg) r.d = pageAt(r.m, r.pm[0], r.pm[1]) || "0a"; }; place();        // (#mishnah-peah-2-3: the page that mishnah is on)
       if (IDX && M(r.m) && has(r.m, num(r.d || "0a"))) A.setLabel(labelMe(r.d, r.m)); else A.setPicker(null);
@@ -653,7 +658,7 @@
       const root = $(".gem"); if (!root) return;
       const daf = $(".daf", root); if (!daf) return;
       const box = $(".daf-scroll", root), fitEl = $(".daf-fit", root);
-      cur.lie = null; if (pick) requestAnimationFrame(drawPick); $$(".dt", daf).forEach((x) => x.removeAttribute("style"));
+      cur.lie = null; warm(); if (pick) requestAnimationFrame(drawPick); $$(".dt", daf).forEach((x) => x.removeAttribute("style"));
       if (!root.classList.contains("gem-daf")) { daf.removeAttribute("style"); fitEl.removeAttribute("style"); box.classList.remove("wide"); return; }
       const mid0 = box.scrollWidth > box.clientWidth + 2 ? (box.scrollLeft + box.clientWidth / 2) / box.scrollWidth : 0.5, avail = box.clientWidth, z = sizeOf(), W0 = 700, small = avail < 560;
       // (larger or smaller by a pinch: the whole page, its lines as they were — on a phone laid out at one width and scaled)
@@ -702,13 +707,15 @@
     let drag = null, pickAt = 0;          // while it's being drawn: { k, at: the word that stays, x, y, dx, dy, touch }
     const zOf = () => { const d = $(".gem .daf"); return d ? d.getBoundingClientRect().width / (d.offsetWidth || 1) || 1 : 1; };
     // the words of a text as they lie on the page, line by line, in the daf's own measure: { words: [{ i, l, a, b, L, R, ln }], lines: [{ mid, h, L, R, w }], p }
-    function wordsOn(k) {
+    const wordsOn = (k) => { const g = wordsBy(k); let r = g.next(); while (!r.done) r = g.next(); return r.value; };
+    function* wordsBy(k) {
       const daf = $(".gem .daf"), el = daf && $(`.dt-${k}`, daf); if (!el || !cur) return null; const C = cur.lie || (cur.lie = {}); if (C[k] && C[k].el === el) return C[k];
-      const b0 = daf.getBoundingClientRect(), z = zOf(), r = document.createRange(), words = [], lines = []; let ln = null;
+      const z = zOf(), r = document.createRange(), words = [], lines = []; let ln = null, b0 = daf.getBoundingClientRect(), n0 = 0;
       for (const n of k === "g" ? [el] : $$(".gc", el)) {
         let t = "", c = 0; const at = []; for (const x of letters(n).list) for (let i = 0; i < x.t.data.length; i++) { t += x.t.data[i]; at.push([x.t, i, c]); if (isL(x.t.data[i])) c++; }
         for (const m of t.matchAll(/\S+/g)) {
-          if (!/[א-ת]/.test(m[0])) continue; const p = at[m.index], q = at[m.index + m[0].length - 1]; r.setStart(p[0], p[1]); r.setEnd(q[0], q[1] + 1); let c0 = r.getBoundingClientRect(); if (!c0.width) continue;
+          if (!/[א-ת]/.test(m[0])) continue; if (++n0 % 24 === 0) { yield; b0 = daf.getBoundingClientRect(); }
+          const p = at[m.index], q = at[m.index + m[0].length - 1]; r.setStart(p[0], p[1]); r.setEnd(q[0], q[1] + 1); let c0 = r.getBoundingClientRect(); if (!c0.width) continue;
           if (ln && c0.height / z > ln.h * 1.8) c0 = [...r.getClientRects()].find((x) => x.width > 1) || c0;
           const mid = ((c0.top + c0.bottom) / 2 - b0.top) / z, h = c0.height / z, L = (c0.left - b0.left) / z, R = (c0.right - b0.left) / z;
           if (!ln || Math.abs(mid - ln.mid) > ln.h * .45) { ln = { mid, h, L, R, w: [] }; lines.push(ln); }
@@ -717,44 +724,62 @@
       }
       return (C[k] = { el, words, lines, p: parseFloat(getComputedStyle(el).lineHeight) || 30 });
     }
+    /* measured ahead of being wanted, a few words at a time while nothing is being done: the first highlight on a daf waited for all of it
+       (the owner, 31 Dec 2026: "In general the new highlight is very laggy") */
+    let warmT = 0; function warm() {
+      clearTimeout(warmT); const me = cur, C = cur && cur.lie; if (!me || drag) return; let g = null, ks = ["g", "r", "t"];
+      const go = () => {
+        if (cur !== me || cur.lie !== C || drag || !$(".gem .daf")) return; if (A.moving(400) || document.hidden) { warmT = setTimeout(go, 400); return; }
+        const t = performance.now(); while (performance.now() - t < 5) { if (!g) { const k = ks.shift(); if (!k) return; g = wordsBy(k); } if (g.next().done) g = null; } warmT = setTimeout(go, 16);
+      };
+      warmT = setTimeout(go, 700);
+    }
     // the word nearest a point of the screen — in the text k, or in whichever of them lies there → { k, w, d: how far off it is }
     function wordAt(x, y, k) {
-      const daf = $(".gem .daf"); if (!daf || !cur) return null; const b = daf.getBoundingClientRect(), z = zOf(), X = (x - b.left) / z, Y = (y - b.top) / z; let best = null, e = Infinity;
+      const daf = $(".gem .daf"); if (!daf || !cur) return null; const b = drag && drag.m ? drag.m.daf : daf.getBoundingClientRect(), z = drag && drag.m ? drag.m.z : zOf(), X = (x - b.left) / z, Y = (y - b.top) / z; let best = null, e = Infinity;
       for (const kk of k ? [k] : viewOf() === "text" ? [cur.tab || "g"] : ["g", "r", "t"]) {
         const W = wordsOn(kk); if (!W) continue;
         for (const q of W.lines) { const off = Math.abs(q.mid - Y), far = k ? 0 : Math.hypot(Math.max(0, q.L - X, X - q.R), Math.max(0, off - W.p / 2)), f = far * 1000 + off; if (f < e) { e = f; best = { k: kk, ln: q, d: far * z }; } }
       }
       if (!best) return null; let w = null, d = Infinity; for (const q of best.ln.w) { const f = Math.max(0, q.L - X, X - q.R); if (f < d) { d = f; w = q; } } return { k: best.k, w, d: best.d };
     }
-    // drawn: a band along each line, under the words; and the two handles
+    // where the daf lies on the screen; while a finger draws, asked once for each picture, before anything is changed
+    const measure = () => { const box = $(".gem .daf-scroll"), d = $(".gem .daf"); if (!box || !d) return null; const r = d.getBoundingClientRect(), s = box.getBoundingClientRect(), z = zOf(); return { box, daf: r, z, ox: r.left - s.left + box.scrollLeft, oy: r.top - s.top + box.scrollTop }; };
+    // drawn: a band along each line, and the two handles; only what is different from what's there is touched
     function drawPick() {
       const box = $(".gem .daf-scroll"); if (!box) return; const W = pick && wordsOn(pick.k), a = W && W.words[pick.i], b = W && W.words[pick.j]; let u = $(".hlx", box), t = $(".hly", box);
       if (!a || !b) { if (u) u.remove(); if (t) t.remove(); return; }
-      if (!u) { u = document.createElement("div"); u.className = "hlx"; u.setAttribute("aria-hidden", "true"); t = document.createElement("div"); t.className = "hly"; t.innerHTML = `<i data-h="0"></i><i data-h="1"></i>`; box.prepend(u); box.append(t); }
-      const d = $(".gem .daf").getBoundingClientRect(), s = box.getBoundingClientRect(), z = zOf(), ox = d.left - s.left + box.scrollLeft, oy = d.top - s.top + box.scrollTop, h = W.p * z; let out = "";
-      for (let n = a.ln; n <= b.ln; n++) { const q = W.lines[n], R = n === a.ln ? a.R : q.R, L = n === b.ln ? b.L : q.L; out += `<i style="left:${(ox + L * z - 1).toFixed(1)}px;top:${(oy + q.mid * z - h / 2).toFixed(1)}px;width:${((R - L) * z + 2).toFixed(1)}px;height:${h.toFixed(1)}px"></i>`; }
-      u.innerHTML = out; const put = (el, x, ln) => { el.style.left = (ox + x * z).toFixed(1) + "px"; el.style.top = (oy + W.lines[ln].mid * z + h / 2).toFixed(1) + "px"; el.style.setProperty("--h", h.toFixed(1) + "px"); };
-      put(t.children[0], a.R + 1 / z, a.ln); put(t.children[1], b.L - 1 / z, b.ln);
+      const { ox, oy, z } = (drag && drag.m) || measure(), h = W.p * z; let k = 0;
+      if (!u) { u = document.createElement("div"); u.className = "hlx"; u.setAttribute("aria-hidden", "true"); t = document.createElement("div"); t.className = "hly"; t.innerHTML = `<i data-h="0"></i><i data-h="1"></i>`; box.append(u, t); }
+      const put = (el, css) => { if (el._c !== css) el.style.cssText = el._c = css; };
+      for (let n = a.ln; n <= b.ln; n++, k++) { const q = W.lines[n], R = n === a.ln ? a.R : q.R, L = n === b.ln ? b.L : q.L; if (!u.children[k]) u.append(document.createElement("i")); put(u.children[k], `left:${(ox + L * z - 1).toFixed(1)}px;top:${(oy + q.mid * z - h / 2).toFixed(1)}px;width:${((R - L) * z + 2).toFixed(1)}px;height:${h.toFixed(1)}px`); }
+      for (; k < u.children.length; k++) put(u.children[k], "display:none");
+      const at = (el, x, ln) => put(el, `transform:translate(${(ox + x * z).toFixed(1)}px,${(oy + W.lines[ln].mid * z + h / 2).toFixed(1)}px);--h:${h.toFixed(1)}px`);
+      at(t.children[0], a.R + 1 / z, a.ln); at(t.children[1], b.L - 1 / z, b.ln);
     }
     function setPick(k, i, j) { pick = { k, i: Math.min(i, j), j: Math.max(i, j) }; drawPick(); }
     // (the word a finger is on, over it, where it can be seen)
     function bubble(w) {
       let b = $("#gemBub"); if (!w || !drag || !drag.touch) { if (b) b.remove(); return; } if (!b) { b = document.createElement("div"); b.id = "gemBub"; b.className = "gem-bub he"; b.setAttribute("aria-hidden", "true"); document.body.append(b); }
-      b.textContent = heOf({ l: w.l, a: w.a, b: w.b }).replace(/<[^>]*>/g, ""); const r = b.getBoundingClientRect(), y = drag.y - r.height - 46;
-      b.style.left = Math.max(8, Math.min(innerWidth - r.width - 8, drag.x - r.width / 2)) + "px"; b.style.top = (y < 6 ? drag.y + 46 : y) + "px";
+      if (drag.w !== w) { b.textContent = heOf({ l: w.l, a: w.a, b: w.b }).replace(/<[^>]*>/g, ""); b._w = b.offsetWidth; b._h = b.offsetHeight; }
+      const y = drag.y - b._h - 46; b.style.cssText = `left:0;top:0;transform:translate(${Math.max(8, Math.min(innerWidth - b._w - 8, drag.x - b._w / 2)).toFixed(0)}px,${(y < 6 ? drag.y + 46 : y).toFixed(0)}px)`;
     }
+    // (what lies over the daf is put out of the way, and a mouse has its shape, by themselves — not by a rule for everything on the page, worked out for all of it each time)
+    function picking(on) { let e = $("#hlShield"); for (const x of $$(".gem-strip, .gem-selbar")) x.style.visibility = on ? "hidden" : ""; if (!on) { if (e) e.remove(); } else if (!e && !drag.touch) { e = document.createElement("div"); e.id = "hlShield"; document.body.append(e); } }
     function beginPick(x, y, from, touch, off) {
-      closeView(); if (!$("#gemSel")) sel = null; drag = { k: from.k, at: from.i, x, y, dx: off ? off[0] : 0, dy: off ? off[1] : 0, touch, raf: 0 }; document.body.classList.add("gem-picking"); movePick(x, y);
+      closeView(); if (!$("#gemSel")) sel = null; drag = { k: from.k, at: from.i, x, y, dx: off ? off[0] : 0, dy: off ? off[1] : 0, touch, raf: 0, w: null, m: null }; picking(true); stepPick();
     }
-    function movePick(x, y) {
-      if (!drag) return; drag.x = x; drag.y = y; const q = wordAt(x - drag.dx, y - drag.dy, drag.k); if (!q) return; setPick(drag.k, drag.at, q.w.i); bubble(q.w);
+    function movePick(x, y) { if (!drag) return; drag.x = x; drag.y = y; if (!drag.raf) drag.raf = requestAnimationFrame(stepPick); }
+    // once for each picture on the screen, however often the finger is heard of
+    function stepPick() {
+      if (!drag) return; drag.raf = 0; const v = drag.v || (drag.v = scr().getBoundingClientRect()), t = v.top + 22, f = v.bottom - 22, d = drag.y < t ? drag.y - t : drag.y > f ? drag.y - f : 0; let on = false;
       // (at the edge of what's seen, the daf goes on under it)
-      if (!drag.raf) drag.raf = requestAnimationFrame(function roll() {
-        if (!drag) return; drag.raf = 0; const b = scr().getBoundingClientRect(), t = b.top + 22, f = b.bottom - 22, d = drag.y < t ? drag.y - t : drag.y > f ? drag.y - f : 0; if (!d) return;
-        const y0 = topY(); scr().scrollTop += Math.max(-16, Math.min(16, d / 2.5)); if (Math.abs(topY() - y0) < .5) return; const q2 = wordAt(drag.x - drag.dx, drag.y - drag.dy, drag.k); if (q2) setPick(drag.k, drag.at, q2.w.i); drag.raf = requestAnimationFrame(roll);
-      });
+      if (d) { const y0 = topY(); scr().scrollTop += Math.max(-16, Math.min(16, d / 2.5)); on = Math.abs(topY() - y0) >= .5; }
+      drag.m = measure(); const q = wordAt(drag.x - drag.dx, drag.y - drag.dy, drag.k);
+      if (q) { bubble(q.w); if (drag.w !== q.w) { drag.w = q.w; setPick(drag.k, drag.at, q.w.i); } }
+      if (on && drag && !drag.raf) drag.raf = requestAnimationFrame(stepPick);
     }
-    function endPick() { if (!drag) return; cancelAnimationFrame(drag.raf); drag = null; bubble(null); pickAt = performance.now(); document.body.classList.remove("gem-picking"); selBar(); }
+    function endPick() { if (!drag) return; if (drag.raf) { cancelAnimationFrame(drag.raf); drag.raf = 0; stepPick(); cancelAnimationFrame(drag.raf); } drag = null; bubble(null); pickAt = performance.now(); picking(false); selBar(); }
     // where a handle is taken hold of: how far from the end it moves, so that the words stay to be seen over the finger
     function grip(h, x, y) { const W = wordsOn(pick.k), w = W.words[+h.dataset.h ? pick.j : pick.i], b = $(".gem .daf").getBoundingClientRect(), z = zOf(), q = W.lines[w.ln]; return { from: { k: pick.k, i: +h.dataset.h ? pick.i : pick.j }, off: [x - (b.left + (+h.dataset.h ? w.L + 2 : w.R - 2) * z), y - (b.top + q.mid * z)] }; }
     function wirePick(page) {
@@ -775,7 +800,7 @@
       page.addEventListener("touchstart", (e) => {
         off(); if (e.touches.length !== 1) { if (drag) endPick(); return; } if (!ready0(e)) return; const t = e.touches[0], x = t.clientX, y = t.clientY, h = pick && e.target.closest(".hly i");
         if (h) { const g = grip(h, x, y); beginPick(x, y, g.from, true, g.off); return; }
-        at = [x, y]; T = setTimeout(() => { const q = at && wordAt(x, y); at = null; if (!q || q.d > 46) return; closeSel(); beginPick(x, y, { k: q.k, i: q.w.i }, true); }, 340);
+        at = [x, y]; T = setTimeout(() => { const q = at && wordAt(x, y); at = null; if (!q || q.d > 46) return; closeSel(); beginPick(x, y, { k: q.k, i: q.w.i }, true); }, 280);
       }, { passive: true });
       page.addEventListener("touchmove", (e) => {
         const t = e.touches[0]; if (drag && drag.touch) { if (e.cancelable) e.preventDefault(); movePick(t.clientX, t.clientY); return; }
@@ -881,24 +906,19 @@
       root.addEventListener("gestureend", (e) => { e.preventDefault(); if (!two) end(); });
       root.addEventListener("wheel", (e) => { if (!e.ctrlKey) return; e.preventDefault(); if (!q) begin(e.clientX, e.clientY); at(q.s * Math.exp(-e.deltaY * (e.deltaMode ? .05 : .008))); clearTimeout(T); T = setTimeout(end, 180); }, { passive: false });
     }
-    /* the bar at the foot, and the translation over it, are at the foot of what is seen: when an iPad's keyboard has gone, or
-       the page came here still zoomed, Safari can leave the page a little off what's on the screen — by how much is measured,
-       and made up (--foot; styles.css). Only when all is still, and the same twice over: measured while something moved, it
-       was itself what pulled the bar away */
-    let footT = 0, probe = null;
-    const footOff = () => {
-      const v = window.visualViewport; if (!v || document.body.dataset.view !== "daf") return 0; if (!probe) { probe = document.createElement("i"); probe.style.cssText = "position:fixed;left:0;bottom:0;width:1px;height:0;visibility:hidden;pointer-events:none"; probe.setAttribute("aria-hidden", "true"); document.body.append(probe); }
-      const ae = document.activeElement, typing = ae && (ae.isContentEditable || /^(INPUT|TEXTAREA|SELECT|IFRAME)$/.test(ae.tagName)), d = Math.round(v.offsetTop + v.height - probe.getBoundingClientRect().bottom); return (typing && d < 0) || Math.abs(d) < 2 || d < -innerHeight * .8 ? 0 : d;
-    };
-    const footIs = (x) => { const r = document.documentElement.style; if ((parseFloat(r.getPropertyValue("--foot")) || 0) === x) return; if (x) r.setProperty("--foot", x + "px"); else r.removeProperty("--foot"); };
-    /* (a daf's only: its page itself never scrolls, so it is put back to 0. On every other page this sent you to the top a
-       moment after Safari's bar folded away — that is, whenever you scrolled down quickly: the owner, 30 Dec 2026, "scrolling
-       down quickly on any page can jump you to the top") */
+    /* a daf's own page never scrolls: when an iPad's keyboard has gone, or the page came here still zoomed, Safari can leave it a little off what's on
+       the screen, and it is put back, once all is still. (On every other page this sent you to the top a moment after Safari's bar folded away: the owner,
+       30 Dec 2026, "scrolling down quickly on any page can jump you to the top".) It used to be measured, and the foot of the daf moved by as much —
+       wrongly measured, that pushed the end of the daf and the bar under it off the screen: the owner, 31 Dec 2026, "sometimes scrolling down hides the
+       bottom eg, like pushing paper downwards into a folder" */
+    let footT = 0;
     const onDaf = () => document.body.dataset.view === "daf" && !!$(".gem-box");
     function footSoon() {
-      if (!onDaf()) { clearTimeout(footT); footIs(0); return; }
-      if (footOff() !== (parseFloat(document.documentElement.style.getPropertyValue("--foot")) || 0)) footIs(0); clearTimeout(footT);
-      footT = setTimeout(() => { if (!onDaf()) return; if (scrollX || scrollY) window.scrollTo(0, 0); const a = footOff(); if (!a) { footIs(0); return; } footT = setTimeout(() => { if (footOff() === a) footIs(a); else footSoon(); }, 160); }, 240);
+      clearTimeout(footT); if (!onDaf()) return;
+      footT = setTimeout(() => {
+        const v = window.visualViewport, e = document.activeElement; if (!onDaf() || (e && (e.isContentEditable || /^(INPUT|TEXTAREA|SELECT|IFRAME)$/.test(e.tagName)))) return;
+        if (scrollX || scrollY) window.scrollTo(0, 0); else if (v && v.scale < 1.02 && v.offsetTop > 1) { window.scrollTo(0, 1); window.scrollTo(0, 0); }
+      }, 240);
     }
     // (come from a page Safari had zoomed: back to its own size)
     function unzoom() { const v = window.visualViewport, m = document.querySelector('meta[name="viewport"]'); if (!v || v.scale < 1.02 || !m || /maximum-scale/.test(m.content)) return; const c0 = m.content; m.content = c0 + ", maximum-scale=1"; setTimeout(() => { m.content = c0; footSoon(); }, 400); }
@@ -906,7 +926,7 @@
     // (Safari's own zoom of the whole page isn't wanted on a daf)
     for (const ev of ["gesturestart", "gesturechange"]) document.addEventListener(ev, (e) => { if (document.body.dataset.view === "daf" && e.cancelable) e.preventDefault(); }, { passive: false });
     const turn = (dir, pend) => { const n = num(cur.d) + dir; if (!has(cur.m, n)) return false; if (pend) cur.pend = { lane: pend, dir }; location.hash = hash(cur.m, amud(n)); return true; };
-    function tab(k) { closeSel(); cur.lie = null; cur.tab = k; const pg = $(".daf-page"); if (pg) pg.dataset.tab = k; $$(".gem-tabs button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === k))); }
+    function tab(k) { closeSel(); cur.lie = null; cur.tab = k; warm(); const pg = $(".daf-page"); if (pg) pg.dataset.tab = k; $$(".gem-tabs button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === k))); }
     /* how the page looks, in one place: a button in the bar under the page opens it (the owner, 29 Dec 2026: "in general
        clean up more UI") — the row of buttons that was over every daf */
     function closeView() { const x = $("#gemView"); if (!x) return false; x.remove(); const b = $(".gem-nav [data-view]"); if (b) b.setAttribute("aria-expanded", "false"); return true; }
@@ -1246,7 +1266,7 @@
 
     /* ───────── what is highlighted ───────── */
     let sel = null;
-    function closeSel() { const b = $("#gemSel"); if (b) b.remove(); sel = null; document.body.classList.remove("gem-sel", "gem-picking"); if (pick || drag) { pick = drag = null; bubble(null); drawPick(); } }
+    function closeSel() { const b = $("#gemSel"); if (b) b.remove(); sel = null; if (document.body.classList.contains("gem-sel")) document.body.classList.remove("gem-sel"); if (drag) { drag = null; picking(false); } if (pick) { pick = null; bubble(null); drawPick(); } }
     // → [{l, a, b}]: in the Gemara one stretch; in Rashi or Tosfos a stretch of each comment it covers
     function readSel() {
       const W = pick && cur && wordsOn(pick.k), out = []; if (!W) return null;
@@ -1309,7 +1329,9 @@
       else if (k === "fav") { const on = whole.every((p) => p.st && p.st.fav), l = [...new Map(whole.map((p) => { const st = p.st ? Object.assign({}, p.st) : blank(p); if (on) delete st.fav; else st.fav = st.fav || Date.now(); return [st.id, st]; })).values()]; done(); await write(l); await loadStages(); paint(); toast(on ? "Taken out of favourites" : l.length > 1 ? `${l.length} stages added to favourites` : "Added to favourites"); }
     }
 
-    /* ───────── copying: the Hebrew and then the English, stage by stage, or the Hebrew only ───────── */
+    /* ───────── copying: the Hebrew and then the English, stage by stage, or the Hebrew only ─────────
+       (where it's from, in brackets, before the first word of the Hebrew, as in the Tanach: the owner, 31 Dec 2026, "The refrence bracket for Gemara
+       should go before the first word on the Hebrew") */
     // (in the Mishnah: the very mishnayot, q: the letters meant)
     const refOf = (l, q) => { if (MI(cur.m)) { const g = l === "g" ? mnOf(cur.m, cur.d, cur.data, q ? q.a : 0, q ? q.b : 1e9) : [pgOf(cur.m, cur.d)[0], ...[0, 0].map(() => mnAt(cur.data, cur.data[l[0]][+l.slice(1)][0]))], at = `${masHe(cur.m)} ${pgHe(g)}`; if (l === "g") return at; const x = cur.data[l[0]][+l.slice(1)], dh = htmlToText(x[1] || "").replace(/[.:]$/, "").split(/\s+/).slice(0, 6).join(" "); return `${laneName(l)} ${at}${dh ? ` ד״ה ${dh}` : ""}`; }
       if (l === "g") return nameHe(cur.m, cur.d); const x = cur.data[l[0]][+l.slice(1)], dh = htmlToText(x[1] || "").replace(/[.:]$/, "").split(/\s+/).slice(0, 6).join(" "); return `${laneName(l)} ${nameHe(cur.m, cur.d)}${dh ? ` ד״ה ${dh}` : ""}`; };
@@ -1325,12 +1347,12 @@
       const rows = []; for (const p of l) { const en = enOf(p); rows.push({ he: p.part ? heOf(p) : await heFull(p), en, out: isSef(p) && noB(en) ? dfnB(en) : enOut(en), l: p.l }); }
       const ref = !MI(cur.m) && l.length > 1 && l.every((p) => p.l === "g") ? refSpan(l) : MI(cur.m) && l.length > 1 && l.every((p) => p.l === "g") ? refOf("g", { a: Math.min(...l.map((p) => p.a)), b: Math.max(...l.map((p) => p.b)) }) : [...new Set(l.map((p) => (l.length > 1 && p.l !== "g" ? `${laneName(p.l)} ${nameHe(cur.m, cur.d)}` : refSt(p))))].join("; ");
       let html = "", plain = "";
-      if (how === "he") { const t = rows.map((r) => r.he).join(" "); html = heP(`${hx(t)} (${esc(ref)})`); plain = `${tx(t)} (${ref})`; }
-      else if (how === "blocks") { const t = rows.map((r) => r.he).join(" "), e = rows.map((r) => r.en).filter(Boolean); html = heP(`${hx(t)} (${esc(ref)})`) + (e.length ? enP(rows.map((r) => r.out).filter(Boolean).join(" ")) : ""); plain = `${tx(t)} (${ref})` + (e.length ? "\n\n" + e.map(htmlToText).join(" ") : ""); }
-      else { html = rows.map((r, i) => heP(hx(r.he) + (i === rows.length - 1 ? ` (${esc(ref)})` : "")) + (r.en ? enP(r.out) : "")).join(""); plain = rows.map((r, i) => tx(r.he) + (i === rows.length - 1 ? ` (${ref})` : "") + (r.en ? "\n" + htmlToText(r.en) : "")).join("\n\n"); }
+      if (how === "he") { const t = rows.map((r) => r.he).join(" "); html = heP(`(${esc(ref)}) ${hx(t)}`); plain = `(${ref}) ${tx(t)}`; }
+      else if (how === "blocks") { const t = rows.map((r) => r.he).join(" "), e = rows.map((r) => r.en).filter(Boolean); html = heP(`(${esc(ref)}) ${hx(t)}`) + (e.length ? enP(rows.map((r) => r.out).filter(Boolean).join(" ")) : ""); plain = `(${ref}) ${tx(t)}` + (e.length ? "\n\n" + e.map(htmlToText).join(" ") : ""); }
+      else { html = rows.map((r, i) => heP((i ? "" : `(${esc(ref)}) `) + hx(r.he)) + (r.en ? enP(r.out) : "")).join(""); plain = rows.map((r, i) => (i ? "" : `(${ref}) `) + tx(r.he) + (r.en ? "\n" + htmlToText(r.en) : "")).join("\n\n"); }
       await give({ html, plain, t: `${ref} · ${tx(rows[0].he)}` }, how === "he" ? "Copied — the Hebrew only" : how === "blocks" ? "Copied — the Hebrew, then the English" : rows.length > 1 ? "Copied stage by stage" : "Copied");
     }
-    const wordsOut = (parts) => { const t = parts.map((p) => heOf(p)).join(" "), ref = parts.length > 1 ? `${laneName(parts[0].l)} ${nameHe(cur.m, cur.d)}` : refOf(parts[0].l, { a: parts[0].a, b: parts[parts.length - 1].b }); return { html: heP(`${hx(t)} (${esc(ref)})`), plain: `${tx(t)} (${ref})`, t: `${ref} · ${tx(t)}` }; };
+    const wordsOut = (parts) => { const t = parts.map((p) => heOf(p)).join(" "), ref = parts.length > 1 ? `${laneName(parts[0].l)} ${nameHe(cur.m, cur.d)}` : refOf(parts[0].l, { a: parts[0].a, b: parts[parts.length - 1].b }); return { html: heP(`(${esc(ref)}) ${hx(t)}`), plain: `(${ref}) ${tx(t)}`, t: `${ref} · ${tx(t)}` }; };
     const copyWords = (parts) => give(wordsOut(parts), "Copied");        // (just the words highlighted)
     /* copy mode: what you copy is added to what you copied before, and it's all pasted together (the owner, 29 Dec 2026: "when
        you click copy, you can copy something else and when you paste both things will paste") */
@@ -1364,7 +1386,7 @@
     document.addEventListener("copy", (e) => {
       if (e.defaultPrevented || !cur || !$(".gem .daf") || $(".gem-ed")) return; const s = getSelection();
       // (words chosen in the strip, of its English: with where they're from too)
-      const own = () => { const n = s.anchorNode, b = cur.act && n && (n.nodeType === 1 ? n : n.parentElement).closest("#gemStrip .gs-en"), t = b && s.toString().replace(/\s+/g, " ").trim(); if (!t) return null; const he = !/[A-Za-z]/.test(t), r = he ? refSt(cur.act) : refEnOf(cur.act); return { html: (he ? heP : enP)(`${esc(t)} (${esc(r)})`), plain: `${t} (${r})`, t: `${r} · ${t}` }; };
+      const own = () => { const n = s.anchorNode, b = cur.act && n && (n.nodeType === 1 ? n : n.parentElement).closest("#gemStrip .gs-en"), t = b && s.toString().replace(/\s+/g, " ").trim(); if (!t) return null; const he = !/[A-Za-z]/.test(t), r = he ? refSt(cur.act) : refEnOf(cur.act); return { html: he ? heP(`(${esc(r)}) ${esc(t)}`) : enP(`${esc(t)} (${esc(r)})`), plain: he ? `(${r}) ${t}` : `${t} (${r})`, t: `${r} · ${t}` }; };
       const parts = s && !s.isCollapsed ? null : readSel(), x = parts ? wordsOut(parts) : s && !s.isCollapsed ? own() : null; if (!x) return; let out = x; if (gather) { addTo(x); out = allGathered(); }
       e.clipboardData.setData("text/html", out.html); e.clipboardData.setData("text/plain", out.plain); e.preventDefault(); toast(gather ? (gather.length > 1 ? `${gather.length} things copied — they paste together` : "Copied — copy something else, and both will paste") : "Copied");
     });
@@ -2206,7 +2228,7 @@
     }
 
     return {
-      renderHome, renderDaf, openPick, words, mishnah, pgOf, yomiText,
+      renderHome, renderDaf, needs, openPick, words, mishnah, pgOf, yomiText,
       // how an amud opens, for the home page
       opening: async (m, d, h) => { await index(); if (!M(m) || !has(m, num(d))) return null; const x = await amudData(m, d), v = TO(m) ? +(/-(\d+)$/.exec(h || "") || [])[1] || 1 : 0, i = v ? Math.max(0, x.mn.findIndex((y) => y[1] === v)) : 0, k = v ? x.mn[i][0] : 0, nm = v ? refMn(m, d, x.mn[i][1]) : [nameHe(m, d), nameEn(m, d)]; return { he: nm[0], en: nm[1], t: x.g.slice(k, k + 6).join(" ").replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim().slice(0, 220) }; }, alike, fromText, places, sections, index, sync, settingsHTML, settingsWire, favourites, favCard, unfav, allStages, bookmarks, lastDaf, nameHe, nameEn, hash, hashOf: (m, d) => (IDX && M(m) && d && has(m, num(d)) ? hash(m, d) : ""), pageAt, dafHe, has: (m, d) => !!IDX && has(m, num(d)),
       gather: gatherMode,

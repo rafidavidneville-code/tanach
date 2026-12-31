@@ -15,10 +15,17 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Frank+Ruhl+Libre:wght@400;500;700;900&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Hebrew:wght@400;500;600&family=Noto+Rashi+Hebrew:wght@400;600&family=Noto+Serif+Hebrew:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css">
+<script>/* before anything is seen: the colours chosen (at night the page isn't white first) */
+try { var t0 = (JSON.parse(localStorage.getItem("tanach:settings") || "{}") || {}).theme; if (t0 && t0 !== "paper") document.documentElement.dataset.theme = t0; } catch (e) {}</script>
+<link rel="preload" href="fonts/tanach-hebrew.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/frank-ruhl-hebrew.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/eb-garamond.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/plex-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/plex-500.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/plex-600.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="data/index.json" as="fetch" type="application/json" crossorigin>
+<link rel="preload" href="app.js?v=384866c71179" as="script">
+<link rel="stylesheet" href="styles.css?v=384866c71179">
 </head>
 <body>
 <header class="topbar">
@@ -103,6 +110,16 @@
 </div>
 
 <main id="app" tabindex="-1"></main>
+<script>/* the home page as it was when it was left, seen at once while the site itself is still being read (the owner, 31 Dec 2026: "Homepage also takes too long to load"); app.js
+   draws the real one behind it and takes this away (SHOT) */
+(function () {
+  try {
+    if (/[?&]pane=1/.test(location.search) || (location.hash && location.hash !== "#" && location.hash !== "#home")) return;
+    var s = JSON.parse(localStorage.getItem("tanach:shot") || "null"); if (!s || !s.h || Math.abs(s.w - innerWidth) > 1) return;
+    document.body.className = s.b || ""; document.body.dataset.view = "home"; var a = document.getElementById("app"); a.innerHTML = s.h; a.dataset.shot = "1";
+    if (s.d === new Date().toDateString()) document.querySelectorAll(".heb-date").forEach(function (x, i) { x.textContent = (s.hd || [])[i] || ""; });
+  } catch (e) {}
+})();</script>
 
 <footer class="site-footer">
   <div class="footer-inner">
@@ -208,6 +225,6 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="app.js"></script>
+<script src="app.js?v=384866c71179"></script>
 </body>
 </html>
