@@ -1,0 +1,26 @@
+# Tests
+
+Playwright scripts, each by itself; every line says `OK` or `BAD`. They were written while the site was being made, so they are short and dense rather than tidy.
+
+```
+pip install playwright && playwright install chromium
+python3 -m http.server 8765            # in the site's folder
+python3 tests/smoke.py                 # before every push: the main pages open without an error
+python3 tests/saving_asleep.py         # any of them can be given another address: … http://localhost:8790/
+```
+
+| | |
+|---|---|
+| `smoke.py` | the main pages of the site open, in Scroll and in Pages, with no error |
+| `saving_asleep.py` | the browser's store goes to sleep in the middle of writing, and the page is killed: nothing may be lost, and no pop-up. Also two windows, a slow store, no file system |
+| `saving_place.py` | the page opened again by itself: the same line, the cursor in it |
+| `saving_stopped.py` | the page stopped for six seconds in the middle of a save: no false alarm |
+| `saving_account.py`, `saving_windows.py`, `saving_random.py` | the account (`account.py` stands in for it), two devices, two windows, a store that goes back, requests never answered; and all of it at random (`saving_random.py <address> <seed>`) |
+| `links_hebrew.py` | which dapim named in Hebrew are linked, and which words aren't |
+| `replace.py`, `tags.py` | Replace, and the tags, in the editor |
+| `copying.py` | what is copied, and where it says it is from |
+| `scrolling.py`, `scrolling_up.py` | a sefer in Scroll, up and down, with `scrollTo` made deaf while in motion as on an iPad |
+
+**Run the saving tests before changing anything in how things are kept** (the top of `app.js`, `store`, `cloudSync`, the editor's `autoSave`).
+
+What they can't show: a real iPad, and the real account.

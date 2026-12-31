@@ -82,6 +82,7 @@ def cut(h, a, b):
 
 
 def english(t):
+    t = re.sub(r"^\s*(?:\((?:[a-z]|[ivx]+)\)|\d{1,2}\.)\s+(?=\S)", "", t)                                       # (the letters and numbers of their outline: each piece has its own place here)
     t = re.sub(r"^(?:\s*(?:\.\s?){2,}|\s*…)\s*", "", t); t = re.sub(r"\s*(?:(?:\.\s?){3,}|…)\s*$", "", t)       # (the dots that join piece to piece)
     t = re.sub(r"\s*(?:(?:\.\s?){2,}|…)?\s*[(\[]\s*cont(?:inued|\.)?\s+on\s[^()\[\]]*[)\]]\s*\.?\s*$", "", t, flags=re.I)       # (it goes on at the next amud, there: here it is one)
     t = re.sub(r"<i>\s*</i>", " ", t); t = re.sub(r"\s+([,;:.?!)])(?=\s|$)", r"\1", t); t = re.sub(r"\(\s+", "(", t); return re.sub(r"\s+", " ", t).strip()
