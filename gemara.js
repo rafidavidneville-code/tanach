@@ -34,10 +34,14 @@
        addressed by perek and mishnah (#mishnah-peah-2-3) */
     /* …and the Tosefta too (tools/build_tosefta.py; the owner, 30 Dec 2026: "Do you have all of the Toseftas added as well?"): a masechet of it
        is "tosefta-peah", a page a perek, addressed by perek and halacha (#tosefta-peah-2-3), with nothing beside it; its English is Sefaria's volunteers', on over half of it, and on Berakhot Eliyahu Gurevich's */
-    const TO = (m) => /^tosefta-/.test(m || ""), MI = (m) => /^mishnah-/.test(m || "") || TO(m), dirOf = (m) => (MI(m) ? `data/${m.slice(0, 7)}/${m.slice(8)}` : "data/gemara/" + m);
-    const index = () => (IDX ? Promise.resolve(IDX) : idxP || (idxP = Promise.all([getJSON("data/gemara/index.json"), getJSON("data/mishnah/index.json").catch(() => null), getJSON("data/tosefta/index.json").catch(() => null)]).then(([d, mi, to]) => {
+    /* …and the Yerushalmi (tools/build_yerushalmi.py; the owner, 30 Dec 2026: "then add Yerushalmi with ordinary commentators inside outside all with English
+       if possible"): a masechet of it is "yerushalmi-peah", its amudim those of the Vilna edition; on the inside Korban HaEdah and after it Sheyarei Korban, on the
+       outside Penei Moshe and after it Mareh HaPanim — where there's no Korban HaEdah, Penei Moshe inside and Mareh HaPanim outside. It goes by the daf as the Gemara
+       does (#yerushalmi-peah-1a), and is quoted by its perek and halacha, which open it too (#yerushalmi-peah-1-2). Its English, and the notes in it, H. W. Guggenheimer's */
+    const TO = (m) => /^tosefta-/.test(m || ""), MI = (m) => /^mishnah-/.test(m || "") || TO(m), YE = (m) => /^yerushalmi-/.test(m || ""), dirOf = (m) => (MI(m) ? `data/${m.slice(0, 7)}/${m.slice(8)}` : YE(m) ? "data/yerushalmi/" + m.slice(11) : "data/gemara/" + m);
+    const index = () => (IDX ? Promise.resolve(IDX) : idxP || (idxP = Promise.all([getJSON("data/gemara/index.json"), ...["mishnah", "tosefta", "yerushalmi"].map((k) => getJSON(`data/${k}/index.json`).catch(() => null))]).then(([d, mi, to, ye]) => {
       const add = (x, k0) => { for (const k in x.m) d.m[k0 + k] = Object.assign(x.m[k], { mi: k }); return x.sedarim.map((s) => Object.assign({}, s, { m: s.m.map((k) => k0 + k) })); };
-      if (mi) d.mish = add(mi, "mishnah-"); if (to) { d.tos = add(to, "tosefta-"); d.of = to.of || {}; }
+      if (mi) d.mish = add(mi, "mishnah-"); if (to) { d.tos = add(to, "tosefta-"); d.of = to.of || {}; } if (ye) d.yer = add(ye, "yerushalmi-");
       return (IDX = d);
     }).catch((e) => { idxP = null; throw e; })));
     const M = (m) => IDX.m[m];
@@ -50,7 +54,7 @@
       const u = `${dirOf(m)}/${fileNo(of, d)}.json`;
       if (!files.has(u)) {
         // (its long dashes short ones — the owner, 30 Dec 2026: "dashes are way to long shorten")
-        files.set(u, getJSON(u).then((x) => { if (!/\/en\//.test(u)) for (const y of Object.values(x)) if (y && y.g) y.g = y.g.map((h) => (h ? h.replace(/\s*—\s*/g, " – ") : h)); return x; }).catch((e) => { files.delete(u); throw e; }));
+        files.set(u, getJSON(u).then((x) => { if (!/\/en\//.test(u)) for (const y of Object.values(x)) if (y && y.g) { y.g = y.g.map((h) => (h ? h.replace(/\s*—\s*/g, " – ") : h)); if (YE(of)) y.ye = 1; } return x; }).catch((e) => { files.delete(u); throw e; }));
         for (const k of files.keys()) { if (files.size <= 12) break; if (k !== u) files.delete(k); }
       }
       return (await files.get(u))[d];
@@ -94,25 +98,29 @@
     const pgOf = (m, d) => (M(m) && M(m).pg && M(m).pg[num(d) - num(M(m).from)]) || null, pgHe = ([p, a, b]) => `${plainGem(p)}:${plainGem(a)}${b > a ? "–" + plainGem(b) : ""}`, pgEn = ([p, a, b]) => `${p}:${a}${b > a ? "–" + b : ""}`;
     const pageAt = (m, p, v) => { const l = M(m).pg; let i = l.findIndex((x) => x[0] === p && v >= x[1] && v <= x[2]); if (i < 0) i = l.findIndex((x) => x[0] === p); return i < 0 ? null : amud(num(M(m).from) + i); };
     const dafHe = (d, m = cur && cur.m) => { const g = MI(m) && pgOf(m, d); return g ? (TO(m) ? "פרק " + plainGem(g[0]) : pgHe(g)) : `${plainGem(parseInt(d, 10))}${/b$/.test(d) ? ":" : "."}`; };
-    const masHe = (m) => `${TO(m) ? "תוספתא " : M(m).g ? "משנה " : ""}${M(m).he}`;       // (a masechet that has Gemara too: which of the two it is)
+    const masHe = (m) => `${TO(m) ? "תוספתא " : YE(m) ? "ירושלמי " : M(m).g ? "משנה " : ""}${M(m).he}`;       // (a masechet that has Gemara too: which of the two it is)
     const nameHe = (m, d) => `${masHe(m)} ${dafHe(d, m)}`;
-    const nameEn = (m, d) => (MI(m) ? `${TO(m) ? "Tosefta" : "Mishnah"} ${M(m).en} ${pgOf(m, d) ? (TO(m) ? pgOf(m, d)[0] : pgEn(pgOf(m, d))) : ""}` : `${M(m).en} ${d}`);
+    const nameEn = (m, d) => (MI(m) ? `${TO(m) ? "Tosefta" : "Mishnah"} ${M(m).en} ${pgOf(m, d) ? (TO(m) ? pgOf(m, d)[0] : pgEn(pgOf(m, d))) : ""}` : `${YE(m) ? "Yerushalmi " : ""}${M(m).en} ${d}`);
+    /* the perek and halacha of the Yerushalmi a piece is of — one that began on an amud before goes on until the next begins — → [perek, halacha]; פ״א ה״ב; and the amud a halacha begins on */
+    const halAt = (m, d, data, i = 0) => { const n = num(d); let at = null; M(m).ha.forEach((l, p) => l.forEach((a, h) => { if (a && num(a) < n) at = [p + 1, h + 1]; })); for (const [k, p, h] of (data && data.hl) || []) if (k <= i || !at) at = [p, h]; return at || [1, 1]; };
+    const gersh = (c, n) => { const t = c + plainGem(n); return t.slice(0, -1) + "״" + t.slice(-1); }, halHe = ([p, h]) => `${gersh("פ", p)} ${gersh("ה", h)}`;
+    const halPage = (m, p, h) => { const l = M(m).ha[p - 1]; if (!l) return null; for (let k = Math.min(h, l.length); k > 0; k--) if (l[k - 1]) return l[k - 1]; return null; };
     /* the names in the bar at the foot; what's in .w is left out on a phone, where they ran over each other ("משנה ראש השנה ד:א–ז" between
        "ג:א–ח" and "ד:ח–ט"): the masechet of Mishnah is one by its page, and the arrows need only where the next page starts */
     const footNm = (d, m) => { const g = MI(m) && pgOf(m, d); return !g ? dafHe(d, m) : TO(m) ? `<span class="w">פרק </span>${plainGem(g[0])}` : pgHe([g[0], g[1], 0]) + (g[2] > g[1] ? `<span class="w">–${plainGem(g[2])}</span>` : ""); };
     const labelMe = (d, m) => `<span class="he"><span class="ms">${esc(masHe(m))}</span><span>${TO(m) && pgOf(m, d) ? footNm(d, m) : dafHe(d, m)}</span></span>`;      // (in the top bar: a long name is cut, never the place)
-    const footMe = (d, m) => { const k = TO(m) ? "תוספתא " : MI(m) && M(m).g ? "משנה " : "", g = MI(m) && pgOf(m, d); return `<span class="gn-ms">${k ? `<span class="w">${k}</span>` : ""}${esc(M(m).he)}</span><span>${TO(m) && g ? footNm(d, m) : dafHe(d, m)}</span>`; };
-    const hash = (m, d, v) => { const g = MI(m) && pgOf(m, d); return g ? `#${m}-${g[0]}-${v || g[1]}` : `#gemara-${m}-${d}`; };
+    const footMe = (d, m) => { const k = TO(m) ? "תוספתא " : YE(m) ? "ירושלמי " : MI(m) && M(m).g ? "משנה " : "", g = MI(m) && pgOf(m, d); return `<span class="gn-ms">${k ? `<span class="w">${k}</span>` : ""}${esc(M(m).he)}</span><span>${TO(m) && g ? footNm(d, m) : dafHe(d, m)}</span>`; };
+    const hash = (m, d, v) => { const g = MI(m) && pgOf(m, d); return g ? `#${m}-${g[0]}-${v || g[1]}` : YE(m) ? `#${m}-${d}` : `#gemara-${m}-${d}`; };
     const mishHash = ([m, p, v]) => `#${m}-${p}-${v}`;
     // which mishnah a piece of the page is of; and those that letters a–b of it are of → [perek, first, last]
     const mnAt = (data, seg) => { let v = null; for (const [s, n] of data.mn || []) if (s <= seg) v = n; return v; };
     const mnOf = (m, d, data, a, b) => { const g = pgOf(m, d); if (!g || !data) return g; const S = segsOf(data), on = S.map((x, i) => i).filter((i) => S[i][0] < b && a < S[i][1]); return on.length ? [g[0], mnAt(data, on[0]), mnAt(data, on[on.length - 1])] : g; };
     /* which of the three the menus are on, each device its own: "g" the Gemara, with the Mishnah of what has none; "m" the Mishnah; "t" the
        Tosefta. And a masechet in another of them, when it's there (the three Toseftas of Kelim are the Mishnah's one) */
-    const kindOf = (m) => (TO(m) ? "t" : MI(m) ? "m" : "g"), mode = () => (dev.mi === "t" && IDX.tos ? "t" : dev.mi && IDX.mish ? "m" : "g"), setMode = (k) => setDev("mi", k === "t" ? "t" : k === "m");
-    const inKind = (m, k) => { const b = m.replace(/^(?:mishnah|tosefta)-/, "").replace(/^kelim-.*/, "kelim"), x = k === "g" ? b : k === "m" ? "mishnah-" + b : "tosefta-" + (b === "kelim" ? "kelim-kamma" : b); return IDX.m[x] ? x : null; };
-    const KINDS = [["g", "תלמוד", "Talmud"], ["m", "משנה", "Mishnah"], ["t", "תוספתא", "Tosefta"]], kinds = (m) => KINDS.filter(([k]) => (k === "g" || (k === "m" ? IDX.mish : IDX.tos)) && (!m || inKind(m, k)));
-    const sedAll = (k = mode()) => (k === "t" ? IDX.tos : IDX.mish ? IDX.mish.map((s) => Object.assign({}, s, { m: s.m.map((x) => (M(x).g && k === "g" ? x.slice(8) : x)) })) : IDX.sedarim), odd = (m) => MI(m) && mode() === "g";
+    const kindOf = (m) => (TO(m) ? "t" : YE(m) ? "y" : MI(m) ? "m" : "g"), mode = () => (dev.mi === "t" && IDX.tos ? "t" : dev.mi === "y" && IDX.yer ? "y" : dev.mi && dev.mi !== "y" && IDX.mish ? "m" : "g"), setMode = (k) => setDev("mi", k === "t" || k === "y" ? k : k === "m");
+    const inKind = (m, k) => { const b = m.replace(/^(?:mishnah|tosefta|yerushalmi)-/, "").replace(/^kelim-.*/, "kelim"), x = k === "g" ? b : k === "m" ? "mishnah-" + b : k === "y" ? "yerushalmi-" + b : "tosefta-" + (b === "kelim" ? "kelim-kamma" : b); return IDX.m[x] ? x : null; };
+    const KINDS = [["g", "תלמוד", "Talmud"], ["m", "משנה", "Mishnah"], ["t", "תוספתא", "Tosefta"], ["y", "ירושלמי", "Yerushalmi"]], kinds = (m) => KINDS.filter(([k]) => (k === "g" || (k === "m" ? IDX.mish : k === "y" ? IDX.yer : IDX.tos)) && (!m || inKind(m, k)));
+    const sedAll = (k = mode()) => (k === "t" ? IDX.tos : k === "y" ? IDX.yer : IDX.mish ? IDX.mish.map((s) => Object.assign({}, s, { m: s.m.map((x) => (M(x).g && k === "g" ? x.slice(8) : x)) })) : IDX.sedarim), odd = (m) => MI(m) && mode() === "g";
     const miSeg = (m) => { const l = kinds(m), on = m ? kindOf(m) : mode(); return l.length > 1 ? `<span class="gv-seg gem-mi" role="group" aria-label="${l.map((x) => x[2]).join(" or ")}">${l.map(([k, h]) => `<button type="button" data-mi="${k}" class="${on === k ? "on" : ""}" aria-pressed="${on === k}">${h}</button>`).join("")}</span>` : ""; };
     const ORD = "ראשון|שני|שלישי|רביעי|חמישי|ששי|שביעי|שמיני|תשיעי|עשירי|אחד עשר|שנים עשר|שלשה עשר|ארבעה עשר|חמשה עשר|ששה עשר|שבעה עשר|שמונה עשר|תשעה עשר|עשרים|עשרים ואחד|עשרים ושנים|עשרים ושלשה|עשרים וארבעה|עשרים וחמשה|עשרים וששה|עשרים ושבעה|עשרים ושמונה|עשרים ותשעה|שלשים".split("|");
     // the perek an amud opens in (one that begins further down it is the next)
@@ -234,7 +242,7 @@
        "learning every day") */
     const YT = {};
     function yomiText(k) {
-      if (YT[k]) return YT[k]; const mi = k === "mish" || k === "tos", to = k === "tos", sed = to ? IDX.tos : mi ? IDX.mish : IDX.sedarim; if (!sed) return null;
+      if (YT[k]) return YT[k]; const mi = k === "mish" || k === "tos", to = k === "tos", ye = k === "yer", sed = to ? IDX.tos : ye ? IDX.yer : mi ? IDX.mish : IDX.sedarim; if (!sed) return null;
       const L = sed.flatMap((x) => x.m), C = {};
       // (each masechet's places in a unit, and how many come before it)
       const cells = { daf: (m) => { const a = num(M(m).from) >> 1, z = num(M(m).to) >> 1; return Array.from({ length: z - a + 1 }, (_, i) => ({ m, n: Math.max((a + i) * 2, num(M(m).from)) })); }, am: (m) => { const a = num(M(m).from), z = num(M(m).to); return Array.from({ length: z - a + 1 }, (_, i) => ({ m, n: a + i })); },
@@ -250,9 +258,9 @@
       };
       const lastOf = (u, ms) => { const l = all(u), m = ms[ms.length - 1], a = l.at0[m]; let i = a; while (i + 1 < l.length && l[i + 1].m === m) i++; return i; };
       const T = {
-        page: to ? "Tosefta’s home page" : mi ? "Mishnah’s home page" : "Talmud’s home page",
+        page: to ? "Tosefta’s home page" : ye ? "Yerushalmi’s home page" : mi ? "Mishnah’s home page" : "Talmud’s home page",
         units, total: (u) => all(U(u)).length, index, place: (u, i) => { const l = all(U(u)); return Object.assign({}, l[Math.max(0, Math.min(l.length - 1, i))]); }, label,
-        ends: (u, i) => { u = U(u); const m = all(u)[i].m, sd = sed.find((x) => x.m.includes(m)); return [[M(m).he, lastOf(u, [m])], [`סדר ${sd.he}`, lastOf(u, sd.m)], [to ? "התוספתא" : mi ? "ששה סדרי משנה" : "הש״ס", all(u).length - 1]].map(([he, n]) => ({ he, i: n })).filter((x, k, l) => !k || x.i !== l[k - 1].i); },
+        ends: (u, i) => { u = U(u); const m = all(u)[i].m, sd = sed.find((x) => x.m.includes(m)); return [[M(m).he, lastOf(u, [m])], [`סדר ${sd.he}`, lastOf(u, sd.m)], [to ? "התוספתא" : ye ? "הירושלמי" : mi ? "ששה סדרי משנה" : "הש״ס", all(u).length - 1]].map(([he, n]) => ({ he, i: n })).filter((x, k, l) => !k || x.i !== l[k - 1].i); },
         lastOf: (u, i) => lastOf(U(u), [all(U(u))[i].m]),
         sels: (u, p) => {
           u = U(u); const o = [{ l: "Masechet", v: p.m, g: sed.map((x) => [x.he, x.m.map((m) => [m, M(m).he])]) }], l = all(u).filter((x) => x.m === p.m);
@@ -264,14 +272,14 @@
       };
       return (YT[k] = T);
     }
-    const lastDaf = (k) => { const l = store.get({ m: "mishlast", t: "toslast" }[k] || "gemlast", null); return l && IDX.m[l.m] && has(l.m, num(l.d)) ? l : null; };
+    const lastDaf = (k) => { const l = store.get({ m: "mishlast", t: "toslast", y: "yerlast" }[k] || "gemlast", null); return l && IDX.m[l.m] && has(l.m, num(l.d)) ? l : null; };
     const bookmarks = () => store.get("gembm", []).filter((x) => x && IDX.m[x.m]);
     /* all of Shas on one screen (the owner, 29 Dec 2026: "To much space with Gemara Home Screen"): where you were and the daf
        of the day, your bookmarks, and the sedarim side by side. And the Mishnah the same (30 Dec 2026: "Create Mishnah mode on Gemara
        homepage using the bubbles you've already made; clicking on a mesechta with this should take you only to the mishnayot"): the
        bubbles at the top turn the whole page — where you were, the two mishnayot of the day, your bookmarks, all sixty-three masechtot */
     async function renderHome(r) {
-      if (r && (r.mi || MI(r.m))) setMode(r.mi === "t" || TO(r.m) ? "t" : "m");
+      if (r && (r.mi || MI(r.m) || YE(r.m))) setMode(/^[ty]$/.test(r.mi) ? r.mi : r.m ? kindOf(r.m) : "m");
       document.title = "Talmud — דברי תורה"; A.setPicker(null);
       app().innerHTML = `<div class="home gem-home"><div class="loading">טוען…</div></div>`;
       try { await index(); } catch { app().innerHTML = `<div class="home gem-home"><p class="empty">The Talmud couldn’t be loaded — check the connection and try again.</p></div>`; return; }
@@ -280,19 +288,19 @@
       const seder = (s) => `<section class="gh-sed"><h2><span class="he">${esc(s.he)}</span><small>${esc(s.en)}</small></h2>${s.m.map((m) => `<button type="button" class="gh-m${odd(m) ? " mi" : ""}${/ .* /.test(M(m).he) && TO(m) ? " two" : ""}" data-m="${m}"><span class="he">${esc(M(m).he)}${odd(m) ? ` <i>משנה</i>` : ""}</span><span class="en">${esc(M(m).en)}</span></button>`).join("")}</section>`;
       app().innerHTML = `<div class="home gem-home"></div>`; const root = $(".gem-home");
       const draw = () => {
-        const K = mode(), mi = K !== "g", last = lastDaf(K), yk = { m: "mish", t: "tos" }[K] || "daf", yo = A.yomi.cards(yk, yomiText(yk)), tabs = kinds();
-        const he = (m, d) => (mi ? `${M(m).he} ${dafHe(d, m)}` : nameHe(m, d)), en = (m, d) => (mi ? nameEn(m, d).replace(/^(?:Mishnah|Tosefta) /, "") : nameEn(m, d)), bm = bookmarks().filter((x) => kindOf(x.m) === K).sort((a, b) => (b.t || 0) - (a.t || 0));
+        const K = mode(), mi = K !== "g", last = lastDaf(K), yk = { m: "mish", t: "tos", y: "yer" }[K] || "daf", yo = A.yomi.cards(yk, yomiText(yk)), tabs = kinds();
+        const he = (m, d) => (mi ? `${M(m).he} ${dafHe(d, m)}` : nameHe(m, d)), en = (m, d) => (mi ? nameEn(m, d).replace(/^(?:Mishnah|Tosefta|Yerushalmi) /, "") : nameEn(m, d)), bm = bookmarks().filter((x) => kindOf(x.m) === K).sort((a, b) => (b.t || 0) - (a.t || 0));
         const at = last && TO(last.m) ? `${pgOf(last.m, last.d)[0]}:${/-(\d+)$/.test(last.h || "") ? last.h.split("-").pop() : 1}`.split(":").map(Number) : null;      // (the halacha you were at)
-        document.title = `${KINDS.find((x) => x[0] === K)[2]} — דברי תורה`; root.classList.toggle("mish", mi);
-        root.innerHTML = `${tabs.length > 1 ? `<div class="gh-mode"><span class="gh-tabs${tabs.length > 2 ? " three" : ""}" role="group" aria-label="${tabs.map((x) => x[2]).join(", ")}">${tabs.map(([k, h, e]) => `<button type="button" data-mi="${k}" class="${K === k ? "on" : ""}" aria-pressed="${K === k}"><span class="he">${h}</span><span class="en">${e}</span></button>`).join("")}</span></div>` : ""}
+        document.title = `${KINDS.find((x) => x[0] === K)[2]} — דברי תורה`; root.classList.toggle("mish", mi && K !== "y");
+        root.innerHTML = `${tabs.length > 1 ? `<div class="gh-mode"><span class="gh-tabs${tabs.length > 3 ? " three four" : tabs.length > 2 ? " three" : ""}" role="group" aria-label="${tabs.map((x) => x[2]).join(", ")}">${tabs.map(([k, h, e]) => `<button type="button" data-mi="${k}" class="${K === k ? "on" : ""}" aria-pressed="${K === k}"><span class="he">${h}</span><span class="en">${e}</span></button>`).join("")}</span></div>` : ""}
         <div class="gh-top">${last ? card("Continue", at ? `${M(last.m).he} ${at.map(plainGem).join(":")}` : he(last.m, last.d), at ? `${M(last.m).en} ${at.join(":")}` : en(last.m, last.d), last.h || hash(last.m, last.d)) : ""}${yo}${A.yomi.add(yk)}</div>
         ${bm.length ? `<div class="gh-bms" aria-label="Bookmarks">${A.icons.bookmark}${bm.map((x) => `<span class="gem-bm"><a href="${hash(x.m, x.d)}" title="${esc(nameEn(x.m, x.d))}"><span class="he">${esc(he(x.m, x.d))}</span></a><button type="button" data-unbm="${x.m}|${x.d}" aria-label="Remove the bookmark">✕</button></span>`).join("")}</div>` : ""}
-        <div class="gh-shas${IDX.mish ? " all" : ""}">${(IDX.mish ? [[0], [1], [2, 3], [4], [5]] : [[0, 1], [2], [3], [4, 5]]).map((l) => `<div class="gh-col">${l.map((i) => sedAll()[i]).filter(Boolean).map(seder).join("")}</div>`).join("")}</div>`;
+        <div class="gh-shas${IDX.mish ? " all" : ""}">${(K === "y" ? [[0], [1], [2], [3, 4]] : IDX.mish ? [[0], [1], [2, 3], [4], [5]] : [[0, 1], [2], [3], [4, 5]]).map((l) => `<div class="gh-col">${l.map((i) => sedAll()[i]).filter(Boolean).map(seder).join("")}</div>`).join("")}</div>`;
       };
-      draw(); for (const k of ["daf", "mish", "tos"]) A.yomi.wire(root, k, draw);
+      draw(); for (const k of ["daf", "mish", "tos", "yer"]) A.yomi.wire(root, k, draw);
       root.addEventListener("click", (e) => {
         const m = e.target.closest("[data-m]"); if (m) { openPick(m.dataset.m, true); return; }
-        const q = e.target.closest("[data-mi]"); if (q) { const k = q.dataset.mi; if (k === mode()) return; setMode(k); if (/^#(?:gemara|mishnah|tosefta)$/.test(location.hash)) history.replaceState(history.state, "", { g: "#gemara", m: "#mishnah", t: "#tosefta" }[k]); draw(); $(`[data-mi="${k}"]`, root).focus({ preventScroll: true }); return; }
+        const q = e.target.closest("[data-mi]"); if (q) { const k = q.dataset.mi; if (k === mode()) return; setMode(k); if (/^#(?:gemara|mishnah|tosefta|yerushalmi)$/.test(location.hash)) history.replaceState(history.state, "", { g: "#gemara", m: "#mishnah", t: "#tosefta", y: "#yerushalmi" }[k]); draw(); $(`[data-mi="${k}"]`, root).focus({ preventScroll: true }); return; }
         const u = e.target.closest("[data-unbm]"); if (u) { const [mm, d] = u.dataset.unbm.split("|"); store.set("gembm", store.get("gembm", []).filter((x) => !(x.m === mm && x.d === d))); u.closest(".gem-bm").remove(); if (!$(".gem-bm", root)) $(".gh-bms", root).remove(); }
       });
       if (r && r.m) openPick(r.m, true);
@@ -319,14 +327,14 @@
       const showAll = () => {
         ov._m = null; $(".gp-mi", ov).innerHTML = ov._home ? "" : miSeg(); $("[data-back]", ov).hidden = true; $("[data-tan]", ov).hidden = !PANE; const K = mode(); title.innerHTML = IDX.mish && !ov._home ? "" : `<span class="he">${KINDS.find((x) => x[0] === K)[1]}</span>`;
         // (the daf of the day and your bookmarks; then all of Shas, a line or two for each seder)
-        const mi = K === "m", yk = { m: "mish", t: "tos" }[K] || "daf", y = A.yomi.first(yk, yomiText(yk)), q = (m, d, s) => `<a class="pk-q" href="${hash(m, d)}" title="${esc(nameEn(m, d))}">${s ? `<small>${s}</small>` : A.icons.bookmark}${esc(nameHe(m, d))}</a>`;
+        const mi = K === "m", yk = { m: "mish", t: "tos", y: "yer" }[K] || "daf", y = A.yomi.first(yk, yomiText(yk)), q = (m, d, s) => `<a class="pk-q" href="${hash(m, d)}" title="${esc(nameEn(m, d))}">${s ? `<small>${s}</small>` : A.icons.bookmark}${esc(nameHe(m, d))}</a>`;
         const bm = bookmarks().filter((x) => kindOf(x.m) === K).sort((a, b) => (b.t || 0) - (a.t || 0)).slice(0, 6), quick = (y && !y.later ? `<a class="pk-q" href="${y.h}" title="${esc(y.en)}"><small>${esc(y.nm)}</small>${esc(y.he)}</a>` : "") + bm.map((x) => q(x.m, x.d)).join("");
         body.innerHTML = `${quick ? `<div class="pk-quick he">${quick}</div>` : ""}<div class="gp-all he" dir="rtl">${sedAll().map((s) => `<div class="gp-row"><b>${esc(s.he)}</b><div>${s.m.map((x) => `<button type="button" class="gp-m${cur && cur.m === x ? " current" : ""}${odd(x) ? " mi" : ""}" data-m="${x}" title="${esc(M(x).en)}${odd(x) ? " — Mishnah" : ""}">${esc(M(x).he)}</button>`).join("")}</div></div>`).join("")}</div>`;
         body.scrollTop = 0;
       };
       const showDapim = async (x) => {
         ov._m = x; if (kindOf(x) !== mode() && !(odd(x) && !inKind(x, "g"))) setMode(kindOf(x));      // (the Mishnah of what has no Gemara is among the Gemara too)
-        const sw = ov._home ? "" : miSeg(x); $(".gp-mi", ov).innerHTML = sw; $("[data-back]", ov).hidden = ov._home; $("[data-tan]", ov).hidden = true; title.innerHTML = `<span class="he">${esc(MI(x) && !sw ? (TO(x) ? "תוספתא " : "משנה ") : "")}${esc(M(x).he)}</span> <small>${esc(M(x).en)}</small>`;
+        const sw = ov._home ? "" : miSeg(x); $(".gp-mi", ov).innerHTML = sw; $("[data-back]", ov).hidden = ov._home; $("[data-tan]", ov).hidden = true; title.innerHTML = `<span class="he">${esc(YE(x) && !sw ? "ירושלמי " : MI(x) && !sw ? (TO(x) ? "תוספתא " : "משנה ") : "")}${esc(M(x).he)}</span> <small>${esc(M(x).en)}</small>`;
         const done = new Set();
         for (let k = 0; k <= fileNo(x, M(x).to); k++) for (const st of Object.values((await chunk(`${x}_${k}`)).items)) if (st.ps.some((p) => p.l === "g")) for (const p of st.ps) done.add(p.d);
         body.innerHTML = MI(x) ? M(x).per.map((p) => `<section class="gp-perek mi" dir="rtl"><h3 class="he" title="${esc(p[2] || "")}"><b>${plainGem(p[0])}</b> ${esc(p[1])}</h3><div class="gp-mish">${M(x).pg.map((g, i) => [g, amud(num(M(x).from) + i)]).filter(([g]) => g[0] === p[0]).map(([g, d]) => `<span class="gp-pg${TO(x) ? " to" : ""}${cur && cur.m === x && cur.d === d ? " current" : ""}${done.has(d) ? " done" : ""}">${Array.from({ length: g[2] - g[1] + 1 }, (_, k) => g[1] + k).map((v) => `<a href="${hash(x, d, v)}" title="${esc(`${M(x).en} ${g[0]}:${v}`)}"${cur && cur.m === x && cur.d === d && v === g[1] ? ` class="current"` : ""}>${plainGem(v)}</a>`).join("")}</span>`).join("")}</div></section>`).join("") + (done.size ? `<p class="set-note gp-note"><i class="gp-dot"></i> has stages you made</p>` : "") : M(x).per.map((p, i) => {
@@ -336,7 +344,7 @@
             const link = (n) => (am.includes(n) ? `<a href="${hash(x, amud(n))}" class="${cur && cur.m === x && num(cur.d) === n ? "current" : ""}${done.has(amud(n)) ? " done" : ""}" title="${esc(nameEn(x, amud(n)))}" aria-label="${esc(nameEn(x, amud(n)))}">${n & 1 ? "ב" : plainGem(f + 1)}</a>` : `<i>${n & 1 ? "" : plainGem(f + 1)}</i>`);
             cells.push(`<span class="gp-daf">${link(f * 2)}${link(f * 2 + 1)}</span>`);
           }
-          return `<section class="gp-perek" dir="rtl"><h3 class="he" title="${esc(p[2] || "")} · ${esc(p[3])}–${esc(p[4])}"><b>${plainGem(i + 1)}</b> ${esc(p[1])}</h3><div class="gp-dapim">${cells.join("")}</div></section>`;
+          return `<section class="gp-perek" dir="rtl"><h3 class="he" title="${esc(p[2] || "")} · ${esc(p[3])}–${esc(p[4])}"><b>${plainGem(i + 1)}</b> ${esc(p[1])}</h3><div class="gp-dapim">${cells.join("")}</div>${YE(x) ? `<div class="gp-hal"><small>הלכה</small>${(M(x).ha[p[0] - 1] || []).map((d, h) => (d ? `<a href="#${x}-${p[0]}-${h + 1}" title="${esc(`${M(x).en} ${p[0]}:${h + 1} — ${d}`)}">${plainGem(h + 1)}</a>` : "")).join("")}</div>` : ""}</section>`;
         }).join("") + (done.size ? `<p class="set-note gp-note"><i class="gp-dot"></i> has stages you made</p>` : "");
         const c = $("a.current, .gp-pg.current", body); if (c) c.scrollIntoView({ block: "center" }); else body.scrollTop = 0;
       };
@@ -416,14 +424,17 @@
       if (e && e.f && e.f.length) h = fmt(h, e.f);
       return opt("nikud") ? h : h.replace(stripN, "");
     }
-    const SRC = { rashbam: "רשב״ם", mefaresh: "מפרש", rambam: "רמב״ם", rash: "ר״ש משאנץ", bart: "ברטנורא" };
+    const SRC = { rashbam: "רשב״ם", mefaresh: "מפרש", rambam: "רמב״ם", rash: "ר״ש משאנץ", bart: "ברטנורא", kh: "קרבן העדה", sk: "שיירי קרבן", pm: "פני משה", mh: "מראה הפנים" };
     // a lane's name, by one comment in it; and those of a page: [the middle, the inside, the outside], and short ones for a button
-    const laneNm = (l, data, m) => (l === "g" ? (TO(m) ? "תוספתא" : MI(m) ? "משנה" : "תלמוד") : SRC[((data[l[0]] || [])[+l.slice(1)] || [])[3]] || (l[0] === "t" ? "תוספות" : "רש״י"));
-    const pageNm = (m, data) => (TO(m) ? ["תוספתא", "", ""] : MI(m) ? ["משנה", "רמב״ם", M(m).out === "rash" ? "ר״ש משאנץ" : "ברטנורא"] : ["תלמוד", data.r.length && data.r.every((x) => x[3]) ? SRC[data.r[0][3]] : "רש״י", "תוספות"]);
-    const shortNm = (l, m) => (l[0] === "g" ? "שלב" : MI(m) ? (l[0] === "r" ? "רמב״ם" : M(m).out === "rash" ? "ר״ש" : "רע״ב") : l[0] === "t" ? "תוס׳" : "רש״י"), enNm = (l, m) => (MI(m) ? (l[0] === "r" ? "Rambam" : M(m).out === "rash" ? "Rash MiShantz" : "Bartenura") : l[0] === "t" ? "Tosfos" : "Rashi");
+    const laneNm = (l, data, m) => (l === "g" ? (TO(m) ? "תוספתא" : YE(m) ? "ירושלמי" : MI(m) ? "משנה" : "תלמוד") : SRC[((data[l[0]] || [])[+l.slice(1)] || [])[3]] || (l[0] === "t" ? "תוספות" : "רש״י"));
+    const pageNm = (m, data) => (TO(m) ? ["תוספתא", "", ""] : YE(m) ? ["ירושלמי", ...(M(m).kh ? ["kh", "pm"] : ["pm", "mh"]).map((k) => SRC[k])] : MI(m) ? ["משנה", "רמב״ם", M(m).out === "rash" ? "ר״ש משאנץ" : "ברטנורא"] : ["תלמוד", data.r.length && data.r.every((x) => x[3]) ? SRC[data.r[0][3]] : "רש״י", "תוספות"]);
+    const shortNm = (l, m) => (l[0] === "g" ? "שלב" : YE(m) ? (l[0] === "r" ? (M(m).kh ? "ק״ה" : "פ״מ") : M(m).kh ? "פ״מ" : "מה״פ") : MI(m) ? (l[0] === "r" ? "רמב״ם" : M(m).out === "rash" ? "ר״ש" : "רע״ב") : l[0] === "t" ? "תוס׳" : "רש״י"), enNm = (l, m) => (YE(m) ? (l[0] === "r" ? (M(m).kh ? "Korban HaEdah" : "Penei Moshe") : M(m).kh ? "Penei Moshe" : "Mareh HaPanim") : MI(m) ? (l[0] === "r" ? "Rambam" : M(m).out === "rash" ? "Rash MiShantz" : "Bartenura") : l[0] === "t" ? "Tosfos" : "Rashi");
     const commHTML = (x) => `${x[1] ? `<b class="dh">${x[1]}</b>${/[.:]$/.test(x[1]) ? " " : " – "}` : ""}${x[2]}`;
     // (each mishnah's number before it: drawn beside the words, not one of their letters)
+    // (in the Yerushalmi each halacha, with its number)
+    const hlB = (data, i) => { const x = data.hl && data.hl.find((y) => y[0] === i); return x ? `<span class="mnb hl${i ? "" : " top"}" aria-hidden="true"><i data-hl="${x[2] === 1 ? `פרק ${plainGem(x[1])} · ` : ""}הלכה ${plainGem(x[2])}"></i></span>` : ""; };
     const laneOf = (data, pu, l) => (l === "g" ? data.g.map((h, i) => {
+      if (data.ye) return `${hlB(data, i)}<span class="gs" data-n="${i}">${show(h, false, pu["g" + i])}</span>`;
       // (each mishnah on a line of its own, a rule above it, its letter and its first word large — the owner, 30 Dec 2026: "Make seperation between Mishnayot clearer, bigger letters, etc")
       const mn = data.mn && data.mn.some((x) => x[0] === i); return `${mn && i ? `<span class="mnb" aria-hidden="true"></span>` : ""}<span class="gs" data-n="${i}"${mn ? ` data-mn="${plainGem(mnAt(data, i))}"` : ""}>${mn ? show(h, false, pu["g" + i]).replace(/^(\s*)([^\s<]+)(?=\s)/, '$1<big class="mn">$2</big>') : show(h, false, pu["g" + i])}</span>`;
     }).join(" ") : show(commHTML(data[l[0]][+l.slice(1)]), true, pu[l]));
@@ -441,7 +452,8 @@
        the rest of it: they are one stage (the owner, 30 Dec 2026: "only end stage at end of amud if the stage actually ends there").
        It has ended when its last sign is a full stop, a question or a cry — after a comma, a colon, a dash or nothing it goes on */
     const ends = (data) => { const t = plain(data.g[data.g.length - 1]).replace(stripN, "").trim(); return /^הדרן עלך/.test(t) || /[.?!]$/.test(t.replace(/[\s״”"'׳’)\]]+$/, "")); };
-    const goesOn = (x, y) => !!(x && y && x.g.length && y.g.length) && !ends(x) && !/^(?:מתני|גמ|הדרן)(?![א-ת])/.test(plain(y.g[0]).replace(stripN, "").trim());
+    // (in the Yerushalmi it is marked: its pieces are cut by the sentence)
+    const goesOn = (x, y) => !!(x && y && x.g.length && y.g.length) && (x.ye ? !!x.on : !ends(x) && !/^(?:מתני|גמ|הדרן)(?![א-ת])/.test(plain(y.g[0]).replace(stripN, "").trim()));
     async function runOver(c) {
       if (MI(c.m)) { c.run = {}; return; } const n = num(c.d);
       const at = async (k) => { if (!has(c.m, n + k)) return null; const d = amud(n + k), [data, en, pu] = await Promise.all([amudData(c.m, d), enData(c.m, d).catch(() => []), puOf(c.m, d)]); return { d, data, en, pu }; };
@@ -467,6 +479,7 @@
       const data = await amudData(m, d), sf = await enData(m, d).catch(() => null); if (!sf) return ""; const S = segsOf(data), out = [];
       for (let i = 0; i < S.length; i++) {
         const [x, y] = S[i], p = Math.max(a, x), q = Math.min(b, y), n = q - p; if (n <= 0 || !sf[i]) continue;
+        if (/<sup\b/.test(sf[i])) sf[i] = bareEn(sf[i]);
         if (n >= (y - x) * .85) { out.push(sf[i]); continue; } if (n < 9 && n * 6 < b - a) continue;      // (a word over its edge)
         let t = ""; try { t = await A.enOfPart(String(data.g[i]).replace(/<[^>]*>/g, ""), sf[i], p - x, q - x); } catch {} out.push(t || sf[i]);
       }
@@ -483,16 +496,16 @@
     function toKept(x) { if (!cur || !x || !x.k || cur.m !== x.m || cur.d !== x.d) return; if (viewOf() === "text" && x.k !== (cur.tab || "g") && $(`.gem-tabs [data-tab="${x.k}"]`)) tab(x.k); putWord(x); }
     // what a daf is made of, fetched before it is gone to: the page you're on stays until it is here (needsOf, in app.js)
     async function needs(r) {
-      await index(); if (r.view !== "daf") return; const d = r.pm && M(r.m) && M(r.m).pg ? pageAt(r.m, r.pm[0], r.pm[1]) || r.d : r.d; if (!M(r.m) || !d || !has(r.m, num(d))) return;
+      await index(); if (r.view !== "daf") return; const d = r.pm && M(r.m) && (M(r.m).pg || YE(r.m)) ? (YE(r.m) ? halPage(r.m, r.pm[0], r.pm[1]) : pageAt(r.m, r.pm[0], r.pm[1])) || r.d : r.d; if (!M(r.m) || !d || !has(r.m, num(d))) return;
       await Promise.allSettled([amudData(r.m, d), enData(r.m, d), cenData(r.m, d), pqOf(r.m, d)]);
     }
     async function renderDaf(r) {
-      const place = () => { if (r.pm && IDX && M(r.m) && M(r.m).pg) r.d = pageAt(r.m, r.pm[0], r.pm[1]) || "0a"; }; place();        // (#mishnah-peah-2-3: the page that mishnah is on)
+      const place = () => { if (r.pm && IDX && M(r.m) && (M(r.m).pg || YE(r.m))) r.d = (YE(r.m) ? halPage(r.m, r.pm[0], r.pm[1]) : pageAt(r.m, r.pm[0], r.pm[1])) || "0a"; }; place();        // (#mishnah-peah-2-3: the page that mishnah is on)
       if (IDX && M(r.m) && has(r.m, num(r.d || "0a"))) A.setLabel(labelMe(r.d, r.m)); else A.setPicker(null);
       const pend = cur && cur.pend; const app0 = app();
       if (!$(".gem", app0)) app0.innerHTML = `<div class="gem"><div class="loading" style="padding:60px 0">טוען…</div></div>`;
       let data;
-      try { await index(); place(); if (!M(r.m) || !has(r.m, num(r.d || "0a"))) { app0.innerHTML = `<div class="gem"><p class="empty">${TO(r.m) ? "There is no such halacha in the Tosefta." : MI(r.m) ? "There is no such mishnah." : "There is no such daf."}</p></div>`; return; } data = await amudData(r.m, r.d); }
+      try { await index(); place(); if (!M(r.m) || !has(r.m, num(r.d || "0a"))) { app0.innerHTML = `<div class="gem"><p class="empty">${TO(r.m) ? "There is no such halacha in the Tosefta." : YE(r.m) && r.pm ? "There is no such halacha in the Yerushalmi." : MI(r.m) ? "There is no such mishnah." : "There is no such daf."}</p></div>`; return; } data = await amudData(r.m, r.d); }
       catch { app0.innerHTML = `<div class="gem"><p class="empty">This daf couldn’t be loaded — check the connection and try again.</p></div>`; return; }
       const now = A.current(); if (now.view !== "daf" || now.m !== r.m || now.d !== r.d) return;
       cur = { m: r.m, d: r.d, data, segs: segsOf(data), sf: null, cen: {}, sfen: {}, keys: [], stages: [], pu: {}, pieces: {}, act: null, tab: (A.keptTab && A.keptTab()) || "" };
@@ -500,16 +513,17 @@
       const me = cur, sfp = sefFill(); let late = false;
       const pqp = pqOf(r.m, r.d).then((l) => { me.pq = l; if (cur === me && $(".gem .daf")) paintPq(); }).catch(() => {});
       await Promise.race([Promise.all([sfp, pqp]), sleep(260)]); if (cur !== me) return; if (!cur.sf) { late = true; sfp.then(() => { if (cur === me && cur.sf) paint(); }); }
-      document.title = TO(r.m) ? nameHe(r.m, r.d) : `${nameHe(r.m, r.d)} — ${MI(r.m) ? "משנה" : "תלמוד"}`;
+      document.title = TO(r.m) || YE(r.m) ? nameHe(r.m, r.d) : `${nameHe(r.m, r.d)} — ${MI(r.m) ? "משנה" : "תלמוד"}`;
       A.setLabel(labelMe(r.d, r.m));
       if (A.shown) A.shown(r.m, r.d);
-      const vis = !!(A.visiting && A.visiting(r.m, r.d)); cur.read = () => { const v = TO(r.m) ? topMn() || 1 : 0; return Object.assign({ m: r.m, d: r.d, he: v ? refMn(r.m, r.d, v)[0] : nameHe(r.m, r.d), vis }, MI(r.m) ? { h: hash(r.m, r.d, v) } : {}); }; if (A.readDaf) A.readDaf(cur.read());        // ("Continue": only what is really read — app.js)
+      const vis = !!(A.visiting && A.visiting(r.m, r.d)); cur.read = () => { const v = TO(r.m) ? topMn() || 1 : 0; return Object.assign({ m: r.m, d: r.d, he: v ? refMn(r.m, r.d, v)[0] : nameHe(r.m, r.d), vis }, MI(r.m) || YE(r.m) ? { h: hash(r.m, r.d, v) } : {}); }; if (A.readDaf) A.readDaf(cur.read());        // ("Continue": only what is really read — app.js)
       draw(); unzoom(); footSoon(); if (r.kept) r.keptAt = r.at || pend ? null : r.kept[r.m + ":" + r.d] || null;
       // what it was opened for: a stage of a favourite, the first one after turning the page with ‹ ›
       // (a mishnah further down the page, gone to by its number: shown)
       const mv = !r.at && !pend && !(r.keptAt && r.keptAt.k) && r.pm && pgOf(r.m, r.d) && r.pm[1] > pgOf(r.m, r.d)[1] ? r.pm[1] : 0;
-      if (r.pm && pgOf(r.m, r.d)) me.mv = r.pm[1];
+      if (r.pm && pgOf(r.m, r.d)) me.mv = r.pm[1]; if (r.pm && YE(r.m)) me.ph = r.pm;
       if (mv) sleep(80).then(() => { if (cur !== me) return; const l = me.data.mn, i = l.findIndex((x) => x[1] === mv); if (i >= 0) spot(me.segs[l[i][0]][0], me.segs[(l[i + 1] ? l[i + 1][0] : me.segs.length) - 1][1]); });
+      if (YE(r.m) && r.pm && !r.at && !pend && !(r.keptAt && r.keptAt.k)) sleep(80).then(() => { const x = cur === me && (me.data.hl || []).find((y) => y[1] === r.pm[0] && y[2] === r.pm[1]); if (x && x[0]) spot(me.segs[x[0]][0], me.segs[x[0]][1]); });
       if (r.at || pend) (late ? Promise.race([sfp, sleep(2500)]) : Promise.resolve()).then(() => sleep(60)).then(() => {
         if (!cur || cur.d !== r.d) return;
         if (pend) { const s = seq(pend.lane); if (s.length) act(pend.dir > 0 ? s[0] : s[s.length - 1], true); }
@@ -525,14 +539,14 @@
     const marked = () => bookmarks().some((x) => x.m === cur.m && x.d === cur.d);
     function draw() {
       const { m, d, data } = cur, v = viewOf(), a = /a$/.test(d), p = perekOf(m, d), n = num(d);
-      const lane = (k, he) => { let src = ""; const list = data[k]; return `<div class="dt dt-${k}" lang="he">${list.map((x, i) => { const s = x[3] || ""; const lab = (k === "r" || MI(m)) && s !== src && (i || s) ? `<span class="gsrc">${SRC[s] || "רש״י"}</span> ` : ""; src = s; return `${lab}<span class="gc" data-l="${k}${i}" data-n="${x[0]}"></span>`; }).join(" ")}${list.length ? "" : v === "text" ? `<p class="empty he">אין ${he} בעמוד זה</p>` : ""}</div>`; };
+      const lane = (k, he) => { let src = ""; const list = data[k]; return `<div class="dt dt-${k}" lang="he">${list.map((x, i) => { const s = x[3] || ""; const lab = (k === "r" || MI(m) || data.ye) && s !== src && (i || s) ? `<span class="gsrc${data.ye ? " big" : ""}">${SRC[s] || "רש״י"}</span> ` : ""; src = s; return `${lab}<span class="gc" data-l="${k}${i}" data-n="${x[0]}"></span>`; }).join(" ")}${list.length ? "" : v === "text" ? `<p class="empty he">אין ${he} בעמוד זה</p>` : ""}</div>`; };
       const [gN, rName, tName] = pageNm(m, data), pg = MI(m) && pgOf(m, d);
-      app().innerHTML = `<div class="gem on gem-${v}${pg ? " mish" : ""}${TO(m) ? " tos" : ""}${opt("rashi") ? "" : " rashi-off"}${opt("colors") ? " colors" : ""}${opt("lines") ? " lines" : ""}" data-m="${m}" data-d="${d}">
+      app().innerHTML = `<div class="gem on gem-${v}${pg ? " mish" : ""}${TO(m) ? " tos" : ""}${data.ye ? " yer" : ""}${opt("rashi") ? "" : " rashi-off"}${opt("colors") ? " colors" : ""}${opt("lines") ? " lines" : ""}" data-m="${m}" data-d="${d}">
         ${v === "text" && !TO(m) ? `<div class="gem-tabs" role="tablist">${[["g", gN], ["r", rName], ["t", tName]].map(([k, h]) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${k === (cur.tab || "g")}">${h}</button>`).join("")}</div>` : ""}
         <div class="gem-box" tabindex="-1"><div class="daf-page${a ? " am-a" : " am-b"}" data-tab="${cur.tab || "g"}">
-          <div class="daf-head he"><span>${esc(p[1])}</span><span>פרק ${ORD[p[0] - 1] || plainGem(p[0])}</span><span>${TO(m) ? "תוספתא " : ""}${esc(M(m).he)}</span><span class="dh-n">${TO(m) ? plainGem(p[0]) : pg ? `${plainGem(pg[1])}${pg[2] > pg[1] ? "–" + plainGem(pg[2]) : ""}` : `${plainGem(parseInt(d, 10))}${a ? "." : ":"}`}</span></div>
+          <div class="daf-head he"><span>${esc(p[1])}</span><span>פרק ${ORD[p[0] - 1] || plainGem(p[0])}</span><span>${TO(m) ? "תוספתא " : data.ye ? `<span class="yw">ירושלמי </span>` : ""}${esc(M(m).he)}</span><span class="dh-n">${TO(m) ? plainGem(p[0]) : pg ? `${plainGem(pg[1])}${pg[2] > pg[1] ? "–" + plainGem(pg[2]) : ""}` : `${plainGem(parseInt(d, 10))}${a ? "." : ":"}`}</span></div>
           <div class="daf-scroll"><div class="daf-fit"><div class="daf">
-            <div class="dl dl-g"><i class="sp tp"></i><i class="sp sr"></i><i class="sp sl"></i><div class="dt dt-g" lang="he">${data.g.length ? "" : `<span class="empty">${m === "nazir" ? "אין טקסט בעמוד זה" : ""}</span>`}</div></div>
+            <div class="dl dl-g"><i class="sp tp"></i><i class="sp sr"></i><i class="sp sl"></i><div class="dt dt-g" lang="he">${data.g.length ? "" : `<span class="empty">${m === "nazir" || data.ye ? "אין טקסט בעמוד זה" : ""}</span>`}</div></div>
             <div class="dl dl-r"><i class="sp tp"></i><i class="sp md"></i><i class="sp nd"></i>${lane("r", rName)}</div>
             <div class="dl dl-t"><i class="sp tp"></i><i class="sp md"></i><i class="sp nd"></i>${lane("t", tName)}</div>
           </div></div></div>
@@ -562,6 +576,13 @@
     const topMn = () => {
       const box = $(".gem-box"); if (!box || !cur) return 0; const t = box.getBoundingClientRect(), l = $$(".gem .dt-g .gs[data-mn]").map((x) => [x, x.getClientRects()[0]]).filter(([, r]) => r && r.top < t.top + box.clientHeight * .4), x = l.pop();
       return x ? mnAt(cur.data, +x[0].dataset.n) || 0 : 0;
+    };
+    // (the Yerushalmi: the halacha you are at — of the piece tapped; the one the page was opened at, while it's in sight; or the last that begins in the upper part of what's seen)
+    const halNow = () => {
+      if (cur.act && cur.act.l === "g") return halAt(cur.m, cur.d, cur.data, segAt(cur.act.a));
+      const b = $(".gem-box"), t = b ? b.getBoundingClientRect() : { top: 0 }, H = b ? b.clientHeight : innerHeight, top = (k) => { const x = $(`.gem .dt-g .gs[data-n="${k}"]`), r = x && x.getClientRects()[0]; return r ? r.top - t.top : null; };
+      const l = ((cur.data || {}).hl || []).map((x) => [x, top(x[0])]).filter((x) => x[1] !== null), on = cur.ph && l.find(([x, y]) => x[1] === cur.ph[0] && x[2] === cur.ph[1] && y > -30 && y < H * .75); if (on) return cur.ph;
+      const x = l.filter((y) => y[1] < H * .4).pop(); return x ? [x[0][1], x[0][2]] : halAt(cur.m, cur.d, cur.data, -1);
     };
     const refMn = (m, d, v) => { const p = pgOf(m, d)[0]; return [`${masHe(m)} ${plainGem(p)}:${plainGem(v)}`, `${TO(m) ? "Tosefta" : "Mishnah"} ${M(m).en} ${p}:${v}`]; };
     function putWord(at) { if (!at || !cur) return; const W = wordsOn(at.k), w = W && W.words[at.i]; if (w) goY(topY() + $(".gem .daf").getBoundingClientRect().top + W.lines[w.ln].mid * zOf() - boxTop() - at.y); }
@@ -622,7 +643,7 @@
          the amud, never at the start of the next (the owner, 29 Dec 2026: "they should be on the lines and taller and also
          darker and toggleable, if the stage ends at the end of the line the mark should be at the end of the line not the
          start of the new, same rule for end of an ammud"). None where it goes on on the next amud, nor after a Rashi */
-      for (const p of ps.slice().reverse()) if ((l === "g" || p.i < ps.length - 1) && !(p.st && p.b >= n && p.k < p.st.ps.length - 1) && !(l === "g" && !p.st && p.b >= n && (cur.run ? cur.run.nx : !MI(cur.m) && !ends(cur.data)))) wrap(el, p.b - 1, p.b, "sfe", {});
+      for (const p of ps.slice().reverse()) if ((l === "g" || p.i < ps.length - 1) && !(p.st && p.b >= n && p.k < p.st.ps.length - 1) && !(l === "g" && !p.st && p.b >= n && (cur.run ? cur.run.nx : cur.data.ye ? cur.data.on : !MI(cur.m) && !ends(cur.data)))) wrap(el, p.b - 1, p.b, "sfe", {});
     }
     /* the pesukim quoted are links, as in the meforshim (the owner, 29 Dec 2026: "When the Gemara quotes a possuk it should be
        linked as with in meforshim"): the words themselves in the Gemara, the places named in brackets in Rashi and Tosfos
@@ -640,7 +661,7 @@
       const me = cur; if (!me) return; const ls = [...me.data.r.map((_, i) => "r" + i), ...me.data.t.map((_, i) => "t" + i)];
       for (const l of ls) {
         if (cur !== me || !$(".gem .daf")) return; const el = laneEl(l); if (!el || el._rf || !/[(\[]/.test(el.textContent)) continue;
-        const t = el.textContent; let R = me.refs && me.refs[l]; if (!R) { await sleep(4); const g = dapimIn(t, me.m), p = (await A.pasukRefs(t).catch(() => [])).filter((x) => !g.some((y) => y.a < x.b && x.a < y.b)); (me.refs || (me.refs = {}))[l] = R = g.concat(p).filter((x) => x.b > x.a); }
+        const t = el.textContent; let R = me.refs && me.refs[l]; if (!R) { await sleep(4); const g = dapimIn(t, YE(me.m) ? inKind(me.m, "g") || "" : me.m), p = (await A.pasukRefs(t).catch(() => [])).filter((x) => !g.some((y) => y.a < x.b && x.a < y.b)); (me.refs || (me.refs = {}))[l] = R = g.concat(p).filter((x) => x.b > x.a); }
         if (cur !== me || !el.isConnected || el.textContent !== t || el._rf) continue; el._rf = true; for (const x of R) wrapText(el, x.a, x.b, "gref", x.k === "gem" ? gemAttr(x) : pqAttr(x));
       }
     }
@@ -960,6 +981,16 @@
     async function toTwin(k) {
       const m = cur.m, d = cur.d, t = inKind(m, k); if (!t) return; setMode(k); let D = {};
       /* (the Tosefta's perakim are its own — its fourth of Berachos is the Mishnah's sixth: tools/build_tosefta.py worked out which goes with which) */
+      // (the Yerushalmi goes by the perek and the halacha, each beginning with its mishnah: nearly always the Mishnah's own number)
+      if (YE(m) || YE(t)) {
+        if (YE(m)) {
+          const [p, h] = halNow();
+          if (MI(t)) { if (TO(t)) { const [x, q] = (IDX.of[m.slice(11)] || [])[p - 1] || [t.slice(8), 1]; location.hash = hash("tosefta-" + x, pageAt("tosefta-" + x, q, 1)); return; } const l = M(t).pg.filter((x) => x[0] === p), v = Math.min(h, l.length ? l[l.length - 1][2] : 1); location.hash = hash(t, pageAt(t, p, v), v); return; }
+          let D = {}; try { D = await getJSON(`${dirOf(inKind(m, "m"))}/daf.json`); } catch {} let x = null; for (let k = h; k > 0 && !x; k--) x = D[`${p}:${k}`]; location.hash = hash(t, x ? x[0] : M(t).from); return;
+        }
+        let at = null; if (TO(m)) at = [M(m).mp[pgOf(m, d)[0] - 1] || 1, 1]; else if (MI(m)) { const g = pgOf(m, d); at = [g[0], cur.mv || g[1]]; } else { let D = {}; try { D = await getJSON(`${dirOf(inKind(m, "m"))}/daf.json`); } catch {} const l = Object.entries(D).map(([k, [x]]) => [k, num(x)]).filter((x) => x[1] <= num(d)).sort((x, y) => x[1] - y[1]).pop(); at = l ? l[0].split(":").map(Number) : [1, 1]; }
+        location.hash = `#${t}-${at[0]}-${Math.min(at[1], (M(t).ha[at[0] - 1] || [1]).length)}`; return;
+      }
       const base = m.replace(/^(?:mishnah|tosefta)-/, "").replace(/^kelim-.*/, "kelim"), mp = TO(m) ? M(m).mp[pgOf(m, d)[0] - 1] || 1 : 0;
       const toTos = (p) => { const [x, q] = (IDX.of[base] || [])[p - 1] || [t.slice(8), 1]; location.hash = hash("tosefta-" + x, pageAt("tosefta-" + x, q, 1)); };
       if (TO(t) && MI(m)) { toTos(pgOf(m, d)[0]); return; } if (TO(m) && k === "m") { location.hash = hash(t, pageAt(t, mp, 1)); return; }
@@ -1143,7 +1174,7 @@
     }
     async function refsIn(t, m) {
       if (!/[(\[]/.test(t)) return [];
-      const g = dapimIn(t, m).map((x) => Object.assign({ he: nameHe(x.m, x.d) }, x)), p = (await A.pasukRefs(t)).filter((x) => !g.some((y) => y.a < x.b && x.a < y.b));
+      const g = dapimIn(t, YE(m) ? inKind(m, "g") || "" : m).map((x) => Object.assign({ he: nameHe(x.m, x.d) }, x)), p = (await A.pasukRefs(t)).filter((x) => !g.some((y) => y.a < x.b && x.a < y.b));
       const seen = new Set([nameHe(m, cur ? cur.d : "2a")]); return g.concat(p).sort((a, b) => a.a - b.a).filter((x) => !seen.has(x.he) && seen.add(x.he)).slice(0, 12);
     }
     /* a piece's translation: yours, or Sefaria's; as it's shown, without the explanation when that's turned off (the owner,
@@ -1172,7 +1203,7 @@
       if (en) { en.classList.toggle("lit", lit && !en.classList.contains("all")); en.scrollTop = 0; requestAnimationFrame(() => { if (en.isConnected) en.classList.toggle("long", en.scrollHeight > 96); }); }
       clearTimeout(lxT); lxT = setTimeout(saveSettings, 700);                      // (kept, and sent to your other devices, once you've settled on one)
     }
-    const enBy = (m) => (TO(m) ? { gu: "E. Gurevich", vo: WHO.s }[M(m).tr] || "" : MI(m) ? { ss: "R. Silverstein", ku: "Kulp" }[M(m).tr] || "Sefaria" : "Sefaria");        // (whose English it is: the Mishnah's isn't all Koren's)
+    const enBy = (m) => (TO(m) ? { gu: "E. Gurevich", vo: WHO.s }[M(m).tr] || "" : MI(m) ? { ss: "R. Silverstein", ku: "Kulp" }[M(m).tr] || "Sefaria" : YE(m) ? "H. W. Guggenheimer" : "Sefaria");        // (whose English it is: the Mishnah's isn't all Koren's)
     /* the two of them, a tap away over the translation itself: מילולי, only the words in bold; ביאור, all of it (the owner, 30 Dec
        2026: "Did you ever attempt to create the seperation between the literal and explanation in sefaria's translation" — it
        was there, but only as a switch in the settings) */
@@ -1332,15 +1363,17 @@
     /* ───────── copying: the Hebrew and then the English, stage by stage, or the Hebrew only ─────────
        (where it's from, in brackets, before the first word of the Hebrew, as in the Tanach: the owner, 31 Dec 2026, "The refrence bracket for Gemara
        should go before the first word on the Hebrew") */
+    // (in the Yerushalmi with the perek and the halacha, as it is quoted: of a piece, or of the piece a letter is in)
+    const segAt = (a) => Math.max(0, cur.segs.findIndex((x) => x[1] > a)), yeAt = (i, d = cur.d) => `${masHe(cur.m)} ${halHe(d === cur.d ? halAt(cur.m, d, cur.data, i) : halAt(cur.m, num(d) < num(cur.d) ? cur.d : d, null))}, ${dafHe(d)}`, at0 = (a) => (YE(cur.m) ? yeAt(segAt(a)) : nameHe(cur.m, cur.d));
     // (in the Mishnah: the very mishnayot, q: the letters meant)
     const refOf = (l, q) => { if (MI(cur.m)) { const g = l === "g" ? mnOf(cur.m, cur.d, cur.data, q ? q.a : 0, q ? q.b : 1e9) : [pgOf(cur.m, cur.d)[0], ...[0, 0].map(() => mnAt(cur.data, cur.data[l[0]][+l.slice(1)][0]))], at = `${masHe(cur.m)} ${pgHe(g)}`; if (l === "g") return at; const x = cur.data[l[0]][+l.slice(1)], dh = htmlToText(x[1] || "").replace(/[.:]$/, "").split(/\s+/).slice(0, 6).join(" "); return `${laneName(l)} ${at}${dh ? ` ד״ה ${dh}` : ""}`; }
-      if (l === "g") return nameHe(cur.m, cur.d); const x = cur.data[l[0]][+l.slice(1)], dh = htmlToText(x[1] || "").replace(/[.:]$/, "").split(/\s+/).slice(0, 6).join(" "); return `${laneName(l)} ${nameHe(cur.m, cur.d)}${dh ? ` ד״ה ${dh}` : ""}`; };
+      if (l === "g") return at0(q ? q.a : 0); const x = cur.data[l[0]][+l.slice(1)], dh = htmlToText(x[1] || "").replace(/[.:]$/, "").split(/\s+/).slice(0, 6).join(" "); return `${laneName(l)} ${YE(cur.m) ? yeAt(x[0]) : nameHe(cur.m, cur.d)}${dh ? ` ד״ה ${dh}` : ""}`; };
     const enOut = (en) => en.replace(/<b>/g, "\u0001").replace(/<\/b>/g, "\u0002").replace(/<br\s*\/?>/g, "\u0003").split(/(\u0001[^\u0002]*\u0002)/).map((x) => (x[0] === "\u0001" ? `<b>${x.slice(1, -1)}</b>` : x.trim() ? `<span style="color:#7a7a7a">${x}</span>` : x)).join("").replace(/\u0003/g, "<br>");
     // (the amudim a piece is on: from … to; several of them together: "ברכות ב.–ג:" — the owner, 31 Dec 2026: "the daf and amud (or plural if relevant)")
     const amudimOf = (p) => { const { pv, nx } = runOf(p), l = p.st && p.st.ps.length > 1 && p.l === "g" ? p.st.ps.map((x) => x.d) : []; return [...l, pv && pv.p.d, nx && nx.p.d, cur.d].filter(Boolean).sort((a, b) => num(a) - num(b)); };
-    const refSpan = (l) => { const d = l.flatMap(amudimOf).sort((a, b) => num(a) - num(b)), a = d[0], b = d[d.length - 1]; return nameHe(cur.m, a) + (a !== b ? `–${dafHe(b)}` : ""); };
-    const refEnOf = (p) => { const g = p.l === "g", d = g && !MI(cur.m) ? amudimOf(p) : [cur.d], at = MI(cur.m) ? `${TO(cur.m) ? "Tosefta" : "Mishnah"} ${M(cur.m).en} ${pgEn(g ? mnOf(cur.m, cur.d, cur.data, p.a, p.b) : (() => { const v = mnAt(cur.data, cur.data[p.l[0]][+p.l.slice(1)][0]); return [pgOf(cur.m, cur.d)[0], v, v]; })())}` : `${M(cur.m).en} ${d[0]}${d[0] !== d[d.length - 1] ? `–${d[d.length - 1]}` : ""}`, w = laneName(p.l); return g ? at : `${{ "רש״י": "Rashi", "תוספות": "Tosfos", "רשב״ם": "Rashbam", "מפרש": "Mefaresh", "רמב״ם": "Rambam", "ברטנורא": "Bartenura", "ר״ש משאנץ": "Rash MiShantz" }[w] || w} on ${at}`; };
-    const refSt = (p) => { const { pv, nx } = runOf(p); if (pv || nx) return refSpan([p]); const l = p.st && p.st.ps.length > 1 && p.l === "g" ? p.st.ps : null; if (MI(cur.m)) { if (!l || l[0].d === l[l.length - 1].d) return refOf(p.l, p); const x = pgOf(cur.m, l[0].d), y = pgOf(cur.m, l[l.length - 1].d); return `${masHe(cur.m)} ${plainGem(x[0])}:${plainGem(x[1])}–${y[0] !== x[0] ? plainGem(y[0]) + ":" : ""}${plainGem(y[2])}`; } return l && l[0].d !== l[l.length - 1].d ? `${nameHe(p.st.m, l[0].d)}–${dafHe(l[l.length - 1].d)}` : refOf(p.l); };
+    const refSpan = (l) => { const d = l.flatMap(amudimOf).sort((a, b) => num(a) - num(b)), a = d[0], b = d[d.length - 1]; return (YE(cur.m) ? (a === cur.d ? yeAt(segAt(Math.min(...l.map((p) => p.a)))) : yeAt(0, a)) : nameHe(cur.m, a)) + (a !== b ? `–${dafHe(b)}` : ""); };
+    const refEnOf = (p) => { const g = p.l === "g", d = g && !MI(cur.m) ? amudimOf(p) : [cur.d], at = MI(cur.m) ? `${TO(cur.m) ? "Tosefta" : "Mishnah"} ${M(cur.m).en} ${pgEn(g ? mnOf(cur.m, cur.d, cur.data, p.a, p.b) : (() => { const v = mnAt(cur.data, cur.data[p.l[0]][+p.l.slice(1)][0]); return [pgOf(cur.m, cur.d)[0], v, v]; })())}` : `${YE(cur.m) ? `Yerushalmi ${M(cur.m).en} ${halAt(cur.m, cur.d, cur.data, g ? segAt(p.a) : cur.data[p.l[0]][+p.l.slice(1)][0]).join(":")}, ` : M(cur.m).en + " "}${d[0]}${d[0] !== d[d.length - 1] ? `–${d[d.length - 1]}` : ""}`, w = laneName(p.l); return g ? at : `${{ "רש״י": "Rashi", "תוספות": "Tosfos", "רשב״ם": "Rashbam", "מפרש": "Mefaresh", "רמב״ם": "Rambam", "ברטנורא": "Bartenura", "ר״ש משאנץ": "Rash MiShantz", "קרבן העדה": "Korban HaEdah", "שיירי קרבן": "Sheyarei Korban", "פני משה": "Penei Moshe", "מראה הפנים": "Mareh HaPanim" }[w] || w} on ${at}`; };
+    const refSt = (p) => { const { pv, nx } = runOf(p); if (pv || nx) return refSpan([p]); const l = p.st && p.st.ps.length > 1 && p.l === "g" ? p.st.ps : null; if (MI(cur.m)) { if (!l || l[0].d === l[l.length - 1].d) return refOf(p.l, p); const x = pgOf(cur.m, l[0].d), y = pgOf(cur.m, l[l.length - 1].d); return `${masHe(cur.m)} ${plainGem(x[0])}:${plainGem(x[1])}–${y[0] !== x[0] ? plainGem(y[0]) + ":" : ""}${plainGem(y[2])}`; } return l && l[0].d !== l[l.length - 1].d ? `${nameHe(p.st.m, l[0].d)}–${dafHe(l[l.length - 1].d)}` : refOf(p.l, p); };
     const heP = (t) => `<p dir="rtl" style="text-align:right">${t}</p>`, enP = (t) => `<p dir="ltr" style="text-align:left">${t}</p>`;
     async function copyPieces(ps, how) {
       const seen = new Set(), l = ps.filter((p) => { const k = p.st ? p.st.id : `${p.l}:${p.a}`; if (seen.has(k)) return false; seen.add(k); return true; });
@@ -1773,7 +1806,7 @@
     /* ───────── what a dvar Torah brings from here: the words, and finding them ───────── */
     // a piece of the Gemara that's Mishnah (from מתני׳, or a perek's beginning, to גמ׳) or a braisa (it begins תנו רבנן, תניא …) → "m" | "b" | ""
     function whatIs(data, i) {
-      if (data.mn) return "m";
+      if (data.mn) return "m"; if (data.ye) { for (let k = i; k >= 0; k--) { if (/^<big>משנה/.test(data.g[k] || "")) return "m"; if (/^<big>הלכה/.test(data.g[k] || "")) return ""; } return ""; }
       const t = (k) => String(data.g[k] || "").replace(/<[^>]*>/g, "").replace(/[\u0591-\u05c7]/g, "").trim(), M = /מתני['׳]/, G = /גמ['׳]/, H = /^הדרן עלך/; let m = null;
       for (let k = i; k >= 0 && m == null; k--) { const x = t(k), a = x.search(M), b = x.search(G); if (a >= 0 || b >= 0) m = a > b; else if (H.test(x)) m = k < i; }
       if (m == null) for (let k = i + 1; k < data.g.length; k++) { const x = t(k); if (G.test(x)) { m = true; break; } if (M.test(x) || H.test(x)) { m = false; break; } }
@@ -1799,11 +1832,11 @@
         const x = data[li[1]][+li[2]]; if (!x) return null; const st = await mine(m, d, ln, 0, 1e9), c = st ? null : (await cenData(m, d).catch(() => ({})))[ln];
         return { he: show(commHTML(x), true, pu[ln]).replace(/<b class="dh">/, "<b>").replace(/ class="hf"/g, ""), en: st ? literal(await enStage(st)) : c ? dfnB(literal(c[1], true)) : "", u: c ? bitsOf(c[1]) : null, by: c ? c[0] : "" };
       }
-      if (/^[rt]$/.test(ln || "")) { const cen = all ? await cenData(m, d).catch(() => ({})) : {}, cn = (k) => (cen[k] ? dfnB(literal(cen[k][1], true)) : ""); return all ? { rows: data[ln].map((x, i) => ({ ln: ln + i, mn: mnAt(data, x[0]), dh: dhShort(x), by: x[3] || "", he: show(commHTML(x), true, pu[ln + i]).replace(/<b class="dh">/, "<b>").replace(/ class="hf"/g, ""), en: cn(ln + i) })) } : { he: "", en: "" }; }
+      if (/^[rt]$/.test(ln || "")) { const cen = all ? await cenData(m, d).catch(() => ({})) : {}, cn = (k) => (cen[k] ? dfnB(literal(cen[k][1], true)) : ""); return all ? { rows: data[ln].map((x, i) => ({ ln: ln + i, mn: mnAt(data, x[0]), hl: YE(m) ? halAt(m, d, data, x[0]) : null, dh: dhShort(x), by: x[3] || "", he: show(commHTML(x), true, pu[ln + i]).replace(/<b class="dh">/, "<b>").replace(/ class="hf"/g, ""), en: cn(ln + i) })) } : { he: "", en: "" }; }
       if (!w && !all) return { he: "", en: "" };
       const el = document.createElement("div"); el.innerHTML = laneOf(data, pu, "g"); const L = letters(el);
       const cut = (a, b) => { const s = atStart(L, a), e = atEnd(L, Math.min(b, L.n)); if (!s || !e) return ""; const r = document.createRange(); r.setStart(s.t, s.o); while (r.startOffset && /["״“(\[]/.test(s.t.data[r.startOffset - 1])) r.setStart(s.t, r.startOffset - 1); r.setEnd(e.t, e.o); return hx(rangeText(r).replace(/\s+/g, " ").trim()); };
-      if (all) { const S = segsOf(data), sf = await enData(m, d).catch(() => null); return { rows: S.map((g, i) => ({ w: [g[0], g[1]], mn: mnAt(data, i), gk: whatIs(data, i), he: cut(g[0], g[1]), en: sf ? literal(sefIn(S, sf, g[0], g[1]), true) : "" })).filter((x) => x.he) }; }
+      if (all) { const S = segsOf(data), sf = await enData(m, d).catch(() => null); return { rows: S.map((g, i) => ({ w: [g[0], g[1]], mn: mnAt(data, i), hl: YE(m) ? halAt(m, d, data, i) : null, gk: whatIs(data, i), he: cut(g[0], g[1]), en: sf ? literal(sefIn(S, sf, g[0], g[1]), true) : "" })).filter((x) => x.he) }; }
       const a = w[0], b = Math.min(w[1], L.n), he = cut(a, b); if (!he) return { he: "", en: "" };
       const st = await mine(m, d, "g", a, b), sf = st ? null : await enData(m, d).catch(() => null);
       const S = segsOf(data), gk = whatIs(data, S.findIndex((g) => g[1] > a));
@@ -2040,7 +2073,7 @@
           const goes = prev && a > prev.b && a - prev.b < 2600 && !/\n[ \t]*\n[^\n]*[A-Za-z][^\n]*\n[ \t]*\n/.test(text.slice(prev.b, a)); if (goes) { await tryAt(prev.m, prev.d, prev.l, prev.i, 7, "on"); if (prev.l === "g") await tryAt(prev.m, amud(num(prev.d) + 1), "g", 0, 6, "on"); }
           for (const x of near(a, b)) {
             const li = /^([rt])(\d+)$/.exec(x.ln || ""), ln = li ? [li[1]] : x.ln === "r" || x.ln === "b" ? ["r"] : x.ln === "t" ? ["t"] : x.ln === "rt" ? ["r", "t"] : ["g", "r", "t"];
-            for (const d of [x.d, amud(num(x.d) ^ 1), amud(num(x.d) + 1), amud(num(x.d) - 1)]) { if (!has(x.m, num(d))) continue; const { data } = await look(x.m, d); for (const l of ln) { if (l === "g") await tryAt(x.m, d, "g", 0, 8, "named"); else if (li) await tryAt(x.m, d, l, +li[2], 8, "named"); else for (let i = 0; i < data[l].length; i++) await tryAt(x.m, d, l, i, l === ln[0] ? 7 : 2, "named"); } if (best && best.r.cov > .85 && best.r.hit > E.length * .8) break; }
+            for (const d of x.ds || [x.d, amud(num(x.d) ^ 1), amud(num(x.d) + 1), amud(num(x.d) - 1)]) { if (!has(x.m, num(d))) continue; const { data } = await look(x.m, d); for (const l of ln) { if (l === "g") await tryAt(x.m, d, "g", 0, YE(x.m) ? 16 : 8, "named"); else if (li) await tryAt(x.m, d, l, +li[2], 8, "named"); else for (let i = 0; i < data[l].length; i++) await tryAt(x.m, d, l, i, l === ln[0] ? 7 : 2, "named"); } if (best && best.r.cov > .85 && best.r.hit > E.length * .8) break; }
           }
           const sure = best && best.r.cov >= .8 && best.r.hit >= E.length * .75;
           if (!sure && E.length >= 5 && letters >= 16 && all < .75 && asked < 60 && !(o.skip && o.skip(a, b))) {
@@ -2096,7 +2129,7 @@
     }
     async function fromText(text, refs, phrases, breathe, found) {
       await index(); const links = refs.map((x) => Object.assign({}, x)), quotes = [], P = phrases.map((p) => Object.assign({ D: say(p.t) }, p)); const rest = breathe || (async () => {});
-      const sides = (x) => { const o = amud(num(x.d) ^ 1), l = [x.d]; if (!x.am) l.push(o); else l.push(o); for (const k of [1, 2, -1, -2]) { const y = num(x.d) + k; if (has(x.m, y) && !l.includes(amud(y))) l.push(amud(y)); } return l.filter((d) => has(x.m, num(d))); };
+      const sides = (x) => { if (x.ds) return x.ds; const o = amud(num(x.d) ^ 1), l = [x.d]; if (!x.am) l.push(o); else l.push(o); for (const k of [1, 2, -1, -2]) { const y = num(x.d) + k; if (has(x.m, y) && !l.includes(amud(y))) l.push(amud(y)); } return l.filter((d) => has(x.m, num(d))); };
       const lanes = (x) => (x.ln === "r" || x.ln === "b" ? ["r"] : x.ln === "t" ? ["t"] : x.ln === "rt" ? ["r", "t"] : ["g", "r", "t"]);
       const para = (x) => [text.lastIndexOf("\n\n", x.a) + 1, (() => { const e = text.indexOf("\n\n", x.b); return e < 0 ? text.length : e; })()];
       const setComm = (x, d, l, i, data) => { const c = data[l][i]; x.d = d; x.ln = l + i; x.dhe = dhShort(c); if (c[3]) x.by = c[3]; };
@@ -2104,7 +2137,7 @@
       // 1. a dibbur hamatchil named
       for (const x of links) {
         if (!x.dh) continue; await rest(); const he = /[א-ת]/.test(x.dh), D = he ? say(x.dh) : null, E = he ? "" : enSk(x.dh); let best = null;
-        for (const d of sides(x).slice(0, 2)) for (const l of lanes(x).filter((l) => l !== "g")) {
+        for (const d of x.ds || sides(x).slice(0, 2)) for (const l of lanes(x).filter((l) => l !== "g")) {
           const { data } = await look(x.m, d);
           data[l].forEach((c, i) => {
             if (x.ln === "b" ? c[3] !== "rashbam" : x.ln === "r" && c[3] === "rashbam") return; let q = 0; const head = c[1] ? c[1] : String(c[2]).replace(/<[^>]*>/g, "").split(/\s+/).slice(0, 8).join(" ");
@@ -2139,7 +2172,7 @@
         const x = links[i]; if (x.ws || x.cont || used.some((u) => x.a < u[1] && u[0] < x.b)) continue; if (!/^\s*[(\[]/.test(text.slice(x.a, x.b)) && !/^[א-ת״"'׳]+\s*[(\[]/.test(text.slice(x.a, x.b))) continue;
                 const back = (e) => { const p = [], c = []; let k = e; for (; k >= 0 && text[k] !== "\n" && p.length < 4000; k--) if (isH(text[k])) { p.push(k); c.push(text[k]); } return { p: p.reverse(), s: c.reverse().join(""), k }; };
         const B = back(x.a - 1); if (B.s.length < 14) continue; await rest(); const li = /^([rt])(\d+)$/.exec(x.ln || ""), tail = B.s.slice(-14); let best = null;
-        for (const d of li ? [x.d] : [...new Set([x.d, ...sides(x).slice(0, 2)])]) {
+        for (const d of li ? [x.d] : [...new Set([x.d, ...(x.ds || sides(x).slice(0, 2))])]) {
           const K = await look(x.m, d); if (!K.ls) K.ls = { g: K.data.g.join(" ").replace(/<[^>]*>/g, "").replace(/[^א-ת]/g, ""), r: K.data.r.map((c) => ((c[1] || "") + " " + (c[2] || "")).replace(/<[^>]*>/g, "").replace(/[^א-ת]/g, "")), t: K.data.t.map((c) => ((c[1] || "") + " " + (c[2] || "")).replace(/<[^>]*>/g, "").replace(/[^א-ת]/g, "")) };
           for (const l of li ? [li[1]] : lanes(x)) (l === "g" ? [K.ls.g] : K.ls[l]).forEach((S, c) => {
             if (li && c !== +li[2]) return; for (let z = S.indexOf(tail); z >= 0; z = S.indexOf(tail, z + 1)) { let k = 0; while (z - k > 0 && k < B.s.length - 14 && S[z - k - 1] === B.s[B.s.length - 15 - k]) k++; if (!best || k + 14 > best.n) best = { n: k + 14, z0: z - k, z1: z + 14, l, c, d, K, S }; }
