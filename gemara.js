@@ -72,7 +72,9 @@
        each bit of it is of, with its letters in the comment; <sup title="…"> a note; <aside><h5>Overview</h5>… what R. Piekarski says before
        and after the Tosfos itself; <cite> his "Tosfos asks:"; <dfn> the dibbur hamatchil where bold isn't what the words say */
     const cenData = async (m, d) => { const l = M(m) && M(m).cen; return (l && l.includes(fileNo(m, d)) && (await amudData(m + "/cen", d, m))) || {}; };
-    const WHO = { p: "R. Ephraim Piekarski", b: "Jan Buckler", s: "Sefaria volunteers", v: "R. Shraga Silverstein", a: "R. Robert Alpert (Conservative)" };      // (v, a: the Bartenura — tools/build_cenm.py)
+    const WHO = { p: "R. Ephraim Piekarski", b: "Jan Buckler", s: "Sefaria volunteers", v: "R. Shraga Silverstein", a: "R. Robert Alpert (Conservative)", k: "Kollel Iyun Hadaf" };      // (v, a: the Bartenura — tools/build_cenm.py)
+    // (the Kollel's Tosfos, put here with Rabbi Kornfeld's permission — tools/build_kollel.py: and who of them wrote it)
+    const whose = (k, m) => (k === "k" && M(m) && M(m).kw ? `${M(m).kw.replace(/\bRabbi\b/g, "R.")}, ` : "") + (WHO[k] || "Sefaria");
     // only its words: for a copy, a sheet, writing your own
     const bareEn = (h) => (!h || !/<(?:aside|q|sup|cite)\b/.test(h) ? h || "" : h.replace(/<aside>[\s\S]*?<\/aside>/g, "<br>").replace(/<q\b[^>]*>[\s\S]*?<\/q>/g, " ").replace(/<sup\b[^>]*>[\s\S]*?<\/sup>/g, "").replace(/<\/?cite>/g, "").replace(/\s*<br>(?:\s|<br>)*/g, "<br>").replace(/^(?:<br>|\s)+|(?:<br>|\s)+$/g, "").replace(/ {2,}/g, " "));
     const dfnB = (h) => String(h || "").replace(/<(\/?)dfn>/g, "<$1b>"), noB = (h) => !/<(?:b|strong)\b/i.test(h || "");
@@ -1228,7 +1230,7 @@
       bar.innerHTML = `<div class="gs-body">
           <div class="gs-top"><button type="button" class="gs-type${t ? "" : " none"}" data-do="edit" title="${t ? "Change it" : "Choose what it is"}">${t ? typeName(t) : `<span class="he">${p.l === "g" ? "שלב" : laneName(p.l)}</span>`}</button>${p.l !== "g" && t ? `<span class="gs-lane he">${laneName(p.l)}</span>` : ""}${more}${divided(p.l) ? `<button type="button" class="gs-relb" data-do="one" title="Take its stages away: one big stage again, with all its translations">↺ <span class="he">שלב אחד</span></button>` : ""}${grp("r", pageNm(cur.m, cur.data)[1])}${grp("t", pageNm(cur.m, cur.data)[2])}${lxBtns(p)}
             <span class="gs-tools"><button type="button" data-do="fav" class="${st && st.fav ? "on" : ""}" aria-pressed="${!!(st && st.fav)}" aria-label="Favourite" title="Favourite">${STAR(st && st.fav)}</button><button type="button" data-do="copy" aria-label="Copy" title="Copy">${A.icons.copy}</button><button type="button" data-do="edit" aria-label="Edit" title="Edit">✎</button><button type="button" class="gs-tall" data-do="tall" aria-label="Larger" title="Larger" aria-pressed="${tall}">⤢</button><button type="button" data-do="x" aria-label="Close" title="Close">✕</button></span></div>
-          ${opt("en") ? (en ? `<div class="gs-en${sf && !L.b ? " all" : `${opt("expl") ? "" : " lit"}${L.b ? "" : " nob"}`}" dir="${sf ? "ltr" : "auto"}">${en}${sf ? ` <span class="gs-src">${p.l === "g" ? enBy(cur.m) : WHO[(cenOf(p.l) || [])[0]] || "Sefaria"}</span>` : ""}</div>` : `<button type="button" class="gs-none" data-do="edit">＋ Write a translation</button>`) : ""}
+          ${opt("en") ? (en ? `<div class="gs-en${sf && !L.b ? " all" : `${opt("expl") ? "" : " lit"}${L.b ? "" : " nob"}`}" dir="${sf ? "ltr" : "auto"}">${en}${sf ? ` <span class="gs-src">${p.l === "g" ? enBy(cur.m) : esc(whose((cenOf(p.l) || [])[0], cur.m))}</span>` : ""}</div>` : `<button type="button" class="gs-none" data-do="edit">＋ Write a translation</button>`) : ""}
         </div>`;
       feet();
       // (longer than the box: it scrolls there, under its row of buttons, which stays)
