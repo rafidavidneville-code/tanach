@@ -148,8 +148,10 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "675d2fab5cb9";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "35f8c267b9dc";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
+  // (the pane put away: some browsers say it has no size, others the size it had, with all that is in it at nought)
+  const paneShut = () => { if (!PANE) return false; try { return innerHeight < 80 || !window.frameElement.getClientRects().length; } catch { return innerHeight < 80; } };
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
 
@@ -785,6 +787,7 @@
     // (from one amud to the next: the words change, nothing fades)
     const veil = routedOnce && !quietShow && !layoutSwitch && !(r.view === "daf" && current && current.view === "daf");
     routedOnce = true;
+    const goAt = DAF_AT; DAF_AT = ""; if (GEM && current && current.view === "daf") keepDaf(); if (r.view === "daf" && goAt === location.hash) r.kept = dafSpots();
     if (GEM && r.view !== "daf") { GEM.leave(); copyBtnIs(copyMode); }
     if (r.view === "daf" || r.view === "gemara") leavePages();       // (else its "חזרה" stayed in the bar, and did nothing there)
     if (r.view === "daf" && copyMode) setCopyMode(false);
@@ -820,7 +823,7 @@
     /* (what takes a moment to come — a daf, the favourites — is put at its height again when it is there; never, though, if you
        have begun to move in it by then: that too sent you to the top — the owner, 30 Dec 2026) */
     const t0 = Date.now(), moved = () => actedAt > t0 || MOVE.run > t0;
-    if (toTop) { window.scrollTo(0, r.view === "daf" || r.view === "dvar-edit" ? 0 : backAt || 0); if (r.view === "dvar-edit" && !(DV_GOTO && DV_GOTO.edit) && $("#app")) $("#app").scrollTop = backAt || $("#app").scrollTop; if (work) work = Promise.resolve(work).then((x) => { if (tok === routeTok && (!moved() || (backAt > 40 && pageY() < 4))) pageTo(backAt || 0); return x; }); }
+    if (toTop) { window.scrollTo(0, r.view === "daf" || r.view === "dvar-edit" ? 0 : backAt || 0); if (r.view === "dvar-edit" && !(DV_GOTO && DV_GOTO.edit) && $("#app")) $("#app").scrollTop = backAt || $("#app").scrollTop; if (work) work = Promise.resolve(work).then((x) => { if (tok === routeTok && r.keptAt && !moved()) { GEM.toKept(r.keptAt); STILL.take(); STILL.hold(900); } else if (tok === routeTok && (!moved() || (backAt > 40 && pageY() < 4))) pageTo(backAt || 0); return x; }); }
     if (backAt) requestAnimationFrame(() => { if (tok === routeTok) pageTo(backAt); });
     showBack();
     if (veil) {
@@ -849,7 +852,7 @@
       const el = document.createElement("script"); el.src = "gemara.js?v=" + SITE_V;
       el.onload = () => {
         GEM = window.TanachGemara({
-          $, $$, esc, settings, saveSettings: saveGemSet, toast, plainGem, store, writeClipboard, htmlToText, confirmInline, enOfPart, enEnds, PANE, openDialog, closeAllDialogs, beside, openSettings, setPicker, openPicker,
+          $, $$, esc, settings, paneShut, saveSettings: saveGemSet, toast, plainGem, store, writeClipboard, htmlToText, confirmInline, enOfPart, enEnds, PANE, openDialog, closeAllDialogs, beside, openSettings, setPicker, openPicker,
           current: () => current || {}, today: () => hebCivil(), yomi: { cards: yoCards, add: yoAddBtn, first: yoFirst, wire: yoWire },
           setLabel: setPlace, shown: (m, d) => { if (PANE) paneDaf(m, d); }, visiting: gemVisiting, readDaf, still: whenStill, holding: () => STILL.on(), frameTop: () => { if (!PANE) return 0; try { return window.frameElement.getBoundingClientRect().top; } catch { return 0; } }, keptTab: () => { const t = KEPT && KEPT.hash === location.hash ? KEPT.tab : ""; if (KEPT) KEPT.tab = ""; return t; },
           dvarsOn: (m, d) => { const g = /^(?:mishnah|tosefta)-/.test(m) && GEM && GEM.pgOf(m, d); return g ? [...new Set(Array.from({ length: g[2] - g[1] + 1 }, (_, i) => dtIndex().get(`g:${m}:${g[0]}:${g[1] + i}`) || []).flat())] : dtIndex().get(`g:${m}:${d}`) || []; },
@@ -941,10 +944,21 @@
   // where you were in the Gemara, in the Mishnah and in the Tosefta are kept apart; shasLast: the latest of them, for the גמרא bubble
   const shasKey = (m) => (/^mishnah-/.test(m || "") ? "mishlast" : /^tosefta-/.test(m || "") ? "toslast" : "gemlast"), shasLast = () => ["gemlast", "mishlast", "toslast"].map((k) => store.get(k, null)).filter((x) => x && x.m).sort((a, b) => (b.t || 0) - (a.t || 0))[0] || null;
   function readDaf({ m, d, he, vis, h }) {                       // (vis: only looked at, from what quotes it — gemVisiting, below)
-    if (!m || !d || (PANE && innerHeight < 80)) return; HERE.g = { m, d, h }; if (vis) return; if (acted()) SEEN.g = { m, d, he, h, t: Date.now() };
+    if (!m || !d || paneShut()) return; HERE.g = { m, d, h }; if (vis) return; if (acted()) SEEN.g = { m, d, he, h, t: Date.now() };
     if (!reads({ m, d })) return; const l = store.get(shasKey(m), null), by = readBy(); if (l && l.m === m && l.d === d && (!h || l.h === h) && l.by === by && Date.now() - (l.t || 0) < 60000) return;
     store.set(shasKey(m), Object.assign({ m, d, he, t: Date.now() }, h ? { h } : {}, by ? { by } : {}));
   }
+  /* the line of a daf (a mishnah, a halacha) that was at the top, kept for the last thirty of them: gone back to by the bubbles over the page, by "Continue"
+     and in the split screen, where only the daf was (the owner, 31 Dec 2026: "Switching from split screen loses the place in pages" — a daf's too).
+     DAF_AT: the address about to be opened so; one chosen or tapped opens at its top, or at what was tapped */
+  let DAF_AT = "";
+  const dafSpots = () => { try { return JSON.parse(localStorage.getItem("tanach:gemspot") || "{}") || {}; } catch { return {}; } };
+  function keepDaf() {
+    const x = !paneShut() && GEM && GEM.spotNow && GEM.spotNow(); if (!x) return;
+    const l = dafSpots(), k = x.m + ":" + x.d; delete l[k]; l[k] = x; for (const o of Object.keys(l).slice(0, -30)) delete l[o];
+    try { localStorage.setItem("tanach:gemspot", JSON.stringify(l)); } catch {}
+  }
+  document.addEventListener("click", (e) => { const a = e.target.closest && e.target.closest(".hub-c[data-go]"); if (a) DAF_AT = a.getAttribute("href"); }, true);
   // (how far down the page you are — a daf scrolls in a box of its own, between its two bars: gemara.js)
   // the address of an amud, or of a page of the Mishnah (known by perek and mishnah: gemara.js has the list)
   const dafHash = (m, d, h) => h || (GEM && GEM.hashOf && GEM.hashOf(m, d)) || `#gemara-${m}-${d}`;
@@ -11574,7 +11588,7 @@ ${d.text.slice(0, 16000)}`;
     pendingPgSpot = null;
     if (keep && !pendingComment) {
       const ki = PG.items.findIndex((it) => sameItem(it, keep.ident));
-      if (ki >= 0) { quietShow = true; try { if (ki !== PG.idx) pagerShow(ki, 0); } finally { quietShow = false; } pagerReanchor(keep); }
+      if (ki >= 0) { quietShow = true; try { if (ki !== PG.idx) pagerShow(ki, 0); } finally { quietShow = false; } PG.want = keep; pagerReanchor(keep); }
     }
     showPendingComment();
     if (PG.wantAnchor) { const el = $(`#pgStage .pg-para[data-anchor="${PG.wantAnchor}"]`); PG.wantAnchor = null; if (el) pgShowBlock(el); }
@@ -11647,7 +11661,7 @@ ${d.text.slice(0, 16000)}`;
       const p = findP(it.pid), hb = book(it.s);
       const text = resolved.get(textUrl(it.s));
       if (!text || !copyReady(it.s)) {
-        loadPlace(it.s).then(() => { if (PG && PG.items[PG.idx] === it) pagerShow(PG.idx, PG.page); });
+        loadPlace(it.s).then(() => { if (PG && PG.items[PG.idx] === it) { const w = PG.want; pagerShow(PG.idx, PG.page); if (w) pagerReanchor(w); } });
         return { top: haftHeadHTML(p, it), body: `<div class="loading" style="padding:30px 0;font-size:1rem">טוען…</div>` };
       }
       const hk = `${it.s}:${it.c}:${it.v}`, hseder = settings.sedarim && SEDER.has(hk) ? ` <small>· סדר ${esc(SEDER.get(hk))}</small>` : "";
@@ -13639,8 +13653,9 @@ ${d.text.slice(0, 16000)}`;
     let a = null, till = 0, raf = 0, noteT = 0, wide = 0, own = 0, gone = false, moved = true;      // (moved: you have scrolled, typed or gone elsewhere since it was noted)
     const daf = () => !!(GEM && GEM.refit && current && current.view === "daf" && $(".gem.on"));
     const frameTop = () => { if (!PANE) return 0; try { return window.frameElement.getBoundingClientRect().top; } catch { return 0; } };
-    // (under the pane at full screen, or in a pane that is closed: nothing of it is seen, and what was noted stands)
-    const covered = () => innerHeight < 80 || innerWidth < 80 || (!PANE && document.body.classList.contains("split-full"));
+    // (under the pane at full screen, or in a pane that is closed: nothing of it is seen, and what was noted stands — a closed pane may still give
+    //  the size it had, with everything in it at nought: the owner, 31 Dec 2026, "Switching from split screen loses the place in pages")
+    const covered = () => innerHeight < 80 || innerWidth < 80 || paneShut() || (!PANE && document.body.classList.contains("split-full"));
     const foot = () => { const e = edBox() && $(".dvar-edit .dvar-top"); return e ? e.getBoundingClientRect().bottom : Math.max(0, parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0); };
     const lower = () => (PANE && PANE_FULL ? 116 : edBox() ? 100 : 66);
     const charAt = (x, y) => {
@@ -13652,23 +13667,42 @@ ${d.text.slice(0, 16000)}`;
        how far into it, for when the page is drawn anew) */
     const pgBox = () => { const f = $("#pgFlow"); return !f ? null : pgVert() ? $(".pg-viewport") : f.parentElement; };
     const within = (e, k) => { const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) { if (k < n.data.length) return [n, k]; k -= n.data.length; } return null; };
-    function pgTake() {
-      const c = pgBox(); if (!c) { a = null; return; } const b = c.getBoundingClientRect(), ft = frameTop(), id = JSON.stringify(itemIdent(PG.items[PG.idx]));
-      const seen = (r) => r && r.left > b.left - 4 && r.right < b.right + 4 && r.top > b.top - 6 && r.top < b.bottom - 4, r0 = a && a.pg && a.id === id && !moved ? rectOf(...pgAt()) : null;
-      if (seen(r0)) { if (pgVert()) a.top = c.scrollTop < 4; return; }
-      a = { pg: 1, id, n: null, o: 0, top: pgVert() && c.scrollTop < 4 };
+    const pgSeen = (r, b) => r && r.left > b.left - 4 && r.right < b.right + 4 && r.top > b.top - 6 && r.top < b.bottom - 4;
+    // (one in a comment, or an introduction's paragraph, before a meforash's name or the pasuk itself: it is known again when the page is drawn anew)
+    function pgSee() {
+      const c = pgBox(); if (!c) return null; const b = c.getBoundingClientRect(); let any = null;
       for (const dy of pgVert() ? [56, 80, 110, 34, 14, 150, 200, 260] : [14, 34, 60, 90, 130, 180, 240, 300]) for (const dx of [.12, .3, .5, .75]) {
-        const p = charAt(b.right - b.width * dx, b.top + dy); if (!p || !c.contains(p[0])) continue; const r = rectOf(...p); if (!seen(r)) continue;
-        const e = p[0].parentElement.closest("[data-anchor]"); a.n = p[0]; a.o = p[1]; a.y = r.top + ft; if (e) { a.an = e.dataset.anchor; const g = document.createRange(); g.setStart(e, 0); g.setEnd(...p); a.k = g.toString().length; } moved = false; return;
+        const p = charAt(b.right - b.width * dx, b.top + dy); if (!p || !c.contains(p[0])) continue; const r = rectOf(...p); if (!pgSeen(r, b)) continue;
+        const e = p[0].parentElement.closest("[data-anchor]"), x = { n: p[0], o: p[1], y: r.top, dy: r.top - b.top }; if (!e) { any = any || x; continue; }
+        const g = document.createRange(); g.setStart(e, 0); g.setEnd(...p); x.an = e.dataset.anchor; x.k = g.toString().length; return x;
       }
+      return any;
+    }
+    // (its very beginning: the pasuk at the head of it)
+    const pgFirst = () => (pgVert() ? ($(".pg-viewport") || {}).scrollTop < 4 : PG.page === 0);
+    function pgTake() {
+      const c = pgBox(); if (!c) { a = null; return; } const id = JSON.stringify(itemIdent(PG.items[PG.idx]));
+      // (full screen and beside again with nothing turned or scrolled: still the letter it was, so it comes back to the very same)
+      if (a && a.pg && a.id === id && !moved && pgSeen(rectOf(...pgAt()), c.getBoundingClientRect())) { if (pgVert()) a.top = pgFirst(); return; }
+      const x = pgSee(), ft = frameTop(); a = { pg: 1, id, n: null, o: 0, top: pgFirst() }; if (x) { Object.assign(a, x); a.y += ft; moved = false; }
     }
     function pgAt() { if (a.n && a.n.isConnected) return [a.n, a.o]; const e = a.an && $(`#pgFlow [data-anchor="${a.an}"]`), p = e && within(e, a.k); if (p) { a.n = p[0]; a.o = p[1]; } return p || [null, 0]; }
+    /* the place on a page, to be gone back to when it is drawn again, or in the split screen, or another day: { an, k: the comment and how far into it;
+       dy: how far down, where the page is one long column; top: at its very beginning } */
+    function pgSpot() { const x = pgSee(); return x && x.an ? { an: x.an, k: x.k, dy: Math.round(x.dy), top: pgFirst(), vert: pgVert() } : { top: pgFirst(), vert: pgVert() }; }
+    const pgPageOf = (r) => { const fr = $("#pgFlow").getBoundingClientRect(); return Math.max(0, Math.min(PG.pages - 1, Math.floor((PG.W - ((r.left + r.right) / 2 - fr.left)) / (PG.W + PG_GAP)))); };
+    function pgPut(sp) {                                            // (false: there is no such letter on it)
+      const v = pgVert() ? $(".pg-viewport") : null; if (sp.top) { if (v) v.scrollTop = 0; else PG.page = 0; return true; }
+      const e = sp.an && $(`#pgFlow [data-anchor="${sp.an}"]`), p = e && within(e, sp.k), r = p && rectOf(...p); if (!r) return false;
+      if (v) v.scrollTop += r.top - v.getBoundingClientRect().top - (sp.vert ? sp.dy : 8); else PG.page = pgPageOf(r);
+      return true;
+    }
     function pgFix() {
       const f = $("#pgFlow"), c = f && f.parentElement; if (!c || JSON.stringify(itemIdent(PG.items[PG.idx])) !== a.id) return; frameTop();
       if (PG.W !== c.clientWidth || PG.clipH !== c.clientHeight) pagerLayout(); const v = pgVert() ? $(".pg-viewport") : null; if (a.top && v) { if (v.scrollTop) v.scrollTop = 0; return; }
       const r = rectOf(...pgAt()); if (!r) return;
       if (v) { const d = r.top - Math.max(a.y - frameTop(), v.getBoundingClientRect().top + 4); if (Math.abs(d) > .6) v.scrollTop += d; return; }
-      const fr = f.getBoundingClientRect(), k = Math.max(0, Math.min(PG.pages - 1, Math.floor((PG.W - ((r.left + r.right) / 2 - fr.left)) / (PG.W + PG_GAP)))); if (k !== PG.page) { PG.page = k; pagerMove(false); }
+      const k = pgPageOf(r); if (k !== PG.page) { PG.page = k; pagerMove(false); }
     }
     function take() {
       clearTimeout(noteT); const el = $("#app"); if (!el || !current || covered()) return; if (atHome()) { a = null; return; } if (PG) { pgTake(); return; }
@@ -13715,7 +13749,7 @@ ${d.text.slice(0, 16000)}`;
       if (covered()) { gone = true; return; } const w = $("#app").getBoundingClientRect().width;
       if (Math.abs(w - wide) > 1 || gone) { wide = w; gone = false; hold(); } else if (till) fix();
     }).observe($("#app"));
-    return { take, hold, fix, on: () => till > 0, at: () => a };
+    return { take, hold, fix, on: () => till > 0, at: () => a, pgSpot, pgPut };
   })();
   /* the box a dvar Torah is written in, fitted to what is seen: its foot over the keyboard, or the row of buttons an iPad with a keyboard of its
      own has there; and what Safari has pushed up, brought down again */
@@ -14387,7 +14421,7 @@ ${d.text.slice(0, 16000)}`;
   /* where you are on the screen, kept for this tab: if Safari reloads the page when you come back to it,
      you're put back on the same pasuk at the same height */
   function savePlace(row) {
-    if (PANE && innerHeight < 80) return;          // (the pane put away: its size is nothing, its "place" the sefer's end)
+    if (paneShut()) return;          // (the pane put away: its size is nothing, its "place" the sefer's end)
     try {
       if (!row) { sessionStorage.removeItem(SS + "place"); return; }
       // (not while the address already names another page — the moment between leaving the reader and the next page)
@@ -14415,7 +14449,7 @@ ${d.text.slice(0, 16000)}`;
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") saveOther(); });
   window.addEventListener("pagehide", saveOther);
   // (and as you scroll: an iPad short of memory lets go of a page without a word, and it opened again at its top)
-  let otherT = 0; document.addEventListener("scroll", () => { if (!otherT) otherT = setTimeout(() => { otherT = 0; saveOther(); if (PG) pgRead(); else if (GEM && current && current.view === "daf" && GEM.cur()) readDaf(GEM.cur().read()); }, 500); }, { capture: true, passive: true });
+  let otherT = 0; document.addEventListener("scroll", () => { if (!otherT) otherT = setTimeout(() => { otherT = 0; saveOther(); if (PG) { pgRead(); if (pgVert()) savePgPlace(); } else if (GEM && current && current.view === "daf" && GEM.cur()) { readDaf(GEM.cur().read()); keepDaf(); } }, 500); }, { capture: true, passive: true });
   function takeOther() {
     if (PANE) return null; let p = null; try { p = JSON.parse(sessionStorage.getItem(SS + "other") || "null"); } catch {}
     return p && p.hash === location.hash && !/^(chapter|parsha)$/.test(parseRoute(location.hash).view) ? p : null;
@@ -14430,12 +14464,16 @@ ${d.text.slice(0, 16000)}`;
   let pendingPgSpot = null;
   function savePgPlace() {
     if (!PG || !$(".pager")) return;
-    try { sessionStorage.setItem(SS + "pgplace", JSON.stringify({ hash: location.hash, slug: PG.slug, spot: pagerSpot(), t: Date.now() })); } catch {}
+    if (paneShut()) return;
+    const p = JSON.stringify({ hash: location.hash, slug: PG.slug, spot: pagerSpot(), t: Date.now() });
+    try { sessionStorage.setItem(SS + "pgplace", p); } catch {} try { localStorage.setItem("tanach:pgspot", p); } catch {}
   }
   function takePgPlace(slug) {
-    try { const p = JSON.parse(sessionStorage.getItem(SS + "pgplace") || "null"); return p && p.slug === slug && p.hash === location.hash ? p.spot : null; } catch { return null; }
+    // (read on in the split screen and gone on with here, or the other way round, or another day: the later of the two)
+    const of = (st, k) => { try { const p = JSON.parse(st.getItem(k) || "null"); return p && p.slug === slug && p.hash === location.hash ? p : null; } catch { return null; } };
+    const a = of(sessionStorage, SS + "pgplace"), b = of(localStorage, "tanach:pgspot"), p = a && b ? (b.t > a.t ? b : a) : a || b; return p ? p.spot : null;
   }
-  const savePlaceNow = () => { if (PG) { savePgPlace(); return; } if (readerState && settings.view === "scroll") { const r = topRow(); if (r) savePlace(r); } };
+  const savePlaceNow = () => { if (PG) { savePgPlace(); return; } if (current && current.view === "daf") keepDaf(); if (readerState && settings.view === "scroll") { const r = topRow(); if (r) savePlace(r); } };
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") savePlaceNow(); });
   window.addEventListener("pagehide", savePlaceNow);
 
@@ -14443,7 +14481,7 @@ ${d.text.slice(0, 16000)}`;
      recognise the distinction between continue reading in Nach or haftarah, if you were reading it as a haftarah, that
      should be the continue reading") */
   function saveLast(pos) {
-    if (!readerState || !pos || (PANE && innerHeight < 80)) return; HERE.p = { s: pos.s, c: pos.c, v: pos.v };
+    if (!readerState || !pos || paneShut()) return; HERE.p = { s: pos.s, c: pos.c, v: pos.v };
     const r = readerState.r, hp = pos.haft && pos.pid && findP(pos.pid);
     const rec = { s: pos.s, c: pos.c, v: pos.v };
     if (hp) Object.assign(rec, { hid: hp.id, hash: placeHash(pos) });
@@ -15869,8 +15907,14 @@ ${d.text.slice(0, 16000)}`;
       if (!PANE && atHome() && v !== t) return;                              // (Home, and from one of the two home pages to the other)
       e.preventDefault(); e.stopPropagation(); let h = lastIn(t, true); const beside = !PANE && besidePage(v);
       if (!h || (!atHome() && (beside ? SPLIT.on && SPLIT.kind === t : tabOf(v) === t))) chooseIn(t);
-      else if (beside) splitOpen(h, { full: SPLIT.on && SPLIT.full });
-      else { if (t === "tanach") { const l = lastOf(t, true) || {}, pages = l.md === "pages"; if (pages && l.at) h = l.at; settings.view = pages ? "pages" : "scroll"; if (!PANE) saveSettings(); } location.hash = h; }
+      else if (beside) {
+        /* (the owner, 29 Dec 2026: "last mode you were in is what it should switch back to"; 31 Dec: "Switching from split screen loses the place in pages": what was
+           seen last in the split screen itself, in Pages if it was in Pages, on that very page) */
+        const api = paneApi(), a = lastOf(t, true) || {}, b = (api && api.seen && api.seen(t)) || {}, l = (b.t || 0) >= (a.t || 0) ? b : a;
+        if (!SPLIT.on && SPLIT.src && besideKind(splitSessAt()) === t && (l === b || paneLast(l))) splitOpen(null, { full: false, same: true });
+        else { if (l === b && l.hash) h = l.hash; splitOpen(t === "gemara" ? { dp: h } : l.md === "pages" && l.at ? { pg: l.at } : h, { full: SPLIT.on && SPLIT.full }); }
+      }
+      else { if (t === "tanach") { const l = lastOf(t, true) || {}, pages = l.md === "pages"; if (pages && l.at) h = l.at; settings.view = pages ? "pages" : "scroll"; if (!PANE) saveSettings(); } else DAF_AT = h; location.hash = h; }
     });
   }
   function openPicker(slug) { openDialog("#pickerOverlay"); if (slug) showChapters(slug); else showBooks(); }
@@ -17241,17 +17285,14 @@ ${d.text.slice(0, 16000)}`;
   const sameItem = (it, id) => it.type === id.type && (id.type === "intro" ? it.key === id.key
     : id.type === "haft" ? it.pid === id.pid && it.s === id.s && it.c === id.c && it.v === id.v : it.c === id.c && it.v === id.v);
   function pagerSpot() {
-    const spot = { ident: itemIdent(PG.items[PG.idx]), page: PG.page };
-    const first = $$("#pgFlow [data-anchor]").find((x) => pageOf(x) === PG.page);
-    if (first) spot.block = first.dataset.anchor;
-    return spot;
+    // (to the letter: a comment that runs on over pages, or down the split screen, was gone back to at its middle, or at the head of the page — the owner,
+    //  31 Dec 2026: "Switching from split screen loses the place in pages")
+    return Object.assign({ ident: itemIdent(PG.items[PG.idx]), page: PG.page }, STILL.pgSpot());
   }
   function pagerReanchor(spot) {
     pagerLayout(false);
-    let pg = spot.page;
-    const bl = spot.block && $(`#pgFlow [data-anchor="${spot.block}"]`);
-    if (bl) pg = pageOf(bl);
-    PG.page = Math.max(0, Math.min(pg, PG.pages - 1)); pagerMove(false);
+    if (!STILL.pgPut(spot)) PG.page = Math.max(0, Math.min(spot.page || 0, PG.pages - 1));
+    pagerMove(false);
   }
   /* redraw the current page in place (optionally rebuilding the list of pages first) */
   function pagerRefresh(spot, rebuild) {
@@ -17761,7 +17802,7 @@ ${d.text.slice(0, 16000)}`;
     let w = innerWidth, y = window.scrollY;
     window.addEventListener("scroll", () => { y = window.scrollY; }, { passive: true });
     window.addEventListener("resize", () => {
-      if (!PG && innerWidth === w && innerHeight >= 80 && window.scrollY !== y) window.scrollTo({ top: y, behavior: "instant" });
+      if (!PG && innerWidth === w && !paneShut() && window.scrollY !== y) window.scrollTo({ top: y, behavior: "instant" });
       w = innerWidth; y = window.scrollY;
     });
   }
@@ -17834,10 +17875,14 @@ ${d.text.slice(0, 16000)}`;
      thing opened, tanach if it was tanach"). Beside a daf, the Tanach. */
   function splitStart() {
     const n = lastRead(), ss = splitSessAt(), daf = !!current && current.view === "daf";
-    if (ss && n.by && n.by === SID && besideKind(ss) === n.kind) return ss;            // (read last here in the split screen: exactly there)
+    // (nothing else read since: exactly where it was — a source looked at from the dvar Torah too, which isn't yet a place you are reading)
+    if (ss && paneLast(n)) return ss;
     return lastIn(daf ? "tanach" : n.kind) || (daf ? "" : lastIn(n.kind === "gemara" ? "tanach" : "gemara")) || chapterHash(ORDER[0], 1);
   }
-  const srcHash = (x) => typeof x === "string" ? x : chapterHash(x.s, x.c || 1, x.k === "i" ? null : x.v || null);
+  const paneT = () => { try { return +sessionStorage.getItem("tanach:splitat:t") || 0; } catch { return 0; } };
+  const paneLast = (n) => (!!n.by && n.by === SID && besideKind(splitSessAt()) === (n.kind || (n.m ? "gemara" : "tanach"))) || paneT() >= (n.t || 0);
+  // ({ pg: address }: in Pages, on the page it was left on; { dp: address }: a daf, at the line it was left at)
+  const srcHash = (x) => typeof x === "string" ? x : x.pg || x.dp || chapterHash(x.s, x.c || 1, x.k === "i" ? null : x.v || null);
   const paneApi = () => { try { const w = SPLIT.frame && SPLIT.frame.contentWindow; return w && w.__tanachPane ? w.__tanachPane : null; } catch { return null; } };
   /* (the owner, 30 Dec 2026: "Ensure that if you open tanach split screen you don't see Gemara first for a second"): on its way from the
      Gemara to the Tanach, or back, what was in it before isn't seen — it comes up with the new page drawn */
@@ -17859,7 +17904,7 @@ ${d.text.slice(0, 16000)}`;
     else if (api) {
       api.setFull(SPLIT.full, x);
       // (opened again: where it was, unless something else was read since)
-      const h = x || was || (current && current.view === "daf") ? null : splitStart(); if (x) paneGoes(api, srcHash(x), x); else if (h && h !== splitSessAt()) { SPLIT.kind = besideKind(h); paneGoes(api, h); }
+      const h = x || was || opts.same || (current && current.view === "daf") ? null : splitStart(); if (x) paneGoes(api, srcHash(x), x); else if (h && h !== splitSessAt()) { SPLIT.kind = besideKind(h); paneGoes(api, h, SPLIT.kind === "gemara" ? { dp: h } : null); }
     }
     else SPLIT.pending = x || SPLIT.pending;                     // (still loading: it asks for this when ready)
     SPLIT.on = true; el.hidden = false; document.body.classList.add("split-on"); paintTabs();
@@ -17888,7 +17933,7 @@ ${d.text.slice(0, 16000)}`;
   window.__tanachSplit = {
     ready: () => { const t = SPLIT.pending; SPLIT.pending = null; return { target: t, full: SPLIT.full }; },
     close: splitClose, full: splitFull,
-    at: (h) => { if (!SPLIT.on) return; const k = besideKind(h); if (SPLIT.el.classList.contains("wait") && k === SPLIT.kind) requestAnimationFrame(() => requestAnimationFrame(() => splitWait(false))); if (SPLIT.kind !== k) { SPLIT.kind = k; paintTabs(); } try { localStorage.setItem("tanach:splitat", h); sessionStorage.setItem("tanach:splitat:s", h); } catch {} },
+    at: (h) => { if (!SPLIT.on) return; const k = besideKind(h); if (SPLIT.el.classList.contains("wait") && k === SPLIT.kind) requestAnimationFrame(() => requestAnimationFrame(() => splitWait(false))); if (SPLIT.kind !== k) { SPLIT.kind = k; paintTabs(); } try { localStorage.setItem("tanach:splitat", h); sessionStorage.setItem("tanach:splitat:s", h); sessionStorage.setItem("tanach:splitat:t", String(Date.now())); } catch {} },
   };
   // what the pane writes (a favourite, a translation of yours, a sheet …): taken in here and sent on with your account
   window.addEventListener("message", (e) => {
@@ -17910,6 +17955,8 @@ ${d.text.slice(0, 16000)}`;
      what the main page asks of it, and the main page's changes taken in quietly ── */
   function paneTarget(x) {
     if (typeof x === "string") { settings.view = "scroll"; return x; }   // (a place in Tanach: Scroll)
+    if (x.pg) { settings.view = "pages"; return x.pg; }
+    if (x.dp) { DAF_AT = x.dp; return x.dp; }
     if (x.k === "i") {
       settings.view = "pages";
       pendingPgIntro = { s: x.s, key: x.parsha ? x.key : "sefer", parsha: x.parsha || null, anchor: `i:${x.cid}:${x.key}:${x.p || 0}` };
@@ -17927,6 +17974,14 @@ ${d.text.slice(0, 16000)}`;
     const h = paneTarget(x);
     if (PG && settings.view === "scroll") leavePages();
     if (location.hash === h) route(); else location.hash = h;
+  }
+  /* opened for the first time, in Scroll. But the site opened anew while it was in Pages — an iPad lets go of it when you are away —: in Pages, on that page */
+  function paneMode() {
+    try {
+      const of = (k) => JSON.parse(sessionStorage.getItem(SS + k) || "null"), g = of("pgplace"), w = of("place"), id = g && g.spot && g.spot.ident, r = parseRoute(location.hash);
+      if (!id || (w && w.t > g.t) || g.slug !== (r.slug || (r.p && r.p.range[0]))) return "scroll";
+      if (id.type === "pasuk" ? r.view === "chapter" && r.c === id.c && r.v === id.v : g.hash === location.hash || (id.type === "haft" && r.haft && r.p && r.p.id === id.pid)) { history.replaceState(null, "", location.pathname + location.search + g.hash); return "pages"; }
+    } catch {} return "scroll";
   }
   let paneBefore = null;
   function paneFull(on, quiet) {
@@ -17958,7 +18013,7 @@ ${d.text.slice(0, 16000)}`;
     const hak = !!(PG && PG.items[PG.idx] && PG.items[PG.idx].type === "intro");
     if (hak) vS.value = ""; else if (vS.value !== String(at.v || 1)) vS.value = String(at.v || 1);
     $("#paneSV").textContent = b.he; $("#paneCV").textContent = `פרק ${plainGem(at.c)}`; $("#paneVV").textContent = hak ? "הקדמה" : `פסוק ${plainGem(at.v || 1)}`;
-    if (innerHeight >= 80) paneAt(placeHash({ s: at.s, c: at.c, v: at.v, haft: pos.haft, pid: pos.pid }));
+    if (!paneShut()) paneAt(placeHash({ s: at.s, c: at.c, v: at.v, haft: pos.haft, pid: pos.pid }));
   }
   /* the Gemara beside too: its masechtot are in the sefer list after the Tanach (choosing one, or tapping "דף", opens
      its dapim) */
@@ -17971,7 +18026,7 @@ ${d.text.slice(0, 16000)}`;
     await paneGems(); const sS = $("#paneS"); if (!sS || !current || current.view !== "daf" || current.m !== m || current.d !== d) return;
     sS.value = "gem:" + m; $("#paneSV").textContent = sS.selectedOptions[0].textContent;
     $("#paneCV").textContent = current.pm && GEM ? GEM.dafHe(d, m) : `דף ${plainGem(parseInt(d, 10))}${/b$/.test(d) ? ":" : "."}`; $("#paneV").closest("label").style.display = "none";
-    if (innerHeight >= 80) paneAt(dafHash(m, d));
+    if (!paneShut()) paneAt(dafHash(m, d));
   }
   function paneBoot() {
     document.body.classList.add("pane");
@@ -18025,7 +18080,7 @@ ${d.text.slice(0, 16000)}`;
     $("#paneFull").addEventListener("click", () => paneFull(true));
     $("#paneShrink").addEventListener("click", () => paneFull(false));
     $("#paneClose").addEventListener("click", () => { try { window.parent.__tanachSplit.close(); } catch {} });
-    window.__tanachPane = { host: hostIs, go: (x) => paneGo(x), setFull: (on) => paneFull(on, true), hold: () => holdPlace() };
+    window.__tanachPane = { host: hostIs, go: (x) => paneGo(x), setFull: (on) => paneFull(on, true), hold: () => { savePlaceNow(); return holdPlace(); }, seen: (t) => SEEN[t === "gemara" ? "g" : "p"] };
     // a dvar Torah, a sheet, your favourites … opened from the pane open on the main page (the pane is the Tanach)
     document.addEventListener("click", (e) => {
       const a = e.target.closest('a[href^="#"]'); if (!a || a.closest(".site-tabs")) return;
@@ -18039,7 +18094,7 @@ ${d.text.slice(0, 16000)}`;
     let st = null; try { st = window.parent.__tanachSplit.ready(); } catch {}
     if (st && st.full) { PANE_FULL = true; document.body.classList.add("pane-full"); paneBtns(); }
     if (st && st.target) { const h = paneTarget(st.target); if (location.hash !== h) history.replaceState(null, "", location.pathname + location.search + h); }
-    else settings.view = "scroll";
+    else { settings.view = paneMode(); DAF_AT = location.hash; }
     if (!location.hash || location.hash === "#") history.replaceState(null, "", location.pathname + location.search + chapterHash(ORDER[0], 1));
   }
   // for checking the phrase matching from tests (no effect on the page)

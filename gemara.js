@@ -478,6 +478,9 @@
       for (const p of st.so || st.ps) if (p.l === "g") out.push(sefIn(segsOf(await amudData(st.m, p.d)), await enData(st.m, p.d), p.a, p.b)); else { const c = (await cenData(st.m, p.d))[p.l]; if (c && !out.includes(c[1])) out.push(c[1]); }
       return out.filter(Boolean).join(" ");
     }
+    /* where on the page you are — the word at the head of what is seen —, and gone back to: as high on the screen, whatever its size (app.js: keepDaf) */
+    const spotNow = () => { if (!cur || !$(".gem .daf")) return null; const at = topWord(4), o = { m: cur.m, d: cur.d, tab: cur.tab || "" }; return at ? Object.assign(o, { k: at.k, i: at.i, y: Math.round(at.y) }) : o; };
+    function toKept(x) { if (!cur || !x || !x.k || cur.m !== x.m || cur.d !== x.d) return; if (viewOf() === "text" && x.k !== (cur.tab || "g") && $(`.gem-tabs [data-tab="${x.k}"]`)) tab(x.k); putWord(x); }
     async function renderDaf(r) {
       const place = () => { if (r.pm && IDX && M(r.m) && M(r.m).pg) r.d = pageAt(r.m, r.pm[0], r.pm[1]) || "0a"; }; place();        // (#mishnah-peah-2-3: the page that mishnah is on)
       if (IDX && M(r.m) && has(r.m, num(r.d || "0a"))) A.setLabel(labelMe(r.d, r.m)); else A.setPicker(null);
@@ -496,10 +499,10 @@
       A.setLabel(labelMe(r.d, r.m));
       if (A.shown) A.shown(r.m, r.d);
       const vis = !!(A.visiting && A.visiting(r.m, r.d)); cur.read = () => { const v = TO(r.m) ? topMn() || 1 : 0; return Object.assign({ m: r.m, d: r.d, he: v ? refMn(r.m, r.d, v)[0] : nameHe(r.m, r.d), vis }, MI(r.m) ? { h: hash(r.m, r.d, v) } : {}); }; if (A.readDaf) A.readDaf(cur.read());        // ("Continue": only what is really read — app.js)
-      draw(); unzoom(); footSoon();
+      draw(); unzoom(); footSoon(); if (r.kept) r.keptAt = r.at || pend ? null : r.kept[r.m + ":" + r.d] || null;
       // what it was opened for: a stage of a favourite, the first one after turning the page with ‹ ›
       // (a mishnah further down the page, gone to by its number: shown)
-      const mv = !r.at && !pend && r.pm && pgOf(r.m, r.d) && r.pm[1] > pgOf(r.m, r.d)[1] ? r.pm[1] : 0;
+      const mv = !r.at && !pend && !(r.keptAt && r.keptAt.k) && r.pm && pgOf(r.m, r.d) && r.pm[1] > pgOf(r.m, r.d)[1] ? r.pm[1] : 0;
       if (r.pm && pgOf(r.m, r.d)) me.mv = r.pm[1];
       if (mv) sleep(80).then(() => { if (cur !== me) return; const l = me.data.mn, i = l.findIndex((x) => x[1] === mv); if (i >= 0) spot(me.segs[l[i][0]][0], me.segs[(l[i + 1] ? l[i + 1][0] : me.segs.length) - 1][1]); });
       if (r.at || pend) (late ? Promise.race([sfp, sleep(2500)]) : Promise.resolve()).then(() => sleep(60)).then(() => {
@@ -786,7 +789,7 @@
        jumping around when changing modes split to full changing width"). See STILL in app.js, which says when */
     let ro = null, roT = 0, roRoot = null, roW = 0, slow = 0, lastFit = 0, spotA = null, spotT = 0;
     const snug = (root) => { const w = root.clientWidth; root.classList.toggle("tight", w < 500); };
-    function noteSpot(dn = 66) { clearTimeout(spotT); if (!cur || innerHeight < 80 || !$(".gem-box")) return; const at = topWord(dn); spotA = at ? Object.assign(at, { y: at.y + boxTop() + A.frameTop() }) : { top: 1 }; }
+    function noteSpot(dn = 66) { clearTimeout(spotT); if (!cur || innerHeight < 80 || A.paneShut() || !$(".gem-box")) return; const at = topWord(dn); spotA = at ? Object.assign(at, { y: at.y + boxTop() + A.frameTop() }) : { top: 1 }; }
     // (the word noted is still in sight, and nothing has moved: only its height, noted again)
     function sameSpot() { const at = spotA; if (!at || at.top || !cur || !$(".gem-box")) return !!at && !!at.top && topY() < 8; const W = wordsOn(at.k), w = W && W.words[at.i], y = w ? $(".gem .daf").getBoundingClientRect().top + W.lines[w.ln].mid * zOf() : -1; return y > boxTop() + 2 && y < innerHeight - 60; }
     const noteSoon = () => { if (A.holding()) return; clearTimeout(spotT); spotT = setTimeout(() => noteSpot(), 140); };
@@ -795,7 +798,7 @@
       const W = wordsOn(at.k), w = W && W.words[at.i]; if (!w) return; const want = Math.max(boxTop() + 4, at.y - A.frameTop()), d = $(".gem .daf").getBoundingClientRect().top + W.lines[w.ln].mid * zOf() - want; if (Math.abs(d) > .6) scr().scrollTop += d;
     }
     function refit() {
-      const root = roRoot, w = root && root.isConnected ? root.clientWidth : 0; if (!cur || !w || innerHeight < 80) return;
+      const root = roRoot, w = root && root.isConnected ? root.clientWidth : 0; if (!cur || !w || innerHeight < 80 || A.paneShut()) return;
       if (Math.abs(w - roW) >= 2) { const t0 = performance.now(); roW = w; snug(root); if (!dev.view && !root.classList.contains("gem-" + viewOf())) draw(); else layout(); slow = Math.min(260, (performance.now() - t0) * 1.4); lastFit = performance.now(); }
       toSpot();
     }
@@ -2208,7 +2211,7 @@
       opening: async (m, d, h) => { await index(); if (!M(m) || !has(m, num(d))) return null; const x = await amudData(m, d), v = TO(m) ? +(/-(\d+)$/.exec(h || "") || [])[1] || 1 : 0, i = v ? Math.max(0, x.mn.findIndex((y) => y[1] === v)) : 0, k = v ? x.mn[i][0] : 0, nm = v ? refMn(m, d, x.mn[i][1]) : [nameHe(m, d), nameEn(m, d)]; return { he: nm[0], en: nm[1], t: x.g.slice(k, k + 6).join(" ").replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim().slice(0, 220) }; }, alike, fromText, places, sections, index, sync, settingsHTML, settingsWire, favourites, favCard, unfav, allStages, bookmarks, lastDaf, nameHe, nameEn, hash, hashOf: (m, d) => (IDX && M(m) && d && has(m, num(d)) ? hash(m, d) : ""), pageAt, dafHe, has: (m, d) => !!IDX && has(m, num(d)),
       gather: gatherMode,
       leave() { document.body.classList.remove("gem-gather"); closeStrip(); closeSel(); closeEditor(); closeView(); cur = null; }, cur: () => cur, title: () => (cur ? nameHe(cur.m, cur.d) : ""),
-      noteSpot, sameSpot, refit, settingsChanged() { if (cur && $(".gem .daf")) { const at = topWord(); draw(); putWord(at); } },
+      noteSpot, sameSpot, refit, spotNow, toKept, settingsChanged() { if (cur && $(".gem .daf")) { const at = topWord(); draw(); putWord(at); } },
       types, _: { enData, cenData, cenPart, bitsOf, get now() { return cur; }, spotAt: () => (spotA && !spotA.top ? { k: spotA.k, i: spotA.i } : null), spot: (at) => { const W = at && wordsOn(at.k), w = W && W.words[at.i]; return w ? $(".gem .daf").getBoundingClientRect().top + W.lines[w.ln].mid * zOf() : null; }, inGem, mishSpan, layout, wordsOn, wordAt, setPick, topWord, letters, readSel, pickAB: (l, a, b) => { closeSel(); if (!l) return; const k = l[0], W = wordsOn(k), on = W ? W.words.filter((w) => w.l === l && w.a < b && a < w.b) : []; if (on.length) { setPick(k, on[0].i, on[on.length - 1].i); selBar(); } }, editor, act, tidy, seq, dapimIn, take, link, pieceBefore, literal, enOf, fromText, places, sections, seek, beside2, atomsOf, laneAt, words, whence, inLane, look, matchDH, wordsOf, enPlace, alike, whatIs, amudData, clearOwn, ownStages, get gather() { return gather; } },
     };
   };
