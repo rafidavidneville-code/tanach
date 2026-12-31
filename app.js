@@ -148,7 +148,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "2c9a665ca5d6";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "675d2fab5cb9";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -303,7 +303,7 @@
     const w = DV_EDIT_ALL && DV_EDIT_ALL(); b.className = "life-bar";
     b.innerHTML = `<div><b>Nothing you ${w ? "write" : "change"} is being kept right now</b><span>This device cut the site off from where it keeps things — it happens after going to another app. ${w ? "What you wrote since is only on this screen." : ""}</span></div><div class="life-b">${w ? `<button type="button" class="go" data-lf="copy">Copy it all</button>` : `<button type="button" class="go" data-lf="again">Open the site again</button>`}</div>`;
     b.onclick = async (e) => {
-      const k = e.target.closest("[data-lf]"); if (!k) return; if (k.dataset.lf === "again") { location.reload(); return; }
+      const k = e.target.closest("[data-lf]"); if (!k) return; if (k.dataset.lf === "again") { if (DV_EDIT_CARRY) DV_EDIT_CARRY(); location.reload(); return; }
       const x = DV_EDIT_ALL && DV_EDIT_ALL(); if (!x) return; const ok = await writeClipboard(x); if (!ok) { toast("Couldn't copy here — select it all and copy it"); return; }
       b.innerHTML = `<div><b>✓ Copied</b><span>Now close the site fully, open it again, open this dvar Torah and paste it in. (Nothing here is touched: you can copy it again.)</span></div><div class="life-b"><button type="button" class="go" data-lf="copy">Copy it again</button></div>`;
     };
@@ -315,21 +315,29 @@
       if (looking || document.hidden) return; looking = true;
       try {
         if (await R.sure(null, 2500, true) || document.hidden || await R.sure(null, 3500, true) || document.hidden) return;
-        // (once: if it is no better for it, the bar says so)
-        const again = history.state && history.state.life > Date.now() - 180000; if (!again && (!DV_EDIT_SURE || DV_EDIT_SURE())) { try { history.replaceState(Object.assign({}, history.state, { life: Date.now() }), ""); } catch {} location.reload(); await nap(5000); }
+        // (once: if it is no better for it, the bar says so. What was written since goes over with it: carry)
+        const again = history.state && history.state.life > Date.now() - 180000; if (!again) { if (DV_EDIT_SURE && !DV_EDIT_SURE()) { try { DV_EDIT_SAVE(true); } catch (e) { console.error(e); } DV_EDIT_CARRY && DV_EDIT_CARRY(); } try { history.replaceState(Object.assign({}, history.state, { life: Date.now() }), ""); } catch {} location.reload(); await nap(4000); }
         R.sure(null, 2500);
       } finally { looking = false; }
     };
     document.addEventListener("visibilitychange", () => { if (!document.hidden) look(); }); window.addEventListener("pageshow", look);
   }
+  /* with nothing being kept, what is being written is carried over to the page as it opens again, by the page itself: in its name and in its entry of the browser's
+     history, neither of which is kept by the part that is asleep. (Closed altogether it is gone all the same: for that there is Copy it all) */
+  const carry = (x) => { if (!x || !x.id || PANE) return; const o = { t: Date.now(), x: Object.assign({}, x, { vers: undefined }) }; try { window.name = "tanach-carry:" + JSON.stringify(o); } catch {} try { history.replaceState(Object.assign({}, history.state, { carry: o }), ""); } catch {} };
+  function carried() {
+    const l = []; try { if (String(window.name).startsWith("tanach-carry:")) { l.push(JSON.parse(window.name.slice(13))); window.name = ""; } } catch { window.name = ""; }
+    try { const st = history.state; if (st && st.carry) { l.push(st.carry); const o = Object.assign({}, st); delete o.carry; history.replaceState(o, ""); } } catch {}
+    return l.filter((o) => o && o.x && o.x.id && Date.now() - o.t < 864e5).sort((a, b) => b.t - a.t).slice(0, 1);
+  }
   /* what was kept of a dvar Torah last, when the list has an older one: the list is put right by it */
   async function keptIn() {
-    const R = window.TanachKept; if (!R || PANE) return; const tomb = (syncMeta.divrei || {}).tomb || {}, got = [];
-    for (const { x } of await R.newest()) {
-      const i = divrei.findIndex((y) => y.id === x.id), y = divrei[i]; if (y ? !((x.u || 0) > (y.u || y.t || 0)) : tomb[x.id] != null || dtBin.some((z) => z.did === x.id)) continue; const html = x.html || "";
+    const R = window.TanachKept; if (!R || PANE) return; const tomb = (syncMeta.divrei || {}).tomb || {}, got = [], over = carried();
+    for (const { x } of [...over, ...await R.newest()]) {
+      const i = divrei.findIndex((y) => y.id === x.id), y = divrei[i]; if (y ? !((x.u || 0) > (y.u || y.t || 0)) : tomb[x.id] != null || dtBin.some((z) => z.did === x.id)) { if (y && (y.html || "") !== (x.html || "")) R.sure(y); continue; } const html = x.html || "";      // (the list's is the newer: that is kept there too)
       if (y && (y.html || "") === html && (y.title || "") === (x.title || "")) continue; if (y) R.keep(y, "older than what was kept"); const z = Object.assign({}, y, x, x.text ? {} : { text: textOfRich(html) }); if (y) divrei[i] = z; else divrei.push(z); got.push(z);
     }
-    if (!got.length) return; saveDivrei(); if (DV_EDIT_IN) setTimeout(DV_EDIT_IN, 0);
+    if (!got.length) return; saveDivrei(); for (const z of got) R.sure(z); if (DV_EDIT_IN) setTimeout(DV_EDIT_IN, 0);
     toast(`Put back what you wrote last${got.length === 1 ? ` in “${dvTitle(got[0]).slice(0, 34)}”` : ""}, ${new Date(got[0].u).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`);
   }
   const joinOld = (k, s) => {
@@ -1346,7 +1354,7 @@
   }
 
   /* ── divrei Torah ── */
-  let divrei = store.get("divrei", []), DV_EDIT_IN = null, DV_EDIT_SAVE = null, DV_EDIT_SURE = null, DV_EDIT_ALL = null;          // (DV_EDIT_IN: the open editor's, called when they are brought in anew)
+  let divrei = store.get("divrei", []), DV_EDIT_IN = null, DV_EDIT_SAVE = null, DV_EDIT_SURE = null, DV_EDIT_ALL = null, DV_EDIT_CARRY = null;          // (DV_EDIT_IN: the open editor's, called when they are brought in anew)
   let DT_INDEX = null;
   const saveDivrei = () => { store.set("divrei", divrei); DT_INDEX = null; };
   window.TanachSite = { lost: LOST };
@@ -1428,6 +1436,62 @@
     while (stack.length) h += `</li></${stack.pop().tag}>`;
     return h;
   }
+  /* ── tables ── a table as the grid it is: which cell stands at each row and column — a merged one, at all of those it takes in. Rows and columns are put in and
+     taken out, and cells merged and split, by the grid, so that a merged cell grows and shrinks with it (the owner, 31 Dec 2026: "add ability to merge cells and add
+     rows without shortcuts"). a: { r0, c0, r1, c1 } some of it */
+  const TBL = (() => {
+    const grid = (t) => {
+      const G = [], R = [...t.rows];
+      R.forEach((tr, r) => { G[r] = G[r] || []; let c = 0; for (const td of tr.cells) { while (G[r][c]) c++; const cs = Math.max(1, td.colSpan || 1), rs = Math.min(Math.max(1, td.rowSpan || 1), R.length - r), q = { td, r, c, cs, rs }; for (let y = r; y < r + rs; y++) { G[y] = G[y] || []; for (let x = c; x < c + cs; x++) G[y][x] = q; } c += cs; } });
+      return { G, rows: R, n: Math.max(0, ...G.map((x) => x.length)) };
+    };
+    const find = (X, td) => { for (const row of X.G) for (const q of row) if (q && q.td === td) return q; return null; };
+    const cell = (like) => { const c = document.createElement(like && like.tagName === "TH" ? "th" : "td"); c.setAttribute("dir", "auto"); c.innerHTML = "<br>"; return c; };
+    const span = (td, k, n) => { if (n > 1) td[k] = n; else td.removeAttribute(k.toLowerCase()); };
+    // a cell into a row, at its column: before the first that stands further on
+    const put = (X, r, c, td) => { let ref = null; for (const q of new Set(X.G[r])) if (q && q.r === r && q.td !== td && q.c >= c && (!ref || q.c < ref.c)) ref = q; X.rows[r].insertBefore(td, ref ? ref.td : null); };
+    const has = (td) => !!td.textContent.trim() || !!td.querySelector("img, ul, ol, table");
+    function addRow(t, i) {
+      const X = grid(t), up = X.G[i - 1], dn = X.G[i], seen = new Set(), tr = document.createElement("tr");
+      for (let c = 0; c < X.n; c++) { const a = up && up[c], b = dn && dn[c]; if (a && a === b) { if (!seen.has(a)) { seen.add(a); a.td.rowSpan = a.rs + 1; } } else tr.append(cell(i ? null : b && b.td)); }
+      if (X.rows[i]) X.rows[i].before(tr); else X.rows[X.rows.length - 1].after(tr); return tr;
+    }
+    function addCol(t, i) {
+      const X = grid(t), seen = new Set(); for (let r = 0; r < X.rows.length; r++) { const a = X.G[r][i - 1], b = X.G[r][i]; if (a && a === b) { if (!seen.has(a)) { seen.add(a); a.td.colSpan = a.cs + 1; } } else put(X, r, i, cell((a || b || {}).td)); }
+    }
+    function delRow(t, i) {
+      const X = grid(t); for (const q of new Set(X.G[i])) { if (!q || q.rs < 2) continue; span(q.td, "rowSpan", q.rs - 1); if (q.r === i) put(X, i + 1, q.c, q.td); } X.rows[i].remove(); tidy(t);
+    }
+    function delCol(t, i) { const X = grid(t); for (const q of new Set(X.G.map((row) => row[i]))) if (q) { if (q.cs > 1) span(q.td, "colSpan", q.cs - 1); else q.td.remove(); } tidy(t); }
+    // as much of it as takes in every merged cell it touches
+    function grow(X, a) {
+      a = { r0: Math.min(a.r0, a.r1), r1: Math.max(a.r0, a.r1), c0: Math.min(a.c0, a.c1), c1: Math.max(a.c0, a.c1) };
+      for (let on = true; on;) { on = false; for (let r = a.r0; r <= a.r1; r++) for (let c = a.c0; c <= a.c1; c++) { const q = X.G[r] && X.G[r][c]; if (!q) continue; const r0 = Math.min(a.r0, q.r), c0 = Math.min(a.c0, q.c), r1 = Math.max(a.r1, q.r + q.rs - 1), c1 = Math.max(a.c1, q.c + q.cs - 1); if (r0 < a.r0 || c0 < a.c0 || r1 > a.r1 || c1 > a.c1) { a = { r0, c0, r1, c1 }; on = true; } } } return a;
+    }
+    const within = (X, a) => [...new Set(X.G.slice(a.r0, a.r1 + 1).flatMap((row) => row.slice(a.c0, a.c1 + 1)))].filter(Boolean);
+    // from one cell to another → what is between them
+    const area = (t, x, y) => { const X = grid(t), a = find(X, x), b = find(X, y || x); return a && b ? grow(X, { r0: Math.min(a.r, b.r), c0: Math.min(a.c, b.c), r1: Math.max(a.r + a.rs, b.r + b.rs) - 1, c1: Math.max(a.c + a.cs, b.c + b.cs) - 1 }) : null; };
+    const cellsIn = (t, a) => (a ? within(grid(t), a).map((q) => q.td) : []);
+    // all of them one: what is written in them a line each, in the first
+    function merge(t, a) {
+      const X = grid(t), l = within(X, (a = grow(X, a))); if (l.length < 2) return null; const top = X.G[a.r0][a.c0].td;
+      for (const { td } of l) { if (td === top) continue; if (has(td)) { if (has(top)) top.append(document.createElement("br")); else top.replaceChildren(); for (const n of [...td.childNodes]) top.append(n); } td.remove(); }
+      span(top, "colSpan", a.c1 - a.c0 + 1); span(top, "rowSpan", a.r1 - a.r0 + 1); tidy(t); return top;
+    }
+    function split(t, td) {
+      const X = grid(t), q = find(X, td); if (!q || (q.cs < 2 && q.rs < 2)) return false; span(td, "colSpan", 1); span(td, "rowSpan", 1);
+      for (let r = q.r; r < q.r + q.rs; r++) for (let c = q.c + (r === q.r ? 1 : 0); c < q.c + q.cs; c++) put(X, r, c, cell(td)); return true;
+    }
+    // (a row or a column with no cell of its own, all of it taken in by merged ones, isn't there)
+    function tidy(t) {
+      for (let on = true; on && t.rows.length;) {
+        on = false; const X = grid(t), r = X.rows.findIndex((tr) => !tr.cells.length);
+        if (r >= 0) { for (const q of new Set(X.G[r])) if (q) span(q.td, "rowSpan", q.td.rowSpan - 1); X.rows[r].remove(); on = true; continue; }
+        for (let c = 1; c < X.n; c++) if (X.G.every((row) => !row[c] || row[c] === row[c - 1])) { for (const q of new Set(X.G.map((row) => row[c]))) if (q) span(q.td, "colSpan", q.cs - 1); on = true; break; }
+      }
+    }
+    return { grid, find, addRow, addCol, delRow, delCol, area, cellsIn, merge, split };
+  })();
   const renderTable = (rows) => `<table><tbody>${rows.map((r) => `<tr>${r.map((c) => { const t = c.th ? "th" : "td";
     return `<${t}${c.cs > 1 ? ` colspan="${Math.min(c.cs, 50)}"` : ""}${c.rs > 1 ? ` rowspan="${Math.min(c.rs, 500)}"` : ""} dir="auto">${c.html}</${t}>`; }).join("")}</tr>`).join("")}</tbody></table>`;
   const OL_MARK = /^[(\[]?(\d{1,3}|[a-z]{1,4}|[א-ת]{1,2})[.)\]]$/i;
@@ -5757,18 +5821,18 @@
       }
     };
     const table = (el) => {
-      const rows = [...el.rows]; if (!rows.length) return;
-      const cols = Math.max(...rows.map((r) => [...r.cells].reduce((n, c) => n + (c.colSpan || 1), 0)));
-      const cw = Math.floor(9752 / cols);
+      const X = TBL.grid(el), rows = X.rows; if (!rows.length) return;
+      const cols = Math.max(1, X.n), cw = Math.floor(9752 / cols);
       let x = `<w:tbl><w:tblPr><w:tblStyle w:val="TableGrid"/><w:tblW w:w="${cw * cols}" w:type="dxa"/>${rtlOf(el) ? "<w:bidiVisual/>" : ""}</w:tblPr><w:tblGrid>${`<w:gridCol w:w="${cw}"/>`.repeat(cols)}</w:tblGrid>`;
-      for (const r of rows) {
+      rows.forEach((r, y) => {
         x += "<w:tr>";
-        for (const c of r.cells) {
-          const keep = body.length; para(c, "", "", c.tagName === "TH" ? { b: true } : {}); const ps = body.splice(keep).join("") || "<w:p/>";
-          x += `<w:tc><w:tcPr><w:tcW w:w="${cw * (c.colSpan || 1)}" w:type="dxa"/>${c.colSpan > 1 ? `<w:gridSpan w:val="${c.colSpan}"/>` : ""}</w:tcPr>${ps}</w:tc>`;
+        for (let c = 0; c < cols;) {
+          const q = X.G[y][c]; if (!q) { x += `<w:tc><w:tcPr><w:tcW w:w="${cw}" w:type="dxa"/></w:tcPr><w:p/></w:tc>`; c++; continue; }
+          let ps = "<w:p/>"; if (q.r === y) { const keep = body.length; para(q.td, "", "", q.td.tagName === "TH" ? { b: true } : {}); ps = body.splice(keep).join("") || "<w:p/>"; }
+          x += `<w:tc><w:tcPr><w:tcW w:w="${cw * q.cs}" w:type="dxa"/>${q.cs > 1 ? `<w:gridSpan w:val="${q.cs}"/>` : ""}${q.rs > 1 ? (q.r === y ? '<w:vMerge w:val="restart"/>' : "<w:vMerge/>") : ""}</w:tcPr>${ps}</w:tc>`; c = q.c + q.cs;
         }
         x += "</w:tr>";
-      }
+      });
       body.push(x + "</w:tbl>");
     };
     /* a source (pesukim, a meforash): a framed table — its reference on a tinted first row, then a row for each pasuk
@@ -7570,7 +7634,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
         const cells = [...td.closest("table").querySelectorAll("td, th")], i = cells.indexOf(td);
         if (e.shiftKey) { if (i > 0) putIn(cells[i - 1]); }
         else if (i < cells.length - 1) putIn(cells[i + 1]);
-        else { commit(); tableDo("row"); putIn(td.parentElement.nextElementSibling.firstElementChild); changed(); commit(); }
+        else { commit(); tableDo("row"); const t = td.closest("table"), l = t.rows[t.rows.length - 1]; if (l && l.cells[0]) putIn(l.cells[0]); changed(); commit(); }
         return;
       }
       // (Enter at the end of a subheading: ordinary text on the next line)
@@ -7812,7 +7876,13 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
        Docs"): a 2 × 2 table where the cursor is (an empty paragraph after it, to go on writing); rows and columns added
        and taken out where the cursor is; Tab goes to the next cell (a new row after the last) */
     const cellHere = () => { const sl = getSelection(); const n = sl.rangeCount ? sl.anchorNode : lastRange && lastRange.startContainer; const el = n && (n.nodeType === 1 ? n : n.parentElement); const td = el && el.closest("td, th"); return td && ed.contains(td) ? td : null; };
-    const putIn = (cell) => { const r = document.createRange(); r.selectNodeContents(cell); r.collapse(true); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(r); };
+    const putIn = (cell, last) => { const r = document.createRange(); r.selectNodeContents(cell); r.collapse(!last); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(r); lastRange = r.cloneRange(); toolAt = 0; };
+    // the cells what is highlighted goes over → { table, a: the grid of them, n: how many }
+    const cellsHere = () => {
+      const td = cellHere(), table = td && td.closest("table"), sl = getSelection(); if (!table) return {}; if (!sl.rangeCount || sl.isCollapsed) return { table, td, n: 1 };
+      const r = sl.getRangeAt(0), l = [...table.querySelectorAll("td, th")].filter((x) => { if (!r.intersectsNode(x)) return false; const e = document.createRange(); e.selectNodeContents(x); return r.compareBoundaryPoints(Range.END_TO_START, e) < 0 && r.compareBoundaryPoints(Range.START_TO_END, e) > 0 || (r.compareBoundaryPoints(Range.START_TO_START, e) <= 0 && r.compareBoundaryPoints(Range.END_TO_END, e) >= 0); });
+      if (l.length < 2) return { table, td: l[0] || td, n: 1 }; const a = TBL.area(table, l[0], l[l.length - 1]); return { table, td, a, n: TBL.cellsIn(table, a).length };
+    };
     const tableDo = (k) => {
       const td = cellHere(), tr = td && td.parentElement, table = td && td.closest("table");
       if (k === "new") {
@@ -7828,14 +7898,65 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
         putIn(t.querySelector("td")); return true;
       }
       if (!table) { toast("Put the cursor in a table first"); return false; }
-      const idx = [...tr.children].indexOf(td);
-      if (k === "row") { const nr = document.createElement("tr"); for (let i = 0; i < tr.children.length; i++) nr.insertAdjacentHTML("beforeend", `<td dir="auto"><br></td>`); tr.after(nr); putIn(nr.children[Math.min(idx, nr.children.length - 1)]); return true; }
-      if (k === "col") { for (const row of table.rows) { const c = document.createElement(row.parentElement.tagName === "THEAD" ? "th" : "td"); c.setAttribute("dir", "auto"); c.innerHTML = "<br>"; const ref = row.children[idx]; if (ref) ref.after(c); else row.append(c); } putIn(tr.children[idx + 1]); return true; }
-      if (k === "delrow") { const next = tr.nextElementSibling || tr.previousElementSibling; tr.remove(); if (!table.rows.length) { table.remove(); return true; } putIn(next.children[Math.min(idx, next.children.length - 1)]); return true; }
-      if (k === "delcol") { for (const row of [...table.rows]) { const c = row.children[idx]; if (c) c.remove(); if (!row.children.length) row.remove(); } if (!table.rows.length || !table.rows[0].children.length) { table.remove(); return true; } putIn(tr.children[Math.max(0, idx - 1)] || table.querySelector("td, th")); return true; }
+      const X = TBL.grid(table), q = TBL.find(X, td); if (!q) return false; const at = (r, c) => { const Y = TBL.grid(table), z = Y.G[Math.max(0, Math.min(r, Y.G.length - 1))], e = z && z[Math.max(0, Math.min(c, z.length - 1))]; putIn(e ? e.td : table.querySelector("td, th")); };
+      if (k === "row") { TBL.addRow(table, q.r + q.rs); at(q.r + q.rs, q.c); return true; }
+      if (k === "up") { TBL.addRow(table, q.r); at(q.r, q.c); return true; }
+      if (k === "left" || k === "right" || k === "col") { const on = k === "col" || (k === "right") === (getComputedStyle(table).direction !== "rtl"), c = on ? q.c + q.cs : q.c; TBL.addCol(table, c); at(q.r, c); return true; }
+      if (k === "delrow" || k === "delcol") {
+        // (all of the rows or columns the highlighted cells are in)
+        const a = cellsHere().a || TBL.area(table, td), row = k === "delrow"; for (let n = row ? a.r1 : a.c1; n >= (row ? a.r0 : a.c0); n--) if (table.rows.length) (row ? TBL.delRow : TBL.delCol)(table, n);
+        if (table.rows.length && table.querySelector("td, th")) { at(row ? a.r0 : q.r, row ? q.c : a.c0); return true; } k = "del";
+      }
+      if (k === "merge") { const h = cellsHere(); if (!h.a) return false; const top = TBL.merge(table, h.a); if (!top) return false; putIn(top, !!top.textContent.trim()); return true; }
+      if (k === "split") { if (!TBL.split(table, td)) return false; putIn(td); return true; }
       if (k === "del") { const p = document.createElement("p"); p.setAttribute("dir", "auto"); p.innerHTML = "<br>"; table.replaceWith(p); putIn(p); return true; }
       return false;
     };
+    /* a table's own bar, at its foot while the cursor is in it: rows and columns put in either side and taken out, cells merged and split — no shortcut needed, and
+       nothing to open first (the owner, 31 Dec 2026). To merge: highlight from one cell to another and tap Merge; or tap Merge and then the cell to go up to */
+    const tbar = (() => {
+      const el = document.createElement("div"); el.className = "tb-bar no-copy"; el.hidden = true; el.setAttribute("role", "toolbar"); el.setAttribute("aria-label", "Table"); const sh = document.createElement("div"); sh.className = "tb-sh no-copy"; sh.hidden = true; $(".dvar-edit", app).append(sh, el);
+      const B = (k, t, title, cl = "") => `<button type="button" data-tb="${k}" class="${cl}" title="${title}" aria-label="${title}">${t}</button>`;
+      const MAIN = `<span class="tb-g"><small class="he">שורה</small>${B("up", "＋ Above", "A row above")}${B("row", "＋ Below", "A row below")}${B("delrow", iconX, "Take this row out", "x")}</span><span class="tb-g"><small class="he">עמודה</small>${B("left", "＋ Left", "A column to the left")}${B("right", "＋ Right", "A column to the right")}${B("delcol", iconX, "Take this column out", "x")}</span><span class="tb-g">${B("merge", "Merge cells", "Make several cells one")}${B("split", "Split", "Divide the merged cell again")}</span><span class="tb-g">${B("del", iconTrash, "Take the table out", "x")}</span>`;
+      const PICKING = `<b class="tb-say">Tap the cell to merge up to</b>${B("no", "Cancel", "Leave it")}`;
+      el.innerHTML = MAIN; let on = null, from = null, raf = 0, shown = "", H = 0; const ro = window.ResizeObserver ? new ResizeObserver(() => soon()) : null;
+      const shade = (t, a) => { const l = a ? TBL.cellsIn(t, a).map((x) => x.getBoundingClientRect()) : []; if (!l.length) { if (!sh.hidden) sh.hidden = true; return; } const o = sh.parentElement.getBoundingClientRect(), L = Math.min(...l.map((r) => r.left)), T = Math.min(...l.map((r) => r.top)), css = `left:${(L - o.left).toFixed(1)}px;top:${(T - o.top).toFixed(1)}px;width:${(Math.max(...l.map((r) => r.right)) - L).toFixed(1)}px;height:${(Math.max(...l.map((r) => r.bottom)) - T).toFixed(1)}px`; if (sh._c !== css) sh.style.cssText = sh._c = css; sh.hidden = false; };
+      function draw() {
+        raf = 0; if (!el.isConnected) return; const h = document.activeElement === ed || el.contains(document.activeElement) || from ? cellsHere() : {}, t = from ? from.table : h.table;
+        if (from && !from.table.isConnected) from = null;
+        if (t !== on) { if (on && ro) ro.unobserve(on); on = t || null; if (on && ro) ro.observe(on); }
+        // (the room for it under each table is there from the start, so nothing moves when it comes)
+        if (!t) { if (!H && ed.clientWidth && ed.querySelector("table")) { el.style.cssText = `visibility:hidden;left:0;top:0;max-width:${ed.clientWidth}px`; el._c = ""; el.hidden = false; H = el.offsetHeight; ed.style.setProperty("--tbh", `${H + 16}px`); } if (!el.hidden) el.hidden = true; shade(null); return; }
+        const m = from ? "from" : "main"; if (shown !== m) { shown = m; el.innerHTML = from ? PICKING : MAIN; } ed.classList.toggle("tb-pick", !!from);
+        if (!from) { const q = $('[data-tb="split"]', el), z = $('[data-tb="merge"]', el), big = h.td && ((h.td.colSpan || 1) > 1 || (h.td.rowSpan || 1) > 1), w = h.n > 1 ? `Merge ${h.n} cells` : "Merge cells"; if (q.hidden === !!big) q.hidden = !big; if (z.textContent !== w) z.textContent = w; z.classList.toggle("on", h.n > 1); }
+        if (el.hidden) el.hidden = false; shade(t, from ? from.a : h.n > 1 ? h.a : null);
+        // (at the table's foot, where room is kept for it; while that is out of sight, at the foot of what is seen)
+        const o = el.parentElement.getBoundingClientRect(), r = t.getBoundingClientRect(), v = $("#app").getBoundingClientRect(), hh = el.offsetHeight; if (hh !== H) { H = hh; ed.style.setProperty("--tbh", `${hh + 16}px`); }
+        const y = Math.max(r.top + 30, Math.min(r.bottom + 7, Math.min(v.bottom, innerHeight) - hh - 10)), css = `left:${Math.max(0, r.left - o.left).toFixed(0)}px;top:${(y - o.top).toFixed(0)}px;max-width:${Math.min(r.width, o.width).toFixed(0)}px`; if (el._c !== css) el.style.cssText = el._c = css;
+      }
+      function soon() { if (!raf) raf = requestAnimationFrame(draw); }
+      const stop = () => { from = null; ed.classList.remove("tb-pick"); soon(); }, act = (k) => { commit(); if (tableDo(k)) { changed(); commit(); toolState(); } soon(); };
+      el.addEventListener("pointerdown", (e) => { if (e.target.closest("button")) { toolAt = Date.now(); e.preventDefault(); } }); el.addEventListener("mousedown", (e) => e.preventDefault());
+      el.addEventListener("click", (e) => {
+        const b = e.target.closest("[data-tb]"); if (!b) return; const k = b.dataset.tb; if (k === "no") { stop(); return; } backToSel(); const h = cellsHere(); if (!h.table) { soon(); return; }
+        if (k === "merge" && h.n < 2) { from = { table: h.table, td: h.td, a: TBL.area(h.table, h.td) }; soon(); return; }
+        if (k === "del" && !confirmInline(b, "Take the table out?")) return; act(k);
+      });
+      // (choosing the cell to merge up to)
+      const over = (e) => { const td = from && e.target.closest && e.target.closest("td, th"); return td && from.table.contains(td) ? td : null; };
+      ed.addEventListener("pointermove", (e) => { const td = over(e); if (!td || e.pointerType === "touch") return; from.a = TBL.area(from.table, from.td, td); soon(); });
+      ed.addEventListener("mousedown", (e) => { if (from) e.preventDefault(); }, true);
+      ed.addEventListener("click", (e) => {
+        if (!from) return; e.preventDefault(); e.stopPropagation(); const td = over(e); if (!td) { stop(); return; } if (td === from.td) return; const { table } = from, a = TBL.area(table, from.td, td); from = null; ed.classList.remove("tb-pick"); commit();
+        const top = TBL.merge(table, a); if (top) { ed.focus({ preventScroll: true }); putIn(top, !!top.textContent.trim()); changed(); commit(); } soon();
+      }, true);
+      ed.addEventListener("keydown", (e) => { if (from && e.key === "Escape") { e.preventDefault(); e.stopPropagation(); stop(); } }, true);
+      ed.addEventListener("blur", () => setTimeout(soon, 120)); ed.addEventListener("focus", soon); ed.addEventListener("input", () => { if (on) soon(); });
+      document.addEventListener("selectionchange", function sel() { if (!ed.isConnected) { document.removeEventListener("selectionchange", sel); if (ro) ro.disconnect(); return; } if (on || cellHere()) soon(); });
+      { const A = $("#app"), f = () => { if (!el.isConnected) A.removeEventListener("scroll", f); else if (on) soon(); }; A.addEventListener("scroll", f, { passive: true }); }
+      if (window.ResizeObserver) { let w = 0; const o = new ResizeObserver(() => { if (!ed.isConnected) { o.disconnect(); return; } if (ed.clientWidth !== w) { w = ed.clientWidth; H = 0; soon(); } }); o.observe(ed); } soon();
+      return { soon };
+    })();
     const alignTo = (k) => {
       const was = caretAt(), bl = selBlocks();
       if (!bl.length) { toast("Put the cursor in the line to align"); return false; }
@@ -9018,9 +9139,10 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     let sureN = 0, sureSig = null; const makeSure = () => {
       const my = ++sureN, sig = lastSig, R = window.TanachKept, ok = () => { sureSig = sig; if (ed.isConnected) showSaved(`Saved · ${hhmm(savedAt)}`, "ok"); }; if (!R || !saved) { ok(); return; }
       const slow = setTimeout(() => { if (my === sureN && ed.isConnected) showSaved("Saving…", "busy"); }, 400);
-      R.sure(saved).then((yes) => { clearTimeout(slow); if (my !== sureN) return; if (yes) { if (!autoT) ok(); else sureSig = sig; } else if (ed.isConnected) showSaved("Not kept!", "bad"); });
+      R.sure(saved).then((yes) => { clearTimeout(slow); if (my !== sureN) return; if (yes) { if (!autoT) ok(); else sureSig = sig; } else { carry(saved); if (ed.isConnected) showSaved("Not kept!", "bad"); } });
     };
     DV_EDIT_SURE = () => { if (!ed.isConnected || !ready) return true; try { return !autoT && !lightT && sigOf(recNow()) === (sureSig == null ? lastSig : sureSig); } catch { return false; } };
+    DV_EDIT_CARRY = () => { if (ed.isConnected && saved) carry(saved); };
     DV_EDIT_ALL = () => { if (!ed.isConnected || !ed.textContent.trim()) return null; const t = titleEl.value.trim(), html = sanitizeRich(ed.innerHTML); return { html: (t ? `<h3>${esc(t)}</h3>` : "") + html, plain: (t ? t + "\n\n" : "") + textOfRich(html) }; };
     DV_EDIT_IN = () => {
       if (!ready || !ed.isConnected || shc) return; const c = elsewhere(); if (!c) return; let r; try { r = recNow(); } catch { return; }
@@ -9115,7 +9237,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
         try { localStorage.setItem(DRAFT, JSON.stringify(Object.assign({ t: Date.now() }, r))); } catch {}
         lastSig = sigOf(r); showSaved("Draft kept on this device — add a title to save it", "draft"); return;
       }
-      write(r);
+      write(r); if (window.TanachKept && window.TanachKept.LIFE.dead) carry(saved);
       if (leaving && shvOn() && openText !== r.text) { delete saved.summary; saveDivrei(); makeSummary(saved); }
       if (undoAllB && !shc) undoAllB.hidden = false;
       makeSure();
@@ -15423,14 +15545,14 @@ ${d.text.slice(0, 16000)}`;
       for (const q of lines) q.s = q.w.slice().sort((x, y) => x.L - y.L);
       return (f.g = { x: c.left, y: c.top, w: c.width, h: c.height, words, lines, p });
     }
-    // the word of this text nearest a point of the screen → { f, w, d: how far off }
+    // the word of this text nearest a point of the screen → { f, w, d: how far off }  (of two lines at one height — the cells of a row of a table — the one the point is by)
     function wordAt(T, X, Y) {
       const seen = [], H = T.host || (T.host = hostOf(T.root.querySelector(T.b) || T.root)), v = H === document.body ? { top: 0, bottom: innerHeight } : H.getBoundingClientRect();
       for (const f of leaves(T)) { const c = f.el.getBoundingClientRect(); if (c.bottom < v.top - 90 || c.top > v.bottom + 90 || !c.height) continue; const g = geo(f); if (g && g.words.length) seen.push([f, g]); }
       // (its columns: lines that lie over one another; past a line's end is still that line)
       const cols = []; for (const [, g] of seen) for (const q of g.lines) { let L = g.x + q.L, R = g.x + q.R; for (let i = cols.length - 1; i >= 0; i--) if (cols[i][0] < R + 2 && L < cols[i][1] + 2) { L = Math.min(L, cols[i][0]); R = Math.max(R, cols[i][1]); cols.splice(i, 1); } cols.push([L, R]); }
       let best = null, e = Infinity;
-      for (const [f, g] of seen) for (const q of g.lines) { const m = g.x + (q.L + q.R) / 2, C = cols.find((c) => m >= c[0] && m <= c[1]) || [g.x + q.L, g.x + q.R], dx = Math.max(0, C[0] - X, X - C[1]), dy = Math.abs(g.y + q.mid - Y), z = dy + dx * 6; if (z < e) { e = z; best = { f, g, q }; } }
+      for (const [f, g] of seen) for (const q of g.lines) { const m = g.x + (q.L + q.R) / 2, C = cols.find((c) => m >= c[0] && m <= c[1]) || [g.x + q.L, g.x + q.R], dx = Math.max(0, C[0] - X, X - C[1]), dy = Math.abs(g.y + q.mid - Y), z = dy + dx * 6 + Math.max(0, g.x + q.L - X, X - g.x - q.R) * .012; if (z < e) { e = z; best = { f, g, q }; } }
       if (!best) return null; const { f, g, q } = best; let w = null, d = Infinity; for (const y of q.w) { const z = Math.max(0, g.x + y.L - X, X - g.x - y.R); if (z < d) { d = z; w = y; } }
       return { f, w, d: Math.hypot(Math.max(0, g.x + q.L - X, X - g.x - q.R), Math.max(0, Math.abs(g.y + q.mid - Y) - g.p / 2)) };
     }
@@ -15439,7 +15561,7 @@ ${d.text.slice(0, 16000)}`;
     }
     function near(t, x, y, lim) { let best = null; for (const T of textsAt(t)) { const q = wordAt(T, x, y); if (q && q.d <= lim && (!best || q.d < best.d)) best = Object.assign(q, { T }); } return best; }
     // what it scrolls in: the page, or a box of its own
-    function hostOf(el) { for (let p = el; p && p !== document.body && p !== document.documentElement; p = p.parentElement) { if (p.matches(".pg-viewport")) return p; const cs = getComputedStyle(p); if (/auto|scroll/.test(cs.overflowY) || cs.position === "fixed") return p; } return document.body; }
+    function hostOf(el) { for (let p = el; p && p !== document.body && p !== document.documentElement; p = p.parentElement) { if (p.matches(".pg-viewport")) return p; if (/^(?:TABLE|TBODY|THEAD|TFOOT|TR|TD|TH)$/.test(p.tagName)) continue; const cs = getComputedStyle(p); if (/auto|scroll/.test(cs.overflowY) || cs.position === "fixed") return p; } return document.body; }
 
     /* ── what is highlighted ── */
     const live = () => !!P && P.a.f.nodes.length > 0 && P.a.f.nodes[0].n.isConnected && P.b.f.nodes[0].n.isConnected && !!geo(P.a.f) && !!geo(P.b.f) && !!P.a.f.g.words[P.a.i] && !!P.b.f.g.words[P.b.i];

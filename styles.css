@@ -1256,7 +1256,10 @@ body.home-view .copybar { display: none !important; }
 :is(.dvar-body, .dv-rich) li { margin: 0 0 .25em; }
 /* tables pasted or uploaded: ruled cells; a wide one scrolls sideways on a phone */
 :is(.dvar-body, .dv-rich) table { border-collapse: collapse; margin: 0 0 1.1em; max-width: 100%; }
-.dvar-body table { display: block; overflow-x: auto; }
+/* (as wide reading as it is writing, its columns even — the owner, 31 Dec 2026: "why does its width constrict when not editing". On a phone one of four columns or
+   more is wider than the screen and goes sideways) */
+.dvar-body table { width: 100%; table-layout: fixed; } .dvar-body :is(td, th) { overflow-wrap: anywhere; }
+@media (max-width: 600px) { .dvar-body table:has(tr > :nth-child(4)) { display: block; overflow-x: auto; overflow-y: hidden; } .dvar-body table:has(tr > :nth-child(4)) > :is(tbody, thead, tfoot) { display: table; width: 100%; min-width: 34rem; table-layout: fixed; } }
 :is(.dvar-body, .dv-rich) :is(td, th) { border: 1px solid var(--rule); padding: 6px 10px; vertical-align: top; text-align: start; font-family: var(--f-en); font-size: 1.05rem; line-height: 1.55; min-width: 3em; }
 :is(.dvar-body, .dv-rich) :is(td, th):dir(rtl) { font-family: var(--f-he); }
 :is(.dvar-body, .dv-rich) th { background: var(--card); font-weight: 700; }
@@ -3781,3 +3784,13 @@ body.hl-picking, body.hl-picking * { cursor: text !important; } body.hl-picking 
 .life-bar button { min-height: 42px; padding: 0 18px; border: 0; border-radius: 999px; background: #fff; color: #9b2c22; font: inherit; font-weight: 700; cursor: pointer; }
 .life-bar.back { background: #2f7d55; } @media (max-width: 560px) { .life-bar { flex-direction: column; align-items: stretch; } .life-b button { width: 100%; } }
 .dv-saved.bad, .dvar-edit .dvar-top > .dv-h.bad { color: #b3261e; font-weight: 700; }
+/* a table's bar, at its foot while it is written in */
+#dvText table { margin-bottom: var(--tbh, 60px); }
+.tb-bar { position: absolute; z-index: 6; display: flex; align-items: center; gap: 12px; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; box-sizing: border-box; padding: 4px 8px; border: 1px solid var(--rule); border-radius: 12px; background: var(--card); box-shadow: 0 3px 14px rgba(60, 40, 20, .13); font-family: var(--f-ui); -webkit-user-select: none; user-select: none; } .tb-bar[hidden], .tb-sh[hidden], .tb-bar [hidden] { display: none; }
+.tb-bar::-webkit-scrollbar { display: none; } .tb-g { flex: none; display: inline-flex; align-items: center; gap: 2px; } .tb-g + .tb-g { padding-inline-start: 11px; border-inline-start: 1px solid var(--rule); } .tb-g small { margin-inline-end: 3px; color: var(--ink-3); font-size: .86rem; }
+.tb-bar button { min-height: 34px; min-width: 32px; padding: 0 8px; border: 0; border-radius: 8px; background: none; color: var(--ink); font: inherit; font-size: .82rem; font-weight: 500; white-space: nowrap; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.tb-bar button:active { background: color-mix(in srgb, var(--accent) 14%, transparent); } @media (hover: hover) { .tb-bar button:hover { background: color-mix(in srgb, var(--accent) 9%, transparent); color: var(--accent); } } .tb-bar .x { color: var(--ink-3); } .tb-bar button.on { background: var(--accent); color: #fff; } .tb-bar button.armed { background: #b3261e; color: #fff; }
+.tb-say { padding: 0 8px; font-size: .88rem; font-weight: 600; color: var(--accent); }
+.tb-sh { position: absolute; z-index: 3; box-sizing: border-box; pointer-events: none; border: 2px solid var(--accent); border-radius: 3px; background: color-mix(in srgb, var(--accent) 8%, transparent); }
+#dvText.tb-pick, #dvText.tb-pick * { cursor: cell; -webkit-user-select: none !important; user-select: none !important; }
+@media print { .tb-bar, .tb-sh { display: none !important; } }
