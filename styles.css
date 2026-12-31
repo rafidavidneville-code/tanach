@@ -3775,3 +3775,9 @@ body.hl-picking, body.hl-picking * { cursor: text !important; } body.hl-picking 
 /* what is typed in: the browser's own, in the same colour — on an iPad its colour and its handles go by the caret's */
 ::selection { background: color-mix(in srgb, var(--accent) 24%, transparent); }
 :is(input, textarea, [contenteditable="true"]) { caret-color: var(--accent); }
+/* nothing is being kept (31 Dec 2026): said in red over whatever is open */
+.life-bar { position: fixed; left: 50%; transform: translateX(-50%); top: calc(env(safe-area-inset-top) + 8px); z-index: 400; width: min(720px, calc(100vw - 16px)); box-sizing: border-box; display: flex; align-items: center; gap: 14px; padding: 13px 14px 13px 18px; border-radius: 14px; background: #9b2c22; color: #fff; box-shadow: 0 12px 34px rgba(60, 10, 5, .42); font-family: var(--f-ui, system-ui, sans-serif); font-size: .92rem; line-height: 1.4; }
+.life-bar > div:first-child { flex: 1; min-width: 0; } .life-bar b { display: block; font-size: 1rem; } .life-bar span { opacity: .94; } .life-b { flex: none; display: flex; gap: 8px; }
+.life-bar button { min-height: 42px; padding: 0 18px; border: 0; border-radius: 999px; background: #fff; color: #9b2c22; font: inherit; font-weight: 700; cursor: pointer; }
+.life-bar.back { background: #2f7d55; } @media (max-width: 560px) { .life-bar { flex-direction: column; align-items: stretch; } .life-b button { width: 100%; } }
+.dv-saved.bad, .dvar-edit .dvar-top > .dv-h.bad { color: #b3261e; font-weight: 700; }
