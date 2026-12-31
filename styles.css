@@ -1700,7 +1700,6 @@ body.copy-mode .mf-strip .mf { cursor: inherit; }
   .topbar-actions .more-btn { display: inline-grid; }
   .topbar-actions #findOpen, .topbar-actions #favLink, .topbar-actions #acctLink, .topbar-actions #settingsBtn { display: none !important; }
 }
-@media (max-width: 560px) { .topbar-actions #splitBtn { display: none !important; } }
 .more-menu { position: fixed; z-index: 60; min-width: 220px; max-width: calc(100vw - 12px); padding: 6px; border-radius: 14px; background: var(--card); border: 1px solid var(--rule);
   box-shadow: 0 12px 32px rgba(40, 28, 10, .18); display: grid; gap: 2px; }
 .more-menu[hidden] { display: none; }
@@ -2178,8 +2177,6 @@ body[data-view="dvar-edit"].split-tb.split-on:not(.split-full) #app { padding-bo
 /* ═════════ Beside: the Tanach in a pane next to the page (the owner, 13 Dec 2026) ═════════ */
 :root { --split-w: 45vw; --split-h: 50vh; }
 /* the button: on the top bar only off the reader */
-.split-btn[aria-pressed="true"] { color: var(--paper); background: var(--accent); }
-body.scroll-reader .split-btn, body.pages-mode .split-btn, body.pane .split-btn { display: none; }
 .split { position: fixed; z-index: 25; top: var(--topbar-h); right: 0; bottom: 0; width: var(--split-w); display: flex; background: var(--paper); border-left: 1px solid var(--rule); box-shadow: -8px 0 22px rgba(40, 25, 10, .08); }
 .split[hidden], body.scroll-reader .split:not(.full), body.pages-mode .split:not(.full) { display: none; }
 .split.wait .split-frame { opacity: 0; } .split-frame { transition: opacity .12s; } .split.wait .split-frame { transition: none; }
@@ -2214,7 +2211,7 @@ body.pane:not(.pane-full) .topbar { padding: 0 8px; gap: 6px; align-items: cente
 body.pane:not(.pane-full) .topbar > :not(.pane-bar) { display: none !important; }
 /* full screen: the whole top bar as on the site — lists, find, favourites, copy mode, search, settings (the owner, 14 Dec
    2026: "add all top bar options to full screen in split screen") — and the pane's own shrink and close at its end */
-body.pane.pane-full .topbar .brand, body.pane.pane-full #splitBtn, body.pane.pane-full .pane-back, body.pane.pane-full #paneCopy { display: none !important; }
+body.pane.pane-full .topbar .brand, body.pane.pane-full .pane-back, body.pane.pane-full #paneCopy { display: none !important; }
 /* full screen: the top bar's own lists — the perek picker, aliyah, pasuk, parsha and sedarim — as in Scroll (the owner,
    13 Dec 2026: "when in full screen all dropdowns should be like in scroll"); the pane's three lists go */
 body.pane.pane-full .topbar { padding-left: 8px; padding-right: 8px; gap: 6px; }
@@ -2456,7 +2453,7 @@ html:has(.dt-pop), html:has(.dt-pop) body { overflow: hidden; overscroll-behavio
 .dvar-edit .dvar-top > .dv-panel:not([hidden]) { position: absolute; top: calc(100% + 4px); bottom: auto; left: 0; right: 0; z-index: 9; max-height: min(62vh, calc(100vh - var(--topbar-h) - var(--dvtop-h, 50px) - 84px)); max-height: min(62dvh, calc(100dvh - var(--topbar-h) - var(--dvtop-h, 50px) - 84px)); border: 1px solid var(--rule); border-radius: 14px; box-shadow: 0 14px 34px rgba(60, 40, 20, .2); padding: 12px 14px; }
 
 /* split screen: never on Home (the owner, 16 Dec 2026); the page's own scroll keeps clear of the pane below */
-body.home-view .split:not(.full), body.home-view #splitBtn { display: none !important; }
+body.home-view .split:not(.full) { display: none !important; }
 html:has(body.split-tb.split-on:not(.split-full)) { scroll-padding-bottom: calc(var(--split-h) + 8px); }
 
 /* ── the editor's tools, 17 Dec 2026: plain line signs in the site's colours, Subheading and Quote beside B I U,

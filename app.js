@@ -180,7 +180,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "f6ac0e16d400";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "2992ac2341c1";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   // (the pane put away: some browsers say it has no size, others the size it had, with all that is in it at nought)
   const paneShut = () => { if (!PANE) return false; try { return innerHeight < 80 || !window.frameElement.getClientRects().length; } catch { return innerHeight < 80; } };
@@ -7134,7 +7134,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     ["find", "M:KeyF", "Find", "חיפוש בטקסט", "edit", ".dv-findb"], ["undo", "M:KeyZ", "Undo", "ביטול", "edit", ".dv-undo"], ["redo", "MS:KeyZ", "Redo", "שחזור", "edit", ".dv-redo"],
     ["file", "A:KeyO", "Upload a file", "העלאת קובץ", "edit", ".dv-file"], ["save", "M:KeyS", "Done — save it and see it", "סיום ושמירה", "edit", ".dv-save-top"],
     ["undoall", "AS:KeyZ", "Revert everything — back to how it was when you opened it", "ביטול כל השינויים", "edit", ".dv-undoall"],
-    ["split", "A:KeyS", "Split screen — open or close", "מסך מפוצל", "site", "#splitBtn"], ["search", "A:KeyF", "Go to a pasuk, a meforash or a daf", "מעבר לפסוק, מפרש או דף", "site", "#searchBtn"],
+    ["split", "A:KeyS", "Split screen — open or close", "מסך מפוצל", "site"], ["search", "A:KeyF", "Go to a pasuk, a meforash or a daf", "מעבר לפסוק, מפרש או דף", "site", "#searchBtn"],
     ["keys", "A:Slash", "These shortcuts", "קיצורי המקלדת", "site", '.dv-tab[data-tab="keys"]'],
   ];
   const SC_G = [["text", "Text", "טקסט"], ["para", "Paragraph", "פסקה"], ["table", "Table", "טבלה"], ["links", "Links", "קישורים"], ["hebrew", "Hebrew", "עברית"], ["edit", "Editing", "עריכה"], ["site", "Anywhere on the site", "בכל האתר"]];
@@ -17621,9 +17621,7 @@ ${d.text.slice(0, 16000)}`;
         <a href="#gemara" role="menuitem" class="mm-t"><b class="he">ג</b><span class="en">Talmud</span><span class="he">תלמוד</span></a>
         <a href="#favourites" role="menuitem">${iconStar}<span class="en">Favourites</span><span class="he">מועדפים</span></a>
         <a href="#account" role="menuitem" class="${acct ? "in" : ""}">${iconUser}<span class="en">${acct ? esc(acct.email) : "Account"}</span><span class="he">חשבון</span></a>
-        <button type="button" role="menuitem" data-mm="settings">${iconSliders}<span class="en">Settings</span><span class="he">הגדרות</span></button>${
-        innerWidth <= 560 && !PANE && !document.body.classList.contains("scroll-reader") && !document.body.classList.contains("pages-mode") && $("#splitBtn")
-          ? `<button type="button" role="menuitem" data-mm="split">${$("#splitBtn").innerHTML.replace(/<span[^>]*>.*?<\/span>/g, "")}<span class="en">Tanach beside</span><span class="he">מסך מפוצל</span></button>` : ""}`;
+        <button type="button" role="menuitem" data-mm="settings">${iconSliders}<span class="en">Settings</span><span class="he">הגדרות</span></button>`;
       const r = btn.getBoundingClientRect();
       m.style.top = Math.round(r.bottom + 4) + "px"; m.style.right = Math.max(6, Math.round(innerWidth - r.right)) + "px";
       m.hidden = false; btn.setAttribute("aria-expanded", "true"); asideSel(m);
@@ -17633,7 +17631,6 @@ ${d.text.slice(0, 16000)}`;
       closeMore();
       if (it.dataset.mm === "find") $("#findOpen").click();
       else if (it.dataset.mm === "settings") openSettings();
-      else if (it.dataset.mm === "split") $("#splitBtn").click();
     });
     // a tap outside only closes the menu (it doesn't also open the pasuk under it)
     let swallowUntil = 0;
@@ -18140,7 +18137,6 @@ ${d.text.slice(0, 16000)}`;
     }
     else SPLIT.pending = x || SPLIT.pending;                     // (still loading: it asks for this when ready)
     SPLIT.on = true; el.hidden = false; document.body.classList.add("split-on"); paintTabs();
-    const b = $("#splitBtn"); if (b) b.setAttribute("aria-pressed", "true");
     keepFull(); back(); if (paneBack) paneBack();
   }
   function splitClose() {
@@ -18150,7 +18146,6 @@ ${d.text.slice(0, 16000)}`;
     keepFull(); if (SPLIT.full) { const api = paneApi(); if (api) api.setFull(false); }
     SPLIT.on = SPLIT.full = false; SPLIT.el.hidden = true; SPLIT.el.classList.remove("full"); keepOpen();
     document.body.classList.remove("split-on", "split-full"); paintTabs();
-    const b = $("#splitBtn"); if (b) b.setAttribute("aria-pressed", "false");
     back();
   }
   function splitFull(on) {                                        // (from the pane's own buttons: it has changed itself)
@@ -18174,11 +18169,8 @@ ${d.text.slice(0, 16000)}`;
   });
   window.addEventListener("resize", () => { if (!PANE && SPLIT.on) { splitSize(); STILL.hold(); } });
   window.addEventListener("resize", fitTabs);
-  function wireSplitBtn() {
-    const b = $("#splitBtn"); if (!b) return;
-    b.addEventListener("click", () => { if (SPLIT.on) splitClose(); else splitOpen(null); });
-    window.addEventListener("keydown", (e) => { if (e.key === "Escape" && SPLIT.full && !$(".dt-pop") && $$(".overlay").every((o) => o.hidden)) splitClose(); });
-  }
+  // (it has no button of its own: the bubble at the top, תנ״ך or תלמוד, opens it — the owner, 31 Dec 2026: "Remove split screen button, the top bubble works instead")
+  function wireSplitKeys() { if (!PANE) window.addEventListener("keydown", (e) => { if (e.key === "Escape" && SPLIT.full && !$(".dt-pop") && $$(".overlay").every((o) => o.hidden)) splitClose(); }); }
 
   /* ── the pane's side: its bar (sefer, perek, pasuk; back to the sefer from Pages; full screen / back beside; close),
      what the main page asks of it, and the main page's changes taken in quietly ── */
@@ -18352,7 +18344,7 @@ ${d.text.slice(0, 16000)}`;
   }
   async function boot() {
     applySettings();
-    wireChrome(); wireSplitBtn(); splitSize();
+    wireChrome(); wireSplitKeys(); splitSize();
     if (!(SHOT && SHOT.on)) $("#app").innerHTML = `<div class="loading">טוען…</div>`;
     try { INDEX = await fetchJSON("data/index.json"); }
     catch (e) { $("#app").innerHTML = `<div class="error-box"><p>Couldn't load the Tanach index.</p></div>`; return; }
