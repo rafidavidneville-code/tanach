@@ -57,16 +57,33 @@
     const r = await fetch(`${URL0}${acct.uid}/tanach/${name}?${q}`, { headers: { Authorization: `Bearer ${await token()}` }, cache: "no-store" }), j = await r.json().catch(() => ({}));
     if (r.status === 404) return null; if (!r.ok) throw new Error(`${r.status} ${(j.error && j.error.message) || ""}`.slice(0, 160)); return j;
   };
+  // (asked for the other way too, should the first be refused)
+  const getOld = async (name, rt, meta) => {
+    try { return await get(name, rt, meta); } catch (e) {
+      if (!/^(?:400|403)/.test(e.message) || /too old|older than|retention/i.test(e.message)) throw e;
+      const full = `${URL0.replace("https://firestore.googleapis.com/v1/", "")}${acct.uid}/tanach/${name}`, r = await fetch(`${URL0.replace(/\/documents\/users\/$/, "/documents")}:batchGet`, { method: "POST", headers: { Authorization: `Bearer ${await token()}`, "Content-Type": "application/json" }, body: JSON.stringify(Object.assign({ documents: [full], readTime: rt }, meta ? { mask: { fieldPaths: ["none"] } } : {})) }), j = await r.json().catch(() => null);
+      if (!r.ok) throw e; const x = (Array.isArray(j) ? j : [j]).find((y) => y && y.found); return x ? x.found : null;
+    }
+  };
+  async function quick(name, take) {
+    const cur = await get(name); if (!cur) { info.hist.push(`${name}: nothing in the account`); return; } await take(cur); say(`Your account now: ${((parse(jsonOf(cur)) || {}).data || []).length} divrei Torah. Reading what it was…`);
+    const now = Date.now(), seen = new Map(); let bad = "", good = 0;
+    await Promise.all([59.4, 58, 56, 53, 50, 47, 44, 41, 38, 35, 32, 29, 26, 23, 20, 17, 14, 11, 8, 6, 4, 2.5, 1.5, .7].map(async (m) => { const rt = iso(BigInt(Math.round(now - m * 6e4)) * 1000n); try { const d = await getOld(name, rt, true); good++; if (d && d.updateTime && d.updateTime !== cur.updateTime && !(seen.get(d.updateTime) > rt)) seen.set(d.updateTime, rt); } catch (e) { bad = e.message; } }));
+    info.hist.push(`${name}: ${good} moments read, ${seen.size} earlier states${bad ? ` (${bad})` : ""}`);
+    const L = [...seen].sort((a, b) => (a[0] < b[0] ? -1 : 1)); let i = 0; const one = async () => { while (i < L.length) { const [, rt] = L[i++]; try { const d = await getOld(name, rt); if (d) await take(d); say(`Read ${Math.min(i, L.length)} of ${L.length} earlier states of your account…`); } catch (e) { info.errs.push(`${name} ${rt}: ${e.message}`); } } };
+    await Promise.all([one(), one(), one()]); if (!good) info.no = `Your account didn't give what it was before: ${bad}. `;
+  }
+  let told = ""; const say = (t) => { told = t; if (ov) { const x = ov.querySelector(".say"); if (x) x.textContent = t; } if (bar) { const x = bar.querySelector("span"); if (x && !bar.dataset.found) x.textContent = t; } };
   const jsonOf = (d) => (d && d.fields && d.fields.json && d.fields.json.stringValue) || "";
   async function past(name, take, most) {
     const cur = await get(name); if (!cur) return; await take(cur); const H = []; let u = cur.updateTime; info.hist.push(`${name}: ${jsonOf(cur).length} — now ${cur.updateTime}`);
     for (let i = 0; i < 150; i++) {
-      const rt = iso(micro(u) - 1n); let p; try { p = await get(name, rt, true); } catch (e) { info.hist.push(`${name}: back to ${u} (${e.message})`); break; }
+      const rt = iso(micro(u) - 1n); let p; try { p = await getOld(name, rt, true); } catch (e) { info.hist.push(`${name}: back to ${u} (${e.message})`); break; }
       if (!p || !p.updateTime || p.updateTime === u) { info.hist.push(`${name}: back to its beginning ${u}`); break; } H.push(rt); u = p.updateTime;
     }
     info.hist.push(`${name}: ${H.length} earlier in the last hour`);
     const L = H.reverse(), n = most || 18, pick = L.length <= n ? L : L.filter((x, i) => i < n / 2 || i >= L.length - n / 4 || i % Math.ceil(L.length / (n / 4)) === 0);      // (the oldest first: they are the first to go)
-    for (const rt of pick) { try { const d = await get(name, rt); if (d) await take(d); } catch (e) { info.errs.push(`${name} ${rt}: ${e.message}`); } }
+    for (const rt of pick) { try { const d = await getOld(name, rt); if (d) await take(d); } catch (e) { info.errs.push(`${name} ${rt}: ${e.message}`); } }
     // (a week back, where the project keeps that much)
     const min = (h) => { const d = new Date(Date.now() - h * 36e5); d.setUTCSeconds(0, 0); return d.toISOString().replace(/\.\d+Z$/, "Z"); };
     if (info.week === null) { try { const d = await get(name, min(2), true); info.week = true; } catch (e) { info.week = false; info.hist.push(`a week back: no (${e.message})`); } }
@@ -76,7 +93,10 @@
   let state = "looking", accountDone = null;
   const account = () => accountDone || (accountDone = (async () => {
     if (!acct || !acct.uid) { info.errs.push("not signed in here"); return; }
+    try { await quick("divrei", takeDivrei); } catch (e) { info.errs.push("account: " + e.message); info.no = `Your account couldn't be read: ${e.message}. `; }
+    state = "most"; draw();
     try { await past("divrei", takeDivrei); } catch (e) { info.errs.push("account: " + e.message); }
+    state = "done"; draw();
     // (the rest of what is yours: kept too, without being shown)
     for (const k of ["sheets", "mytx", "pairs"]) try { await past(k, async (d) => { const j = jsonOf(d); if (j) await tx("readwrite", (s) => s.put({ t: Date.parse(d.updateTime), json: j }, `a:${k}:${d.updateTime}`)); }, 6); } catch {}
   })());
@@ -106,16 +126,16 @@
   let R = [];
   function draw() {
     if (ov) paint();
-    if (state !== "done" || ov) return;
+    if (!/most|done/.test(state) || ov) return;
     R = rows(); const day = Date.now() - 40 * 36e5, l = R.filter((r) => !r.n || (r.last > day && r.best > 2)).sort((a, b) => !!b.n - !!a.n); if (!l.length || !document.body) return;
     if (!bar) { style(); bar = document.createElement("div"); bar.className = "rsq-bar"; document.body.appendChild(bar); bar.addEventListener("click", (e) => { const x = e.target.closest(".x"); bar.remove(); if (!x) show(); }); }
-    bar.innerHTML = `<span>Found: ${l.slice(0, 2).map((r) => `“${esc(r.title.slice(0, 34))}”${r.n ? "" : " (deleted)"}`).join(", ")}${l.length > 2 ? ` and ${l.length - 2} more` : ""}</span><button type="button">Open</button><button type="button" class="x" aria-label="Not now">✕</button>`;
+    bar.dataset.found = 1; bar.innerHTML = `<span>Found: ${l.slice(0, 2).map((r) => `“${esc(r.title.slice(0, 34))}”${r.n ? "" : " (deleted)"}`).join(", ")}${l.length > 2 ? ` and ${l.length - 2} more` : ""}</span><button type="button">Open</button><button type="button" class="x" aria-label="Not now">✕</button>`;
   }
   function paint() {
     R = rows(); const y = ov.scrollTop;
     const kb = (n) => `${Math.round(n / 1000)}K`, tot = info.sizes.reduce((a, x) => a + x[1], 0);
     ov.innerHTML = `<div><div class="top"><h1>Earlier versions of your divrei Torah</h1><button type="button" data-close>Close</button></div>
-      <p>${state === "looking" ? "Still looking — in your account and on this device…" : state === "more" ? "Reading more from your account…" : R.length ? "Everything found on this device and in your account. Putting one back keeps what is there now in this list too." : "Nothing different from what you have now was found on this device or in your account. If you wrote it on another device, open the site there."}</p>
+      <p class="say">${/looking|more/.test(state) ? esc(told || "Looking in your account and on this device…") : !acct ? "You aren't signed in here, so only what is on this device can be looked through. <b>Sign in under Account</b>, then come back to this page." : esc(info.no || "") + (R.length ? "Everything found on this device and in your account. Putting one back keeps what is there now in this list too." : "Nothing different from what you have now was found on this device or in your account. If you wrote it on another device, open the site there.")}</p>
       ${R.slice(0, 60).map((r) => `<section><h2>${esc(r.title)}</h2><div class="now">${r.n ? `Now: ${r.nn} words, last changed ${hm(r.nu)}` : r.id === "draft-new" ? "A draft that was never saved" : "Not in your list now"}</div>
         ${r.L.slice(0, 14).map((v, i) => { const k = `${r.id}#${i}`; return `<div class="v"><b>${v.u ? hm(v.u) : "—"}</b> · ${v.n} words${v.x.title !== (r.n && r.n.title) ? ` · “${esc((v.x.title || "").slice(0, 60))}”` : ""}<small>${r.n ? `${v.more ? `${v.more} words that aren't there now` : "no words that aren't there now"}${v.less ? ` · without ${v.less} that are there now` : ""} · ` : ""}from ${esc(v.from.slice(0, 2).join("; "))}</small>
           ${v.best ? `<div class="dif" dir="auto">… ${esc(v.best)} …</div>` : ""}<div class="btns"><button type="button" class="go" data-put="${esc(k)}">Put this back</button><button type="button" data-read="${esc(k)}">${openId === k ? "Hide" : "Read it"}</button><button type="button" data-copy="${esc(k)}">Copy</button></div>${openId === k ? `<div class="full" dir="auto">${safe(v.x.html || esc(v.x.text))}</div>` : ""}</div>`; }).join("")}</section>`).join("")}
@@ -124,10 +144,10 @@
   }
   const verOf = (k) => { const i = k.lastIndexOf("#"), r = R.find((x) => x.id === k.slice(0, i)); return r && r.L[+k.slice(i + 1)]; };
   function show() {
-    if (ov) return; style(); if (bar) bar.remove(); ov = document.createElement("div"); ov.className = "rsq"; document.body.appendChild(ov); paint(); if (state === "done" || state === "device") { all(); }
+    if (ov) return; style(); if (bar) bar.remove(); ov = document.createElement("div"); ov.className = "rsq"; document.body.appendChild(ov); paint(); all();
     ov.addEventListener("click", (e) => {
       const b = e.target.closest("button"); if (!b) return;
-      if (b.hasAttribute("data-close")) { ov.remove(); ov = null; if (location.hash === "#recover") history.replaceState(null, "", "#"); return; }
+      if (b.hasAttribute("data-close")) { ov.remove(); ov = null; if (state === "done" || state === "most") try { localStorage.setItem("tanach:rec-seen", String(Date.now())); } catch {} if (location.hash === "#recover") history.replaceState(null, "", "#"); return; }
       if (b.dataset.read) { openId = openId === b.dataset.read ? "" : b.dataset.read; paint(); return; }
       const v = verOf(b.dataset.put || b.dataset.copy || ""); if (!v) return;
       if (b.dataset.copy) { const t = document.createElement("template"); t.innerHTML = (v.x.html || esc(v.x.text)).replace(/<\/(?:p|div|h\d|li|blockquote)>|<br[^>]*>/g, "\n$&"); const s = `${v.x.title || ""}\n\n${t.content.textContent}`; navigator.clipboard.writeText(s).then(() => { b.textContent = "Copied"; }, () => { b.textContent = "Couldn't copy"; }); return; }
@@ -147,8 +167,8 @@
     const ks = (await keys()).filter((k) => k.startsWith("d:")).sort(), last = ks.length ? await tx("readonly", (s) => s.get(ks[ks.length - 1])) : null, same = (a, b) => ["divrei", "sheets", "mytx", "pairs", "myhe"].every((k) => (a[k] || "") === (b[k] || "")) && Object.keys(b).every((k) => !k.startsWith("dvdraft:") || a[k] === b[k]);
     if (!last || !same(last.raw || {}, raw)) { await tx("readwrite", (s) => s.put({ t: T0, raw }, `d:${T0}`)); const old = ks.filter((k) => T0 - +k.slice(2) > 4 * 864e5), day = new Set(); for (const k of old) { const d = new Date(+k.slice(2)).toDateString(); if (day.has(d) || T0 - +k.slice(2) > 30 * 864e5) await tx("readwrite", (s) => s.delete(k)); day.add(d); } const rest = ks.filter((k) => !old.includes(k)); for (const k of rest.slice(0, Math.max(0, rest.length - 24))) await tx("readwrite", (s) => s.delete(k)); }
     // (now, by itself, while the hour lasts; after this only when it is asked for)
-    if (location.hash === "#recover" || (acct && T0 < Date.UTC(2027, 0, 2) && (raw.divrei || "").length > 2)) await all(); else state = "device";
-    if (location.hash === "#recover") show();
+    const seen = (() => { try { return localStorage.getItem("tanach:rec-seen"); } catch { return null; } })();
+    if (location.hash === "#recover" || (acct && !seen && T0 < Date.UTC(2027, 0, 2))) show(); else { state = "device"; if (acct && T0 < Date.UTC(2027, 0, 2)) all(); }
   })();
   window.addEventListener("hashchange", () => { if (location.hash === "#recover") { all(); show(); } });
   window.TanachRescuePage = { show: () => { all(); show(); }, info };
@@ -162,7 +182,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "530de43a9a98";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "79216131a0a5";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
