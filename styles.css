@@ -1497,6 +1497,7 @@ body.has-back .brand .heb-date { display: none; }
 .cm-pop.pinned { align-items: flex-start; padding-top: var(--top); }
 .cm-pop .cmp-card { display: flex; flex-direction: column; gap: 0; padding: 0; overflow: hidden; width: min(1040px, 100%); max-height: min(100%, 940px); border: 1px solid var(--rule-2); border-radius: 18px; }
 .cm-pop.cm-sm .cmp-card { width: min(800px, 100%); }
+.cm-pop.pinned .cmp-card { max-height: min(calc(100vh - var(--top) - 12px), 940px); max-height: min(calc(100dvh - var(--top) - max(12px, env(safe-area-inset-bottom))), 940px); }
 .cm-pop .dtp-x { top: 7px; right: 9px; z-index: 3; display: grid; place-items: center; border-radius: 50%; } .cm-pop .dtp-x:hover { background: var(--paper-2); color: var(--ink); }
 .cmp-cols { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); grid-template-areas: "eh hh" "sc sc" "en he"; }
 .cmp-hh, .cmp-eh, .cmp-edbar { min-height: 46px; box-sizing: border-box; display: flex; align-items: center; gap: 10px; padding: 5px var(--px); border-bottom: 1px solid var(--rule-2); }
@@ -1534,16 +1535,11 @@ body.has-back .brand .heb-date { display: none; }
 @media (hover: hover) { .cmp-acts button:hover, .lk-btns button:not(.lk-done):hover { border-color: var(--accent); color: var(--accent); } }
 .cmp-fav.on { color: var(--gold); border-color: var(--gold); } .cmp-fav.on svg path { fill: currentColor; }
 .cmp-acts .cmp-copyph { margin-inline-start: auto; } .cmp-acts :is(.cmp-revall, .cmp-herev) { border-color: transparent; background: none; color: var(--accent); padding: 0 8px; } .cmp-acts:not(:has(.cmp-copyph:not([hidden]))) .cmp-revall { margin-inline-start: auto; }
-.cmp-lk { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; min-height: 40px; }
-.lk-say { flex: 1 1 0; margin: 0; font-size: .9rem; line-height: 1.4; color: var(--ink-2); }
-.lk-pair { flex: 1 1 0; min-width: 0; display: flex; justify-content: flex-end; direction: rtl; align-items: center; gap: 12px; }
-.lk-h, .lk-e { flex: 0 1 auto; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; line-height: 1.3; }
-.lk-h { font-family: var(--f-he); font-size: 1.08rem; text-align: right; } .lk-e { font-family: var(--f-en); font-size: 1rem; text-align: left; }
-.lk-h.none, .lk-e.none { font-family: var(--f-ui); font-size: .88rem; color: var(--accent); }
-.lk-ar { display: grid; color: var(--ink-3); } .lk-ar svg { width: 17px; height: 17px; }
-.lk-o { order: 3; flex: 1 0 100%; margin: 0; font-size: .82rem; line-height: 1.35; color: var(--ink-3); }
-.lk-btns { flex: none; display: flex; gap: 7px; } .lk-btns button { height: 38px; padding: 0 12px; } .lk-btns .lk-done { padding: 0 18px; border-color: var(--accent); background: var(--accent); color: #fff; font-weight: 600; }
-.lk-btns .cs-unlink { color: #9b2c1f; } [data-theme="dark"] .lk-btns .cs-unlink { color: #e58a7d; } .cmp-lk > .cs-close { flex: none; display: grid; place-items: center; width: 34px; height: 38px; margin-inline-end: -8px; padding: 0; border: 0; background: none; color: var(--ink-3); cursor: pointer; } .cs-close span { display: none; }
+.cmp-lk { display: flex; align-items: flex-end; gap: 10px; min-height: 40px; }
+.lk-in { flex: 1 1 auto; min-width: 0; box-sizing: border-box; min-height: 40px; margin: 0; padding: 8px 13px; border: 1px solid var(--rule); border-radius: 11px; background: var(--card); color: var(--ink); font-family: var(--f-en); font-size: max(16px, 1.05rem); line-height: 1.35; resize: none; outline: none; } .lk-in:focus { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold); } .lk-in::placeholder { font-family: var(--f-ui); font-size: .92rem; color: var(--ink-3); } .cm-pop:not(.cm-linking) .lk-in { display: none; }
+.cmp-own { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--rule-2); } .cmp-own.alone { margin-top: 0; padding-top: 0; border-top: 0; } .cmp-own p { margin: 0 0 5px; } .cmp-own + .cmp-none { margin-top: 12px; }
+.lk-btns { flex: none; display: flex; gap: 7px; } .cm-pop:not(.cm-linking) .lk-btns { flex: 1 1 auto; } .lk-btns button { height: 40px; padding: 0 13px; } .lk-btns .lk-done { padding: 0 18px; border-color: var(--accent); background: var(--accent); color: #fff; font-weight: 600; }
+.lk-btns .cs-unlink { color: #9b2c1f; } [data-theme="dark"] .lk-btns .cs-unlink { color: #e58a7d; } .lk-btns .cs-close { flex: none; width: 40px; margin-inline: auto -10px; padding: 0; border: 0; background: none; color: var(--ink-3); } .cs-close span { display: none; }
 /* linking: the words are picked by the site itself; the side that comes next has a line under its name */
 .cm-linking .cmp-he, .cm-linking .cmp-en { cursor: pointer; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: pan-y; padding-bottom: 46px; } .cm-linking .hl-ov .hly i { cursor: grab; } .lk-ov { contain: layout size style; }
 .cmp-hh, .cmp-eh { transition: box-shadow .15s; } [data-need="h"] .cmp-hh, [data-need="he"] .cmp-hh, [data-need="e"] .cmp-eh { box-shadow: inset 0 -2px 0 var(--accent); }
@@ -1575,7 +1571,7 @@ mark.pair.ed { text-decoration: underline dotted var(--accent); text-decoration-
 .cm-pop .sp-tools.sp-seg { flex: none; margin: 0 var(--px) 12px; } .cm-pop .sp-tools:not(.sp-seg) { flex: none; margin: 0; padding: 0 var(--px) 11px; border: 0; background: color-mix(in srgb, var(--paper) 55%, var(--card)); }
 .cm-pop .sp-tools:not(.sp-seg) .sp-go { height: 40px; padding: 0 15px; border-color: var(--rule); border-radius: 11px; color: var(--ink-2); font-family: var(--f-ui); font-size: .88rem; font-weight: 400; } .cm-pop .sp-tools:not(.sp-seg) .sp-go:last-child { color: #9b2c1f; } [data-theme="dark"] .cm-pop .sp-tools:not(.sp-seg) .sp-go:last-child { color: #e58a7d; }
 /* over the keyboard: what is written in, and little else */
-.cm-pop.kb { padding: 8px; } .cm-pop.kb .cmp-card { max-height: 100%; } .cm-pop.kb :is(.cmp-foot, .cmp-actbar, .sp-tools) { display: none; }
+.cm-pop.kb { padding: 8px; } .cm-pop.kb .cmp-card { max-height: 100%; } .cm-pop.kb:not(.cm-linking) .cmp-foot, .cm-pop.kb :is(.cmp-actbar, .sp-tools) { display: none; }
 @media (max-width: 640px) {
   .cm-pop { --px: 17px; padding-bottom: max(12px, env(safe-area-inset-bottom)); }
   /* (each side as tall as it needs, and what there is shared between them when there isn't enough) */
@@ -1586,9 +1582,9 @@ mark.pair.ed { text-decoration: underline dotted var(--accent); text-decoration-
   .he-tools .cmp-ta-st { display: none; } .he-vs { order: 3; flex: 1 0 100%; margin: 2px 0; justify-content: space-between; gap: 1px; } .he-tools .he-v { flex: 1 1 0; min-width: 0; }
   .cm-pop .sp-tools:not(.sp-seg) .sp-go { flex: 1 1 auto; justify-content: center; height: 42px; padding: 0 8px; font-size: .86rem; }
   .cmp-acts button { flex: 1 1 auto; height: 42px; padding: 0 8px; font-size: .86rem; } .cmp-acts :is(.cmp-copy, .cmp-fav, .cmp-linkbtn) { flex: 1 1 28%; } .cmp-acts .cmp-copyph { margin: 0; }
-  .cmp-lk { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 8px; } .lk-say, .lk-pair { flex: none; min-height: 44px; } .lk-say { display: grid; align-items: center; } .lk-o { flex: none; order: 0; }
-  .lk-pair { justify-content: center; } .lk-btns { flex-wrap: wrap; justify-content: flex-end; } .lk-btns button { flex: 1 1 auto; height: 42px; padding: 0 6px; } .lk-btns > :only-child { flex: 0 0 120px; }
-  .cmp-lk { position: relative; } .cmp-lk > .cs-close { position: absolute; top: 3px; right: -8px; } .cmp-lk:has(> .cs-close) .lk-pair { padding-inline: 28px; }
+  .cm-linking .cmp-lk { flex-direction: column; align-items: stretch; gap: 8px; } .lk-in { flex: none; min-height: 44px; } .lk-btns { justify-content: flex-end; } .lk-btns button { flex: 1 1 auto; height: 42px; padding: 0 6px; } .lk-btns .cs-close { flex: 0 0 34px; margin-inline: 0 -8px; } .cm-linking .lk-btns > :only-child { flex: 0 0 120px; }
+  /* (over the keyboard: the box and Done in one line) */
+  .kb.cm-linking .cmp-lk { flex-direction: row; align-items: flex-end; } .kb.cm-linking .lk-in { flex: 1 1 auto; } .kb.cm-linking .lk-btns button:not(.lk-done) { display: none; } .kb.cm-linking .lk-btns .lk-done { flex: none; height: 44px; padding: 0 16px; }
 }
 @media (max-width: 380px) { .cmp-acts button, .lk-btns button { font-size: .8rem; gap: 4px; } .cmp-acts button svg, .lk-btns button svg { width: 14px; height: 14px; } }
 /* the source's paragraphs (its line breaks), in Pages and in the window */

@@ -132,7 +132,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "34f48b02df58";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "74e387e649a1";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -12205,7 +12205,7 @@ ${d.text.slice(0, 16000)}`;
             <button type="button" class="cmp-revall" hidden><span>↺ Revert all</span></button>
             <button type="button" class="cmp-herev" hidden><span>↺ Revert Hebrew</span></button>
           </div>
-          <div class="cmp-lk no-tx" hidden aria-live="polite"></div>
+          <div class="cmp-lk no-tx" hidden><textarea class="lk-in" rows="1" dir="auto" placeholder="Type its English…" aria-label="The English of the Hebrew words chosen" autocapitalize="off" enterkeyhint="next"></textarea><div class="lk-btns"></div></div>
         </div>
         ${toolsHTML(opts.tools)}
       </div>`;
@@ -12302,7 +12302,7 @@ ${d.text.slice(0, 16000)}`;
         ? (en ? `${enLeadHTML(en, "iso")}<div class="cmp-src">Translation: ${esc(src)}${m ? ` · <button type="button" class="cmp-swap">show mine</button>` : ""}${` · <span class="cmp-tap">tap the English to edit it</span>`}</div>` : `<p class="cmp-none no-tx">${esc(noneMsg)} Tap here to write your own.</p>`)
         : `${myTxHTML(m)}<div class="cmp-src">Your translation${en ? ` · <button type="button" class="cmp-swap">show the published one</button>` : ""} · <span class="cmp-tap">tap it to edit</span></div>`;
       const any = markX(enCol) && textNodes(enCol).list.some(({ n }) => /[A-Za-z]/.test(n.data) && !n.parentElement.closest("span.x"));
-      paintEnPairs(enCol, pairs(), true);              // your linked phrases, and your words in place of the ones you retyped
+      paintEnPairs(enCol, pairs(), true); drawOwn();              // your linked phrases, and your words in place of the ones you retyped
       lxBox.hidden = !any; lxPaint();
     }
     /* the literal words, or the explanation too: מילולי · ביאור, a tap away over the English, as on the daf (the owner, 30 Dec 2026: "add literal and
@@ -12374,6 +12374,7 @@ ${d.text.slice(0, 16000)}`;
        phrase tapped is in hand again. Only what changes is drawn, and it's all in the bar at the foot, so nothing moves. */
     const LK = { h: null, e: null, id: null, first: null, base: null, geo: {}, ov: {} };      // [first word, last word] of each side; the link they are; the side begun with; the links without it
     let TAP = null, pairT = 0;                               // (reading: the link tapped, { pr, he, x, y })
+    const inp = $(".lk-in", pop), held = () => (LK.id && pairs().find((x) => x.id === LK.id)) || null; let inT = 0;
     const colOf = (k) => (k === "h" ? heCol : enCol), NN = (k) => (k === "h" ? NH : NE);
     const keepPairs = () => { clearTimeout(pairT); pairT = 0; if (myPairs[key] && !myPairs[key].length) delete myPairs[key]; saveMyPairs(); }, pairsSoon = () => { pop._changed = true; clearTimeout(pairT); pairT = setTimeout(keepPairs, 350); };
     // the words of a side and where they are in it: { W: [{ i, a, b (in its text), L, R, q (its line), rtl }], lines, p (from one line to the next), text }
@@ -12408,49 +12409,71 @@ ${d.text.slice(0, 16000)}`;
     const phrase = (k) => { const p = LK[k]; if (!p) return null; const g = geo(k), a = g.W[p[0]], b = g.W[p[1]]; if (!a || !b) return null; const ab = roundSel(g.text, a.a, b.b) || [a.a, b.b], ph = phraseOf(g.text, ab[0], ab[1], NN(k)); return ph && Object.assign(ph, { ab }); };
     // a link's colour on its words, put on and taken off without drawing the rest again
     const unmark = (id) => { for (const m of $$(`mark.pair[data-pid="${id}"]`, pop)) { const p = m.parentNode; m.replaceWith(...m.childNodes); p.normalize(); } };
-    const marked = (pr, n) => { for (const [col, nd, kk, tt, f] of [[heCol, pr.hn, pr.hk, pr.ht, NH], [enCol, pr.en, pr.ek, pr.et, NE]]) { if (!nd) continue; const tx = textNodes(col).text, r = withPunct(tx, findPhrase(tx, nd, kk, f), tt); if (r) wrapRange(col, r[0], r[1], () => { const m = document.createElement("mark"); m.className = `pair p${pairTone(pr, n)}`; m.dataset.pid = pr.id; return m; }); } };
+    const marked = (pr, n) => { for (const [col, nd, kk, tt, f] of [[heCol, pr.hn, pr.hk, pr.ht, NH], [enCol, pr.en, pr.ek, pr.et, NE]]) { if (!nd) continue; const tx = textNodes(col).text, r = withPunct(tx, findPhrase(tx, nd, kk, f), tt); if (r) wrapRange(col, r[0], r[1], () => { const m = document.createElement("mark"); m.className = `pair p${pairTone(pr, n)}${pairEdited(pr) ? " ed" : ""}`; m.dataset.pid = pr.id; return m; }); } };
     // the words in hand linked — or, with no English for them, a stage of their own
-    const link = (stage) => {
-      const h = phrase("h"), ep = stage ? null : phrase("e"); if (!h || !(ep || stage)) return; const was = pairs(), base = LK.base || (LK.base = was.filter((x) => x.id !== LK.id));
-      const pr = { id: LK.id || Date.now().toString(36) + Math.random().toString(36).slice(2, 6), t: Date.now(), hn: h.n, hk: h.k, ht: h.t, en: ep ? ep.n : "", ek: ep ? ep.k : 0, et: ep ? ep.t : "" }, at = was.findIndex((x) => x.id === LK.id), end = was.length - 1; if (stage) pr.stage = 1; pr.k = at >= 0 ? pairTone(was[at], at) : end < 0 ? 0 : (pairTone(was[end], end) + 1) % 6;
+    const link = (stage, own) => {
+      const h = phrase("h"), cur = held(), same = !stage && own == null && !LK.e && cur, ep = stage || own != null || same ? null : phrase("e"); if (!h || !(ep || stage || own || same)) return; const was = pairs(), base = LK.base || (LK.base = was.filter((x) => x.id !== LK.id));
+      const pr = { id: LK.id || Date.now().toString(36) + Math.random().toString(36).slice(2, 6), t: Date.now(), hn: h.n, hk: h.k, ht: h.t, en: ep ? ep.n : "", ek: ep ? ep.k : 0, et: ep ? ep.t : "" }, at = was.findIndex((x) => x.id === LK.id), end = was.length - 1; if (stage) pr.stage = 1; if (own) { pr.own = 1; pr.et = own; } if (same) for (const f of ["en", "ek", "et", "own", "my", "myB", "stage"]) if (cur[f] !== undefined) pr[f] = cur[f]; pr.k = at >= 0 ? pairTone(was[at], at) : end < 0 ? 0 : (pairTone(was[end], end) + 1) % 6;
       // (a new link for words already linked takes the old one's place)
       const now = base.filter((x) => !((x.hn === pr.hn && x.hk === pr.hk) || (pr.en && x.en === pr.en && x.ek === pr.ek))).concat(pr), had = new Set(was.map((x) => x.id)), has = new Set(now.map((x) => x.id)), first = !LK.id; myPairs[key] = now; LK.id = pr.id; pairsSoon();
-      if (was.some(pairEdited)) { drawHe(); drawEn(); LK.geo = {}; hold(pr); } else { for (const x of was) if (!has.has(x.id) || x.id === pr.id) unmark(x.id); now.forEach((x, n) => { if (!had.has(x.id) || x.id === pr.id) marked(x, n); }); }
-      lit(pr.id); if (first) pulse(pr.id); const cp = $(".cmp-copyph", pop); if (cp) cp.hidden = false; paintRevAll();
+      if (was.some((x) => x.my != null)) { drawHe(); drawEn(); LK.geo = {}; hold(pr); } else { for (const x of was) if (!has.has(x.id) || x.id === pr.id) unmark(x.id); now.forEach((x, n) => { if (!had.has(x.id) || x.id === pr.id) marked(x, n); }); }
+      lit(pr.id); if (first) pulse(pr.id); const cp = $(".cmp-copyph", pop); if (cp) cp.hidden = false; drawOwn(); lit(pr.id); paintRevAll();
     };
+    /* the English of the Hebrew in hand, typed there and then (the owner, 31 Dec 2026: "Make it possible that after highlighting a Hebrew stage, to type out
+       the English for it there and then"): kept as it is typed, and Enter goes on to the next words. For words that have published ones linked to them it is
+       read in their place; otherwise it is the phrase's own, and is under the English, in the order of the Hebrew */
+    const growIn = () => { inp.style.height = "auto"; inp.style.height = Math.min(inp.scrollHeight + 2, 116) + "px"; };
+    const typedIn = () => {
+      clearTimeout(inT); inT = 0; const t = inp.value.replace(/\s+/g, " ").trim(), pr = held(); if (!pr) { if (t && LK.h && !LK.e) { link(false, t); say(); } return; } if (t === (pairMine(pr) || "")) return;
+      if (pr.en) { myPairs[key] = pairs().map((x) => { if (x.id !== pr.id) return x; const y = Object.assign({}, x, { t: Date.now(), my: t }); if (!t) delete y.my; return y; }); drawEn(); LK.geo.e = null; LK.e = null; paint("e"); lit(pr.id); }
+      else if (t) { myPairs[key] = pairs().map((x) => { if (x.id !== pr.id) return x; const y = Object.assign({}, x, { t: Date.now(), own: 1, et: t }); delete y.stage; return y; }); drawOwn(); lit(pr.id); }
+      else { myPairs[key] = pairs().filter((x) => x.id !== pr.id); unmark(pr.id); LK.id = LK.base = null; drawOwn(); }
+      pairsSoon(); paintRevAll(); say();
+    };
+    inp.addEventListener("input", () => { growIn(); if (!held() && LK.h && !LK.e) { typedIn(); return; } clearTimeout(inT); inT = setTimeout(typedIn, 220); });
+    inp.addEventListener("keydown", (e) => { if (e.key !== "Enter" || e.shiftKey || e.isComposing) return; e.preventDefault(); typedIn(); letGo(); say(); });
+    // what you typed for Hebrew words with no English picked, under the English there is
+    function drawOwn() {
+      let b = $(".cmp-own", enCol); const l = editing ? [] : pairs().map((pr, n) => [pr, n]).filter(([pr]) => pr.own && pr.et); if (!l.length) { if (b) b.remove(); return; } const tx = textNodes(heCol).text, at = (pr) => { const r = findPhrase(tx, pr.hn, pr.hk, NH); return r ? r[0] : 1e9; };
+      if (!b) { b = document.createElement("div"); b.className = "cmp-own no-tx"; enCol.insertBefore(b, $(".cmp-src, .cmp-none", enCol)); } b.classList.toggle("alone", !b.previousSibling);
+      b.innerHTML = l.map(([pr, n]) => [at(pr), pr, n]).sort((x, y) => x[0] - y[0]).map(([, pr, n]) => `<p dir="auto"><mark class="pair p${pairTone(pr, n)}" data-pid="${pr.id}">${esc(pr.et)}</mark></p>`).join(""); fades();
+    }
     const lit = (id) => $$("mark.pair", pop).forEach((x) => x.classList.toggle("on", !!id && x.dataset.pid === id)), pulse = (id) => $$(`mark.pair[data-pid="${id}"]`, pop).forEach((x) => { x.classList.add("new"); setTimeout(() => x.classList.remove("new"), 700); });
-    const letGo = () => { LK.h = LK.e = LK.id = LK.first = LK.base = null; lit(null); paint("h"); paint("e"); };
+    const letGo = () => { if (inT) typedIn(); LK.h = LK.e = LK.id = LK.first = LK.base = null; if (inp.value) { inp.value = ""; growIn(); } lit(null); paint("h"); paint("e"); };
     // words of a side taken: by a tap (i = j; it goes on to them from what's in hand there), or drawn along
     const take = (k, i, j, drawn) => {
-      if (LK.id && k === LK.first) letGo(); const done = !!LK.id, p = LK[k]; if (!LK.first) LK.first = k;
+      if (LK.id && (k === LK.first || (k === "e" && held() && pairEdited(held())))) letGo(); const done = !!LK.id, p = LK[k]; if (!LK.first) LK.first = k;
       if (drawn || !p) LK[k] = [i, j]; else if (i < p[0]) LK[k] = p[0] - i <= 12 ? [i, p[1]] : [i, i]; else if (i > p[1]) LK[k] = i - p[1] <= 12 ? [p[0], i] : [i, i]; else LK[k] = p[0] < p[1] ? [i, i] : done ? p : null;
       if (!LK.h && !LK.e) LK.first = null; paint(k);
     };
-    const settled = () => { if (LK.h && LK.e) link(); say(); };
+    const settled = () => { if (LK.h && (LK.e || held())) link(); else if (LK.h && inp.value.trim()) typedIn(); say(); };
     // a link already made, in hand again: its words on both sides
     const hold = (pr) => {
       letGo(); for (const [k, nd, kk, tt] of [["h", pr.hn, pr.hk, pr.ht], ["e", pr.en, pr.ek, pr.et]]) { if (!nd) continue; const g = geo(k), r = withPunct(g.text, findPhrase(g.text, nd, kk, NN(k)), tt); if (!r) continue; const on = g.W.filter((w) => w.a < r[1] && r[0] < w.b); if (on.length) LK[k] = [on[0].i, on[on.length - 1].i]; }
-      LK.id = pr.id; LK.first = "h"; lit(pr.id); paint("h"); paint("e"); for (const k of ["h", "e"]) show(k);
+      LK.id = pr.id; LK.first = "h"; inp.value = pairMine(pr) || ""; lit(pr.id); paint("h"); paint("e"); for (const k of ["h", "e"]) show(k);
     };
     // (the words in hand brought into sight, in the side they are in)
     const show = (k) => { const p = LK[k]; if (!p) return; const g = geo(k), col = colOf(k), a = g.W[p[0]].q.mid - g.p, b = g.W[p[1]].q.mid + g.p, t = col.scrollTop, h = col.clientHeight; if (a < t || b > t + h) col.scrollTo({ top: Math.max(0, a - 20), behavior: "smooth" }); };
     /* the bar at the foot: while linking, what's in hand and what comes next; reading, the link that was tapped, and Copy · Edit · Remove (the owner, 30 Dec
        2026: "clicking on a link should allow you to copy, edit or remove it") */
+    /* (31 Dec 2026: "When linking the text in bottom right looks ugly just remove it and also remove the Hebrew text at the bottom it's unnecessary": the
+       words are marked where they are, and aren't repeated here) */
     const say = () => {
-      const box = $(".cmp-lk", pop), acts = $(".cmp-acts", pop); if (TAP || linking) { pin(); if (box.hidden) keepRows(true); } const pr = linking ? pairs().find((x) => x.id === LK.id) || null : TAP && pairs().find((x) => x.id === TAP.pr.id) || null; pop.classList.toggle("cm-linking", linking);
+      const box = $(".cmp-lk", pop), acts = $(".cmp-acts", pop); if (TAP || linking) { pin(); if (box.hidden) keepRows(true); } const pr = linking ? held() : TAP && pairs().find((x) => x.id === TAP.pr.id) || null; pop.classList.toggle("cm-linking", linking);
       if (!linking && !pr) { TAP = null; box.hidden = true; acts.hidden = false; delete cols.dataset.need; fades(); return; }
-      const h = linking ? phrase("h") : null, e = linking ? phrase("e") : null, ed = !!pr && pairEdited(pr), H = pr ? htmlToText(pr.ht) : h ? h.t : "", E = pr ? htmlToText(pairMine(pr) || pr.et || "").trim() : e ? e.t : "", o = ed ? pairOrig(pr) : "", id = pr ? ` data-pid="${pr.id}"` : "";
+      const h = linking && LK.h, e = linking && LK.e, o = pr && pr.my != null ? pairOrig(pr) : "", id = pr ? ` data-pid="${pr.id}"` : "";
       if (linking) cols.dataset.need = pr ? "" : h ? "e" : e ? "h" : "he"; else delete cols.dataset.need;
       const b = (cls, icon, t, x = "") => `<button type="button" class="${cls}"${id}${x}>${icon}<span>${t}</span></button>`;
-      box.innerHTML = (!pr && !h && !e ? `<p class="lk-say">Tap or draw along Hebrew words, then their English. They’re linked straight away.</p>`
-        : `<div class="lk-pair"><span class="lk-h he${H ? "" : " none"}" dir="${H ? "rtl" : "ltr"}">${H ? esc(H) : "now its Hebrew"}</span><span class="lk-ar" aria-hidden="true">${iconLinkP}</span><span class="lk-e${E ? "" : " none"}" dir="ltr">${E ? esc(E) : pr ? "No English — a stage of its own" : "now its English"}</span></div>${ed ? `<p class="lk-o" dir="ltr">Original: ${o ? esc(o) : "no published English was picked for these words"}</p>` : ""}`)
-        + `<div class="lk-btns">${pr ? b("cs-copy", iconCopy, "Copy") + (linking ? "" : b("cs-editlink", iconPen, "Edit")) + b("cs-unlink", iconUnlink, "Remove") + (ed ? b("cs-revert", "", o ? "↺ Original" : "↺ Remove mine") : "") + (TAP && !linking ? b("cs-write", "", TAP.he ? "✎ Hebrew" : "✎ English", ` title="${TAP.he ? "Edit the Hebrew’s layout" : "Write in the English"}"`) : "")
-          : h && !e ? b("cp-stage", "", "No English", ' title="These words have no English: read them as a stage of their own"') : ""}${!pr && (h || e) ? b("cp-x", "", "Clear") : ""}${linking ? b("lk-done", "", "Done") : ""}</div>${linking ? "" : b("cs-close", iconX, "", ' aria-label="Close"')}`;
-      box.hidden = false; acts.hidden = true; fades();
+      const html = `${pr ? b("cs-copy", iconCopy, "Copy") + (linking ? "" : b("cs-editlink", iconPen, "Edit")) + b("cs-unlink", iconUnlink, "Remove") + (pr.my != null ? b("cs-revert", "", "↺ Original", ` title="${esc(o)}"`) : "") + (TAP && !linking && !pr.own ? b("cs-write", "", TAP.he ? "✎ Hebrew" : "✎ English", ` title="${TAP.he ? "Edit the Hebrew’s layout" : "Write in the English"}"`) : "")
+          : h && !e ? b("cp-stage", "", "No English", ' title="These words have no English: read them as a stage of their own"') : ""}${!pr && (h || e) ? b("cp-x", "", "Clear") : ""}${linking ? b("lk-done", "", "Done") : b("cs-close", iconX, "", ' aria-label="Close"')}`;
+      const B = $(".lk-btns", box); if (B.innerHTML !== html) B.innerHTML = html;
+      const first = box.hidden; box.hidden = false; acts.hidden = true; if (linking && first) growIn(); fades();
     };
     const setLinking = (on) => {
-      if (on) { if (heEditing) { saveHe(); heEditing = false; drawHe(); paintHeBtns(); } if (editing) { saveEn(); editing = false; drawEn(); } TAP = null; try { getSelection().removeAllRanges(); } catch {} }
+      if (!on && inT) typedIn(); if (on) { if (heEditing) { saveHe(); heEditing = false; drawHe(); paintHeBtns(); } if (editing) { saveEn(); editing = false; drawEn(); } TAP = null; try { getSelection().removeAllRanges(); } catch {} }
       linking = on; LK.geo = {}; letGo(); say(); pop.classList.toggle("cm-editing", !!(editing || heEditing));
+      /* (room for a few lines of what you type under the English, made once, as the linking begins: so that the box you type in stays where it is) */
+      card.style.height = ""; if (on && !pop.classList.contains("kb")) { const r = document.createRange(); r.selectNodeContents(enCol); const free = card.getBoundingClientRect().bottom - $(".cmp-foot", pop).offsetHeight - r.getBoundingClientRect().bottom - ($(".cmp-actbar", pop) || { offsetHeight: 0 }).offsetHeight - ($(".sp-tools", pop) || { offsetHeight: 0 }).offsetHeight; card.style.height = card.offsetHeight + Math.max(0, 112 - free) + "px"; }
       if (on) setTimeout(() => { if (linking && pop.isConnected) { geo("h"); geo("e"); } }, 90);      // (where the words are, found before the first tap)
     };
     /* a finger or a mouse on the words: a tap, or drawn along them — sideways, or held a moment first; up and down the text scrolls, as always. A handle is
@@ -12466,8 +12489,8 @@ ${d.text.slice(0, 16000)}`;
     const gripOf = (t, x, y) => { const h = t.closest(".lk-ov .hly i"); if (!h) return null; const k = heCol.contains(h) ? "h" : "e", g = geo(k), n = +h.dataset.h, w = g.W[LK[k][n]], col = colOf(k), c = col.getBoundingClientRect(); return [k, LK[k][1 - n], [x - (c.left + col.clientLeft + (h.dataset.side === "r" ? w.R - 2 : w.L + 2)), y - (c.top + col.clientTop - col.scrollTop + w.q.mid)]]; };
     const sideAt = (t) => (heCol.contains(t) ? "h" : enCol.contains(t) && !t.closest(".cmp-src, .cmp-enh, .cmp-none") ? "e" : null);
     const tapped = (t, k, x, y) => {
-      tapT = performance.now(); const q = wordAt(k, x, y); if (!q || q.d > 26) return; const o = k === "h" ? "e" : "h", mk = t.closest("mark.pair"), pr = mk && mk.dataset.pid !== LK.id && (LK.id || !LK[o]) && !(LK[k] && !LK.id) ? pairs().find((z) => z.id === mk.dataset.pid) : null;
-      if (pr) { hold(pr); say(); return; } take(k, q.w.i, q.w.i, false); settled();
+      tapT = performance.now(); const mine_ = t.closest(".cmp-own mark.pair"), own = mine_ && pairs().find((z) => z.id === mine_.dataset.pid); if (own) { hold(own); say(); growIn(); inp.focus({ preventScroll: true }); return; } const q = wordAt(k, x, y); if (!q || q.d > 26) return; const o = k === "h" ? "e" : "h", mk = t.closest("mark.pair"), pr = mk && mk.dataset.pid !== LK.id && (LK.id || !LK[o]) && !(LK[k] && !LK.id) ? pairs().find((z) => z.id === mk.dataset.pid) : null;
+      if (pr) { hold(pr); say(); growIn(); return; } take(k, q.w.i, q.w.i, false); settled();
     };
     cols.addEventListener("touchstart", (e) => {
       if (!linking) return; clearTimeout(press && press.T); press = null; if (e.touches.length !== 1) { finish(); return; } const f = e.touches[0], x = f.clientX, y = f.clientY, g = gripOf(e.target, x, y); if (g) { e.preventDefault(); begin(g[0], g[1], x, y, true, g[2]); return; }
@@ -12486,6 +12509,7 @@ ${d.text.slice(0, 16000)}`;
       const up = (m) => { window.removeEventListener("pointermove", mv, true); for (const v of ["pointerup", "pointercancel"]) window.removeEventListener(v, up, true); if (drag) finish(); else if (m.type === "pointerup") tapped(t, k, x0, y0); };
       window.addEventListener("pointermove", mv, true); for (const v of ["pointerup", "pointercancel"]) window.addEventListener(v, up, true);
     });
+    cols.addEventListener("mousedown", (e) => { if (linking) e.preventDefault(); });          // (the cursor stays in the box for its English)
     cols.addEventListener("click", (e) => { if (linking && (performance.now() - tapT < 700 || sideAt(e.target))) { e.preventDefault(); e.stopPropagation(); } });
     // the Revert all button, while this comment has any of your own English
     const edCount = () => pairs().filter(pairEdited).length;
@@ -12708,13 +12732,13 @@ ${d.text.slice(0, 16000)}`;
     let vw = innerWidth; const fit = () => {
       const kb = !!vv && vv.scale < 1.05 && innerHeight - vv.height > 120, was = pop.classList.contains("kb"); if (kb !== was || innerWidth !== vw) { pop.classList.remove("pinned"); cols.style.gridTemplateRows = ""; vw = innerWidth; }
       pop.classList.toggle("kb", kb); pop.style.top = kb ? vv.offsetTop + "px" : ""; pop.style.height = kb ? vv.height + "px" : ""; pop.style.bottom = kb ? "auto" : ""; if (kb) seeCur();
-      fades(); if (linking) { paint("h"); paint("e"); }
+      fades(); if (linking) { paint("h"); paint("e"); if (kb && document.activeElement === inp) show("h"); }
     };
     if (vv) { vv.addEventListener("resize", fit); vv.addEventListener("scroll", fit); } window.addEventListener("resize", fit);
     const obs = new MutationObserver(() => {
       if (!document.body.contains(pop)) {
         try { if (editing) saveEn(); if (heEditing) saveHe(); } catch {}            // (closed while writing: what you wrote is kept)
-        if (pairT) keepPairs(); if (drag) { cancelAnimationFrame(drag.raf); drag = null; } bub(null);
+        if (inT) { clearTimeout(inT); const pr = held(), t = inp.value.replace(/\s+/g, " ").trim(); if (pr && t) { if (pr.en) pr.my = t; else pr.et = t; pr.t = Date.now(); pairT = 1; } } if (pairT) keepPairs(); if (drag) { cancelAnimationFrame(drag.raf); drag = null; } bub(null);
         if (HLP) ["heedit", "enedit"].forEach((h) => CSS.highlights.delete(h));
         document.removeEventListener("selectionchange", onSel); document.removeEventListener("visibilitychange", away); if (vv) { vv.removeEventListener("resize", fit); vv.removeEventListener("scroll", fit); } window.removeEventListener("resize", fit); obs.disconnect(); if (PG && pop._changed && !SHX) pagerRefresh(pagerSpot());
         if (SHX && pop._changed) SHX.done();
@@ -12732,6 +12756,7 @@ ${d.text.slice(0, 16000)}`;
       if (!pop.isConnected) { document.removeEventListener("keydown", mtKey, true); return; }
       // (Esc: what's in hand is let go; then linking is over; then the pop up is closed)
       if (e.key === "Escape" && (linking || TAP)) { e.preventDefault(); e.stopImmediatePropagation(); if (!linking) { TAP = null; lit(null); say(); } else if (LK.h || LK.e) { letGo(); say(); } else setLinking(false); return; }
+      if (linking && LK.h && document.activeElement !== inp && e.key.length === 1 && e.key !== " " && !e.metaKey && !e.ctrlKey && !e.altKey) { inp.focus({ preventScroll: true }); return; }
       if (keyOf(e) !== "A:KeyL") return;              // (⌥L — the owner, 20 Dec 2026: "change link shortcut to alt L")
       e.preventDefault(); e.stopPropagation(); SC_LAST = Date.now();
       const lb = $(".cmp-linkbtn", pop); if (lb) lb.click();
@@ -12803,7 +12828,7 @@ ${d.text.slice(0, 16000)}`;
         if (!ul) return; myPairs[key] = pairs().filter((x) => x.id !== ul.id); keepPairs(); pop._changed = true; TAP = null; if (linking) letGo(); redraw();
         toast("Link removed", { label: "Undo", run: () => { $("#toast").classList.remove("show"); if (pairs().some((x) => x.id === ul.id)) return; (myPairs[key] = myPairs[key] || []).push(Object.assign({}, ul, { id: Date.now().toString(36) + "u", t: Date.now() })); saveMyPairs(); pop._changed = true; if (pop.isConnected) redraw(); } }); return;
       }
-      const ed0 = pairOf(".cs-editlink"); if (ed0 !== undefined) { if (ed0) { setLinking(true); hold(ed0); say(); } return; }
+      const ed0 = pairOf(".cs-editlink"); if (ed0 !== undefined) { if (ed0) { setLinking(true); hold(ed0); say(); growIn(); if (pairMine(ed0) != null) inp.focus({ preventScroll: true }); } return; }
       const rv = pairOf(".cs-revert"); if (rv !== undefined) { if (rv) { revertPair(rv.id); toast("Back to the original"); } return; }
       if (hit(".cmp-done")) { saveEn(); editing = false; showPub = false; if (mxDid && settings.txLit) setLx(false); redraw(); return; }
       if (hit(".he-done")) { saveHe(); heEditing = false; redraw(); return; }
