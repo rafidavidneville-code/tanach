@@ -18,7 +18,17 @@ heb = lambda t: re.sub("[^א-ת]", "", t)
 am = lambda i: f"{i // 2 + 1}{'ab'[i % 2]}"
 num = lambda d: (int(d[:-1]) - 1) * 2 + (d[-1] == "b")
 # their folders → the masechtot here
-DIRS = {"kidushin": "kiddushin"}
+DIRS = {"berachos": "berakhot", "shabbos": "shabbat", "eruvin": "eruvin", "pesachim": "pesachim", "yoma": "yoma", "sukah": "sukkah", "beitzah": "beitzah", "rhashanah": "rosh-hashanah", "taanis": "taanit", "megilah": "megillah",
+        "mkatan": "moed-katan", "chagigah": "chagigah", "yevamos": "yevamot", "kesuvos": "ketubot", "nazir": "nazir", "sotah": "sotah", "gitin": "gittin", "kidushin": "kiddushin", "bkama": "bava-kamma", "bmetzia": "bava-metzia",
+        "bbasra": "bava-batra", "sanhedrin": "sanhedrin", "makos": "makkot", "shevuos": "shevuot", "azarah": "avodah-zarah", "horayos": "horayot", "zevachim": "zevachim", "menachos": "menachot", "chulin": "chullin", "bechoros": "bekhorot",
+        "erchin": "arakhin", "temurah": "temurah", "kerisus": "keritot", "meilah": "meilah", "nidah": "niddah"}
+
+
+def wanted():
+    """their folder → how many pages it has there, by the list they were fetched by (../queue.txt), where there is one: a masechet is put in when all of it has come"""
+    f = os.path.join(os.path.dirname(RAW), "queue.txt"); n = collections.Counter()
+    if os.path.exists(f): n.update(m[1] for m in re.finditer(r"dafyomi\.co\.il/(\w+)/tosfos/", open(f, encoding="utf-8").read()))
+    return n
 
 
 def text(h, keep=False):
@@ -166,6 +176,9 @@ def main():
         d = os.path.basename(f).split("_tosfos_")[0]; m = re.search(r"-(\d{3})([a-z]?)\.html?$", f)
         if d not in DIRS: tot["folder not known: " + d] += 1; continue
         if m: pages[DIRS[d]].append((int(m[1]), f))
+    want = wanted()
+    for d, s in DIRS.items():
+        if s in pages and len(pages[s]) < want[d]: tot[f"{s}: only {len(pages[s])} of {want[d]} pages yet"] += 1; del pages[s]
     for s, P in pages.items():
         M = idx["m"][s]; a0 = num(M["from"]); C = {}, {}                                                # the Tosfos of the masechet: (amud, which) → its letters, its text
         for f in glob.glob(f"{OUT}/{s}/*.json"):
