@@ -47,6 +47,7 @@ All 63 masechtot, as pages like the Gemara's, with the Rambam on the inside and 
 - Hebrew: Torat Emet 357 (CC-BY-NC), via Sefaria
 - English: with Gemara, and Shekalim — William Davidson Edition (CC-BY-NC); Eduyot and Avot — The Mishna with Obadiah Bartenura, Rabbi Shraga Silverstein (CC-BY); the rest — Mishnah Yomit, Dr. Joshua Kulp (CC-BY), a rosh yeshiva of the Conservative Yeshiva in Jerusalem; all via Sefaria
 - Rambam: Vilna edition; Rash MiShantz: Talmud Bavli, Vilna 1880 (public domain); Bartenura: Torat Emet (CC-BY-NC); via Sefaria
+- English of the commentators, where there is one (`tools/build_cenm.py`), via Sefaria: the Bartenura — Rabbi Shraga Silverstein on 29 masechtot (CC-BY), Rabbi Robert Alpert (CC-BY), a Conservative rabbi, on the others; the Rambam on Avot, the thirteen principles, Bava Kamma and here and there — Sefaria's volunteers (CC0)
 
 ## Tosefta
 All of it, 61 masechtot (there is none on Avot, Tamid, Middot and Kinnim, and three on Kelim), as pages like the Mishnah's with nothing beside them: a page is a perek. `data/tosefta` is made by `tools/build_tosefta.py` (run after `build_mishnah.py`), which also works out which perek goes with which perek of the Mishnah, for the buttons גמרא · משנה · תוספתא. In `gemara.js` a masechet of it is `tosefta-<masechet>`, and `#tosefta-berakhot-4-1` opens it at a halacha. The halachos are numbered as in the Vilna edition; one named in a dvar Torah by another edition's number is found by the words quoted.
