@@ -187,7 +187,7 @@
     let pushT = 0, busy = false, told = false;
     const pushSoon = () => { if (PANE || !C.ready()) return; clearTimeout(pushT); pushT = setTimeout(() => sync(), 2500); };
     async function api(path, init = {}) {
-      const r = await fetch(C.url() + path, Object.assign({}, init, { headers: Object.assign({ Authorization: `Bearer ${await C.token()}` }, init.body ? { "Content-Type": "application/json" } : {}) }));
+      const r = await (C.fetch || fetch)(C.url() + path, Object.assign({}, init, { headers: Object.assign({ Authorization: `Bearer ${await C.token()}` }, init.body ? { "Content-Type": "application/json" } : {}) }));
       const j = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error((j.error && (j.error.status || j.error.message)) || r.status), { code: r.status, st: j.error && j.error.status });
       return j;
     }
