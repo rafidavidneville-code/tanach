@@ -180,7 +180,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "2992ac2341c1";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "96d03242d427";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   // (the pane put away: some browsers say it has no size, others the size it had, with all that is in it at nought)
   const paneShut = () => { if (!PANE) return false; try { return innerHeight < 80 || !window.frameElement.getClientRects().length; } catch { return innerHeight < 80; } };
@@ -2922,6 +2922,9 @@
       if (v && !(v >= 1 && v <= book(s).verses[c - 1])) continue;
       found.push({ k: "p", s, c, v: v || null, a: m.index, b: m.index + m[0].length, ref: true });
     }
+    // (the name in Hebrew and the place in numbers, "בראשית 49:22": so it is when only the name was written over in Hebrew)
+    const heNum = new RegExp(`(${bookPat.map((x) => x[0].replace(/ /g, "\\s+")).join("|")})['׳]?[\\s\\u200e\\u200f\\u2066-\\u2069]*,?\\s*(?:פרק\\s*)?(\\d{1,3})\\s*[:.,]\\s*(\\d{1,3})(?![\\d:])`, "g");
+    while ((m = heNum.exec(text))) { const s = (bookPat.find((x) => x[0] === m[1].replace(/\s+/g, " ")) || [])[1], c = +m[2], v = +m[3]; if (s && c >= 1 && c <= book(s).verses.length && v >= 1 && v <= book(s).verses[c - 1]) found.push({ k: "p", s, c, v, a: m.index, b: m.index + m[0].length, ref: true }); }
     const enRef = /\b(?:(I{1,2}|1|2|First|Second)\s+)?([A-Z][a-z]+(?:\s(?:[Hh]a[Ss]hirim|of\sSongs|[Hh]a[Yy]amim))?)\.?(?:\s+(I{1,2}|Aleph|Alef|Beis|Bet|Bais|Beth)\b)?\.?\s+(\d{1,3})(?:\s*[:.,]\s*(\d{1,3}))?/g;
     while ((m = enRef.exec(text))) {
       let s = enSefer(m[1], m[2], m[3]);
@@ -4124,7 +4127,7 @@
     return got;
   }
   /* (raised when the way sources are found, or a source sheet is made of them, changes: what was made before is made again) */
-  const LINKS_V = 18, SHEET_V = 12;
+  const LINKS_V = 19, SHEET_V = 12;
   /* made again from the dvar Torah: its sources as they are in it now, with what you put on the sheet yourself — headings,
      your notes, your own sources, your wording for a pasuk or a comment — kept where it was */
   async function srcRemake(sh, d0, keepOld = true) {
@@ -8931,7 +8934,9 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       const fIn = $(".dvr-find", panel), tIn = $(".dvr-to", panel), nEl = $(".dvr-n", panel), ok = $(".dvr-ok", panel), sugEl = $(".dvm-sug", panel), keepL = $(".dvr-keepl", panel);
       (pre ? tIn : fIn).focus();                     // (while the tap is still the user's: the iPad's keyboard comes up)
       let T = TRANSLIT, skip = null, hits = [], out = [], outQ = [], cap = false, tq = 0, autoTo = true;
-      const selQ = selAB && selAB[1] > selAB[0] ? selAB.slice() : null;     // (a word you selected yourself is replaced even in a quote)
+      /* (what you selected yourself is always replaced, in a quote and in the English of a pasuk too; and what is found only there. With others elsewhere, those there are
+         replaced as well when it is ticked: the owner, 31 Dec 2026, "If I want to replace text i should be able to even if you think its in the translation") */
+      const selQ = selAB && selAB[1] > selAB[0] ? selAB.slice() : null; let alsoT = false, alsoQ = false;
       const findTxt = () => fIn.value.replace(/\s+/g, " ").trim();
       const mark = () => {
         if (!(window.CSS && CSS.highlights && typeof Highlight !== "undefined")) return;
@@ -8947,9 +8952,11 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
         const to = tIn.value.trim();
         cap = lat && T ? capOnly(f, T) : false;
         const all = f ? placesOf(f, cap) : [];
-        const qsp = quotedSpans(ed), inQ = ([x, y]) => qsp.some(([p, q]) => x < q && p < y) && !(selQ && x >= selQ[0] && y <= selQ[1]);
-        hits = all.filter(([x, y]) => !(skip || []).some(([p, q]) => x < q && p < y) && !inQ([x, y])); out = all.filter((h) => !hits.includes(h) && !inQ(h)); outQ = all.filter((h) => !hits.includes(h) && inQ(h));
-        nEl.innerHTML = !f ? `<span class="dv-note">Type a word, or select it in the text first.</span>` : hits.length ? `Found <b>${hits.length}</b> time${hits.length === 1 ? "" : "s"}${out.length ? ` <span class="dv-note">· ${out.length} more in the English of a pasuk it quotes, left as ${out.length === 1 ? "it is" : "they are"}</span>` : ""}${outQ.length ? ` <span class="dv-note">· ${outQ.length} in a quote, left as ${outQ.length === 1 ? "it is" : "they are"}</span>` : ""}` : `<span class="dv-note">Not found${out.length ? " (only in the English of a pasuk it quotes)" : outQ.length ? " (only in quotes — select it there to change it)" : ""}.</span>`;
+        const qsp = quotedSpans(ed), own = ([x, y]) => !!selQ && x < selQ[1] && selQ[0] < y, within = (l, [x, y]) => l.some(([p, q]) => x < q && p < y);
+        out = all.filter((h) => !own(h) && within(skip || [], h)); outQ = all.filter((h) => !own(h) && !out.includes(h) && within(qsp, h)); hits = all.filter((h) => !out.includes(h) && !outQ.includes(h));
+        const only = !hits.length, nT = out.length, nQ = outQ.length; if (only || alsoT) hits = hits.concat(out); if (only || alsoQ) hits = hits.concat(outQ); hits.sort((x, y) => x[0] - y[0]);
+        const tick = (k, n, on, where) => (n ? `<label class="dvm-opt"><input type="checkbox" class="dvr-also" data-also="${k}"${on ? " checked" : ""}> <span>Also the ${n === 1 ? "one" : n} in ${where}</span></label>` : "");
+        nEl.innerHTML = !f ? `<span class="dv-note">Type a word, or select it in the text first.</span>` : !hits.length ? `<span class="dv-note">Not found.</span>` : `Found <b>${hits.length}</b> time${hits.length === 1 ? "" : "s"}` + (only ? (nT && !nQ ? ` <span class="dv-note">· in the English of a pasuk it quotes</span>` : nQ && !nT ? ` <span class="dv-note">· in a quote</span>` : nT ? ` <span class="dv-note">· in quotes, and in the English of a pasuk</span>` : "") : tick("t", nT, alsoT, "the English of a pasuk it quotes") + tick("q", nQ, alsoQ, nQ === 1 ? "a quote" : "quotes"));
         ok.disabled = !hits.length || !to;
         ok.textContent = hits.length > 1 ? `Replace all ${hits.length}` : "Replace";
         const one = $(".dvr-one", panel); if (one) { one.hidden = hits.length < 2; one.disabled = ok.disabled; }
@@ -8988,7 +8995,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
         drawReps();
       };
       drawReps();
-      panel.onchange = (e) => { if (e.target.matches(".dvr-rephe")) repChange(e.target); };
+      panel.onchange = (e) => { if (e.target.matches(".dvr-rephe")) repChange(e.target); if (e.target.matches(".dvr-also")) { const k = e.target.dataset.also; if (k === "t") alsoT = e.target.checked; else alsoQ = e.target.checked; draw(); const b = $(`.dvr-also[data-also="${k}"]`, panel); if (b) b.focus({ preventScroll: true }); } };
       // (the lists and the pesukim's English, once: then counted again)
       (async () => {
         try {
@@ -9071,6 +9078,13 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       const tok = showSheet(`<div class="dv-pick"><p class="dv-note dv-wait">Looking for words written in English letters…</p><div class="dv-btns"><button type="button" class="dvp-x">Cancel</button></div></div>`);
       panel.onclick = (e) => { if (e.target.closest(".dvp-x")) closePanel(); };
       let T, skip = [], hits;
+      // (in words you selected yourself, those in a quote or in the English of a pasuk are in the list too — inT — not ticked, unless there are no others)
+      const look = () => {
+        const on = findTranslit(live.text, T, skip); if (!sa) return on;
+        const own = on.filter((h) => h.a >= sa[0] && h.b <= sa[1]), more = findTranslit(live.text.slice(sa[0], sa[1]), T, []).map((h) => Object.assign({}, h, { a: h.a + sa[0], b: h.b + sa[0], inT: true }));
+        return own.concat(more.filter((h) => !own.some((x) => x.a < h.b && h.a < x.b))).sort((x, y) => x.a - y.a);
+      };
+      const keyOf = (h) => `${h.lat.toLowerCase()}\u0000${h.he}${h.inT ? "\u0000t" : ""}`;
       try {
         clearTimeout(timer); if (dirty) await detect();
         T = await loadTranslit();
@@ -9082,23 +9096,22 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
         if (!sheetLive(tok)) return;
         live = textNow();
         skip = skip.concat(quotedSpans(ed));             // (quoted words stay as they are written)
-        hits = findTranslit(live.text, T, skip);
+        hits = look();
       } catch (err) {
         if (sheetLive(tok)) panel.innerHTML = `<div class="dv-pick"><p class="dv-note">Something went wrong looking for transliterations: ${esc(String((err && err.message) || err))}</p><div class="dv-btns"><button type="button" class="dvp-x">Close</button></div></div>`;
         return;
       }
-      if (sa) {
-        hits = hits.filter((h) => h.a >= sa[0] && h.b <= sa[1]);
-        if (!hits.length) { closePanel(); toast("Nothing in the words selected is in the dictionary"); return; }
-      }
+      if (sa && !hits.length) { closePanel(); toast("Nothing in the words selected is in the dictionary"); return; }
       if (!hits.length) { panel.innerHTML = `<div class="dv-pick"><p class="dv-note">No transliterated words found. To change a word the lists don't know, use ⇄ Replace.</p><div class="dv-btns"><button type="button" class="dvp-x">Close</button></div></div>`; return; }
       const groups = new Map();
-      for (const h of hits) { const k = `${h.lat.toLowerCase()}\u0000${h.he}`; const g = groups.get(k) || { lat: h.lat, he: h.he, n: 0, phrase: h.phrase, mine: h.mine }; g.n++; groups.set(k, g); }
-      const list = [...groups.entries()].sort((a, b) => (b[1].phrase ? 1 : 0) - (a[1].phrase ? 1 : 0) || b[1].n - a[1].n || a[1].lat.localeCompare(b[1].lat));
+      for (const h of hits) { const k = keyOf(h); const g = groups.get(k) || { lat: h.lat, he: h.he, n: 0, phrase: h.phrase, mine: h.mine, inT: h.inT }; g.n++; groups.set(k, g); }
+      const only = hits.every((h) => h.inT), list = [...groups.entries()].sort((a, b) => (a[1].inT ? 1 : 0) - (b[1].inT ? 1 : 0) || (b[1].phrase ? 1 : 0) - (a[1].phrase ? 1 : 0) || b[1].n - a[1].n || a[1].lat.localeCompare(b[1].lat));
       panel.innerHTML = `<div class="dv-pick"><div class="dv-pq">Write these in Hebrew?${sa ? " <span class=\"dv-note\">— in the words selected</span>" : ""} Untick any to keep as they are; tap the Hebrew to change it.</div>
-          <div class="dvt-list">${list.map(([k, g], i) => `<div class="dvt-row"><label><input type="checkbox" checked data-i="${i}"> <span>${esc(g.lat)}</span></label> → <input type="text" class="dvt-he" dir="rtl" lang="he" data-i="${i}" value="${esc(g.he)}" size="${Math.max(4, g.he.length + 1)}" autocomplete="off" spellcheck="false" aria-label="Hebrew for ${esc(g.lat)}">${g.mine ? ` <span class="dv-tag">yours</span>` : ""}${g.phrase ? ` <span class="dv-tag">phrase</span>` : ""}${g.n > 1 ? ` <span class="dv-tag">×${g.n}</span>` : ""}</div>`).join("")}</div>
+          <div class="dvt-list">${list.map(([k, g], i) => `<div class="dvt-row"><label><input type="checkbox"${g.inT && !only ? "" : " checked"} data-i="${i}"> <span>${esc(g.lat)}</span></label> → <input type="text" class="dvt-he" dir="rtl" lang="he" data-i="${i}" value="${esc(g.he)}" size="${Math.max(4, g.he.length + 1)}" autocomplete="off" spellcheck="false" aria-label="Hebrew for ${esc(g.lat)}">${g.inT ? ` <span class="dv-tag">in a quote</span>` : ""}${g.mine ? ` <span class="dv-tag">yours</span>` : ""}${g.phrase ? ` <span class="dv-tag">phrase</span>` : ""}${g.n > 1 ? ` <span class="dv-tag">×${g.n}</span>` : ""}</div>`).join("")}</div>
           <label class="dvm-opt"><input type="checkbox" class="dvt-keep" checked> Add the Hebrew I change to my dictionary — write those words that way from now on</label>
-          <div class="dv-btns"><button type="button" class="dvt-ok">Change ${list.length === 1 ? "it" : `${list.length}`}</button><button type="button" class="dvp-x">Cancel</button></div></div>`;
+          <div class="dv-btns"><button type="button" class="dvt-ok"></button><button type="button" class="dvp-x">Cancel</button></div></div>`;
+      const say = () => { const n = $$(".dvt-row input[type=checkbox]", panel).filter((c) => c.checked).length, b = $(".dvt-ok", panel); b.textContent = `Change ${n === 1 && list.length === 1 ? "it" : n}`; b.disabled = !n; };
+      say(); panel.onchange = (e) => { if (e.target.matches(".dvt-row input[type=checkbox]")) say(); };
       panel.onclick = (e) => {
         if (e.target.closest(".dvp-x")) { closePanel(); return; }
         if (!e.target.closest(".dvt-ok")) return;
@@ -9114,7 +9127,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
         });
         if (keep && typed.size) saveMyTl();
         live = textNow();
-        const chosen = findTranslit(live.text, T, skip).filter((h) => (!sa || (h.a >= sa[0] && h.b <= sa[1])) && on2.has(`${h.lat.toLowerCase()}\u0000${h.he}`)).map((h) => Object.assign({}, h, { he: typed.get(`${h.lat.toLowerCase()}\u0000${h.he}`) || h.he }));
+        const chosen = look().filter((h) => on2.has(keyOf(h))).map((h) => Object.assign({}, h, { he: typed.get(keyOf(h)) || h.he }));
         const runs = tlRuns(chosen);
         writeHebrew(runs);
         closePanel(); toast(runs.length ? `Changed ${chosen.length} to Hebrew` : "Nothing changed"); changed(); commit();
@@ -9978,9 +9991,11 @@ ${d.text.slice(0, 16000)}`;
   const RE_GTAIL = new RegExp(`(?:^|[\\s(\\[,.:])(?:מסכת\\s+|[ובדכמל]{0,3}(?:סוף|ריש|תחילת)\\s+|[ובדכמל]{1,3})(${GEM_NAMES})['׳]?(?:\\s+(?:ב?פרק|ב?פ["״'׳]\\S{0,3}|בסופו|בתחילתו|ריש|סוף)(?:\\s+[^\\s()\\[\\]]+){0,4})?\\s*$`);
   const gemNamed = (t) => { const m = RE_GTAIL.exec(t); return m ? GEM_HE[m[1].replace(/["״]/g, "").replace(/\s+/g, " ")] || null : null; };
   const dafNum = (w, b, m) => { const k = (w || "").replace(/["״'׳]/g, ""), n = k && /^ק?(?:ט[וז]|[יכלמנסעפצ]?[א-ט]?)$/.test(k) ? parseGematria(k) : 0, l = GEM_LAST[m]; return l && n >= (m === "tamid" ? 26 : 2) && (n < parseInt(l, 10) || (n === parseInt(l, 10) && !(b && l.endsWith("a")))) ? n + (b ? "b" : "a") : null; };
+  // (vowels, and the marks that keep a Hebrew word in its place in an English line, are no part of a name)
+  const NOLET = /[\u0591-\u05bd\u05bf-\u05c7\u200e\u200f\u2066-\u2069]/;
   function gemRefs(text) {
     if (!/[(\[]/.test(text)) return [];
-    let t = "", map = []; for (let i = 0; i < text.length; i++) { const c = text[i]; if (c >= "\u0591" && c <= "\u05c7" && c !== "\u05be") continue; t += c; map.push(i); } map.push(text.length);
+    let t = "", map = []; for (let i = 0; i < text.length; i++) { const c = text[i]; if (NOLET.test(c)) continue; t += c; map.push(i); } map.push(text.length);
     const out = [], inRange = (m, n, b) => { const l = GEM_LAST[m]; return n >= 2 && (n < parseInt(l, 10) || (n === parseInt(l, 10) && !(b && l.endsWith("a")))); };
     const num = (w) => { const k = w.replace(/["״'׳]/g, ""); return k && /^ק?(?:ט[וז]|[יכלמנסעפצ]?[א-ט]?)$/.test(k) ? parseGematria(k) : 0; };
     const put = (a, b, m, n, amb) => { if (inRange(m, n, amb) && !(m === "tamid" && n < 26)) out.push({ a: map[a], b: map[b - 1] + 1, k: "gem", m, d: n + (amb ? "b" : "a") }); };
@@ -10021,6 +10036,8 @@ ${d.text.slice(0, 16000)}`;
   const GMARK = /(?:gemara|gemoro|gemora|talmud|bavli|mas+e[ck]h?[eo]?s?[st]?h?e?s?|m[ea]s+ech[ta]+[ha]?s?|tractate|daf)[\s,:]*(?:in|of|on)?\s*$|(?:^|[^א-ת])[ובהכל]{0,3}(?:גמרא|גמ['׳]|מסכת|מס['׳]|תלמוד|בבלי|דף)\s*[,:]?\s*(?:ב)?$/i;
   // (numerals that are words too: "ביום שבת לא.")
   const GWORD = new Set("יד כד כה לא לב לה לו מד מה נא נד נח עד עז פה צד צו קח קל קנה גד דג".split(" "));
+  // (masechtot whose names are said of other things all day)
+  const GEVERY = /^(?:שבת|ביצה|סוטה|נזיר|תמיד|סוכה|תענית|ברכות|כתובות|נדרים|גי?טין|מכות|שבועות|חולין|מגילה|נידה|נדה|פסחים|ראש\s+השנה)$/;
   const LN_R = "(?:[ובלכהדמש]{0,2}רש[\"״]?י(?![א-ת])|\\bRashi\\b)", LN_T = "(?:[ובלכהדמש]{0,2}(?:תוס['׳]|תוספות|תוספת)(?![א-ת])|[ובלכהדמש]{0,2}תו?ד[\"״]ה(?![א-ת])|\\bTos(?:[ae]?f[aeo]s|[ae]?f[aeo]t|af[ou]th|afo[st])\\b)", LN_B = "(?:[ובלכהדמש]{0,2}רשב[\"״]?ם(?![א-ת])|\\bRashbam\\b)";
   const DH_RE = /(?:^|[\s,.;:(\[])(?:[בוכ]?(?:ד["״]ה|תו?ד["״]ה|דיבור המתחיל|דבור המתחיל)|s\.?\s?v\.?|d["”.']?\s?h\.?|dibb?ur ha[- ]?mas?chil)[\s:,]*["“”״„]?\s*([^)\]"”״„;.\n]{2,80})/i;
   // Hebrew in quotation marks of any kind: “…”, "…", ״…״, ''…'', ”…“, «…»
@@ -10041,6 +10058,7 @@ ${d.text.slice(0, 16000)}`;
   const MI_NH = Object.keys(MI_HE).sort((a, b) => b.length - a.length).map((x) => x.replace(/ /g, "\\s+")).join("|"), MI_NE = Object.keys(MI_EN).sort((a, b) => b.length - a.length).map((n) => n.replace(/ /g, "\\s+").replace("'", "[’'ʼ]?")).join("|"), MI_NUM = `([א-ת]{1,2}["״'׳]?[א-ת]?['׳]?)`;
   const RE_MIH = new RegExp(`(?<![א-ת])((?:[ושדכ]?ב|ד|ו)?)((?:משניות|משנה|משנת|מתני['׳]|מסכת|פרקי)\\s+)?(${MI_NH})['׳]?\\s*,?\\s*([(\\[]?)\\s*(פרק\\s+|פ["״'׳])?${MI_NUM}(?:\\s*([:,])\\s*(משנה\\s+|מ["״'׳])?|\\s+(משנה\\s+|מ["״'׳]))${MI_NUM}(?![א-ת"״])(?:\\s*[-–]\\s*(?:מ["״'׳])?${MI_NUM}(?![א-ת"״]))?`, "g");
   const RE_MIE = new RegExp(`\\b((?:mishnah?|mishnayo[st]|mas+e[ck]h?ta?|masechet|maseches|tractate)\\s+)?(${MI_NE})\\b,?\\s*([(\\[]?)\\s*(?:(?:perek|chapter|ch\\.?)\\s*)?(\\d{1,2})\\s*(?::|,?\\s*mishnah?\\s*)\\s*(\\d{1,2})(?![\\d:])(?:\\s*[-–]\\s*(\\d{1,2})(?![\\d:]))?`, "gi");
+  const RE_MIN = new RegExp(`(?<![א-ת])((?:[ושדכ]?ב|ד|ו)?)((?:משניות|משנה|משנת|מתני['׳]|מסכת|פרקי)\\s+)?(${MI_NH})['׳]?\\s*,?\\s*([(\\[]?)\\s*(\\d{1,2})\\s*:\\s*(\\d{1,2})(?![\\d:])(?:\\s*[-–]\\s*(\\d{1,2})(?![\\d:]))?`, "g");
   const MI_NOT = /(?:(?:הלכות|הל['׳]|תוספתא|ירושלמי|ירוש['׳]|רמב["״]ם|hil[ck]h?\w*\.?|tosefta|yerushalmi|rambam|mishneh\s+torah)\s*[,:]?\s*(?:מסכת\s+)?|(?:תוספתא|ירושלמי|ירוש['׳]|tosefta\w*|yerushalmi)\s*[(\[]\s*)$/i;
   let MIX = null, TOX = null;                               // (data/mishnah/index.json: which mishnayot there are, and on which page; and the Tosefta's)
   const tosIndex = async () => TOX || (TOX = await fetchJSON("data/tosefta/index.json"));
@@ -10073,7 +10091,7 @@ ${d.text.slice(0, 16000)}`;
   const kelimOf = (n) => (/קמא|ב["״]ק|kam/i.test(n) ? "kelim-kamma" : /מציעא|ב["״]מ|metz/i.test(n) ? "kelim-metzia" : /בתרא|ב["״]ב|bat|bas/i.test(n) ? "kelim-batra" : "");
   // (here: a perek and a pasuk of the parsha it is on — "the nazir (6:2)", in Naso — is a pasuk, unless it says the Mishnah)
   async function mishRefs(text0, here = () => false) {
-    const text = text0.replace(/[\u0591-\u05bd\u05bf-\u05c7]/g, "\u0000"), out = []; RE_MIH.lastIndex = RE_MIE.lastIndex = 0; const M0 = [];
+    const text = text0.replace(/[\u0591-\u05bd\u05bf-\u05c7\u200e\u200f\u2066-\u2069]/g, "\u0000"), out = []; RE_MIH.lastIndex = RE_MIE.lastIndex = 0; const M0 = [];
     // (vowels are no part of a name: the words without them, and where each letter was)
     let t = "", map = []; for (let i = 0; i < text.length; i++) if (text[i] !== "\u0000") { t += text[i]; map.push(i); } map.push(text.length);
     const heN = (x) => { const k = (x || "").replace(/["״'׳]/g, ""), n = k ? parseGematria(k) : 0; return n && plainGem(n) === k ? n : 0; };
@@ -10082,6 +10100,11 @@ ${d.text.slice(0, 16000)}`;
       // (a masechet with Gemara: "ברכות ה, א" is a daf. By name of the Mishnah, or a perek and a mishnah)
       if (GEM_LAST[slug] && !/משנ|מתני/.test(m[2] || "") && !(P && mk)) continue; if (MI_NOT.test(t.slice(Math.max(0, m.index - 24), m.index))) continue;
       const lead = (m[1] || "").length + (/מסכת/.test(m[2] || "") ? m[2].length : 0); M0.push({ a: m.index + lead, b: m.index + m[0].length, slug, p, v, v2, open: !!m[4], sure: !!m[2] || !!mk || slug === "avot" });
+    }
+    // ("אבות 4:1": the name in Hebrew, the place in numbers)
+    for (const m of t.matchAll(RE_MIN)) {
+      if (MI_NOT.test(t.slice(Math.max(0, m.index - 24), m.index))) continue; const slug = MI_HE[m[3].replace(/\s+/g, " ")], lead = (m[1] || "").length + (/מסכת/.test(m[2] || "") ? m[2].length : 0);
+      M0.push({ a: m.index + lead, b: m.index + m[0].length, slug, p: +m[5], v: +m[6], v2: m[7] ? +m[7] : 0, open: !!m[4], sure: !!m[2] || slug === "avot" });
     }
     for (const m of t.matchAll(RE_MIE)) {
       const nm = m[2].toLowerCase().replace(/[’ʼ]/g, "'").replace(/\s+/g, " "), slug = MI_EN[nm] || MI_EN[nm.replace(/'/g, "")]; if (!slug || !/^[A-Z]/.test(m[2])) continue; if (MI_NOT.test(t.slice(Math.max(0, m.index - 24), m.index))) continue;
@@ -10123,7 +10146,7 @@ ${d.text.slice(0, 16000)}`;
   }
   // mef: in a meforash, who names much else — a pasuk, the Sifra, the Rambam — only what can't well be anything but the Gemara
   function gemFind(text, others = [], mef = false) {
-    let t = "", map = []; for (let i = 0; i < text.length; i++) { const c = text[i]; if (c >= "\u0591" && c <= "\u05c7" && c !== "\u05be") continue; t += c; map.push(i); } map.push(text.length);
+    let t = "", map = []; for (let i = 0; i < text.length; i++) { const c = text[i]; if (NOLET.test(c)) continue; t += c; map.push(i); } map.push(text.length);
     const back = (i) => { let lo = 0, hi = map.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (map[m] < i) lo = m + 1; else hi = m; } return lo; };
     if (!new RegExp(GEM_NAMES + "|" + GEN_ALT, "i").test(t)) return [];
     const out = [], num = (w) => { const k = (w || "").replace(/["״'׳]/g, ""); return k && /^ק?(?:ט[וז]|[יכלמנסעפצ]?[א-ט]?)$/.test(k) ? parseGematria(k) : 0; };
@@ -10142,10 +10165,21 @@ ${d.text.slice(0, 16000)}`;
       const a0 = m.index + m[1].length + m[2].length, k = nameOf(m[3]), n = num(m[7]), before = t.slice(Math.max(0, a0 - m[2].length - 26), a0 - m[2].length); reH.lastIndex = a0 + m[3].length;
       if (!k || !n || !(m[4] || m[5]) || perek(a0) || /^\s*פרקים/.test(t.slice(m.index + m[0].length)) || (m[5] && /^כ["״]ה$/.test(m[7]) && /^\s+ב[א-ת]/.test(t.slice(m.index + m[0].length))) || /(?:ירושלמי|ירוש['׳]?|תוספתא|משנה|משניות|משנת|הלכות|הל['׳]|רמב["״]ם|תנחומא|מכילתא|ספרא|ספרי|זוהר|פרשת|ערב|ליל|מוצאי)\s*(?:של\s+)?[ובהכלמש]?$/.test(before)) continue;
       let b = m.index + m[0].length, ab = m[8]; if (m[5] && !ab) { const z = /^(?:\s*,\s*|\s+)([אב])['׳]?(?=\s*[,;)\]])/.exec(t.slice(b)); if (z) { ab = "ע" + z[1]; b += z[0].length; } }      // ("(פח ב, …)")
-      const mark = GMARK.test(before), said = !!ab, word = GWORD.has(m[7]) || m[7].replace(/["״'׳]/g, "").length === 1;
+      /* (the owner, 31 Dec 2026: "Gemara refrences aren't linking in Hebrew eg Megillah 6b": a daf of one letter was linked only in brackets or after "דף". Now "מגילה ו:" and "מגילה ו."
+         too, and "מגילה ו, ב" — not the Name, "ברכות ה׳"; and one that is a word, "שבת לא", only with two dots, or where the masechet's name isn't a word) */
+      if (!m[5] && !ab && !mef) { const z = /^(?:\s*,\s*|\s+)([אב])['׳]?(?=$|[\s.,;:!?)\]–—-])(?!\s*[-–]\s*[א-ת])/.exec(t.slice(b)); if (z) { ab = "ע" + z[1]; b += z[0].length; } }
+      const one = m[7].replace(/["״'׳]/g, "").length === 1, dots = !mef && !(one && (/^[הד]['׳]$/.test(m[7]) || (/,/.test(m[4]) && /^\s*\.$/.test(ab || "")))) && (/^\s*[.:]$/.test(ab || "") ? (one && !/['׳]/.test(m[7])) || /:/.test(ab) || !GEVERY.test(m[3]) : /^ע[אב]$/.test(ab || ""));
+      const mark = GMARK.test(before), said = !!ab, word = !dots && (GWORD.has(m[7]) || one);
       if (m[5]) { const z = /^[^()\[\]\n]{0,130}[)\]]/.exec(t.slice(b)); if (!z) continue; if (!said && !m[6] && !/["״'׳]/.test(m[7]) && word) continue; b += z[0].length; }
       else if (!(m[6] || /ע/.test(m[8] || "") || (said && (/["״]/.test(m[7]) || mark || !word)) || (mark && /["״]/.test(m[7])))) continue;
       put(a0, b, k, n, isB(ab), said, m[5] ? { br: true } : null);
+    }
+    // the name in Hebrew and the daf in numbers: "מגילה 6b" — so it is when only the name is written over in Hebrew
+    if (!mef) for (const z of t.matchAll(new RegExp(`(^|[^א-ת])([ובדכמלשה]{0,3}?)(${GEM_NAMES})['׳]?(\\s*,?\\s*)([(\\[]\\s*)?(דף\\s+|ד['׳]\\s+|daf\\s+)?(\\d{1,3})(?!\\d)(?:([abAB])(?![a-zA-Z])|\\s([abAB])(?=\\s*(?:$|[^\\sa-zA-Z]))|(\\s*,?\\s*(?:ע["״'׳]?|עמוד\\s+)[אב](?![א-ת])['׳]?))?`, "g"))) {
+      const a0 = z.index + z[1].length + z[2].length, k = nameOf(z[3]), before = t.slice(Math.max(0, a0 - z[2].length - 26), a0 - z[2].length); let b = z.index + z[0].length;
+      if (!k || !(z[4] || z[5]) || !(z[6] || z[8] || z[9] || z[10]) || perek(a0) || /(?:ירושלמי|ירוש['׳]?|תוספתא|משנה|משניות|משנת|הלכות|הל['׳]|רמב["״]ם)\s*(?:של\s+)?[ובהכלמש]?$/.test(before)) continue;
+      if (z[5]) { const e = /^[^()\[\]\n]{0,130}[)\]]/.exec(t.slice(b)); if (!e) continue; b += e[0].length; } else if (!z[8] && !z[9] && !z[10] && /^\s*[:.]\s*\d/.test(t.slice(b))) continue;
+      put(a0, b, k, +z[7], z[8] || z[9] ? /b/i.test(z[8] || z[9]) : isB(z[10]), !!(z[8] || z[9] || z[10]), z[5] ? { br: true } : null);
     }
     // the perek between them: "במסכת קדושין פרק קמא (דף כ״א)"
     for (const z of t.matchAll(new RegExp(`(?:^|[^א-ת])[ובדכמלשה]{0,3}(${GEM_NAMES})['׳]?\\s*,?\\s*ב?(?:פרק|פ['׳])\\s+(?:[א-ת"״'׳]+\\s+){1,5}([(\\[]\\s*(?:דף\\s+|ד['׳]\\s+)?${HNUM}${AMH}[^()\\[\\]\\n]{0,130}[)\\]])`, "g"))) {
