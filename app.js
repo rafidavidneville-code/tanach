@@ -57,12 +57,69 @@
      saved when that has answered, and not before; and when no answer comes the page says so in red, and gives it to be copied (lifeBar, further on) */
   const LIFE = { dead: 0, ok: Date.now(), on: new Set() };
   const life = (up) => { const was = LIFE.dead; if (up) { LIFE.dead = 0; LIFE.ok = Date.now(); } else if (!was) LIFE.dead = Date.now(); if (!!was !== !!LIFE.dead) for (const f of LIFE.on) try { f(LIFE.dead); } catch (e) { console.error(e); } };
-  const within = (p, ms) => new Promise((ok) => { const t = setTimeout(() => ok(false), ms); p.then((v) => { clearTimeout(t); ok(v); }, () => { clearTimeout(t); ok(false); }); });
+  /* (31 Dec 2026, the owner: "The pop up telling me nothing is being saved is good. But the fact that it happens is not good. Fix it") Put away or busy in the middle of a save,
+     a page's clock goes on without it: the answer had come, but the four seconds it was given were over first — so the bar came up when he had only gone to another app just
+     after writing. What is counted now is the time the page was awake and on the screen, a quarter of a second at a time */
+  const within = (p, ms) => new Promise((ok) => { let left = ms, was = performance.now(), i = 0; const end = (v) => { clearInterval(i); ok(v); }; i = setInterval(() => { const n = performance.now(), d = n - was; was = n; if (document.hidden) return; left -= Math.min(d, 250); if (left <= 0) end(false); }, 200); p.then(end, () => end(false)); });
   const putNow = async (k, v) => { for (let n = 0; ; n++) try { const d = await db(); return await new Promise((ok, no) => { const t = d.transaction("snaps", "readwrite"); t.objectStore("snaps").put(v, k); t.oncomplete = () => ok(true); t.onerror = t.onabort = () => no(t.error || new Error("store")); }); } catch (e) { dbP = null; if (n) throw e; } };
-  // x: a dvar Torah — or nothing, only to see whether there is an answer → true when it has been kept (quiet: a first look, nothing is said about it yet)
+  /* ── and a file of its own ── When it really is cut off, nothing a page does wakes the part of the browser that keeps things. But a file that was opened while all was well
+     (the browser's own file system, from a worker) is written by the page itself, without that part. So whatever hasn't been answered for within a second — the dvar Torah being
+     written, and every list that changed — is written to the file as well, all of it each time, and is kept by that. When the site is opened again what is in the file is looked
+     at first (JR), and what is newer there is taken in like any second copy (mirIn, keptIn). There are two places in it, written in turn, each with its number, length and
+     sum: one of them is always whole. Four files, for four windows at once */
+  const SLOT = 8 << 20, FILE_SRC = `const SLOT=${SLOT},HD=64,N=["a","b","c","d"];let h=null,at=0,seq=0,name="a",line=Promise.resolve();
+const enc=new TextEncoder,dec=new TextDecoder,nap=(ms)=>new Promise((r)=>setTimeout(r,ms));
+const sum=(u)=>{const n=u.length>>2,w=new Uint32Array(u.buffer,u.byteOffset,n);let a=u.length,b=1;for(let i=0;i<n;i++){a=(a+w[i])>>>0;b=(b+a)>>>0}for(let i=n<<2;i<u.length;i++){a=(a+u[i])>>>0;b=(b+a)>>>0}return a+"."+b};
+const dir=async()=>(await navigator.storage.getDirectory()).getDirectoryHandle("tanach-keep",{create:true});
+const take=async(n,tries)=>{const f=await (await dir()).getFileHandle(n,{create:true});for(let i=0;;i++)try{return await f.createSyncAccessHandle()}catch(e){if(i>=tries||!f.createSyncAccessHandle)throw e;await nap(250)}};
+const slots=(f)=>{const out=[];for(const k of [0,1])try{const b=new Uint8Array(HD);if(f.read(b,{at:k*SLOT})<HD)continue;const m=/^TNK1 (\\d+) (\\d+) ([\\d.]+) /.exec(dec.decode(b));if(!m||+m[2]>SLOT-HD)continue;const u=new Uint8Array(+m[2]);if(f.read(u,{at:k*SLOT+HD})<u.length||sum(u)!==m[3])continue;out.push({seq:+m[1],k,l:JSON.parse(dec.decode(u))})}catch{}return out.sort((x,y)=>y.seq-x.seq)};
+const mine=async(f,n)=>{if((await f.getSize())<2*SLOT)await f.truncate(2*SLOT);h=f;name=n};
+const start=async()=>{const busy=[];const one=async(n,tries)=>{let f;try{f=await take(n,tries)}catch(e){if(!e||e.name==="TypeError"||e.name==="SecurityError"||e.name==="NotSupportedError")throw e;return false}
+  const s=slots(f);if(s[0])postMessage({in:s[0].l,late:tries>9});if(!h){seq=s[0]?s[0].seq:0;at=s[0]?1-s[0].k:0;await mine(f,n)}else await f.close();return true};
+  for(const n of N)if(!(await one(n,0)))busy.push(n);const still=[];for(const n of busy)if(!(await one(n,5)))still.push(n);if(!h)throw new Error("all in use");
+  postMessage({ready:name});for(const n of still)await one(n,32).catch(()=>{})};
+const again=async()=>{try{if(h)await h.close()}catch{}h=null;await mine(await take(name,8),name)};
+const put=async(m)=>{let l=m.l,u;for(;;){u=enc.encode(JSON.stringify(l));if(u.length<=SLOT-HD||l.length<2)break;l=l.slice(0,-1)}if(u.length>SLOT-HD){postMessage({n:m.n,k:0});return}
+  for(let i=0;;i++)try{if(!h)await again();h.write(new Uint8Array(HD),{at:at*SLOT});let o=0;while(o<u.length){const z=h.write(u.subarray(o),{at:at*SLOT+HD+o});if(!z)throw new Error("write");o+=z}await h.flush();const q=("TNK1 "+(seq+1)+" "+u.length+" "+sum(u)+" ").padEnd(HD);h.write(enc.encode(q),{at:at*SLOT});await h.flush();break}catch(e){if(i>1)throw e;await nap(150);try{await again()}catch(x){if(i>0)throw x}}
+  seq++;at=1-at;postMessage({n:m.n,k:l.length})};
+line=start().catch((e)=>{postMessage({off:String(e&&e.message||e)})});
+onmessage=(e)=>{const m=e.data;line=line.then(()=>put(m)).catch((x)=>postMessage({n:m.n,k:0,e:String(x&&x.message||x)}))};`;
+  const FILE = { on: null, name: "", n: 0, w: null, ask: new Map(), t: 0, late: null }, JR = new Map(), JQ = new Map(), INF = new WeakSet(), WAITF = new Map();
+  const fileReady = new Promise((ok) => {
+    const off = (x) => { if (FILE.on !== true) { FILE.on = false; info.errs.push(`file: ${x}`); ok(false); } };
+    try {
+      const w = FILE.w = new Worker(URL.createObjectURL(new Blob([FILE_SRC], { type: "text/javascript" })));
+      w.onmessage = (e) => {
+        const m = e.data || {};
+        if (m.in) { let n = 0; for (const [k, v] of m.in) if (v && !(JR.has(k) && JR.get(k).t >= v.t)) { JR.set(k, v); n++; } if (n && m.late) { mtP = null; if (FILE.late) FILE.late(); } }
+        else if (m.ready) { FILE.on = true; FILE.name = m.ready; ok(true); } else if (m.off) off(m.off);
+        else if (m.n) { const f = FILE.ask.get(m.n); FILE.ask.delete(m.n); if (m.e) info.errs.push(`file: ${m.e}`); if (f) f(m.k || 0); }
+      };
+      w.onerror = (e) => off((e && e.message) || "worker");
+    } catch (e) { off(e && e.message); }
+  }), fileIn = within(fileReady, 4000);
+  // all that hasn't been answered for: the dvar Torah first, then the lists, the shortest first → true when all of it is in the file
+  let jT = 0, fNow = null, fNext = null;
+  const fileSafe = () => [...JQ.values()].every((v) => INF.has(v));
+  const filePut = () => {
+    clearTimeout(jT); jT = 0; if (FILE.on === false) return Promise.resolve(false); if (fileSafe()) return Promise.resolve(true);
+    if (fNow) return fNext || (fNext = fNow.then(() => { fNext = null; return filePut(); }));
+    return (fNow = (async () => {
+      if (!(await fileIn)) return false; const len = ([k, v]) => (k.startsWith("n:") ? 0 : (v.s || "").length + 1), L = [...JQ].sort((a, b) => len(a) - len(b)); if (!L.length) return true;
+      const n = ++FILE.n, got = await within(new Promise((ok) => { FILE.ask.set(n, ok); FILE.w.postMessage({ n, l: L }); }), 4000); if (!got) return false;
+      FILE.t = Date.now(); for (const [, v] of L.slice(0, got)) { INF.add(v); const f = WAITF.get(v); if (f) { WAITF.delete(v); f(); } } return got === L.length;
+    })().finally(() => { fNow = null; }));
+  };
+  const due = (k, v) => { const w = JQ.get(k); if (w) WAITF.delete(w); JQ.set(k, v); if (document.hidden) Promise.resolve().then(filePut); else if (!jT) jT = setTimeout(filePut, LIFE.dead ? 0 : 900); };
+  const done = (k, v) => { WAITF.delete(v); if (JQ.get(k) === v) JQ.delete(k); if (!JQ.size) { clearTimeout(jT); jT = 0; } };
+  document.addEventListener("visibilitychange", () => { if (document.hidden && JQ.size) setTimeout(filePut, 0); }); window.addEventListener("pagehide", () => { if (JQ.size) filePut(); });
+  // x: a dvar Torah — or nothing, only to see whether the store answers → true when it has been kept, there or in the file (quiet: a first look, nothing is said about it yet)
   async function sure(x, ms = 3500, quiet = false) {
-    const p = putNow(x ? `n:${x.id}` : "beat", x ? { t: Date.now(), x: slim(x) } : Date.now()); p.then(() => life(true), () => {});       // (an answer that comes late is an answer)
-    const got = await within(p, ms); if (!got) dbP = null; if (!got && !quiet) life(false); return !!got;       // (no answer: the next try is by a line of its own)
+    const k = x ? `n:${x.id}` : "beat", v = x ? { t: Date.now(), x: slim(x) } : Date.now(), p = putNow(k, v); p.then(() => { if (x) done(k, v); life(true); }, () => {});       // (an answer that comes late is an answer)
+    if (!x) { const got = await within(p, ms); if (!got) dbP = null; if (!got && !quiet) life(false); return !!got; }       // (no answer: the next try is by a line of its own)
+    due(k, v); const f = new Promise((ok) => WAITF.set(v, () => ok(true)));
+    within(p, ms).then((got) => { if (!got) { dbP = null; if (!quiet) life(false); } });
+    return !!(await within(new Promise((ok) => { p.then(() => ok(true), () => {}); f.then(ok); }), ms + 1500));
   }
   /* ── everything of yours, kept twice ── (31 Dec 2026, the owner: "First make sure saving works automatically as it should and that entire sessions are not
      lost"; "Preferences in settings aren't saving and just keep reverting back")
@@ -70,7 +127,7 @@
      them is written here too, at every change — m:<its name> { t: when, s: its JSON }, and mt, the times of them all — and it is kept when this has answered. When
      the site is opened the two are compared, and what is newer here is put back, item by item (mirIn, further on) */
   const MQ = new Map(); let mT = 0, mBusy = null;
-  const mirror = (k, s, t, now) => { MQ.set(k, { t, s }); clearTimeout(mT); mT = setTimeout(mirNow, now ? 0 : 160); };
+  const mirror = (k, s, t, now) => { const v = { t, s }; MQ.set(k, v); due("m:" + k, v); clearTimeout(mT); mT = setTimeout(mirNow, now ? 0 : 160); };
   const mirPut = async () => {
     for (let n = 0; MQ.size; n++) try {
       const L = [...MQ], d = await db();
@@ -79,7 +136,7 @@
         g.onsuccess = () => { const m = g.result || {}; for (const [k, v] of L) if (!(m[k] > v.t)) { o.put(v, "m:" + k); m[k] = v.t; } o.put(m, "mt"); };
         t.oncomplete = () => ok(); t.onerror = t.onabort = () => no(t.error || new Error("store"));
       });
-      for (const [k, v] of L) if (MQ.get(k) === v) MQ.delete(k); n = 0;
+      for (const [k, v] of L) { done("m:" + k, v); if (MQ.get(k) === v) MQ.delete(k); } n = 0;
     } catch (e) { dbP = null; if (n >= 2) throw e; }
     return true;
   };
@@ -91,12 +148,17 @@
     })());
   };
   document.addEventListener("visibilitychange", () => { if (document.hidden && MQ.size) mirNow(); }); window.addEventListener("pagehide", () => { if (MQ.size) mirNow(); });
-  const mirTimes = (async () => (await within(get("mt"), 5000)) || {})(), mirGet = async (ks) => { const out = new Map(); for (const k of ks) { const v = await get("m:" + k); if (v) out.set(k, v); } return out; };
+  // (of the two second copies, the store's and the file's, the newer)
+  let mtP = null; const mirTimes = () => mtP || (mtP = (async () => { await fileIn; const m = Object.assign({}, (await within(get("mt"), 5000)) || {}); for (const [k, v] of JR) if (k.startsWith("m:") && v.t > (m[k.slice(2)] || 0)) m[k.slice(2)] = v.t; return m; })());
+  const mirGet = async (ks) => { const out = new Map(); for (const k of ks) { const f = JR.get("m:" + k), a = await within(get("m:" + k), 5000), v = f && !(a && a.t >= f.t) ? f : a; if (v) out.set(k, v); } return out; };
   /* what happened to what is kept, the last sixty things: for when something is amiss (facts) */
   const LOGK = "tanach:keptlog", note = (x) => { try { const l = parse(localStorage.getItem(LOGK) || "[]") || []; l.push([Date.now(), x]); localStorage.setItem(LOGK, JSON.stringify(l.slice(-60))); } catch {} };
   LIFE.on.add((dead) => note(dead ? "no answer from the store" : "it answers again"));
-  const newest = async () => (await within((async () => { const out = []; for (const k of await keys("n:")) { const v = await get(k); if (v && v.x && v.x.id) { if (T0 - v.t > MONTH) del(k); else out.push(v); } } return out; })(), 4000)) || [];
-  const drop = (id) => del(`n:${id}`);
+  const newest = async () => {
+    await fileIn; const M = new Map(); for (const v of (await within((async () => { const out = []; for (const k of await keys("n:")) { const v = await get(k); if (v && v.x && v.x.id) { if (T0 - v.t > MONTH) del(k); else out.push(v); } } return out; })(), 4000)) || []) M.set(v.x.id, v);
+    for (const [k, v] of JR) if (k.startsWith("n:") && v.x && v.x.id && T0 - v.t < MONTH && !(M.has(v.x.id) && M.get(v.x.id).t >= v.t)) M.set(v.x.id, v); return [...M.values()];
+  };
+  const drop = (id) => { JR.delete(`n:${id}`); JQ.delete(`n:${id}`); return del(`n:${id}`); };
   const QK = "tanach:verq", queue = () => { const l = parse(localStorage.getItem(QK) || "[]"); return Array.isArray(l) ? l : []; }, setQueue = (l) => { try { localStorage.setItem(QK, JSON.stringify(l)); } catch {} };
   let sendT = 0;
   async function version(x) {
@@ -125,7 +187,7 @@
   setTimeout(() => { if (queue().length) send(); }, 12000);
   const keep = (x, from) => { const t = Date.now(); put(`c:${t}:${x.id}`, { t, x: copy(x), from }); };
   // deleted for good: everywhere it was kept
-  async function forget(id) { for (const k of await keys()) if (k.startsWith(`v:${id}:`) || k === `n:${id}` || (k.startsWith("c:") && k.endsWith(":" + id))) await del(k); setQueue(queue().filter((x) => x !== id)); if (acct()) await docDel(`zz-dt-${id}`).catch(() => {}); }
+  async function forget(id) { JR.delete(`n:${id}`); JQ.delete(`n:${id}`); for (const k of await keys()) if (k.startsWith(`v:${id}:`) || k === `n:${id}` || (k.startsWith("c:") && k.endsWith(":" + id))) await del(k); setQueue(queue().filter((x) => x !== id)); if (acct()) await docDel(`zz-dt-${id}`).catch(() => {}); }
 
   /* ── what is found of one, newest first: [{ t: when it was last changed, x, from: [where] }], each different text once ── */
   const hm = (t) => new Date(t).toLocaleString([], { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -167,9 +229,11 @@
   const facts = () => {
     const t = (x) => (x ? new Date(x).toLocaleString([], { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }) : "—"), kb = (n) => `${Math.round(n / 1000)}K`, m = parse(raw.syncmeta) || {}, l = parse(raw.divrei) || [], a = acct() || {}, T = window.TanachSite || {};
     const log = (parse(localStorage.getItem(LOGK) || "[]") || []).slice(-24).map((x) => `${t(x[0])} ${x[1]}`).join(" · ");
-    return [`signed in: ${!!acct()} · last synced ${t(a.synced)} · opened ${t(T0)} · ${navigator.standalone ? "home screen" : "browser"}`, `divrei last written ${t((m.divrei || {}).t)}, newest kept ${t(Math.max(0, ...l.map((x) => x.u || x.t || 0)))}, ${l.length} here`, `store lost: ${(T.lost || []).map((x) => `${x[1]} ${t(x[0])}`).join(", ") || "no"} · room: ${info.room} · ${kb(info.sizes.reduce((q, x) => q + x[1], 0))} letters`, info.sizes.sort((p, q) => q[1] - p[1]).slice(0, 10).map((x) => `${x[0].replace("tanach:", "")} ${kb(x[1])}`).join(" · "), `to send: ${queue().length}`, `what happened: ${log || "nothing"}`, ...info.hist, ...info.errs.slice(-8)].join("\n");
+    return [`signed in: ${!!acct()} · last synced ${t(a.synced)} · opened ${t(T0)} · ${navigator.standalone ? "home screen" : "browser"}`, `divrei last written ${t((m.divrei || {}).t)}, newest kept ${t(Math.max(0, ...l.map((x) => x.u || x.t || 0)))}, ${l.length} here`, `store lost: ${(T.lost || []).map((x) => `${x[1]} ${t(x[0])}`).join(", ") || "no"} · room: ${info.room} · ${kb(info.sizes.reduce((q, x) => q + x[1], 0))} letters`, info.sizes.sort((p, q) => q[1] - p[1]).slice(0, 10).map((x) => `${x[0].replace("tanach:", "")} ${kb(x[1])}`).join(" · "), `to send: ${queue().length} · file: ${FILE.on ? `${FILE.name}, ${FILE.n} written${FILE.t ? `, last ${t(FILE.t)}` : ""}` : FILE.on === null ? "not yet" : "no"}`, `what happened: ${log || "nothing"}`, ...info.hist, ...info.errs.slice(-8)].join("\n");
   };
-  window.TanachKept = { version, versions, keep, forget, counts, facts, info, send, sure, newest, drop, LIFE, mirror, mirNow, mirTimes, mirGet, note };
+  /* → true when all that was written is kept somewhere, the store or the file */
+  const safe = async () => (!JQ.size || (await filePut())) && fileSafe();
+  window.TanachKept = { version, versions, keep, forget, counts, facts, info, send, sure, newest, drop, LIFE, mirror, mirNow, mirTimes, mirGet, note, safe, FILE };
 })();
 
 (() => {
@@ -180,7 +244,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "cc7842b45ab2";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "51d30b20f17b";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   // (the pane put away: some browsers say it has no size, others the size it had, with all that is in it at nought)
   const paneShut = () => { if (!PANE) return false; try { return innerHeight < 80 || !window.frameElement.getClientRects().length; } catch { return innerHeight < 80; } };
@@ -361,10 +425,31 @@
   /* whether what is written is really kept (TanachKept.sure, at the top): a moment after anything of yours is written, and when the site is come back to. When it
      isn't, a red bar says so over whatever is open, with a button that copies what is being written; it is tried again every few seconds, and once there is an answer
      everything is written again. Come back to with nothing here that wasn't kept already, the page is opened again by itself — that is what puts it right */
-  let lifeT = 0, lifeI = 0; function lifeSoon() { clearTimeout(lifeT); lifeT = setTimeout(() => { if (window.TanachKept && !window.TanachKept.LIFE.dead) window.TanachKept.sure(null); }, 1500); }
-  // (every change is written the second time too, and that is what tells: TanachKept.mirror)
+  let lifeT = 0; function lifeSoon() { clearTimeout(lifeT); lifeT = setTimeout(() => { if (window.TanachKept && !window.TanachKept.LIFE.dead) window.TanachKept.sure(null); }, 1500); }
+  /* (every change is written the second time too, and that is what tells: TanachKept.mirror.) No answer from the store is no matter for what is written — it goes to the file
+     (the top of this script), and nothing is said about it. The page is opened again by itself as soon as that disturbs nothing, which is what puts it right and sends it all to
+     the account: at once when nothing was touched since the site was come back to, else some seconds after the last touch — and while a dvar Torah is being written, only when
+     nothing was written for three quarters of a minute. The red bar is for when the file can't be written either */
+  let TOUCHED = 0, CAME_BACK = 0, healI = 0; for (const ev of ["keydown", "pointerdown", "input", "wheel", "touchmove"]) window.addEventListener(ev, () => { TOUCHED = Date.now(); }, { passive: true, capture: true });
+  const inWords = () => { const el = document.activeElement; return !!(el && (el.isContentEditable || /^(?:INPUT|TEXTAREA|SELECT|IFRAME)$/.test(el.tagName))); }, lifeAgain = () => { try { return !(history.state && history.state.life > Date.now() - 180000); } catch { return true; } };
+  let LIFE_NET = 0; const lifeNet = () => { const c = new AbortController(), t = setTimeout(() => c.abort("late"), 6000), n = Date.now(); fetch(`version.json?life=${n}`, { cache: "no-store", signal: c.signal }).then(() => { LIFE_NET = Date.now(); }, (e) => { if (e !== "late" && !(e && e.name === "AbortError")) LIFE_NET = Date.now(); }).finally(() => clearTimeout(t)); };
+  async function lifeReload() {
+    const R = window.TanachKept; if (!lifeAgain()) return; try { savePlaceNow(); } catch {} try { if (DV_EDIT_SAVE) DV_EDIT_SAVE(true); } catch (e) { console.error(e); }
+    if (!(await R.safe()) || !R.LIFE.dead || document.hidden) return; if (DV_EDIT_CARRY) DV_EDIT_CARRY(); if (DV_EDIT_HERE) DV_EDIT_HERE(); try { history.replaceState(Object.assign({}, history.state, { life: Date.now() }), ""); } catch {} location.reload();
+  }
+  function lifeSeen(dead) {
+    clearInterval(healI); if (!dead) { lifeBar(false); return; } const R = window.TanachKept; lifeNet();
+    const step = async () => {
+      if (!R.LIFE.dead) { clearInterval(healI); return; } const ok = await R.safe(); if (!R.LIFE.dead) return;
+      if (!ok) { if (!$("#lifeBar:not(.back)")) lifeBar(true); } else { const b = $("#lifeBar"); if (b) b.remove(); }
+      const now = Date.now(), gone = now - R.LIFE.dead, idle = now - TOUCHED; R.sure(null, 2500);
+      // (the site itself still hears from the internet: then it is only slow, and is given longer)
+      if (ok && !document.hidden && gone > (LIFE_NET > R.LIFE.dead ? 25000 : 2500) && (TOUCHED < CAME_BACK || idle > (inWords() ? 45000 : 6000))) lifeReload();
+    };
+    step(); healI = setInterval(step, 3000);
+  }
   function lifeBar(dead) {
-    let b = $("#lifeBar"); clearInterval(lifeI);
+    let b = $("#lifeBar");
     if (!dead) {
       memCheck(); if (window.TanachKept) window.TanachKept.mirNow(); try { if (DV_EDIT_SAVE) DV_EDIT_SAVE(true); } catch (e) { console.error(e); } if (acct) { cloudGen++; cloudBusy = false; cloudSync(); }
       if (b) { b.className = "life-bar back"; b.innerHTML = `<div><b>✓ Kept again</b><span>What you wrote meanwhile is saved.</span></div>`; setTimeout(() => { const x = $("#lifeBar.back"); if (x) x.remove(); }, 5000); } return;
@@ -373,24 +458,25 @@
     const w = DV_EDIT_ALL && DV_EDIT_ALL(); b.className = "life-bar";
     b.innerHTML = `<div><b>Nothing you ${w ? "write" : "change"} is being kept right now</b><span>This device cut the site off from where it keeps things — it happens after going to another app. ${w ? "What you wrote since is only on this screen." : ""}</span></div><div class="life-b">${w ? `<button type="button" class="go" data-lf="copy">Copy it all</button>` : `<button type="button" class="go" data-lf="again">Open the site again</button>`}</div>`;
     b.onclick = async (e) => {
-      const k = e.target.closest("[data-lf]"); if (!k) return; if (k.dataset.lf === "again") { if (DV_EDIT_CARRY) DV_EDIT_CARRY(); location.reload(); return; }
+      const k = e.target.closest("[data-lf]"); if (!k) return; if (k.dataset.lf === "again") { if (DV_EDIT_CARRY) DV_EDIT_CARRY(); if (DV_EDIT_HERE) DV_EDIT_HERE(); location.reload(); return; }
       const x = DV_EDIT_ALL && DV_EDIT_ALL(); if (!x) return; const ok = await writeClipboard(x); if (!ok) { toast("Couldn't copy here — select it all and copy it"); return; }
       b.innerHTML = `<div><b>✓ Copied</b><span>Now close the site fully, open it again, open this dvar Torah and paste it in. (Nothing here is touched: you can copy it again.)</span></div><div class="life-b"><button type="button" class="go" data-lf="copy">Copy it again</button></div>`;
     };
-    lifeI = setInterval(() => { const R = window.TanachKept; if (R) R.sure(null, 2500); }, 3000);
   }
   if (window.TanachKept && !PANE) {
-    const R = window.TanachKept; R.LIFE.on.add((dead) => lifeBar(dead)); let looking = false;
+    const R = window.TanachKept; R.LIFE.on.add((dead) => lifeSeen(dead)); let looking = false; try { if (history.state && history.state.life > Date.now() - 60000) R.note("opened again by itself, the store didn't answer"); } catch {}
     const look = async () => {
       if (looking || document.hidden) return; looking = true;
       try {
-        if (await R.sure(null, 2500, true) || document.hidden || await R.sure(null, 3500, true) || document.hidden) return;
-        // (once: if it is no better for it, the bar says so. What was written since goes over with it: carry)
-        const again = history.state && history.state.life > Date.now() - 180000; if (!again) { if (DV_EDIT_SURE && !DV_EDIT_SURE()) { try { DV_EDIT_SAVE(true); } catch (e) { console.error(e); } DV_EDIT_CARRY && DV_EDIT_CARRY(); } try { history.replaceState(Object.assign({}, history.state, { life: Date.now() }), ""); } catch {} location.reload(); await nap(4000); }
-        R.sure(null, 2500);
+        if (await R.sure(null, 1500, true) || document.hidden || await R.sure(null, 2500, true) || document.hidden) return;
+        // (where the file can't be used, once: what was written since goes over with the page itself — carry. If it is no better for it, the bar says so)
+        if (!(await R.safe()) && lifeAgain()) { if (DV_EDIT_SURE && !DV_EDIT_SURE()) { try { DV_EDIT_SAVE(true); } catch (e) { console.error(e); } DV_EDIT_CARRY && DV_EDIT_CARRY(); } if (DV_EDIT_HERE) DV_EDIT_HERE(); try { history.replaceState(Object.assign({}, history.state, { life: Date.now() }), ""); } catch {} location.reload(); await nap(4000); }
+        R.sure(null, 300);
       } finally { looking = false; }
     };
-    document.addEventListener("visibilitychange", () => { if (!document.hidden) look(); }); window.addEventListener("pageshow", look);
+    document.addEventListener("visibilitychange", () => { if (document.hidden) return; CAME_BACK = Date.now(); look(); }); window.addEventListener("pageshow", look);
+    // (what was in the file of the page before this one, which was still closing: taken in when it comes)
+    R.FILE.late = () => { MIR_READY.then(async () => { try { await mirIn(); await keptIn(); } catch (e) { console.error(e); } }); };
   }
   /* with nothing being kept, what is being written is carried over to the page as it opens again, by the page itself: in its name and in its entry of the browser's
      history, neither of which is kept by the part that is asleep. (Closed altogether it is gone all the same: for that there is Copy it all) */
@@ -413,7 +499,7 @@
   /* …and the same with everything else of yours: what the second copy of it here (TanachKept.mirror) has that is newer is put back, item by item — a list by its items, the
      settings by each one's own time, a reading place whole — and so is the sign-in, when all of it was lost */
   async function mirIn() {
-    const R = window.TanachKept; if (!R || PANE) return []; await BIG_READY; const mt = await R.mirTimes, kt = ktRead(), L = Object.keys(mt).filter((k) => mt[k] > ((kt[k] || [0])[0])); if (!L.length) return [];
+    const R = window.TanachKept; if (!R || PANE) return []; await BIG_READY; const mt = await R.mirTimes(), kt = ktRead(), L = Object.keys(mt).filter((k) => mt[k] > ((kt[k] || [0])[0])); if (!L.length) return [];
     const got = await within2(R.mirGet(L), 6000); if (!got) return []; const all = !Object.keys(kt).length, inn = [];
     if (got.has("syncmeta")) { try { metaIn(JSON.parse(got.get("syncmeta").s)); saveMeta(); } catch (e) { console.error(e); } }
     if (got.has("acct") && all && !acct && got.get("acct").s) { try { acct = JSON.parse(got.get("acct").s); saveAcct(); paintAcct(); } catch (e) { console.error(e); } }
@@ -451,7 +537,7 @@
 
   const MIR_READY = Promise.resolve().then(async () => { await nap(0); try { await mirIn(); await keptIn(); } catch (e) { console.error(e); } });
   // (what isn't in the second copy yet, or is older there, is written there once the page is up)
-  if (!PANE && window.TanachKept) setTimeout(async () => { try { const mt = await window.TanachKept.mirTimes; await MIR_READY; for (const k of [...Object.keys(SYNCED), "setat", "syncmeta", "acct"]) { const w = ktRead()[k], v = k === "syncmeta" ? JSON.stringify(syncMeta) : store.raw(k); if (v != null && !WAIT.has(k) && !(w && mt[k] >= w[0])) wrote(k, v); } } catch (e) { console.error(e); } }, 4000);
+  if (!PANE && window.TanachKept) setTimeout(async () => { try { const mt = await window.TanachKept.mirTimes(); await MIR_READY; for (const k of [...Object.keys(SYNCED), "setat", "syncmeta", "acct"]) { const w = ktRead()[k], v = k === "syncmeta" ? JSON.stringify(syncMeta) : store.raw(k); if (v != null && !WAIT.has(k) && !(w && mt[k] >= w[0])) wrote(k, v); } } catch (e) { console.error(e); } }, 4000);
   const DEFAULTS = {
     mode: "side", nikkud: true, taamim: true, theme: "paper",
     rashiScript: true, rashiEn: true, rashiOpen: false, rashiLines: false, notes: true, copyFmt: "both",
@@ -4127,7 +4213,7 @@
     return got;
   }
   /* (raised when the way sources are found, or a source sheet is made of them, changes: what was made before is made again) */
-  const LINKS_V = 19, SHEET_V = 12;
+  const LINKS_V = 20, SHEET_V = 12;
   /* made again from the dvar Torah: its sources as they are in it now, with what you put on the sheet yourself — headings,
      your notes, your own sources, your wording for a pasuk or a comment — kept where it was */
   async function srcRemake(sh, d0, keepOld = true) {
@@ -7426,6 +7512,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
   }
   const isoMergeHTML = (h) => { try { const b = richHolder(h); mergeIsoDom(b); return b.innerHTML; } catch { return h; } };
   let DV_GOTO = null;                                    // {id, pl: {k, o}, y, edit}: where to open the page or the editor
+  let DV_EDIT_HERE = null, ED_AT = null; if (!PANE) try { const st = history.state, p = st && st.edAt; if (p) { const o = Object.assign({}, st); delete o.edAt; history.replaceState(o, ""); if (Date.now() - p.t < 60000 && location.hash === `#dvar-edit-${p.id}`) { DV_GOTO = { id: p.id, pl: p.pl, y: p.y, edit: true }; ED_AT = { id: p.id, pl: p.pl, y: p.y, t: Date.now() }; } } } catch {}
   let DV_SHEET = null;                                   // {id, vk, sheet, auto, key, stitle, idx, back, top}: the editor opened from a sheet (or a version)
   let SHEET_RET = null;                                  // {hash, idx, id, top}: back to the sheet, where it was
   let DV_VIEW_VER = null;                                // {id, vk}: the version shown on a dvar Torah's page
@@ -9270,7 +9357,9 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     DV_EDIT_ALL = () => { if (!ed.isConnected || !ed.textContent.trim()) return null; const t = titleEl.value.trim(), html = sanitizeRich(ed.innerHTML); return { html: (t ? `<h3>${esc(t)}</h3>` : "") + html, plain: (t ? t + "\n\n" : "") + textOfRich(html) }; };
     DV_EDIT_IN = () => {
       if (!ready || !ed.isConnected || shc) return; const c = elsewhere(); if (!c) return; let r; try { r = recNow(); } catch { return; }
-      if (sigOf(r) !== lastSig) return; ready = false; clearTimeout(autoT); renderDvarEdit(c.id); toast("Brought in what you wrote on your other device");
+      if (sigOf(r) !== lastSig) return; ready = false; clearTimeout(autoT);
+      // (in the place it was at — or, just opened again by itself, at the one it is to go to)
+      let at = null; try { at = ED_AT && ED_AT.id === c.id && Date.now() - ED_AT.t < 12000 && TOUCHED < ED_AT.t ? ED_AT : hereNow(); } catch {} DV_GOTO = at && at.pl ? { id: c.id, pl: at.pl, y: at.y, edit: true } : null; renderDvarEdit(c.id); toast("Brought in what you wrote on your other device");
     };
     const orig = d ? JSON.parse(JSON.stringify(d)) : null, openText = d ? d.text : null;
     const recNow = () => {
@@ -9395,6 +9484,8 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       if (sl.rangeCount && ed.contains(sl.anchorNode)) { const r = sl.getRangeAt(0).cloneRange(); r.collapse(true); const b = rectOfRange(r), bar = topBar ? topBar.getBoundingClientRect().bottom : 0; if (b && b.top >= bar && b.bottom <= innerHeight) at = { pl: dvPlaceOf(ed, r.startContainer, r.startOffset), y: b.top }; }
       return at || dvTopPlace(ed);
     };
+    // (kept over an opening again of the page: a new version of the site, or the store cut off)
+    DV_EDIT_HERE = () => { if (!ed.isConnected || !saved || shc) return; try { const h = hereNow(); if (h && h.pl) history.replaceState(Object.assign({}, history.state, { edAt: { id: saved.id, pl: h.pl, y: h.y, t: Date.now() } }), ""); } catch (e) { console.error(e); } };
     let doneBusy = false;
     saves.forEach((b) => b.addEventListener("click", async () => {
       if (doneBusy) return; doneBusy = true;
@@ -10166,9 +10257,9 @@ ${d.text.slice(0, 16000)}`;
       if (!k || !n || !(m[4] || m[5]) || perek(a0) || /^\s*פרקים/.test(t.slice(m.index + m[0].length)) || (m[5] && /^כ["״]ה$/.test(m[7]) && /^\s+ב[א-ת]/.test(t.slice(m.index + m[0].length))) || /(?:ירושלמי|ירוש['׳]?|תוספתא|משנה|משניות|משנת|הלכות|הל['׳]|רמב["״]ם|תנחומא|מכילתא|ספרא|ספרי|זוהר|פרשת|ערב|ליל|מוצאי)\s*(?:של\s+)?[ובהכלמש]?$/.test(before)) continue;
       let b = m.index + m[0].length, ab = m[8]; if (m[5] && !ab) { const z = /^(?:\s*,\s*|\s+)([אב])['׳]?(?=\s*[,;)\]])/.exec(t.slice(b)); if (z) { ab = "ע" + z[1]; b += z[0].length; } }      // ("(פח ב, …)")
       /* (the owner, 31 Dec 2026: "Gemara refrences aren't linking in Hebrew eg Megillah 6b": a daf of one letter was linked only in brackets or after "דף". Now "מגילה ו:" and "מגילה ו."
-         too, and "מגילה ו, ב" — not the Name, "ברכות ה׳"; and one that is a word, "שבת לא", only with two dots, or where the masechet's name isn't a word) */
+         too, and "מגילה ו, ב" — not the Name, "ברכות ה׳"; and one that is a word too, "שבת לא.", as long as a dot is after it: "Link that case, i can always unlink after", 1 Jan 2027) */
       if (!m[5] && !ab && !mef) { const z = /^(?:\s*,\s*|\s+)([אב])['׳]?(?=$|[\s.,;:!?)\]–—-])(?!\s*[-–]\s*[א-ת])/.exec(t.slice(b)); if (z) { ab = "ע" + z[1]; b += z[0].length; } }
-      const one = m[7].replace(/["״'׳]/g, "").length === 1, dots = !mef && !(one && (/^[הד]['׳]$/.test(m[7]) || (/,/.test(m[4]) && /^\s*\.$/.test(ab || "")))) && (/^\s*[.:]$/.test(ab || "") ? (one && !/['׳]/.test(m[7])) || /:/.test(ab) || !GEVERY.test(m[3]) : /^ע[אב]$/.test(ab || ""));
+      const one = m[7].replace(/["״'׳]/g, "").length === 1, dots = !mef && !(one && (/^[הד]['׳]$/.test(m[7]) || (/,/.test(m[4]) && /^\s*\.$/.test(ab || "")))) && (/^\s*[.:]$/.test(ab || "") ? !(one && /['׳]/.test(m[7])) || /:/.test(ab) || !GEVERY.test(m[3]) : /^ע[אב]$/.test(ab || ""));
       const mark = GMARK.test(before), said = !!ab, word = !dots && (GWORD.has(m[7]) || one);
       if (m[5]) { const z = /^[^()\[\]\n]{0,130}[)\]]/.exec(t.slice(b)); if (!z) continue; if (!said && !m[6] && !/["״'׳]/.test(m[7]) && word) continue; b += z[0].length; }
       else if (!(m[6] || /ע/.test(m[8] || "") || (said && (/["״]/.test(m[7]) || mark || !word)) || (mark && /["״]/.test(m[7])))) continue;
@@ -16805,7 +16896,7 @@ ${d.text.slice(0, 16000)}`;
     else if (readerState) {
       $$(".verse[data-s]").forEach((r) => syncMarks(r.dataset.s, +r.dataset.c, +r.dataset.v));
       $$(".rrow.cu").forEach((r) => { const d = r.dataset, on = isCommFav(d.cid, d.s, +d.c, +d.v, +d.i); $$(".c-fav", r).forEach((b) => b.classList.toggle("on", on)); });
-    } else if (!$("#app .dvar-edit") && !$("#app .sh-it.editing") && !document.body.classList.contains("sh-drag") && keys.some((k) => (SHOWS[(current && current.view) || "home"] || "").split(" ").includes(k))) redrawInPlace();    // (never while writing a dvar Torah or a sheet)
+    } else if (current && !$("#app .dvar-edit") && !$("#app .sh-it.editing") && !document.body.classList.contains("sh-drag") && keys.some((k) => (SHOWS[(current && current.view) || "home"] || "").split(" ").includes(k))) redrawInPlace();    // (never while writing a dvar Torah or a sheet; and with nothing drawn yet, the first drawing has it all)
   }
   /* what each page shows of what is kept: anything else brought in changes nothing on it, and it isn't drawn again (where you
      are reading comes in from your other devices all the time, and each time the page was drawn again under you) */
@@ -17775,9 +17866,9 @@ ${d.text.slice(0, 16000)}`;
         toast("A new version of the site is ready", { label: "Reload", run: async () => {
           savePlaceNow(); try { if (DV_EDIT_SAVE) DV_EDIT_SAVE(); } catch (e) { console.error(e); }
           if (acct && cloudReady() && navigator.onLine !== false) { toast("Saving first…"); clearTimeout(cloudTimer); cloudTimer = 0; const until = Date.now() + 9000; if (cloudBusy) while (cloudBusy && Date.now() < until) await nap(200); await Promise.race([cloudSync(), nap(Math.max(1500, until - Date.now()))]); }
-          const R = window.TanachKept; if (R && !(await R.sure(null, 3500))) return;                   // (nothing is being kept: the bar says what to do, and the page stays)
-          if (DV_EDIT_SURE && !DV_EDIT_SURE()) { await nap(1500); if (DV_EDIT_SURE && !DV_EDIT_SURE() && !(await R.sure(null, 3500))) return; }
-          location.reload();
+          const R = window.TanachKept; if (R && !(await R.sure(null, 3500)) && !(await R.safe())) return;                   // (nothing is being kept: the bar says what to do, and the page stays)
+          if (DV_EDIT_SURE && !DV_EDIT_SURE()) { await nap(1500); if (DV_EDIT_SURE && !DV_EDIT_SURE() && !(await R.sure(null, 3500)) && !(await R.safe())) return; }
+          if (DV_EDIT_HERE) DV_EDIT_HERE(); location.reload();
         } });
     };
     const checkV = () => {
