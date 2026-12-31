@@ -7,206 +7,121 @@
                   #<slug>-<ch>[-<v>]     → perek
                   #parsha-<id>[-<ch>-<v>] → parsha */
 /* ── what you wrote, kept safe ── (the owner, 31 Dec 2026: "i was working on something last night and it doesn't seem to have saved … It was a
-   dvar Torah and its reverted to a last version")
-   Before anything else runs, and before the account is asked for anything, what is on this device is copied into a store of its own
-   (IndexedDB "tanach-rescue") — each time the site is opened, the last ones kept. And what the account held before it was last written over
-   can be read back for an hour (Firestore keeps a document's earlier states that long; a week, where the project has that turned on): those
-   are brought in too. #recover shows every earlier version of each dvar Torah found in any of them, to read and to put back. */
+   dvar Torah and its reverted to a last version"; "make it so it doesn't happen again and create recovery page")
+   In a store of its own (IndexedDB "tanach-rescue"), beside the lists the site works from:
+     v:<dvar Torah>:<time>   it as it was then: every few minutes while it is written, when it is opened to be written in, and at Done —
+                             the last forty, and of days gone by the last of each; the same with your account (zz-dt-<its id>), for every device
+     c:<time>:<dvar Torah>   a copy that would have been written over: changed on two devices
+     d:<time>                everything on this device as it was when the site was opened, before the account was asked for anything
+   and what the account held in the last hour can be read from it (Firestore keeps a document's earlier states that long).
+   The page that shows them (#recover) is further on: renderRecoverPage. */
 (() => {
   "use strict";
   let pane = false; try { pane = window.top !== window; } catch { pane = true; }
   if (pane) return;
-  const T0 = Date.now(), KEEP = /^(?:divrei|sheets|mytx|myhe|pairs|themes|sefarim|rabbis|favourites|bookmarks|mytl|gembm|names-before|syncmeta|settings|dvdraft:.*)$/;
-  const raw = {}, info = { sizes: [], hist: [], errs: [], week: null };
+  const T0 = Date.now(), KEEP = /^(?:divrei|dtbin|sheets|mytx|myhe|pairs|themes|sefarim|rabbis|favourites|bookmarks|mytl|gembm|names-before|syncmeta|settings|dvdraft:.*)$/, MONTH = 30 * 864e5;
+  const raw = {}, info = { sizes: [], hist: [], errs: [], parts: 1 };
   try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i), v = localStorage.getItem(k); info.sizes.push([k, (v || "").length + k.length]); if (k.startsWith("tanach:") && KEEP.test(k.slice(7))) raw[k.slice(7)] = v; } } catch (e) { info.errs.push("storage: " + e.message); }
-  // (is there room here for more? — a browser gives a site only so much, and says nothing when it is full)
   try { const x = "x".repeat(120000); localStorage.setItem("tanach:roomtest", x); info.room = localStorage.getItem("tanach:roomtest") === x; } catch { info.room = false; } try { localStorage.removeItem("tanach:roomtest"); } catch {}
-  const parse = (s) => { try { return JSON.parse(s); } catch { return null; } }, esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-  const db = new Promise((res) => { try { const r = indexedDB.open("tanach-rescue", 1); r.onupgradeneeded = () => r.result.createObjectStore("snaps"); r.onsuccess = () => res(r.result); r.onerror = r.onblocked = () => res(null); setTimeout(() => res(null), 8000); } catch { res(null); } });
-  const tx = async (mode, f) => { const d = await db; if (!d) return null; return new Promise((res) => { try { const t = d.transaction("snaps", mode), q = f(t.objectStore("snaps")); t.oncomplete = () => res(q ? q.result : null); t.onerror = t.onabort = () => res(null); } catch { res(null); } }); };
-  const keys = async () => ((await tx("readonly", (s) => s.getAllKeys())) || []).map(String);
+  const parse = (s) => { try { return JSON.parse(s); } catch { return null; } }, copy = (x) => JSON.parse(JSON.stringify(x));
+  // (an iPad drops a page's connection to its store when it is put away: opened again, and tried again)
+  let dbP = null; const db = () => dbP || (dbP = new Promise((res, no) => { const t = setTimeout(() => no(new Error("slow")), 6000); const r = indexedDB.open("tanach-rescue", 1); r.onupgradeneeded = () => r.result.createObjectStore("snaps"); r.onsuccess = () => { clearTimeout(t); r.result.onclose = r.result.onversionchange = () => { dbP = null; }; res(r.result); }; r.onerror = r.onblocked = () => no(r.error || new Error("blocked")); }));
+  const tx = async (mode, f) => { for (let n = 0; ; n++) { try { const d = await db(); return await new Promise((ok, no) => { const t = d.transaction("snaps", mode), q = f(t.objectStore("snaps")); t.oncomplete = () => ok(q ? q.result : null); t.onerror = t.onabort = () => no(t.error || new Error("store")); }); } catch (e) { dbP = null; if (n >= 2) { info.errs.push(`store: ${e && e.message}`); return null; } await new Promise((r) => setTimeout(r, 250 * (n + 1))); } } };
+  const get = (k) => tx("readonly", (s) => s.get(k)), put = (k, v) => tx("readwrite", (s) => s.put(v, k)), del = (k) => tx("readwrite", (s) => s.delete(k)), keys = async (pre = "") => ((await tx("readonly", (s) => s.getAllKeys())) || []).map(String).filter((k) => k.startsWith(pre)).sort();
 
-  /* ── all the versions found: dvar Torah → [{ u, x, from }], each different text once ── */
-  const found = new Map(), txt = (x) => { if (x.html) { const t = document.createElement("template"); t.innerHTML = x.html.replace(/<\/(?:p|div|h\d|li|blockquote)>|<br[^>]*>/g, " $&"); return t.content.textContent.replace(/\s+/g, " ").trim(); } return String(x.text || "").replace(/\s+/g, " ").trim(); };
-  const add = (list, from, at) => {
-    for (const x of Array.isArray(list) ? list : []) {
-      if (!x || !x.id || (x.html == null && x.text == null)) continue;
-      const key = [x.title || "", x.html || x.text || "", ...(x.vers || []).map((v) => v.id + (v.html || v.text || ""))].join("\u0001"), l = found.get(x.id) || found.set(x.id, []).get(x.id), y = l.find((z) => z.key === key);
-      if (y) { if (from && !y.from.includes(from)) y.from.push(from); } else l.push({ key, u: x.u || x.t || 0, x, from: [from], at });
-    }
-  };
-  const addRaw = (r, from, at) => {
-    add(parse(r.divrei), from, at);
-    for (const [k, v] of Object.entries(r)) if (k.startsWith("dvdraft:")) { const d = parse(v); if (d && (d.html || d.text)) add([Object.assign({ u: d.t }, d, { id: k.slice(8) === "new" ? "draft-new" : k.slice(8) })], "a draft kept on this device", at); }
-    const nb = parse(r["names-before"]); if (Array.isArray(nb)) add(nb.filter((x) => x.g === "divrei").map((x) => x.was), "a copy kept on this device", at);
-  };
-  const hm = (t) => new Date(t).toLocaleString([], { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-
-  /* ── the account's earlier states ── */
-  const acct = (() => { try { return parse(localStorage.getItem("tanach:acct") || "null"); } catch { return null; } })(), KEY = "AIzaSyD45BCoobOYMp7_lvHB3DSCWC0ZDpcusXc", URL0 = "https://firestore.googleapis.com/v1/projects/accounts-for-ai-websites/databases/(default)/documents/users/";
-  let idt = null;
+  /* ── your account, by itself (not through the site's own sending) ── */
+  const KEY = "AIzaSyD45BCoobOYMp7_lvHB3DSCWC0ZDpcusXc", DOCS = "projects/accounts-for-ai-websites/databases/(default)/documents", API = "https://firestore.googleapis.com/v1/";
+  const acct = () => parse(localStorage.getItem("tanach:acct") || "null"); let idt = null;
+  const ask = (u, o = {}, ms = 30000) => new Promise((ok, no) => { const t = setTimeout(() => no(new Error("no answer")), ms); fetch(u, Object.assign({ cache: "no-store" }, o)).then(async (r) => ({ ok: r.ok, status: r.status, j: await r.json().catch(() => ({})) })).then((x) => { clearTimeout(t); ok(x); }, (e) => { clearTimeout(t); no(e); }); });
   const token = async () => {
-    const a = parse(localStorage.getItem("tanach:acct") || "null") || acct; if (a.idToken && a.exp > Date.now() + 60000) return a.idToken; if (idt && idt.exp > Date.now()) return idt.t;
-    const r = await fetch(`https://securetoken.googleapis.com/v1/token?key=${KEY}`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: `grant_type=refresh_token&refresh_token=${encodeURIComponent(a.refreshToken)}` }), j = await r.json();
-    if (!r.ok) throw new Error((j.error && j.error.message) || "token"); idt = { t: j.id_token, exp: Date.now() + 3e6 }; return idt.t;
+    const a = acct(); if (!a) throw new Error("not signed in"); if (a.idToken && a.exp > Date.now() + 60000) return a.idToken; if (idt && idt.uid === a.uid && idt.exp > Date.now()) return idt.t;
+    const r = await ask(`https://securetoken.googleapis.com/v1/token?key=${KEY}`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: `grant_type=refresh_token&refresh_token=${encodeURIComponent(a.refreshToken)}` });
+    if (!r.ok) throw new Error((r.j.error && r.j.error.message) || "token"); idt = { t: r.j.id_token, uid: a.uid, exp: Date.now() + 3e6 }; return idt.t;
   };
-  const micro = (s) => { const m = /^(.*?)(?:\.(\d+))?Z$/.exec(s); return BigInt(Date.parse(m[1] + "Z")) * 1000n + BigInt(((m[2] || "") + "000000").slice(0, 6)); };
-  const iso = (n) => new Date(Number(n / 1000n)).toISOString().slice(0, -1) + String(n % 1000n).padStart(3, "0") + "Z";
-  const get = async (name, rt, meta) => {
+  const doc = async (name, rt, meta) => {
     const q = new URLSearchParams(); if (rt) q.set("readTime", rt); if (meta) q.set("mask.fieldPaths", "none");
-    const r = await fetch(`${URL0}${acct.uid}/tanach/${name}?${q}`, { headers: { Authorization: `Bearer ${await token()}` }, cache: "no-store" }), j = await r.json().catch(() => ({}));
-    if (r.status === 404) return null; if (!r.ok) throw new Error(`${r.status} ${(j.error && j.error.message) || ""}`.slice(0, 160)); return j;
+    const r = await ask(`${API}${DOCS}/users/${acct().uid}/tanach/${encodeURIComponent(name)}?${q}`, { headers: { Authorization: `Bearer ${await token()}` } });
+    if (r.status === 404) return null; if (!r.ok) throw new Error(`${r.status} ${(r.j.error && r.j.error.message) || ""}`.slice(0, 160)); return r.j;
   };
-  // (asked for the other way too, should the first be refused)
-  const getOld = async (name, rt, meta) => {
-    try { return await get(name, rt, meta); } catch (e) {
-      if (!/^(?:400|403)/.test(e.message) || /too old|older than|retention/i.test(e.message)) throw e;
-      const full = `${URL0.replace("https://firestore.googleapis.com/v1/", "")}${acct.uid}/tanach/${name}`, r = await fetch(`${URL0.replace(/\/documents\/users\/$/, "/documents")}:batchGet`, { method: "POST", headers: { Authorization: `Bearer ${await token()}`, "Content-Type": "application/json" }, body: JSON.stringify(Object.assign({ documents: [full], readTime: rt }, meta ? { mask: { fieldPaths: ["none"] } } : {})) }), j = await r.json().catch(() => null);
-      if (!r.ok) throw e; const x = (Array.isArray(j) ? j : [j]).find((y) => y && y.found); return x ? x.found : null;
-    }
-  };
-  async function quick(name, take) {
-    const cur = await get(name); if (!cur) { info.hist.push(`${name}: nothing in the account`); return; } await take(cur); say(`Your account now: ${((parse(jsonOf(cur)) || {}).data || []).length} divrei Torah. Reading what it was…`);
-    const now = Date.now(), seen = new Map(); let bad = "", good = 0;
-    await Promise.all([59.4, 58, 56, 53, 50, 47, 44, 41, 38, 35, 32, 29, 26, 23, 20, 17, 14, 11, 8, 6, 4, 2.5, 1.5, .7].map(async (m) => { const rt = iso(BigInt(Math.round(now - m * 6e4)) * 1000n); try { const d = await getOld(name, rt, true); good++; if (d && d.updateTime && d.updateTime !== cur.updateTime && !(seen.get(d.updateTime) > rt)) seen.set(d.updateTime, rt); } catch (e) { bad = e.message; } }));
-    info.hist.push(`${name}: ${good} moments read, ${seen.size} earlier states${bad ? ` (${bad})` : ""}`);
-    const L = [...seen].sort((a, b) => (a[0] < b[0] ? -1 : 1)); let i = 0; const one = async () => { while (i < L.length) { const [, rt] = L[i++]; try { const d = await getOld(name, rt); if (d) await take(d); say(`Read ${Math.min(i, L.length)} of ${L.length} earlier states of your account…`); } catch (e) { info.errs.push(`${name} ${rt}: ${e.message}`); } } };
-    await Promise.all([one(), one(), one()]); if (!good) info.no = `Your account didn't give what it was before: ${bad}. `;
-  }
-  let told = ""; const say = (t) => { told = t; if (ov) { const x = ov.querySelector(".say"); if (x) x.textContent = t; } if (bar) { const x = bar.querySelector("span"); if (x && !bar.dataset.found) x.textContent = t; } };
+  const docPut = async (name, v) => { const r = await ask(`${API}${DOCS}/users/${acct().uid}/tanach/${encodeURIComponent(name)}?updateMask.fieldPaths=json&mask.fieldPaths=none`, { method: "PATCH", headers: { Authorization: `Bearer ${await token()}`, "Content-Type": "application/json" }, body: JSON.stringify({ fields: { json: { stringValue: JSON.stringify(v) } } }) }, 45000); if (!r.ok) throw new Error((r.j.error && r.j.error.message) || r.status); };
+  const docDel = async (name) => { await ask(`${API}${DOCS}/users/${acct().uid}/tanach/${encodeURIComponent(name)}`, { method: "DELETE", headers: { Authorization: `Bearer ${await token()}` } }); };
   const jsonOf = (d) => (d && d.fields && d.fields.json && d.fields.json.stringValue) || "";
-  async function past(name, take, most) {
-    const cur = await get(name); if (!cur) return; await take(cur); const H = []; let u = cur.updateTime; info.hist.push(`${name}: ${jsonOf(cur).length} — now ${cur.updateTime}`);
-    for (let i = 0; i < 150; i++) {
-      const rt = iso(micro(u) - 1n); let p; try { p = await getOld(name, rt, true); } catch (e) { info.hist.push(`${name}: back to ${u} (${e.message})`); break; }
-      if (!p || !p.updateTime || p.updateTime === u) { info.hist.push(`${name}: back to its beginning ${u}`); break; } H.push(rt); u = p.updateTime;
-    }
-    info.hist.push(`${name}: ${H.length} earlier in the last hour`);
-    const L = H.reverse(), n = most || 18, pick = L.length <= n ? L : L.filter((x, i) => i < n / 2 || i >= L.length - n / 4 || i % Math.ceil(L.length / (n / 4)) === 0);      // (the oldest first: they are the first to go)
-    for (const rt of pick) { try { const d = await getOld(name, rt); if (d) await take(d); } catch (e) { info.errs.push(`${name} ${rt}: ${e.message}`); } }
-    // (a week back, where the project keeps that much)
-    const min = (h) => { const d = new Date(Date.now() - h * 36e5); d.setUTCSeconds(0, 0); return d.toISOString().replace(/\.\d+Z$/, "Z"); };
-    if (info.week === null) { try { const d = await get(name, min(2), true); info.week = true; } catch (e) { info.week = false; info.hist.push(`a week back: no (${e.message})`); } }
-    if (info.week) for (const h of [2, 3, 5, 7, 8, 9, 10, 11, 12, 13, 14, 16, 20, 24, 30, 36, 48, 72, 96, 120, 144, 166]) { try { const d = await get(name, min(h)); if (d) await take(d); } catch {} }
-  }
-  const takeDivrei = async (d) => { const j = jsonOf(d); if (!j) return; const t = Date.parse(d.updateTime), o = parse(j) || {}; if (o.parts > (info.parts || 1)) info.parts = o.parts; add(o.data, `your account, as it was ${hm(t)}`, t); draw(); await tx("readwrite", (s) => s.put({ t, json: j }, `a:divrei:${d.updateTime}:${d.name.split("/").pop()}`)); };
-  let state = "looking", accountDone = null;
-  const account = () => accountDone || (accountDone = (async () => {
-    if (!acct || !acct.uid) { info.errs.push("not signed in here"); return; }
-    try { await quick("divrei", takeDivrei); for (let i = 1; i < (info.parts || 1); i++) await quick(`divrei~${i}`, takeDivrei); } catch (e) { info.errs.push("account: " + e.message); info.no = `Your account couldn't be read: ${e.message}. `; }
-    try { await accountVers(); } catch (e) { info.errs.push("versions: " + e.message); }
-    state = "most"; draw();
-    try { await past("divrei", takeDivrei); } catch (e) { info.errs.push("account: " + e.message); }
-    state = "done"; draw();
-    // (the rest of what is yours: kept too, without being shown)
-    for (const k of ["sheets", "mytx", "pairs"]) try { await past(k, async (d) => { const j = jsonOf(d); if (j) await tx("readwrite", (s) => s.put({ t: Date.parse(d.updateTime), json: j }, `a:${k}:${d.updateTime}`)); }, 6); } catch {}
-  })());
 
-  /* ── the page ── */
-  let ov = null, bar = null, openId = "", find = "";
-  const nowList = () => { try { return window.TanachRescue && window.TanachRescue.list ? window.TanachRescue.list() : parse(localStorage.getItem("tanach:divrei")) || []; } catch { return []; } };
-  const words = (s) => s.split(/\s+/).filter(Boolean), nameOf = (x) => (x && x.title) || (x ? `${words(txt(x)).slice(0, 7).join(" ") || "(empty)"}…` : "");
-  function rows() {
-    const now = new Map(nowList().map((x) => [x.id, x])), out = [];
-    for (const [id, l] of found) {
-      const n = now.get(id), nt = n ? txt(n) : "", nk = n ? [n.title || "", n.html || n.text || "", ...(n.vers || []).map((v) => v.id + (v.html || v.text || ""))].join("\u0001") : "";
-      const L = l.filter((y) => y.key !== nk).map((y) => {
-        const t = txt(y.x), bag = new Map(); for (const w of words(nt)) bag.set(w, (bag.get(w) || 0) + 1);
-        let run = [], best = [], more = 0; for (const w of words(t)) { const c = bag.get(w) || 0; if (c) { bag.set(w, c - 1); if (run.length > best.length) best = run; run = []; } else { more++; run.push(w); } } if (run.length > best.length) best = run;
-        let less = 0; for (const c of bag.values()) less += c;
-        return Object.assign({}, y, { t, n: words(t).length, more, less, best: best.slice(0, 40).join(" ") });
-      }).filter((y) => !n || y.more || y.less || y.x.title !== n.title || (y.x.vers || []).length !== (n.vers || []).length || y.key !== nk).sort((a, b) => b.u - a.u);
-      if (L.length) out.push({ id, n, L, title: nameOf(n) || nameOf(L[0].x), nu: n ? n.u || n.t || 0 : 0, nn: n ? words(nt).length : 0, last: Math.max(...L.map((y) => y.u)), best: Math.max(...L.map((y) => (y.u > (n ? n.u || 0 : 0) - 1 || !n ? y.more : 0))) });
-    }
-    return out.sort((a, b) => b.last - a.last);
+  /* ── a version kept ── */
+  const same = (a, b) => a && b && (a.title || "") === (b.title || "") && (a.html || a.text || "") === (b.html || b.text || "");
+  const slim = (x) => { const o = {}; for (const k of ["id", "title", "html", "on", "rabbis", "src", "qs", "rej", "fv", "hq", "t", "u"]) if (x[k] !== undefined) o[k] = x[k]; if (!x.html) o.text = x.text; return copy(o); };
+  const QK = "tanach:verq", queue = () => { const l = parse(localStorage.getItem(QK) || "[]"); return Array.isArray(l) ? l : []; }, setQueue = (l) => { try { localStorage.setItem(QK, JSON.stringify(l)); } catch {} };
+  let sendT = 0;
+  async function version(x) {
+    try {
+      const t = Date.now(), pre = `v:${x.id}:`, ks = await keys(pre), T = (k) => +k.slice(pre.length), last = ks.length ? await get(ks[ks.length - 1]) : null; if (last && same(last.x, x)) return;
+      await put(pre + t, { t, x: slim(x) });
+      const day = new Map(), off = new Set(); for (const k of ks) if (t - T(k) > 2 * 864e5) { const q = new Date(T(k)).toDateString(); if (day.has(q)) off.add(day.get(q)); day.set(q, k); }
+      const rest = ks.filter((k) => !off.has(k)); for (const k of [...off, ...rest.slice(0, Math.max(0, rest.length - 40))]) await del(k);
+      setQueue([...new Set([...queue(), x.id])]); clearTimeout(sendT); sendT = setTimeout(send, 20000);
+    } catch (e) { console.error(e); }
   }
-  const css = `.rsq-bar{position:fixed;z-index:99998;left:12px;right:12px;bottom:calc(18px + env(safe-area-inset-bottom));max-width:560px;margin:0 auto;display:flex;align-items:center;gap:12px;padding:13px 16px;border-radius:14px;background:#7b2d26;color:#fff;font:600 15px/1.35 system-ui,sans-serif;box-shadow:0 8px 30px rgba(0,0,0,.35)}.rsq-bar span{flex:1}.rsq-bar button{flex:none;height:38px;padding:0 16px;border:0;border-radius:10px;background:#fff;color:#7b2d26;font:700 15px system-ui}.rsq-bar .x{background:transparent;color:#fff;padding:0 6px}
-.rsq{position:fixed;inset:0;z-index:99999;overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;background:#faf6ee;color:#2b2117;font:16px/1.5 system-ui,sans-serif;padding:calc(16px + env(safe-area-inset-top)) 16px 60px}.rsq>div{max-width:760px;margin:0 auto}.rsq h1{font-size:22px;margin:0 0 4px}.rsq p{margin:0 0 14px;color:#6b5b49}.rsq .top{display:flex;justify-content:space-between;align-items:start;gap:12px}.rsq button{height:40px;padding:0 16px;border:1px solid #cdbfa9;border-radius:10px;background:#fff;color:#2b2117;font:600 15px system-ui}.rsq button.go{background:#7b2d26;border-color:#7b2d26;color:#fff}.rsq section{margin:0 0 18px;padding:14px;border:1px solid #e2d6c2;border-radius:14px;background:#fff}.rsq h2{font-size:18px;margin:0 0 2px;unicode-bidi:plaintext}.rsq .now{font-size:14px;color:#6b5b49;margin:0 0 8px}.rsq .v{padding:12px 0 4px;border-top:1px solid #eee3d2}.rsq .v b{font-size:16px}.rsq .v small{display:block;color:#6b5b49;font-size:13.5px}.rsq .dif{margin:6px 0 8px;padding:8px 10px;border-radius:8px;background:#eef6ee;font-size:15px;unicode-bidi:plaintext}.rsq .btns{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.rsq .full{max-height:55vh;overflow:auto;padding:12px;border:1px solid #e2d6c2;border-radius:10px;background:#fffdf8;font-size:17px;unicode-bidi:plaintext}.rsq .find{width:100%;box-sizing:border-box;height:44px;margin:4px 0 12px;padding:0 14px;border:1px solid #cdbfa9;border-radius:10px;background:#fff;color:#2b2117;font:16px system-ui}.rsq .one{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid #eee3d2;unicode-bidi:plaintext}.rsq .one small{flex:none;color:#6b5b49}.rsq details{color:#6b5b49;font-size:13px}.rsq pre{white-space:pre-wrap;word-break:break-word;font-size:12px}`;
-  const style = () => { if (document.getElementById("rsqCss")) return; const s = document.createElement("style"); s.id = "rsqCss"; s.textContent = css; document.head.appendChild(s); };
-  const safe = (h) => { const t = document.createElement("template"); t.innerHTML = h || ""; t.content.querySelectorAll("script,iframe,object,embed,link,meta,style").forEach((n) => n.remove()); t.content.querySelectorAll("*").forEach((n) => [...n.attributes].forEach((a) => { if (/^on|^contenteditable$/i.test(a.name) || /^\s*javascript:/i.test(a.value)) n.removeAttribute(a.name); })); return t.innerHTML; };
-  let R = [];
-  function draw() {
-    if (ov) paint();
-    if (!/most|done/.test(state) || ov) return;
-    R = rows(); const day = Date.now() - 40 * 36e5, l = R.filter((r) => !r.n || (r.last > day && r.best > 2)).sort((a, b) => !!b.n - !!a.n); if (!l.length || !document.body) return;
-    if (!bar) { style(); bar = document.createElement("div"); bar.className = "rsq-bar"; document.body.appendChild(bar); bar.addEventListener("click", (e) => { const x = e.target.closest(".x"); bar.remove(); if (!x) show(); }); }
-    bar.dataset.found = 1; bar.innerHTML = `<span>Found: ${l.slice(0, 2).map((r) => `“${esc(r.title.slice(0, 34))}”${r.n ? "" : " (deleted)"}`).join(", ")}${l.length > 2 ? ` and ${l.length - 2} more` : ""}</span><button type="button">Open</button><button type="button" class="x" aria-label="Not now">✕</button>`;
+  // …and to your account; what wasn't sent when the page was closed is sent the next time
+  let sending = false;
+  async function send() {
+    if (sending || !acct() || navigator.onLine === false) return; sending = true;
+    try {
+      for (const id of queue()) {
+        const L = []; for (const k of (await keys(`v:${id}:`)).reverse()) { const v = await get(k); if (v) L.push(v); }
+        const old = (parse(jsonOf(await doc(`zz-dt-${id}`))) || {}).v || [], all = new Map(); for (const v of [...old, ...L]) all.set(v.t, v);
+        let n = 0; const out = []; for (const v of [...all.values()].sort((a, b) => b.t - a.t)) { const z = new Blob([JSON.stringify(v)]).size; if (n + z > 850000 || out.length >= 40) break; n += z; out.push(v); }
+        await docPut(`zz-dt-${id}`, { v: out }); setQueue(queue().filter((x) => x !== id));
+      }
+    } catch (e) { info.errs.push("versions: " + e.message); } finally { sending = false; }
   }
-  function paint() {
-    const typing = document.activeElement && document.activeElement.classList.contains("find"), hit = (t) => !find.trim() || String(t || "").toLowerCase().includes(find.trim().toLowerCase());
-    R = rows(); const y = ov.scrollTop, SH = R.filter((r) => hit(r.title) || r.L.some((v) => hit(nameOf(v.x)))), with_ = new Set(R.map((r) => r.id)), alone = nowList().filter((x) => !with_.has(x.id) && hit(nameOf(x))).sort((a, b) => (b.u || b.t || 0) - (a.u || a.t || 0));
-    const kb = (n) => `${Math.round(n / 1000)}K`, tot = info.sizes.reduce((a, x) => a + x[1], 0);
-    ov.innerHTML = `<div><div class="top"><h1>Earlier versions of your divrei Torah</h1><button type="button" data-close>Close</button></div>
-      <input type="search" class="find" placeholder="Find by name — e.g. You" value="${esc(find)}" aria-label="Find a dvar Torah by its name" autocomplete="off" autocapitalize="off">
-      <p class="say">${/looking|more/.test(state) ? esc(told || "Looking in your account and on this device…") : !acct ? "You aren't signed in here, so only what is on this device can be looked through. <b>Sign in under Account</b>, then come back to this page." : esc(info.no || "") + (R.length ? "Everything found on this device and in your account. Putting one back keeps what is there now in this list too." : "Nothing different from what you have now was found on this device or in your account. If you wrote it on another device, open the site there.")}</p>
-      ${SH.slice(0, 60).map((r) => `<section><h2>${esc(r.title)}</h2><div class="now">${r.n ? `<b>Now:</b> ${r.nn} words, last changed <b>${hm(r.nu)}</b>` : r.id === "draft-new" ? "A draft that was never saved" : "Not in your list now"} · ${r.L.length} other version${r.L.length === 1 ? "" : "s"} found</div>
-        ${r.L.slice(0, 40).map((v, i) => { const k = `${r.id}#${i}`; return `<div class="v"><b>${v.u ? hm(v.u) : "—"}</b> · ${v.n} words${v.x.title !== (r.n && r.n.title) ? ` · “${esc((v.x.title || "").slice(0, 60))}”` : ""}<small>${r.n ? `${v.more ? `${v.more} words that aren't there now` : "no words that aren't there now"}${v.less ? ` · without ${v.less} that are there now` : ""} · ` : ""}from ${esc(v.from.slice(0, 2).join("; "))}</small>
-          ${v.best ? `<div class="dif" dir="auto">… ${esc(v.best)} …</div>` : ""}<div class="btns"><button type="button" class="go" data-put="${esc(k)}">Put this back</button><button type="button" data-read="${esc(k)}">${openId === k ? "Hide" : "Read it"}</button><button type="button" data-copy="${esc(k)}">Copy</button></div>${openId === k ? `<div class="full" dir="auto">${safe(v.x.html || esc(v.x.text))}</div>` : ""}</div>`; }).join("")}</section>`).join("")}
-      ${alone.length ? `<section><h2>No other version found of these</h2><div class="now">Only what is there now, and when it was last changed</div>${alone.slice(0, 200).map((x) => `<div class="one"><span dir="auto">${esc(nameOf(x))}</span><small>${hm(x.u || x.t || 0)} · ${words(txt(x)).length} words</small></div>`).join("")}</section>` : ""}
-      <details><summary>For Claude</summary><pre>${esc([...facts(), `room for more: ${info.room} · here ${kb(tot)} letters · ${location.host} · ${navigator.standalone ? "home screen" : "browser"} · ${new Date().toISOString()} · opened ${new Date(T0).toISOString()}`, info.sizes.sort((a, b) => b[1] - a[1]).slice(0, 14).map((x) => `${x[0].replace("tanach:", "")} ${kb(x[1])}`).join(" · "), ...info.hist, ...info.errs].join("\n"))}</pre></details></div>`;
-    ov.scrollTop = y; const f = ov.querySelector(".find"); f.addEventListener("input", () => { find = f.value; clearTimeout(f.t); f.t = setTimeout(paint, 250); }); if (typing) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); }
+  document.addEventListener("visibilitychange", () => { if (document.hidden) { if (queue().length) { clearTimeout(sendT); setTimeout(send, 400); } } });
+  setTimeout(() => { if (queue().length) send(); }, 12000);
+  const keep = (x, from) => { const t = Date.now(); put(`c:${t}:${x.id}`, { t, x: copy(x), from }); };
+  // deleted for good: everywhere it was kept
+  async function forget(id) { for (const k of await keys()) if (k.startsWith(`v:${id}:`) || (k.startsWith("c:") && k.endsWith(":" + id))) await del(k); setQueue(queue().filter((x) => x !== id)); if (acct()) await docDel(`zz-dt-${id}`).catch(() => {}); }
+
+  /* ── what is found of one, newest first: [{ t: when it was last changed, x, from: [where] }], each different text once ── */
+  const hm = (t) => new Date(t).toLocaleString([], { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const list = (L, id) => { const out = [], add = (x, from, at) => { if (!x || x.id !== id || (!x.html && !x.text)) return; const y = out.find((z) => same(z.x, x)), t = x.u || at || x.t || 0; if (y) { if (!y.from.includes(from)) y.from.push(from); y.t = Math.min(y.t, t) || t; } else out.push({ t, x, from: [from] }); }; for (const [x, from, at] of L) add(x, from, at); return out.sort((a, b) => b.t - a.t); };
+  async function versions(id, wide, step) {
+    const L = [], here = () => list(L, id);
+    for (const k of await keys()) { if (k.startsWith(`v:${id}:`)) { const v = await get(k); if (v) L.push([v.x, "kept while you wrote", v.t]); } else if (k.startsWith("c:") && k.endsWith(":" + id)) { const v = await get(k); if (v) L.push([v.x, v.from, v.t]); } }
+    if (step) step(here());
+    if (acct()) { try { for (const v of (parse(jsonOf(await doc(`zz-dt-${id}`))) || {}).v || []) L.push([v.x, "kept in your account", v.t]); } catch (e) { info.errs.push("account: " + e.message); } if (step) step(here()); }
+    if (!wide) return here();
+    const one = (l, from, at) => { for (const x of Array.isArray(l) ? l : []) if (x && x.id === id) L.push([x, from, at]); };
+    const snap = (r, t) => { one(parse(r.divrei), `on this device ${hm(t)}`, t); const nb = parse(r["names-before"]); if (Array.isArray(nb)) one(nb.filter((x) => x.g === "divrei").map((x) => x.was), "an older copy on this device"); };
+    snap(raw, T0); for (const k of (await keys("d:")).reverse()) { const v = await get(k); if (v) snap(v.raw || {}, v.t); } if (step) step(here());
+    if (acct()) for (let i = 0; i < info.parts; i++) await hour(i ? `divrei~${i}` : "divrei", (o, t) => { one(o.data, `in your account ${hm(t)}`, t); if (step) step(here()); });
+    return here();
   }
-  // what tells how it went: what is here now, when a list was last written and what of it was kept, and what each copy of this device held
-  const facts = () => {
-    const t = (x) => (x ? new Date(x).toLocaleString([], { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }) : "—"), short = (l) => (l || []).slice().sort((a, b) => (b.u || b.t || 0) - (a.u || a.t || 0)).slice(0, 8).map((x) => `${nameOf(x).slice(0, 24)} ${words(txt(x)).length}w ${t(x.u || x.t)}`).join(" | ");
-    const m = parse(raw.syncmeta) || {}, l = parse(raw.divrei) || [], a = acct || {};
-    return [`store lost: ${((window.TanachRescue || {}).lost || []).map((x) => `${x[1]} ${t(x[0])}`).join(", ") || "no"}`, `signed in: ${!!acct}${acct ? ` · last synced ${t(a.synced)}` : ""} · divrei last written ${t((m.divrei || {}).t)}, newest kept ${t(Math.max(0, ...l.map((x) => x.u || x.t || 0)))} · ${l.length} here`, `now: ${short(nowList())}`, ...(info.snaps || []).map((x) => `copy ${t(x.t)}: ${kbs(x.n)} letters, ${x.d} divrei: ${short(x.l)}`)];
-  }, kbs = (n) => `${Math.round(n / 1000)}K`;
-  const verOf = (k) => { const i = k.lastIndexOf("#"), r = R.find((x) => x.id === k.slice(0, i)); return r && r.L[+k.slice(i + 1)]; };
-  function show() {
-    if (ov) return; style(); if (bar) bar.remove(); ov = document.createElement("div"); ov.className = "rsq"; document.body.appendChild(ov); paint(); all();
-    ov.addEventListener("click", (e) => {
-      const b = e.target.closest("button"); if (!b) return;
-      if (b.hasAttribute("data-close")) { ov.remove(); ov = null; if (location.hash === "#recover") history.replaceState(null, "", "#"); return; }
-      if (b.dataset.read) { openId = openId === b.dataset.read ? "" : b.dataset.read; paint(); return; }
-      const v = verOf(b.dataset.put || b.dataset.copy || ""); if (!v) return;
-      if (b.dataset.copy) { const t = document.createElement("template"); t.innerHTML = (v.x.html || esc(v.x.text)).replace(/<\/(?:p|div|h\d|li|blockquote)>|<br[^>]*>/g, "\n$&"); const s = `${v.x.title || ""}\n\n${t.content.textContent}`; navigator.clipboard.writeText(s).then(() => { b.textContent = "Copied"; }, () => { b.textContent = "Couldn't copy"; }); return; }
-      if (!window.TanachRescue || !window.TanachRescue.put) { b.textContent = "Wait a moment…"; return; }
-      const cur = nowList().find((x) => x.id === v.x.id); if (cur) { add([JSON.parse(JSON.stringify(cur))], "what was there before you put one back", Date.now()); tx("readwrite", (s) => s.put({ t: Date.now(), json: JSON.stringify({ data: [cur] }) }, `b:${Date.now()}`)); }
-      const ok = window.TanachRescue.put(JSON.parse(JSON.stringify(v.x))); if (ok === true) { ov.remove(); ov = null; } else { b.textContent = ok || "Couldn't"; }
-    });
+  // the last hour of a document: looked at at some twenty moments together, and each different state of it read
+  async function hour(name, take) {
+    try {
+      const cur = await doc(name); if (!cur) return; const o0 = parse(jsonOf(cur)) || {}; if (o0.parts > info.parts) info.parts = o0.parts; take(o0, Date.parse(cur.updateTime));
+      const now = Date.now(), seen = new Map(); let bad = "", good = 0;
+      await Promise.all([59.4, 58, 56, 53, 50, 47, 44, 41, 38, 35, 32, 29, 26, 23, 20, 17, 14, 11, 8, 6, 4, 2.5, 1.5, .7].map(async (m) => { const rt = new Date(now - m * 6e4).toISOString(); try { const d = await doc(name, rt, true); good++; if (d && d.updateTime && d.updateTime !== cur.updateTime && !(seen.get(d.updateTime) > rt)) seen.set(d.updateTime, rt); } catch (e) { bad = e.message; } }));
+      info.hist.push(`${name}: ${jsonOf(cur).length} letters, ${good} moments, ${seen.size} earlier states${bad ? ` (${bad})` : ""}`);
+      const L = [...seen].sort((a, b) => (a[0] < b[0] ? -1 : 1)); let i = 0;
+      await Promise.all([0, 1, 2].map(async () => { while (i < L.length) { const [u, rt] = L[i++]; try { const d = await doc(name, rt); if (d) take(parse(jsonOf(d)) || {}, Date.parse(u)); } catch (e) { info.errs.push(`${name}: ${e.message}`); } } }));
+    } catch (e) { info.errs.push(`${name}: ${e.message}`); }
   }
-  // everything kept from before, on this device
-  async function kept() { for (const k of await keys()) { const v = await tx("readonly", (s) => s.get(k)); if (!v) continue; if (k.startsWith("v:")) { add([v.x], `kept here, ${hm(v.t)}`, v.t); continue; } if (k.startsWith("d:")) { addRaw(v.raw || {}, `this device, ${hm(v.t)}`, v.t); const l = parse((v.raw || {}).divrei) || []; (info.snaps = info.snaps || []).push({ t: v.t, n: Object.values(v.raw || {}).reduce((a, x) => a + (x || "").length, 0), d: l.length, l }); } else if (/^(?:a:divrei|b|c):/.test(k)) add((parse(v.json) || {}).data, k.startsWith("c:") ? `${v.from}, ${hm(v.t)}` : k.startsWith("b:") ? "what was there before you put one back" : `your account, as it was ${hm(v.t)}`, v.t); } }
-  let allP = null; const all = () => allP || (allP = (async () => { state = "looking"; if (ov) paint(); await kept(); if (ov) paint(); state = "more"; await account(); state = "done"; draw(); })());
-  addRaw(raw, `this device, when the site was opened ${hm(T0)}`, T0);
+  const counts = async () => { const m = new Map(); for (const k of await keys("v:")) { const id = k.slice(2, k.lastIndexOf(":")); m.set(id, (m.get(id) || 0) + 1); } return m; };
+
+  // the copy of this device, before the site itself does anything — unless nothing has changed since the last one; the last six, and one of each day for a month
   (async () => {
-    // (what has moved to the browser's larger store, further on: from there)
-    for (const k of parse(localStorage.getItem("tanach:over")) || []) try { raw[k] = await new Promise((ok, no) => { const r = indexedDB.open("tanach-store", 1); r.onupgradeneeded = () => r.result.createObjectStore("kv"); r.onerror = r.onblocked = () => no(r.error); r.onsuccess = () => { const d = r.result, g = d.transaction("kv").objectStore("kv").get(k); g.onsuccess = () => { ok(g.result); d.close(); }; g.onerror = () => { no(g.error); d.close(); }; }; }); addRaw({ [k]: raw[k] }, `this device, when the site was opened ${hm(T0)}`, T0); } catch (e) { info.errs.push(`larger store: ${k} ${e && e.message}`); }
-    // the copy of this device, kept — unless nothing has changed since the last one
-    const ks = (await keys()).filter((k) => k.startsWith("d:")).sort(), last = ks.length ? await tx("readonly", (s) => s.get(ks[ks.length - 1])) : null, same = (a, b) => ["divrei", "sheets", "mytx", "pairs", "myhe"].every((k) => (a[k] || "") === (b[k] || "")) && Object.keys(b).every((k) => !k.startsWith("dvdraft:") || a[k] === b[k]);
-    if (!last || !same(last.raw || {}, raw)) { await tx("readwrite", (s) => s.put({ t: T0, raw }, `d:${T0}`)); const old = ks.filter((k) => T0 - +k.slice(2) > 4 * 864e5), day = new Set(); for (const k of old) { const d = new Date(+k.slice(2)).toDateString(); if (day.has(d) || T0 - +k.slice(2) > 30 * 864e5) await tx("readwrite", (s) => s.delete(k)); day.add(d); } const rest = ks.filter((k) => !old.includes(k)); for (const k of rest.slice(0, Math.max(0, rest.length - 24))) await tx("readwrite", (s) => s.delete(k)); }
-    if (location.hash === "#recover") show(); else state = "device";
-  })();
-  window.addEventListener("hashchange", () => { if (location.hash === "#recover") { all(); show(); } });
-  const keep = (x, from) => { try { const c = JSON.parse(JSON.stringify(x)); add([c], from, Date.now()); tx("readwrite", (d) => d.put({ t: Date.now(), json: JSON.stringify({ data: [c] }), from }, `c:${Date.now()}:${c.id}`)); } catch (e) { console.error(e); } };
-  // a version of a dvar Torah: kept here, the last of each day after two days, forty of each; and with your account (zz-dt-<its id>), where every device finds them
-  const verT = new Map(), version = async (x) => {
-    try {
-      const c = { id: x.id, title: x.title, html: x.html, text: x.html ? undefined : x.text, on: x.on, rabbis: x.rabbis, src: x.src, qs: x.qs, vers: x.vers, fv: x.fv, hq: x.hq, t: x.t, u: x.u }, t = Date.now(), pre = `v:${x.id}:`;
-      const ks = (await keys()).filter((k) => k.startsWith(pre)).sort(), last = ks.length ? await tx("readonly", (d) => d.get(ks[ks.length - 1])) : null; if (last && last.x && last.x.title === c.title && last.x.html === c.html) return;
-      await tx("readwrite", (d) => d.put({ t, x: JSON.parse(JSON.stringify(c)) }, pre + t));
-      const T = (k) => +k.slice(pre.length), day = new Map(); for (const k of ks) if (t - T(k) > 2 * 864e5) { const q = new Date(T(k)).toDateString(); if (day.has(q)) await tx("readwrite", (d) => d.delete(day.get(q))); day.set(q, k); }
-      for (const k of ks.slice(0, Math.max(0, ks.length - 40))) await tx("readwrite", (d) => d.delete(k));
-      clearTimeout(verT.get(x.id)); verT.set(x.id, setTimeout(() => sendVers(x.id), 20000));
-    } catch (e) { console.error(e); }
+    for (const k of parse(localStorage.getItem("tanach:over")) || []) try { raw[k] = await new Promise((ok, no) => { const r = indexedDB.open("tanach-store", 1); r.onupgradeneeded = () => r.result.createObjectStore("kv"); r.onerror = r.onblocked = () => no(r.error); r.onsuccess = () => { const d = r.result, g = d.transaction("kv").objectStore("kv").get(k); g.onsuccess = () => { ok(g.result); d.close(); }; g.onerror = () => { no(g.error); d.close(); }; }; }); } catch (e) { info.errs.push(`larger store: ${k} ${e && e.message}`); }
+    const ks = await keys("d:"), last = ks.length ? await get(ks[ks.length - 1]) : null, eq = (a, b) => ["divrei", "sheets", "mytx", "pairs", "myhe", "dtbin"].every((k) => (a[k] || "") === (b[k] || "")) && Object.keys(b).every((k) => !k.startsWith("dvdraft:") || a[k] === b[k]);
+    if ((raw.divrei || "").length > 2 && !(last && eq(last.raw || {}, raw))) { await put(`d:${T0}`, { t: T0, raw }); const day = new Set([new Date(T0).toDateString()]); for (const [i, k] of ks.reverse().entries()) { const t = +k.slice(2), q = new Date(t).toDateString(); if (T0 - t > MONTH || (i >= 5 && day.has(q))) await del(k); day.add(q); } }
+    for (const k of await keys("c:")) if (T0 - +k.split(":")[1] > MONTH) await del(k); for (const k of [...await keys("a:"), ...await keys("b:")]) if (T0 - ((await get(k)) || { t: 0 }).t > 3 * 864e5) await del(k);
+  })().catch((e) => info.errs.push(String(e && e.message)));
+
+  // what tells how things are, to be read out when something is amiss
+  const facts = () => {
+    const t = (x) => (x ? new Date(x).toLocaleString([], { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }) : "—"), kb = (n) => `${Math.round(n / 1000)}K`, m = parse(raw.syncmeta) || {}, l = parse(raw.divrei) || [], a = acct() || {}, T = window.TanachSite || {};
+    return [`signed in: ${!!acct()} · last synced ${t(a.synced)} · opened ${t(T0)} · ${navigator.standalone ? "home screen" : "browser"}`, `divrei last written ${t((m.divrei || {}).t)}, newest kept ${t(Math.max(0, ...l.map((x) => x.u || x.t || 0)))}, ${l.length} here`, `store lost: ${(T.lost || []).map((x) => `${x[1]} ${t(x[0])}`).join(", ") || "no"} · room: ${info.room} · ${kb(info.sizes.reduce((q, x) => q + x[1], 0))} letters`, info.sizes.sort((p, q) => q[1] - p[1]).slice(0, 10).map((x) => `${x[0].replace("tanach:", "")} ${kb(x[1])}`).join(" · "), `to send: ${queue().length}`, ...info.hist, ...info.errs.slice(-8)].join("\n");
   };
-  async function sendVers(id) {
-    const a = parse(localStorage.getItem("tanach:acct") || "null"); if (!a || !a.uid) return; const pre = `v:${id}:`, L = [];
-    for (const k of (await keys()).filter((q) => q.startsWith(pre)).sort().reverse()) { const v = await tx("readonly", (d) => d.get(k)); if (v) L.push(v); }
-    try {
-      const url = `${URL0}${a.uid}/tanach/zz-dt-${encodeURIComponent(id)}`, H = { Authorization: `Bearer ${await token()}`, "Content-Type": "application/json" };
-      const r = await fetch(url, { headers: H, cache: "no-store" }), j = r.ok ? await r.json() : null, old = (parse(jsonOf(j)) || {}).v || [], all = new Map(); for (const v of [...old, ...L]) all.set(`${v.t}`, v);
-      let n = 0; const out = []; for (const v of [...all.values()].sort((x, y) => y.t - x.t)) { const s = JSON.stringify(v), z = new Blob([s]).size; if (n + z > 800000 || out.length >= 30) break; n += z; out.push(v); }
-      await fetch(`${url}?updateMask.fieldPaths=json&mask.fieldPaths=none`, { method: "PATCH", headers: H, body: JSON.stringify({ fields: { json: { stringValue: JSON.stringify({ v: out }) } } }) });
-    } catch (e) { console.error(e); }
-  }
-  async function accountVers() {
-    let tok = ""; const l = [];
-    do { const j = await fetch(`${URL0}${acct.uid}/tanach?pageSize=300&mask.fieldPaths=none${tok ? `&pageToken=${encodeURIComponent(tok)}` : ""}`, { headers: { Authorization: `Bearer ${await token()}` }, cache: "no-store" }).then((r) => r.json()); for (const d of j.documents || []) { const n = decodeURIComponent(d.name.split("/").pop()); if (n.startsWith("zz-dt-")) l.push([d.updateTime, n]); } tok = j.nextPageToken || ""; } while (tok);
-    l.sort((a, b) => (a[0] < b[0] ? 1 : -1)); let i = 0; await Promise.all([0, 1, 2].map(async () => { while (i < Math.min(l.length, 80)) { const n = l[i++][1]; try { for (const v of (parse(jsonOf(await get(n))) || {}).v || []) add([v.x], `kept in your account, ${hm(v.t)}`, v.t); } catch {} } }));
-  }
-  window.TanachRescuePage = { show: () => { all(); show(); }, info, keep, version, sendVers };
+  window.TanachKept = { version, versions, keep, forget, counts, facts, info, send };
 })();
 
 (() => {
@@ -217,7 +132,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "0b057e42ed5d";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "34f48b02df58";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -280,6 +195,7 @@
      stored, since every store.set notes its change */
   const CLOUD = { apiKey: "AIzaSyD45BCoobOYMp7_lvHB3DSCWC0ZDpcusXc", projectId: "accounts-for-ai-websites" };
   const SYNCED = {
+    dtbin: { list: true, id: (x) => x.id, ts: (x) => x.t || 0 },             // (deleted divrei Torah, thirty days)
     favourites: { list: true, id: (f) => (f.kind === "intro" ? `i:${f.cid}:${f.b}:${f.key}:${f.p}` : f.cid ? `c:${f.cid}:${f.b}:${f.c}:${f.v}:${f.i}` : `p:${f.b}:${f.c}:${f.v}`), ts: (f) => f.t || 0 },
     bookmarks: { list: true, id: (b) => (b.cid ? `c:${b.cid}:${b.b}:${b.c}:${b.v}:${b.i}` : `p:${b.b}:${b.c}:${b.v}`), ts: (b) => b.t || 0 },
     divrei: { list: true, id: (d) => d.id, ts: (d) => d.u || d.t || 0 },
@@ -308,7 +224,7 @@
      "tanach-store"), and is read from there before anything is drawn.
        OVER  name → its JSON, of those that are kept there      WAIT  those not read from it yet: nothing is written over them
        PEND  what had no room until one of the long ones moved  tanach:over  the names of what is there */
-  const OVER = new Map(), PEND = new Map(), OVK = "tanach:over", BIGS = ["divrei", "sheets", "mytx", "myhe", "pairs", "mytl", "favourites"], nap = (ms) => new Promise((r) => setTimeout(r, ms));
+  const OVER = new Map(), PEND = new Map(), OVK = "tanach:over", BIGS = ["divrei", "dtbin", "sheets", "mytx", "myhe", "pairs", "mytl", "favourites"], nap = (ms) => new Promise((r) => setTimeout(r, ms));
   const overL = () => { try { const l = JSON.parse(localStorage.getItem(OVK) || "[]"); return Array.isArray(l) ? l.filter((k) => BIGS.includes(k)) : []; } catch { return []; } }, WAIT = new Set(overL());
   let bigP = null, bigBusy = null, UNKEPT = "";
   const bigDB = () => bigP || (bigP = new Promise((res, no) => { const t = setTimeout(() => no(new Error("slow")), 5000); try { const r = indexedDB.open("tanach-store", 1); r.onupgradeneeded = () => r.result.createObjectStore("kv"); r.onsuccess = () => { clearTimeout(t); r.result.onclose = r.result.onversionchange = () => { bigP = null; }; res(r.result); }; r.onerror = r.onblocked = () => no(r.error || new Error("blocked")); } catch (e) { no(e); } }));
@@ -705,6 +621,7 @@
     if (s === "account") return { view: "account" };
     if (s === "dictionary") return { view: "dict" };
     if (s === "divrei-torah") return { view: "divrei" };
+    { const x = s.match(/^recover(?:-([a-z0-9]+))?$/); if (x) return { view: "recover", id: x[1] || null }; }
     if (s === "dvar-new") return { view: "dvar-edit", id: null };
     if (s === "sheets") return { view: "sheets" };
     let sm = s.match(/^sheet-auto-(parsha|haft|chag|mef|intro|theme|sefer|bk)-([a-z0-9-]+)$/); if (sm) return { view: "sheet", auto: sm[1], key: sm[2] };
@@ -822,6 +739,7 @@
     else if (r.view === "favourites") work = renderFavPage();
     else if (r.view === "account") renderAccountPage();
     else if (r.view === "dict") renderDictPage();
+    else if (r.view === "recover") renderRecoverPage(r);
     else if (r.view === "divrei") renderDivreiPage();
     else if (r.view === "dvar") renderDvarPage(r.id, r.vk);
     else if (r.view === "dvar-edit") renderDvarEdit(r.id);
@@ -1371,20 +1289,62 @@
   let divrei = store.get("divrei", []), DV_EDIT_IN = null, DV_EDIT_SAVE = null;          // (DV_EDIT_IN: the open editor's, called when they are brought in anew)
   let DT_INDEX = null;
   const saveDivrei = () => { store.set("divrei", divrei); DT_INDEX = null; };
-  // (an earlier version put back, from #recover: as the newest, so that it is what every device has)
-  window.TanachRescue = {
-    lost: LOST,
-    list: () => divrei,
-    put: (x) => {
-      const now = Date.now(); if (x.id === "draft-new") { x.id = now.toString(36) + Math.random().toString(36).slice(2, 6); x.t = now; if (!x.title) x.title = "Recovered draft"; }
-      x.u = now; const k = divrei.findIndex((y) => y.id === x.id), was = k < 0 ? null : divrei[k]; if (k < 0) divrei.push(x); else divrei[k] = x;
-      saveDivrei(); const kept = store.get("divrei", []).find((y) => y.id === x.id);
-      if (!kept || kept.u !== now) { if (k < 0) divrei.pop(); else divrei[k] = was; return "No room on this device"; }
-      try { localStorage.removeItem("tanach:dvdraft:" + x.id); } catch {}
-      if (location.hash === "#dvar-" + x.id) route(); else location.hash = "#dvar-" + x.id;
-      toast("Put back"); return true;
-    },
-  };
+  window.TanachSite = { lost: LOST };
+  /* ── deleted divrei Torah: kept for thirty days, on all your devices ── (the owner, 31 Dec 2026: "create recovery page also for deleted divrei Torah
+     that remain for 30days. Deleting a dt should only delete that version that you are on, deleting the base it should be replaced by any other
+     versions. Delete all versions shoudl be possible.")
+     One of dtBin: { id, did: the dvar Torah's id, t: when, name, kind, x, … }
+       all   all of it: x the dvar Torah with its versions
+       ver   a version of it: x the version, shs the sheets it was shown on
+       base  the dvar Torah itself, while it had other versions: x its words, by the version that took its place, shs the sheets that version was on */
+  const BIN_DAYS = 30;
+  let dtBin = store.get("dtbin", []);
+  const saveBin = () => store.set("dtbin", dtBin), jcopy = (x) => JSON.parse(JSON.stringify(x));
+  const binLeft = (x) => Math.max(0, Math.ceil(((x.t || 0) + BIN_DAYS * 864e5 - Date.now()) / 864e5));
+  function binDrop(l) { if (!l.length) return; dtBin = dtBin.filter((x) => !l.some((y) => y.id === x.id)); saveBin(); for (const x of l) if (x.kind === "all" && !divrei.some((d) => d.id === x.did) && !dtBin.some((y) => y.did === x.did) && window.TanachKept) window.TanachKept.forget(x.did); }
+  const binTidy = () => binDrop(dtBin.filter((x) => (x.t || 0) + BIN_DAYS * 864e5 < Date.now()));
+  // the sheets that show version vk of a dvar Torah: [[sheet, its item]]
+  const sheetsWith = (id, vk) => { const out = []; for (const sh of sheets) for (const y of sh.items || []) if (y.k === "dt" && y.id === id && (y.vk || null) === vk) out.push([sh, y]); return out; };
+  const verFields = (x) => { const o = {}; for (const k of DV_VER_FIELDS) if (x[k] !== undefined) o[k] = jcopy(x[k]); return o; };
+  const setFields = (d, x) => { for (const k of DV_VER_FIELDS) { if (x[k] === undefined) delete d[k]; else d[k] = jcopy(x[k]); } if (d.html && !d.text) d.text = textOfRich(d.html); delete d.summary; d.fv = 0; };
+  const newestVer = (l) => l.slice().sort((a, b) => (b.u || b.t || 0) - (a.u || a.t || 0))[0];
+  function dvDelete(id, vk, all, by) {
+    const d = divrei.find((x) => x.id === id); if (!d) return; const now = Date.now(), V = dvVerOf(d, vk), vers = d.vers || [], rec = { id: newId(), did: id, t: now, name: dvTitle(V ? dvAsVer(d, V.id) : d) }, touched = new Set();
+    const showBase = (v) => { const l = sheetsWith(id, v.id); for (const [sh, y] of l) { delete y.vk; sh.u = now; touched.add(sh); } return l.map(([sh]) => sh.id); };
+    if (all || (!V && !vers.length)) { Object.assign(rec, { kind: "all", name: dvTitle(d), x: jcopy(d) }); divrei = divrei.filter((x) => x.id !== id); }
+    else if (V) { Object.assign(rec, { kind: "ver", x: jcopy(V), on: jcopy(d.on || {}), rabbis: dvRabbisOf(d).slice(), shs: showBase(V) }); d.vers = vers.filter((v) => v.id !== V.id); if (!d.vers.length) delete d.vers; d.u = now; }
+    else {
+      const v = vers.find((x) => x.id === by) || newestVer(vers); if (window.TanachKept) window.TanachKept.version(d);
+      Object.assign(rec, { kind: "base", x: Object.assign(verFields(d), { u: d.u, t: d.t }), on: jcopy(d.on || {}), rabbis: dvRabbisOf(d).slice(), by: { id: v.id, sheet: v.sheet, stitle: v.stitle, t: v.t }, shs: showBase(v) });
+      setFields(d, v); d.vers = vers.filter((x) => x.id !== v.id); if (!d.vers.length) delete d.vers; d.u = now;
+    }
+    dtBin.push(rec); saveBin(); saveDivrei(); for (const sh of touched) saveSheets(sh);
+    toast(rec.kind === "all" ? `Deleted: “${rec.name.slice(0, 36)}” — kept for ${BIN_DAYS} days` : rec.kind === "ver" ? "This version is deleted — kept for 30 days" : `Deleted — ${verName(rec.by)} is the dvar Torah now`, { label: "Undo", run: () => { const h = dvRestore(rec.id); if (h) goNow(h); } });
+    goNow(rec.kind === "all" ? "#divrei-torah" : `#dvar-${id}`);
+  }
+  // put back as it was → where it is now
+  function dvRestore(bid) {
+    const r = dtBin.find((x) => x.id === bid); if (!r) return null; const now = Date.now(), touched = new Set(); let d = divrei.find((x) => x.id === r.did), to = `#dvar-${r.did}`;
+    const showVer = (vk) => { for (const [sh, y] of sheetsWith(r.did, null)) if ((r.shs || []).includes(sh.id)) { y.vk = vk; sh.u = now; touched.add(sh); } };
+    if (r.kind === "all") {
+      const x = jcopy(r.x); x.u = now; if (d) { x.id = newId(); to = `#dvar-${x.id}`; } divrei.push(x);          // (it is there again already, from another device: this one beside it)
+    } else if (!d) {                                                      // (the rest of it has been deleted since: by itself)
+      divrei.push(Object.assign({ id: r.did, t: r.x.t || now, on: jcopy(r.on || {}), rabbis: (r.rabbis || []).slice(), src: [], qs: [], hq: 1 }, verFields(r.x), { u: now, fv: 0 })); d = divrei[divrei.length - 1]; if (d.html && !d.text) d.text = textOfRich(d.html);
+    } else if (r.kind === "ver") {
+      if (!(d.vers || []).some((v) => v.id === r.x.id)) (d.vers = d.vers || []).push(jcopy(r.x)); d.u = now; showVer(r.x.id); to += `~${r.x.id}`;
+    } else {
+      if (!(d.vers || []).some((v) => v.id === r.by.id)) { (d.vers = d.vers || []).push(Object.assign({}, r.by, verFields(d), { u: d.u || now })); showVer(r.by.id); } setFields(d, r.x); d.u = now;
+    }
+    dtBin = dtBin.filter((x) => x.id !== bid); saveBin(); saveDivrei(); for (const sh of touched) saveSheets(sh); toast("Put back"); return to;
+  }
+  // the bin's button on its page: what of it is to go, where there is more than one version
+  function dvDeleteMenu(btn, d0, V) {
+    const vers = d0.vers || []; if (!vers.length) { if (confirmInline(btn, "Delete it? Tap again")) dvDelete(d0.id, null, true); return; }
+    const n = vers.length + 1, rows = V ? [{ t: "This version", he: "הנוסח הזה", red: 1, sub: "The dvar Torah itself stays, and so do its other versions", run: () => dvDelete(d0.id, V.id) }]
+      : vers.length === 1 ? [{ t: "This version", he: "הנוסח הזה", red: 1, sub: `${verName(vers[0])} takes its place`, run: () => dvDelete(d0.id, null, false, vers[0].id) }]
+        : vers.slice().sort((a, b) => (b.u || b.t || 0) - (a.u || a.t || 0)).map((v) => ({ t: "This version", he: "הנוסח הזה", red: 1, sub: `${verName(v)} takes its place`, run: () => dvDelete(d0.id, null, false, v.id) }));
+    popMenu(btn, [...rows, "-", { t: `All ${n} versions`, he: "כל הנוסחאות", red: 1, sub: "The dvar Torah with everything in it", confirm: "Delete all of it? Tap again", run: () => dvDelete(d0.id, null, true) }], `Delete <span class="he">מחיקה</span>`);
+  }
   /* ── rich text for divrei Torah: what is pasted (Word, Google Docs, GoodNotes, Pages, a web page), typed or uploaded
      (.docx, .rtf, .txt) is kept as clean HTML — paragraphs, headings, lists (nested, bulleted or numbered), tables,
      bold, italic, underline and the editor's own text sizes — and nothing else, so no code or styling is ever seen.
@@ -6095,6 +6055,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
           <button type="button" class="dt-tags" title="Rename or take off your Rabbis, topics and methods — in every dvar Torah">✎ Tags</button>
           <button type="button" class="dt-exp">Export</button>
           <label class="dt-imp">Import<input type="file" accept="application/json,.json" hidden></label>
+          <a class="dt-rec" href="#recover">↺ Recover <span class="he">שחזור</span></a>
         </div>
         <div class="sp-search"><input type="search" id="dtQ" value="${esc(F.q)}" placeholder="Search the divrei Torah — title, text, Rabbi…  חיפוש" autocomplete="off" spellcheck="false" aria-label="Search your divrei Torah"></div>
         ${dvFiltersHTML(F, all, true, true)}
@@ -6132,6 +6093,93 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       } catch { toast("That file couldn't be read"); }
     });
   }
+  /* ── Recover ── #recover: what was deleted in the last thirty days, and which divrei Torah have earlier versions; #recover-<id>: the versions of one, each
+     with when it was, to read — the words that aren't there now marked — and to put back */
+  let REC_TAB = "bin", REC_Q = "";
+  const recWhen = (t, mid) => { const w = recWhen0(t); return mid ? w.replace(/^(Today|Yesterday)/, (x) => x.toLowerCase()) : w; }, recWhen0 = (t) => { const d = new Date(t), days = Math.round((new Date(new Date().toDateString()) - new Date(d.toDateString())) / 864e5), hm = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); return `${days === 0 ? "Today" : days === 1 ? "Yesterday" : d.toLocaleDateString([], Object.assign({ weekday: "short", day: "numeric", month: "short" }, d.getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {}))}, ${hm}`; };
+  const recWords = (x) => (x.html ? textOfRich(x.html) : x.text || "").split(/\s+/).filter(Boolean), nWords = (n) => `${n.toLocaleString()} word${n === 1 ? "" : "s"}`;
+  // which of the words of A aren't in B, going along both in order → a Set of their places
+  function wordsGone(A, B) {
+    const out = new Set(); let a = 0, x = A.length, y = B.length; while (a < x && a < y && A[a] === B[a]) a++; while (x > a && y > a && A[x - 1] === B[y - 1]) { x--; y--; }
+    const n = x - a, m = y - a; if (!n) return out; if (!m) { for (let i = a; i < x; i++) out.add(i); return out; }
+    if (n * m > 1.6e7) { const bag = new Map(); for (let i = a; i < y; i++) bag.set(B[i], (bag.get(B[i]) || 0) + 1); for (let i = a; i < x; i++) { const c = bag.get(A[i]) || 0; if (c) bag.set(A[i], c - 1); else out.add(i); } return out; }
+    const W = m + 1, T = new Uint16Array((n + 1) * W); for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) T[i * W + j] = A[a + i] === B[a + j] ? T[(i + 1) * W + j + 1] + 1 : Math.max(T[(i + 1) * W + j], T[i * W + j + 1]);
+    let i = 0, j = 0; while (i < n) { if (j < m && A[a + i] === B[a + j]) { i++; j++; } else if (j >= m || T[(i + 1) * W + j] >= T[i * W + j + 1]) { out.add(a + i); i++; } else j++; } return out;
+  }
+  // a version, to read: its words, those that aren't in what is there now marked
+  function recRead(x, nowW) {
+    const el = document.createElement("div"); el.className = "dvar-body rc-text"; el.innerHTML = sanitizeRich(x.html || plainToRich(x.text || "")); if (!nowW) return el;
+    const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), N = [], A = []; let n; while ((n = w.nextNode())) { const l = []; for (const m of n.data.matchAll(/\S+/g)) { l.push([m.index, m[0].length, A.length]); A.push(m[0]); } N.push([n, l]); }
+    const gone = wordsGone(A, nowW); if (!gone.size || gone.size > A.length * .9) return el;
+    for (const [t, l] of N) { const on = l.filter((q) => gone.has(q[2])); if (!on.length) continue; const f = document.createDocumentFragment(); let at = 0; for (let k = 0; k < on.length; k++) { let e = k; while (e + 1 < on.length && on[e + 1][2] === on[e][2] + 1) e++; const a = on[k][0], b = on[e][0] + on[e][1]; f.append(t.data.slice(at, a)); const m = document.createElement("mark"); m.className = "rc-new"; m.textContent = t.data.slice(a, b); f.append(m); at = b; k = e; } f.append(t.data.slice(at)); t.replaceWith(f); }
+    return el;
+  }
+  const recStart = (x, n = 16) => { const w = recWords(x); return w.length ? `<p class="rc-s" dir="auto">${esc(w.slice(0, n).join(" "))}${w.length > n ? " …" : ""}</p>` : ""; };
+  const recCopy = (x, b) => { const t = x.html ? textOfRich(x.html) : x.text || ""; writeClipboard({ plain: `${x.title ? `${x.title}\n\n` : ""}${t}`, html: (x.title ? `<h2>${esc(x.title)}</h2>` : "") + (x.html ? sanitizeRich(x.html) : plainToRich(t)) }).then((ok) => toast(ok ? "Copied" : "Couldn't copy")); };
+  function renderRecoverPage(r) {
+    leavePages(); setPicker(null); divreiReady(); binTidy(); if (r.id) { renderVersionsOf(r.id); return; }
+    document.title = "Recover — דברי תורה"; const app = $("#app"), B = dtBin.slice().sort((a, b) => b.t - a.t);
+    app.innerHTML = `<div class="saved-page rcv">
+        <div class="dvar-top"><a href="#divrei-torah" class="dvar-back">← Divrei Torah</a></div>
+        <h1 class="dict-h1">Recover <span class="he">שחזור</span></h1>
+        <div class="rc-tabs" role="tablist"><button type="button" role="tab" data-t="bin" aria-selected="${REC_TAB === "bin"}">Deleted <span class="he">נמחקו</span>${B.length ? ` <small>${B.length}</small>` : ""}</button><button type="button" role="tab" data-t="ver" aria-selected="${REC_TAB === "ver"}">Earlier versions <span class="he">גרסאות קודמות</span></button></div>
+        <div class="rc-list"></div>
+        <details class="rc-facts"><summary>Details</summary><pre></pre></details></div>`;
+    const list = $(".rc-list", app);
+    const bin = () => {
+      list.innerHTML = B.length ? `<p class="rc-note">What you delete stays here for ${BIN_DAYS} days, on all your devices.</p>` + B.map((x) => { const left = binLeft(x), n = recWords(x.x).length; return `<section class="rc" data-id="${x.id}"><h2 dir="auto">${esc(x.name || dvTitle(x.x))}</h2>
+          <p class="rc-m">Deleted ${esc(recWhen(x.t, 1))} · <b>${left} day${left === 1 ? "" : "s"} left</b> · ${nWords(n)}</p>${recStart(x.x)}
+          ${x.kind === "ver" ? `<p class="rc-k">${esc(verName(x.x))}</p>` : x.kind === "base" ? `<p class="rc-k">The dvar Torah itself; ${esc(verName(x.by))} took its place</p>` : (x.x.vers || []).length ? `<p class="rc-k">With its ${x.x.vers.length} other version${x.x.vers.length === 1 ? "" : "s"}</p>` : ""}
+          <div class="rc-b"><button type="button" class="go" data-put>Put back</button><button type="button" data-read>Read</button><button type="button" class="red" data-del>Delete for good</button></div><div class="rc-r" hidden></div></section>`; }).join("") : `<p class="empty">Nothing was deleted in the last ${BIN_DAYS} days.</p>`;
+    };
+    const ver = async () => {
+      const C = window.TanachKept ? await window.TanachKept.counts().catch(() => new Map()) : new Map(); if (REC_TAB !== "ver" || !list.isConnected) return;
+      const L = divrei.slice().sort((a, b) => (b.u || b.t || 0) - (a.u || a.t || 0)), draw = () => { const q = REC_Q.trim().toLowerCase(); $(".rc-rows", list).innerHTML = L.filter((d) => !q || dvTitle(d).toLowerCase().includes(q) || (!(d.title || "").trim() && (d.text || "").toLowerCase().includes(q))).map((d) => `<a class="rc-row" href="#recover-${d.id}"><span><bdi>${esc(dvTitle(d))}</bdi>${d.title && d.title.trim() ? "" : `<i dir="auto">${esc(recWords(d).slice(0, 9).join(" "))}…</i>`}</span><small>${esc(recWhen(d.u || d.t))}${C.get(d.id) > 1 ? ` · ${C.get(d.id)} versions` : ""}</small></a>`).join("") || `<p class="empty">Nothing matches.</p>`; };
+      list.innerHTML = `<p class="rc-note">A version is kept every few minutes while you write. Choose a dvar Torah to see them, each with its time.</p><div class="sp-search"><input type="search" class="rc-q" value="${esc(REC_Q)}" placeholder="Search by name  חיפוש" aria-label="Search by name" autocomplete="off"></div><div class="rc-rows"></div>`; draw(); $(".rc-q", list).addEventListener("input", (e) => { REC_Q = e.target.value; draw(); });
+    };
+    const show = () => { $$(".rc-tabs button", app).forEach((b) => b.setAttribute("aria-selected", String(b.dataset.t === REC_TAB))); if (REC_TAB === "bin") bin(); else ver(); }; show();
+    $(".rc-tabs", app).addEventListener("click", (e) => { const b = e.target.closest("[data-t]"); if (b && b.dataset.t !== REC_TAB) { REC_TAB = b.dataset.t; show(); } });
+    list.addEventListener("click", (e) => {
+      const c = e.target.closest(".rc"), b = e.target.closest("button"), x = c && b && dtBin.find((y) => y.id === c.dataset.id); if (!x) return;
+      if (b.hasAttribute("data-put")) { const h = dvRestore(x.id); if (h) goNow(h); return; }
+      if (b.hasAttribute("data-del")) { if (!confirmInline(b, "For good? Tap again")) return; binDrop([x]); toast("Deleted for good"); renderRecoverPage(r); return; }
+      const R = $(".rc-r", c); R.hidden = !R.hidden; b.textContent = R.hidden ? "Read" : "Hide"; if (!R.hidden && !R.firstChild) R.append(recRead(x.x));
+    });
+    wireFacts(app);
+  }
+  const wireFacts = (app) => { const d = $(".rc-facts", app); if (d) d.addEventListener("toggle", () => { if (d.open) $("pre", d).textContent = window.TanachKept ? window.TanachKept.facts() : ""; }); };
+  async function renderVersionsOf(id) {
+    const app = $("#app"), K = window.TanachKept, d = () => divrei.find((x) => x.id === id), name = d() ? dvTitle(d()) : (dtBin.find((x) => x.did === id) || {}).name || "Dvar Torah"; let L = [], busy = true, wide = false; const open = new Set(), tk = (x) => `${x.t}|${(x.x.html || x.x.text || "").length}`;
+    document.title = `${name} — Earlier versions`;
+    app.innerHTML = `<div class="saved-page rcv">
+        <div class="dvar-top"><a href="${d() ? `#dvar-${id}` : "#recover"}" class="dvar-back">← Back</a><a href="#recover" class="rc-all">↺ Recover <span class="he">שחזור</span></a></div>
+        <h1 class="dict-h1 rc-h1" dir="auto">${esc(name)}</h1>${d() && !(d().title || "").trim() ? recStart(d(), 12) : ""}<p class="rc-sub">Earlier versions <span class="he">גרסאות קודמות</span></p>
+        <div class="rc-list"></div><p class="rc-st" aria-live="polite"></p><div class="rc-b rc-more"><button type="button" data-wide>Look further back</button></div>
+        <details class="rc-facts"><summary>Details</summary><pre></pre></details></div>`;
+    const list = $(".rc-list", app), st = $(".rc-st", app), draw = () => {
+      if (!list.isConnected) return; const n = d(), nowW = n ? recWords(n) : null; let day = "";
+      const rows = L.filter((v) => !n || (v.x.html || v.x.text || "") !== (n.html || n.text || "") || (v.x.title || "") !== (n.title || "")).map((v) => {
+        const W = recWords(v.x), g = nowW ? wordsGone(W, nowW).size : 0, m = nowW ? wordsGone(nowW, W).size : 0, dd = new Date(v.t).toDateString(), head = dd !== day ? `<h2 class="rc-day">${esc(recWhen(v.t).replace(/, [^,]*$/, ""))}</h2>` : "", k = tk(v); day = dd;
+        return `${head}<section class="rc rc-v" data-k="${esc(k)}"><p class="rc-t"><b>${esc(new Date(v.t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }))}</b> · ${nWords(W.length)}${n && (v.x.title || "") !== (n.title || "") ? ` · <bdi>${esc(v.x.title || "no title")}</bdi>` : ""}</p>
+          <p class="rc-m">${nowW ? [g ? `<mark class="rc-new">${nWords(g)} that ${g === 1 ? "isn't" : "aren't"} there now</mark>` : "", m ? `missing ${nWords(m)} that ${m === 1 ? "is" : "are"} there now` : ""].filter(Boolean).join(" · ") || "the same words" : ""}</p>
+          <div class="rc-b"><button type="button" class="go" data-put>${n ? "Put this back" : "Bring back"}</button><button type="button" data-read>${open.has(k) ? "Hide" : "Read"}</button><button type="button" data-new>As a new one</button><button type="button" data-copy>Copy</button></div><div class="rc-r" hidden></div></section>`; });
+      list.innerHTML = `${n ? `<p class="rc-now"><b>Now</b> · ${nWords(nowW.length)} · last changed ${esc(recWhen(n.u || n.t, 1))}</p>` : ""}${rows.join("")}`; for (const c of $$(".rc-v", list)) if (open.has(c.dataset.k)) readIt(c);
+      st.textContent = busy ? "Looking…" : rows.length ? "" : wide ? "No other version was found, here or in your account." : "No other version is kept yet. One is kept every few minutes while you write.";
+    };
+    const readIt = (c) => { const v = L.find((x) => tk(x) === c.dataset.k), R = $(".rc-r", c); if (!v) return; R.replaceChildren(recRead(v.x, d() ? recWords(d()) : null)); R.hidden = false; $("[data-read]", c).textContent = "Hide"; };
+    const look = async () => { busy = true; draw(); try { L = await K.versions(id, wide, (l) => { L = l; draw(); }); } catch (e) { console.error(e); } busy = false; draw(); }; if (K) look(); else { busy = false; draw(); }
+    $("[data-wide]", app).addEventListener("click", (e) => { wide = true; e.currentTarget.parentNode.remove(); look(); });
+    list.addEventListener("click", (e) => {
+      const c = e.target.closest(".rc-v"), b = e.target.closest("button"), v = c && b && L.find((x) => tk(x) === c.dataset.k); if (!v) return; const n = d(), now = Date.now();
+      if (b.hasAttribute("data-read")) { if (open.has(c.dataset.k)) { open.delete(c.dataset.k); $(".rc-r", c).hidden = true; b.textContent = "Read"; } else { open.add(c.dataset.k); readIt(c); } return; }
+      if (b.hasAttribute("data-copy")) { recCopy(v.x, b); return; }
+      if (b.hasAttribute("data-put") && n) {
+        const was = jcopy(n); K.version(was).then(() => { setFields(n, v.x); if (v.x.on) n.on = jcopy(v.x.on); if (v.x.rabbis) n.rabbis = v.x.rabbis.slice(); n.u = Date.now(); saveDivrei(); K.version(n); goNow(`#dvar-${id}`); toast("Put back — what was there is kept too", { label: "Undo", run: () => { const k = divrei.findIndex((x) => x.id === id); was.u = Date.now(); if (k >= 0) divrei[k] = was; else divrei.push(was); saveDivrei(); goNow(`#dvar-${id}`); } }); }); return;
+      }
+      const x = Object.assign({ on: {}, rabbis: [], src: [], qs: [], hq: 1 }, jcopy(v.x), { id: b.hasAttribute("data-new") || n ? newId() : id, u: now, fv: 0 }); delete x.vers; if (b.hasAttribute("data-new") && x.title) x.title += ` (${recWhen(v.t)})`; if (x.html && !x.text) x.text = textOfRich(x.html); divrei.push(x); saveDivrei(); toast(b.hasAttribute("data-new") ? "Made a dvar Torah of its own" : "Back"); goNow(`#dvar-${x.id}`);
+    });
+    wireFacts(app);
+  }
   function renderDvarPage(id, vk) {
     leavePages(); setPicker(null); divreiReady();
     const d0 = divrei.find((x) => x.id === id), app = $("#app");
@@ -6146,13 +6194,12 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
           <div class="dvar-top"><a href="#divrei-torah" class="dvar-back">← Divrei Torah</a>
             <span class="dvar-tools"><button type="button" class="dvar-find" title="Find in it (⌘F)" aria-label="Find in this dvar Torah">${iconSearch}<span class="dvt-l">Find</span></button><button type="button" class="dvar-exp" title="Copy, print, PDF, Word, GoodNotes…" aria-label="Copy or export">${iconShare}<span class="dvt-l">Export</span></button><button type="button" class="dvar-sheet" title="Put it on a sheet" aria-label="Put it on a sheet">${iconPlus}<span class="dvt-l">Sheet</span></button><button type="button" class="dvar-del" aria-label="Delete" title="Delete">${iconTrash}</button></span><div class="dv-findbar" hidden></div></div>
           <h1 dir="auto" class="dvar-h1" title="Tap to edit">${esc(dvTitle(d))}</h1>
-          <div class="dvar-vers">${dvVersHTML(d0, V ? V.id : "")}
-            ${V ? `<button type="button" class="dvar-verdel" title="Delete this version — the sheet shows the dvar Torah itself again">✕ Delete this version</button>` : ""}</div>
+          <div class="dvar-vers">${dvVersHTML(d0, V ? V.id : "")}</div>
           ${dvRabbisOf(d).length ? `<div class="dvar-rabbi" dir="auto">${dvRabbisOf(d).map(esc).join(" · ")}</div>` : ""}
           ${oe ? `<div class="dvar-on"><span class="en">On ${esc(oe)}</span><span class="he">על ${esc(oh)}</span></div>` : ""}
           ${dvMef(d).length || (d.on || {}).intro || dvThemes(d).length || dvSf(d).length ? `<div class="dc-tags">${dvSf(d).map((x) => { const [le, lh] = sfLabel(x); return `<a class="dc-tag dc-sf" href="#sheet-auto-sefer-${x.id}">📚 ${esc(le)}${lh !== le ? ` · <span class="he">${esc(lh)}</span>` : ""}</a>`; }).join("")}${[...dvTopics(d), ...dvMethods(d)].map((id) => `<a class="dc-tag dc-th${isTopic(themeOf(id)) ? " dc-tp" : ""}" href="${isTopic(themeOf(id)) ? `#sheet-auto-theme-${id}` : "#divrei-torah"}"${isTopic(themeOf(id)) ? "" : ` data-dtf="th:${id}"`} dir="auto" title="${isTopic(themeOf(id)) ? "Topic · נושא" : "Method · דרך — the divrei Torah that use it"}">${esc(themeOf(id).name)}</a>`).join("")}${dvMef(d).map((id) => { const m = mefOf(id); return m ? `<a class="dc-tag" href="#sheet-auto-mef-${id}">Explains ${esc(m[1])} · <span class="he">${esc(m[2])}</span></a>` : ""; }).join("")}${(d.on || {}).intro ? `<a class="dc-tag" href="#sheet-auto-intro-all">Hakdama · <span class="he">הקדמה</span></a>` : ""}</div>` : ""}
           ${dvAt(d).length ? `<div class="dc-tags dvar-at">${atTagsHTML(d)}</div>` : ""}
-          <div class="dvar-date">${esc(dvarDate(d.t))}${d.u && d.u !== d.t ? ` · edited ${esc(dvarDate(d.u))}` : ""}</div>
+          <div class="dvar-date">${esc(dvarDate(d.t))}${d.u && d.u !== d.t ? ` · edited ${esc(dvarDate(d.u))}` : ""} · <a class="dvar-hist" href="#recover-${d0.id}">Earlier versions <span class="he">גרסאות קודמות</span></a></div>
           <section class="dvar-sum" data-id="${d.id}" hidden></section>
           <div class="dvar-body">${linkRich(d.html || plainToRich(d.text), d.src || [], d.qs || [])}</div>
           <p class="dvar-tapnote">Tap the text to edit it · <span class="he">הקישו על הטקסט לעריכה</span></p>
@@ -6166,12 +6213,6 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     wireDvarSources($(".dvar", app), d, { doc: V || d0, whole: d0, draw: () => renderDvarPage(id, vk), edit: (x, el) => { const b = el && el.getBoundingClientRect(), y = b && b.top > 60 && b.top < innerHeight - 60 ? b.top : 140; toEdit(el ? dvPlaceOf($(".dvar-body", app), el.firstChild || el, 0) : null, y, false, { key: srcKey(x), a: x.a }); } }); dvBackBar();
     if (!V) refreshSummary(d);
     { const sel = $(".dvar-ver", app); if (sel) sel.addEventListener("change", () => { if (sel.value === "__sheet") { openSrcSheet(d0, d).then((ok) => { if (!ok) sel.value = V ? V.id : ""; }); return; } goNow(`#dvar-${id}${sel.value ? "~" + sel.value : ""}`); }); }
-    { const del = $(".dvar-verdel", app); if (del) del.addEventListener("click", () => {
-      if (!confirmInline(del, "Delete it? Tap again")) return;
-      d0.vers = (d0.vers || []).filter((v) => v.id !== V.id); if (!d0.vers.length) delete d0.vers; d0.u = Date.now(); saveDivrei();
-      for (const sh of sheets) for (const y of sh.items || []) if (y.k === "dt" && y.vk === V.id) { delete y.vk; sh.u = Date.now(); saveSheets(sh); }
-      toast("Version deleted"); goNow(`#dvar-${id}`);
-    }); }
     // one saved before sources were linked whole (and meforshim only by their own words): look again, once
     if (!V && (d.fv || 0) < LINKS_V) refindSources(d).then((ok) => { if (ok && current.view === "dvar" && current.id === id) renderDvarPage(id); });
     $(".dvar-sheet", app).addEventListener("click", (e) => sheetMenu(e.currentTarget, [{ k: "dt", id }]));
@@ -6206,12 +6247,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       const put = () => { const r = g.pl ? rectOfRange(dvRangeAt(body, g.pl)) : null; if (r) window.scrollTo(0, Math.max(0, r.top + scrollY - g.y)); };
       put(); requestAnimationFrame(put);
     }
-    $(".dvar-del", app).addEventListener("click", () => {
-      if (!confirmInline($(".dvar-del", app), "Delete it? Tap again")) return;
-      const was = divrei.find((x) => x.id === id); if (was && window.TanachRescuePage) window.TanachRescuePage.keep(was, "deleted");
-      divrei = divrei.filter((x) => x.id !== id); saveDivrei(); location.hash = "#divrei-torah";
-      toast(`“${dvTitle(was || {}).slice(0, 40)}” deleted`, { label: "Undo", run: () => { if (was && !divrei.some((x) => x.id === id)) { was.u = Date.now(); divrei.push(was); saveDivrei(); toast("Back"); location.hash = `#dvar-${id}`; } } });
-    });
+    $(".dvar-del", app).addEventListener("click", (e) => dvDeleteMenu(e.currentTarget, d0, V));
   }
   async function refindSources(d, quiet) {
     try {
@@ -7168,7 +7204,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
           <div class="dv-panel" hidden></div>
           <div id="dvText" class="dv-rich" contenteditable="true" dir="auto" role="textbox" aria-multiline="true" aria-label="The dvar Torah" data-ph="Paste the dvar Torah here — Hebrew, English or both. Bold, italics, lists and tables from Word, Google Docs, GoodNotes or a web page are kept. The pesukim and meforshim it quotes are found and linked by themselves.">${d ? dc.html || plainToRich(dc.text) : draft ? draft.html : ""}</div>
           <div class="dv-docend"><span class="dv-endmark" aria-hidden="true">סוף · End</span>
-            <div class="dv-endbar"><span class="dv-saved" aria-live="polite"></span><span class="dv-status" aria-live="polite"></span><span class="dv-need" hidden>Saved — a title, a Rabbi or a parsha will make it easier to find.</span><span class="dv-tsp"></span><button type="button" class="dv-undoall" hidden title="Put it back as it was when you opened it">Undo all changes</button><button type="button" class="dv-save" disabled>Done</button></div></div>
+            <div class="dv-endbar"><span class="dv-saved" aria-live="polite"></span><span class="dv-status" aria-live="polite"></span><span class="dv-need" hidden>Saved — a title, a Rabbi or a parsha will make it easier to find.</span><span class="dv-tsp"></span>${d ? `<a class="dvar-hist dv-hist" href="#recover-${d.id}">Earlier versions</a>` : ""}<button type="button" class="dv-undoall" hidden title="Put it back as it was when you opened it">Undo all changes</button><button type="button" class="dv-save" disabled>Done</button></div></div>
           </div>
           <div class="dv-found"></div>
         </div>
@@ -8858,7 +8894,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     /* (31 Dec 2026, the owner: "it's reverted to a last version") a version of it kept every few minutes while it is written, and as it was when it
        was opened: #recover lists them, each with its time. And what came in from another device while it is open here: nothing written here since —
        it is opened again as it is now; something was — what is written here goes on, and the other is kept too */
-    const keepVer = (x, force) => { const R = window.TanachRescuePage; if (!R || !x || !(x.html || x.text) || (!force && Date.now() - keptAt < 4 * 60000)) return; keptAt = Date.now(); R.version(x); };
+    const keepVer = (x, force) => { const R = window.TanachKept; if (!R || !x || !(x.html || x.text) || (!force && Date.now() - keptAt < 4 * 60000)) return; keptAt = Date.now(); R.version(x); };
     if (d) keepVer(d, true); keptAt = d ? Date.now() - 3 * 60000 : 0;
     const elsewhere = () => { const c = saved && divrei.find((x) => x.id === saved.id); return c && c !== saved && (c.u || 0) > baseU && wordsHash(c) !== baseH ? c : null; };
     DV_EDIT_SAVE = () => { if (ready && ed.isConnected) autoSave(false); };
@@ -8930,7 +8966,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       if (shc && saved && shc.vk) dropVer();
       r.u = Date.now();
       if (saved) {
-        const c = elsewhere(); if (c && wordsHash(c) !== wordsHash(r) && window.TanachRescuePage) { window.TanachRescuePage.keep(c, "written elsewhere while it was open here"); toast("This was changed on another device too. That version is kept", { label: "See it", run: () => { location.hash = "#recover"; } }); }
+        const c = elsewhere(); if (c && wordsHash(c) !== wordsHash(r) && window.TanachKept) { window.TanachKept.keep(c, "written elsewhere while it was open here"); toast("This was changed on another device too. That version is kept", { label: "See it", run: () => { location.hash = "#recover"; } }); }
         Object.assign(saved, r);
         // (a sync brings in new copies of every dvar Torah: this one goes back in, as you have it now — else what you
         //  wrote after a sync was written to a copy no longer kept, and lost: "saving doesn't work sometimes")
@@ -8979,7 +9015,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       if (!confirmInline(undoAllB, "Undo all?")) return;
       clearTimeout(autoT); ready = false;
       if (orig) { Object.keys(saved).forEach((k) => delete saved[k]); Object.assign(saved, orig); { const k = divrei.findIndex((x) => x.id === saved.id); if (k < 0) divrei.push(saved); else divrei[k] = saved; } saveDivrei(); location.hash = `#dvar-${orig.id}`; }
-      else if (saved) { divrei = divrei.filter((x) => x.id !== saved.id); saveDivrei(); location.hash = "#divrei-torah"; }
+      else if (saved) { dtBin.push({ id: newId(), did: saved.id, t: Date.now(), kind: "all", name: dvTitle(saved), x: jcopy(saved) }); saveBin(); divrei = divrei.filter((x) => x.id !== saved.id); saveDivrei(); location.hash = "#divrei-torah"; }
       toast(orig ? "Put back as it was" : "Discarded");
     });
     // (where you are: the cursor's line if it is on the screen, else the text at the top — for the page after Done)
@@ -16080,7 +16116,7 @@ ${d.text.slice(0, 16000)}`;
           for (const [id, x] of R) M.set(id, x);
           for (const [id, x] of L) if (!M.has(id) || tsOf(k, x) >= tsOf(k, M.get(id))) M.set(id, x);
           // changed here and on another device since they were last the same: the newer is the one you have, and the other isn't lost
-          if (k === "divrei" && m.base) for (const [id, x] of L) { const y = R.get(id), b = m.base[id]; if (!y || !b || (tsOf(k, x) === tsOf(k, y)) || !M.get(id)) continue; const hx = wordsHash(x), hy = wordsHash(y); if (hx === hy || hx === b || hy === b) continue; const lost = M.get(id) === x ? y : x; if (window.TanachRescuePage) window.TanachRescuePage.keep(lost, M.get(id) === x ? "changed on your other device" : "changed on this device"); both.push(M.get(id)); }
+          if (k === "divrei" && m.base) for (const [id, x] of L) { const y = R.get(id), b = m.base[id]; if (!y || !b || (tsOf(k, x) === tsOf(k, y)) || !M.get(id)) continue; const hx = wordsHash(x), hy = wordsHash(y); if (hx === hy || hx === b || hy === b) continue; const lost = M.get(id) === x ? y : x; if (window.TanachKept) window.TanachKept.keep(lost, M.get(id) === x ? "changed on your other device" : "changed on this device"); both.push(M.get(id)); }
           for (const [id, x] of [...M]) if (tomb[id] != null && tomb[id] >= tsOf(k, x)) M.delete(id);
           const cut = Date.now() - 180 * 864e5;                  // tombstones older than half a year are forgotten
           for (const id of Object.keys(tomb)) if (tomb[id] < cut) delete tomb[id];
@@ -16111,6 +16147,7 @@ ${d.text.slice(0, 16000)}`;
     if (keys.includes("favourites")) favourites = store.get("favourites", []);
     if (keys.includes("bookmarks")) bookmarks = store.get("bookmarks", []);
     if (keys.includes("divrei")) { divrei = store.get("divrei", []); DT_INDEX = null; if (DV_EDIT_IN) setTimeout(DV_EDIT_IN, 0); }
+    if (keys.includes("dtbin")) dtBin = store.get("dtbin", []);
     if (keys.includes("sheets")) { sheets = store.get("sheets", []); for (const x of sheets) SHEETS_SEEN.add(x.id); sheetsTidied = false; }
     if (keys.includes("themes")) themes = store.get("themes", []);
     if (keys.includes("sefarim")) mySf = store.get("sefarim", []);
@@ -16142,7 +16179,7 @@ ${d.text.slice(0, 16000)}`;
   /* what each page shows of what is kept: anything else brought in changes nothing on it, and it isn't drawn again (where you
      are reading comes in from your other devices all the time, and each time the page was drawn again under you) */
   const SHOWS = { home: "favourites bookmarks divrei sheets last gemlast mishlast toslast gembm mytl mytx myhe", tanach: "bookmarks last", gemara: "gemlast mishlast toslast gembm", daf: "", favourites: "favourites bookmarks divrei sheets mytx myhe pairs gembm",
-    divrei: "divrei sheets themes sefarim rabbis", dvar: "divrei sheets favourites themes sefarim rabbis", sheets: "sheets divrei", sheet: "sheets divrei mytx myhe pairs", dict: "mytl" };
+    divrei: "divrei sheets themes sefarim rabbis", dvar: "divrei sheets favourites themes sefarim rabbis", sheets: "sheets divrei", sheet: "sheets divrei mytx myhe pairs", dict: "mytl", recover: "dtbin divrei" };
   /* the page drawn again with what a sync brought in, leaving you where you were (the owner, 24 Dec 2026: "going on
      and off the website causes the scroll to jump a lot"); not while something is being typed into */
   let redrawT = 0, redrawN = 0;
@@ -16202,7 +16239,7 @@ ${d.text.slice(0, 16000)}`;
   function acctKeptHTML() {
     const nPairs = Object.values(myPairs || {}).reduce((t, l) => t + (Array.isArray(l) ? l.length : 0), 0);
     const rows = [[iconStar, "Favourites", "מועדפים", favourites.length, "#favourites"], [iconBookmark, "Bookmarks", "סימניות", bookmarks.length + store.get("gembm", []).length, "#"],
-      [iconScrollDoc, "Divrei Torah", "דברי תורה", divrei.length, "#divrei-torah"], [iconScrollDoc, "Sheets", "דפי מקורות", sheets.filter((x) => !x.from).length, "#sheets"], [iconScrollDoc, "Themes for divrei Torah", "נושאים", themes.length, "#divrei-torah"], [iconPen, "Your translations", "התרגומים שלי", Object.keys(myTx || {}).length, ""], [iconBook, "Stages of Talmud", "שלבי התלמוד", GEM_N, "#gemara"],
+      [iconScrollDoc, "Divrei Torah", "דברי תורה", divrei.length, "#divrei-torah"], [iconScrollDoc, "Sheets", "דפי מקורות", sheets.filter((x) => !x.from).length, "#sheets"], [iconScrollDoc, "Deleted divrei Torah, 30 days", "שחזור", dtBin.length, "#recover"], [iconScrollDoc, "Themes for divrei Torah", "נושאים", themes.length, "#divrei-torah"], [iconPen, "Your translations", "התרגומים שלי", Object.keys(myTx || {}).length, ""], [iconBook, "Stages of Talmud", "שלבי התלמוד", GEM_N, "#gemara"],
       [iconLinkP, "Linked phrases", "ביטויים מקושרים", nPairs, ""], [iconPen, "Your Hebrew layouts", "עיצוב העברית", Object.keys(myHe || {}).length, ""], [iconBook, "My dictionary", "המילון שלי", Object.values(myTl || {}).filter((x) => x && x.he && !x.off).length, "#dictionary"], [iconSliders, "Settings", "הגדרות", "", ""]];
     return `<ul class="acct-kept">${rows.map(([ic, en, he, n, href]) => `<li>${href ? `<a href="${href}">` : "<span>"}${ic}<span class="en">${en}</span><span class="he">${he}</span>${n !== "" ? `<small>${n}</small>` : ""}${href ? "</a>" : "</span>"}</li>`).join("")}</ul>`;
   }
