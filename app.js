@@ -244,7 +244,7 @@ onmessage=(e)=>{const m=e.data;line=line.then(()=>put(m)).catch((x)=>postMessage
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "3ebc9e10a4b6";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "15a09d0aea2b";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   // (the pane put away: some browsers say it has no size, others the size it had, with all that is in it at nought)
   const paneShut = () => { if (!PANE) return false; try { return innerHeight < 80 || !window.frameElement.getClientRects().length; } catch { return innerHeight < 80; } };
@@ -7524,6 +7524,8 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       route();
     } finally { quietShow = false; }
   }
+  // (with a name of its own — say — it is a button, and opens the box to type in that follows it; else a list lies over it)
+  const tgPlus = (he, say) => (say ? `<button type="button" class="tb-p tb-open" aria-label="${say}"><i>＋</i><b>${he}</b></button>` : `<span class="tb-p" aria-hidden="true"><i>＋</i><b>${he}</b></span>`);
   function renderDvarEdit(id) {
     leavePages(); setPicker(null); divreiReady();
     const d = id ? divrei.find((x) => x.id === id) : null, app = $("#app");
@@ -7539,34 +7541,34 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
           <div class="dvar-top"><a href="${shc ? esc(shc.back) : d ? `#dvar-${d.id}` : "#divrei-torah"}" class="dvar-back">← ${shc && /^#sheet/.test(shc.back) ? "Sheet" : d ? "Back" : "Divrei Torah"}</a><span class="dv-h" aria-live="polite">${d ? "Editing" : "New dvar Torah"}</span><button type="button" class="dv-save dv-save-top" disabled title="Saved as you write — Done finishes it">Done</button></div>
           <textarea id="dvTitle" class="dv-title" rows="1" placeholder="Title  כותרת" dir="auto" aria-label="Title" enterkeyhint="next">${esc(d ? dc.title : draft ? draft.title || "" : "")}</textarea>
           ${shc ? `<label class="dv-shv"><input type="checkbox" class="dv-shvc"${V0 ? "" : " checked"}> <span>Change the dvar Torah itself too</span> <span class="dv-shvn"></span></label>` : ""}
-          <div class="dv-meta">
-            <div class="tagbox" id="dvRabbis"><span class="tb-l">Rabbis <span class="he">רבנים</span></span><span class="tb-tags"></span>
-              <input type="text" class="rb-add" list="dvRabbiList" placeholder="＋ Rabbi" dir="auto" autocomplete="off" aria-label="Add a Rabbi — who said or wrote it" enterkeyhint="done">
-              <button type="button" class="dv-thman-b tm-open" data-tmk="rabbi" title="Your Rabbis — make, rename or take off (Your tags)" aria-label="Edit your Rabbis">✎</button></div>
+          <!-- the tags (the owner, 1 Jan 2027: "Neaten the collection of tags when editing a dt"): those it has, a line to each kind, its name before them and a ＋ after; the kinds it has none of
+               together on the last line, each a ＋ with its name (.mt). One ✎ for all of Your tags -->
+          <div class="dv-meta tg">
+            <div class="tagbox mt" id="dvRabbis"><span class="tb-l" title="Rabbis">רבנים</span><span class="tb-v"><span class="tb-tags"></span>
+              <span class="tb-add tb-in">${tgPlus("רב", "Add a Rabbi")}<input type="text" class="rb-add" list="dvRabbiList" placeholder="Rabbi" dir="auto" autocomplete="off" aria-label="Add a Rabbi — who said or wrote it" enterkeyhint="done"></span></span></div>
             <datalist id="dvRabbiList">${[...dvRabbis().filter((r) => r !== YOU), YOU].map((r) => `<option value="${esc(r)}">`).join("")}</datalist>
-            <div class="tagbox" id="dvParshiot"><span class="tb-l">Parsha / sefer <span class="he">פרשה / ספר</span></span><span class="tb-tags"></span>
-              <select aria-label="Add a parsha or its haftarah — or, in Nach and the Sefarim Chitzonim, the sefer"><option value="">＋ פרשה או ספר</option>${parshaOptions(null, null, true)}${INDEX.sections.filter((x) => x.id !== "torah").map((sec) => `<optgroup label="${esc(sec.he)}">${ORDER.filter((sl) => book(sl).section === sec.id).map((sl) => `<option value="bk:${sl}">${esc(book(sl).he)}</option>`).join("")}</optgroup>`).join("")}</select></div>
-            <div class="tagbox dv-onrow"><span class="tb-l">On <span class="he">על</span></span>
-              <select id="dvSefer" aria-label="Sefer"><option value="">ספר</option>${seferOptions()}</select>
-              <input id="dvPerek" placeholder="Perek" aria-label="Perek" value="${on.c ? on.c : ""}" inputmode="numeric">
-              <input id="dvPasuk" placeholder="Pasuk" aria-label="Pasuk" value="${on.v ? on.v : ""}" inputmode="numeric">
-</div>
-            <div class="tagbox" id="dvAt"><span class="tb-l">Pesukim &amp; dibburim <span class="he">פסוקים ודיבורים</span></span><span class="tb-tags"></span>
-              <button type="button" class="dv-atadd">＋ פסוק או דיבור המתחיל</button></div>
-            <div class="tagbox sf-tb" id="dvSf"><span class="tb-l">Sefarim <span class="he">ספרים</span></span><span class="tb-tags"></span>
-              <span class="sf-box"><input type="text" class="sf-in" placeholder="＋ ספר — תלמוד, משנה, מדרש, רמב״ם…" dir="auto" autocomplete="off" autocapitalize="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="dvSfList" aria-autocomplete="list" aria-label="Add a sefer beyond Tanach that it is on — type to search; a name and then where in it (ברכות ב.) works too" enterkeyhint="done">
-              <div class="sf-list" id="dvSfList" role="listbox" hidden></div></span><button type="button" class="dv-thman-b tm-open" data-tmk="sefer" title="Your sefarim — make, rename, who wrote them, delete (Your tags)" aria-label="Edit your sefarim">✎</button></div>
-            <div class="tagbox dv-tk" id="dvTopics" data-kind="topic"><span class="tb-l">Topics <span class="he">נושאים</span></span><span class="tb-tags"></span>
-              <select aria-label="Add a topic — or make a new one"></select>
-              <button type="button" class="dv-thman-b tm-open" data-tmk="topic" title="Your topics — make, rename or delete (Your tags)" aria-label="Edit your topics">✎</button></div>
-            <div class="tagbox dv-tk" id="dvThemes" data-kind="method"><span class="tb-l">Methods <span class="he">דרכים</span></span><span class="tb-tags"></span>
-              <select aria-label="Add a method — or make a new one"></select>
-              <button type="button" class="dv-thman-b tm-open" data-tmk="method" title="Your methods — make, rename or delete (Your tags)" aria-label="Edit your methods">✎</button></div>
-            <div class="tagbox" id="dvChag"><span class="tb-l">Festival / fast <span class="he">חג / תענית</span></span><span class="tb-tags"></span>
-              <select aria-label="Add a festival or fast day"><option value="">＋ חג או תענית</option>${chagOptions()}</select></div>
-            <div class="tagbox" id="dvMef" title="Only when the dvar Torah is there to explain this meforash — not when it just quotes him"><span class="tb-l">Explains <span class="he">ביאור</span></span><span class="tb-tags"></span>
-              <select aria-label="Add the meforash it explains"><option value="">＋ המפרש שהוא מבאר</option>${mefOptions()}</select></div>
-            <label class="dv-intro"><input type="checkbox" id="dvIntro"${on.intro ? " checked" : ""}> A hakdama — to the parsha or the sefer <span class="he">הקדמה</span></label>
+            <div class="tagbox mt" id="dvParshiot"><span class="tb-l" title="Parsha or sefer">פרשה / ספר</span><span class="tb-v"><span class="tb-tags"></span>
+              <span class="tb-add">${tgPlus("פרשה / ספר")}<select aria-label="Add a parsha or its haftarah — or, in Nach and the Sefarim Chitzonim, the sefer"><option value="">＋ פרשה או ספר</option>${parshaOptions(null, null, true)}${INDEX.sections.filter((x) => x.id !== "torah").map((sec) => `<optgroup label="${esc(sec.he)}">${ORDER.filter((sl) => book(sl).section === sec.id).map((sl) => `<option value="bk:${sl}">${esc(book(sl).he)}</option>`).join("")}</optgroup>`).join("")}</select></span></span></div>
+            <div class="tagbox dv-onrow mt"><span class="tb-l" title="What it is on: sefer, perek and pasuk">על</span><span class="tb-v">
+              <span class="tb-add tb-sef">${tgPlus("פרק ופסוק")}<span class="tb-selt" aria-hidden="true"><b class="he"></b>${iconCaret}</span><select id="dvSefer" aria-label="Sefer"><option value="">ספר</option>${seferOptions()}</select></span>
+              <input id="dvPerek" class="tb-num" placeholder="פרק" aria-label="Perek" value="${on.c ? on.c : ""}" inputmode="numeric" autocomplete="off">
+              <input id="dvPasuk" class="tb-num" placeholder="פסוק" aria-label="Pasuk" value="${on.v ? on.v : ""}" inputmode="numeric" autocomplete="off">
+              <button type="button" class="tb-x" data-onx aria-label="Take off what it is on" title="Take it off">×</button></span></div>
+            <div class="tagbox mt" id="dvAt"><span class="tb-l" title="Pesukim and dibburim">פסוקים</span><span class="tb-v"><span class="tb-tags"></span>
+              <span class="tb-add">${tgPlus("פסוק או דיבור")}<button type="button" class="dv-atadd" aria-label="Add a pasuk or a dibbur hamatchil that it is on"></button></span></span></div>
+            <div class="tagbox sf-tb mt" id="dvSf"><span class="tb-l" title="Sefarim beyond Tanach">ספרים</span><span class="tb-v"><span class="tb-tags"></span>
+              <span class="tb-add tb-in">${tgPlus("ספר", "Add a sefer beyond Tanach")}<span class="sf-box"><input type="text" class="sf-in" placeholder="תלמוד, משנה, מדרש, רמב״ם…" dir="auto" autocomplete="off" autocapitalize="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="dvSfList" aria-autocomplete="list" aria-label="Add a sefer beyond Tanach that it is on — type to search; a name and then where in it (ברכות ב.) works too" enterkeyhint="done">
+              <div class="sf-list" id="dvSfList" role="listbox" hidden></div></span></span></span></div>
+            <div class="tagbox dv-tk mt" id="dvTopics" data-kind="topic"><span class="tb-l" title="Topics">נושאים</span><span class="tb-v"><span class="tb-tags"></span>
+              <span class="tb-add">${tgPlus("נושא")}<select aria-label="Add a topic — or make a new one"></select></span></span></div>
+            <div class="tagbox dv-tk mt" id="dvThemes" data-kind="method"><span class="tb-l" title="Methods">דרכים</span><span class="tb-v"><span class="tb-tags"></span>
+              <span class="tb-add">${tgPlus("דרך")}<select aria-label="Add a method — or make a new one"></select></span></span></div>
+            <div class="tagbox mt" id="dvChag"><span class="tb-l" title="Festival or fast">חג / תענית</span><span class="tb-v"><span class="tb-tags"></span>
+              <span class="tb-add">${tgPlus("חג / תענית")}<select aria-label="Add a festival or fast day"><option value="">＋ חג או תענית</option>${chagOptions()}</select></span></span></div>
+            <div class="tagbox mt" id="dvMef" title="Only when the dvar Torah is there to explain this meforash — not when it just quotes him"><span class="tb-l">ביאור</span><span class="tb-v"><span class="tb-tags"></span>
+              <span class="tb-add">${tgPlus("ביאור")}<select aria-label="Add the meforash it explains"><option value="">＋ המפרש שהוא מבאר</option>${mefOptions()}</select></span></span></div>
+            <label class="dv-intro" title="A hakdama — to the parsha or the sefer"><input type="checkbox" id="dvIntro"${on.intro ? " checked" : ""}><span class="tb-p"><i aria-hidden="true"></i><b>הקדמה</b></span></label>
+            <button type="button" class="dv-thman-b tm-open" data-tmk="rabbi" title="Your tags — Rabbis, topics, methods, sefarim: make, rename or delete" aria-label="Your tags: make, rename or delete">✎</button>
             <p class="dv-note dv-onnote" hidden>Filled in from its sources — change it if it's on something else.</p>
           </div>
           <div class="dv-doc">
@@ -7620,11 +7622,11 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
         ? `<span class="tag tag-you" data-ord="${i}" title="${esc(myName() ? `You — “${myName()}” in what you export` : "You — your name (Account) in what you export")}"><span class="rb-you">You</span><button type="button" data-rr="${i}" aria-label="Remove You">×</button></span>`
         : `<span class="tag" dir="auto" data-ord="${i}"><span class="rb-name">${esc(r)}</span><button type="button" data-rr="${i}" aria-label="Remove ${esc(r)}">×</button></span>`)).join("");
       $("#dvParshiot .tb-tags").innerHTML = ptags.map((t, i) => { const [le, lh] = ptagLabel(t), p = ptagP(t);
-        return `<span class="tag${ptagH(t) ? " haft" : ""}" data-ord="${i}"><span>${esc(le.replace(/^Parashat /, ""))}</span> <span class="he">${esc(lh)}</span>${!ptagH(t) && !ptags.includes(p.id + ":h") ? `<button type="button" class="tag-h" data-ph="${p.id}">＋ Haftarah</button>` : ""}<button type="button" data-pr="${i}" aria-label="Remove">×</button></span>`; }).join("")
-        + bkTags().map((sl) => `<span class="tag bk"><span>${esc(book(sl).en)}</span> <span class="he">${esc(book(sl).he)}</span><button type="button" data-bkr="${sl}" aria-label="Remove ${esc(book(sl).en)}">×</button></span>`).join("");
+        return `<span class="tag${ptagH(t) ? " haft" : ""}" data-ord="${i}" title="${esc(le.replace(/^Parashat /, ""))}"><span class="he">${esc(lh)}</span>${!ptagH(t) && !ptags.includes(p.id + ":h") ? `<button type="button" class="tag-h" data-ph="${p.id}" title="On its haftarah too">＋ הפטרה</button>` : ""}<button type="button" data-pr="${i}" aria-label="Remove">×</button></span>`; }).join("")
+        + bkTags().map((sl) => `<span class="tag bk" title="${esc(book(sl).en)}"><span class="he">${esc(book(sl).he)}</span><button type="button" data-bkr="${sl}" aria-label="Remove ${esc(book(sl).en)}">×</button></span>`).join("");
       $("#dvAt .tb-tags").innerHTML = ats.map((x, i) => `<span class="tag at" data-ord="${i}">${atGoHTML(x)}<button type="button" data-atr="${i}" aria-label="Remove">×</button></span>`).join("");
-      $("#dvChag .tb-tags").innerHTML = chags.map((id, i) => { const x = chagOf(id); return x ? `<span class="tag" data-ord="${i}"><span>${esc(x[1])}</span> <span class="he">${esc(x[2])}</span><button type="button" data-cr="${i}" aria-label="Remove">×</button></span>` : ""; }).join("");
-      $("#dvMef .tb-tags").innerHTML = mefs.map((id, i) => { const x = mefOf(id); return x ? `<span class="tag" data-ord="${i}"><span>${esc(x[1])}</span> <span class="he">${esc(x[2])}</span><button type="button" data-mr="${i}" aria-label="Remove">×</button></span>` : ""; }).join("");
+      $("#dvChag .tb-tags").innerHTML = chags.map((id, i) => { const x = chagOf(id); return x ? `<span class="tag" data-ord="${i}" title="${esc(x[1])}"><span class="he">${esc(x[2])}</span><button type="button" data-cr="${i}" aria-label="Remove">×</button></span>` : ""; }).join("");
+      $("#dvMef .tb-tags").innerHTML = mefs.map((id, i) => { const x = mefOf(id); return x ? `<span class="tag" data-ord="${i}" title="${esc(x[1])}"><span class="he">${esc(x[2])}</span><button type="button" data-mr="${i}" aria-label="Remove">×</button></span>` : ""; }).join("");
       ths = ths.filter((id) => themeOf(id));
       for (const box of $$(".dv-tk", app)) {
         const k = box.dataset.kind;
@@ -7633,8 +7635,18 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       }
       $("#dvSf .tb-tags").innerHTML = sfs.map((x, i) => { const f = sfOf(x.id); return f ? `<span class="tag sf" data-ord="${i}" title="${esc(f.en)}${f.au ? ` — ${esc(f.au)}` : ""}"><span class="he">${esc(f.he)}</span>${f.au ? `<span class="sf-au set" title="Who wrote it">${esc(f.au)}</span>` : ""}${sfAtEd === i ? `<input type="text" class="sf-atin" value="${esc(x.at || "")}" placeholder="דף ב. / פרק ג" dir="auto" aria-label="Where in ${esc(f.en)}" enterkeyhint="done" autocomplete="off">` : `<button type="button" class="sf-at${x.at ? " set" : ""}" data-sfa="${i}" title="Where in it — a daf, a perek, a halacha">${x.at ? esc(x.at) : "＋ איפה"}</button>`}<button type="button" data-sfr="${i}" aria-label="Remove ${esc(f.en)}">×</button></span>` : ""; }).join("");
       const ai = $("#dvSf .sf-atin"); if (ai) { ai.focus(); ai.select(); }
+      // (what it has none of goes to the last line; what it is on, as the sefer's name with its places beside it)
+      $(".dv-onrow .tb-selt .he", app).textContent = sef.value ? book(sef.value).he : "ספר";
+      for (const b of $$(".dv-meta .tagbox", app)) b.classList.toggle("mt", b.matches(".dv-onrow") ? !(sef.value || $("#dvPerek").value.trim() || $("#dvPasuk").value.trim()) : !$(".tb-tags", b).childElementCount);
       upd();
     };
+    // (a box to type in is there as long as you are in it, or something is written in it)
+    for (const w of $$(".tg .tb-in", app)) {
+      const inp = $("input", w), bx = w.closest(".tagbox"), is = (on) => { w.classList.toggle("open", on); bx.classList.toggle("opened", on); };
+      $(".tb-open", w).addEventListener("click", () => { is(true); inp.focus(); });
+      inp.addEventListener("blur", () => setTimeout(() => { if (document.activeElement !== inp && !inp.value.trim()) is(false); }, 180));
+    }
+    $("[data-onx]", app).addEventListener("click", () => { sef.value = ""; $("#dvPerek").value = $("#dvPasuk").value = ""; $(".dv-onnote").hidden = true; drawTags(); autoSoon(); });
     // (You — or your own name typed — is the Rabbi "You"; a new Rabbi goes before You, which is last unless moved)
     const putRabbi = (v) => { if (v && !rabbis.includes(v)) { const k = rabbis.indexOf(YOU); if (v !== YOU && k >= 0 && k === rabbis.length - 1) rabbis.splice(k, 0, v); else rabbis.push(v); } drawTags(); autoSoon(); };
     const addRabbi = (inp, ask) => {
@@ -7658,7 +7670,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     rin.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === ",") { e.preventDefault(); addRabbi(rin, true); } });
     rin.addEventListener("change", () => addRabbi(rin));
     $("#dvRabbis").addEventListener("click", (e) => {
-      const b = e.target.closest("[data-rr]"); if (b) { rabbis.splice(+b.dataset.rr, 1); drawTags(); } else if (e.target === e.currentTarget) rin.focus();
+      const b = e.target.closest("[data-rr]"); if (b) { rabbis.splice(+b.dataset.rr, 1); drawTags(); }
     });
     // (each row of tags in the order you drag them into)
     const reordered = () => { drawTags(); autoSoon(); };
@@ -7735,7 +7747,6 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     $("#dvSf").addEventListener("click", (e) => {
       const r = e.target.closest("[data-sfr]"); if (r) { sfs.splice(+r.dataset.sfr, 1); sfAtEd = -1; drawTags(); return; }
       const a = e.target.closest("[data-sfa]"); if (a) { sfAtEd = +a.dataset.sfa; drawTags(); return; }
-      if (e.target === e.currentTarget) sfIn.focus();
     });
     const sfAtDone = (inp) => { const i = sfAtEd; if (i < 0 || !sfs[i]) return; const v = inp.value.replace(/\s+/g, " ").trim(); if (v) sfs[i].at = v; else delete sfs[i].at; sfAtEd = -1; drawTags(); };
     $("#dvSf").addEventListener("keydown", (e) => { if (!e.target.matches(".sf-atin")) return; if (e.key === "Enter") { e.preventDefault(); sfAtDone(e.target); } else if (e.key === "Escape") { sfAtEd = -1; drawTags(); } });
