@@ -132,7 +132,7 @@
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "74e387e649a1";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "0b3a9dcc2c53";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   let PANE_FULL = false;
   const SS = PANE ? "tanach:pane:" : "tanach:";                  // (the place kept for this tab: the pane's apart)
@@ -269,7 +269,7 @@
       const prev = store.raw(k), s = JSON.stringify(v);
       if (OVER.has(k)) { OVER.set(k, s); BIGQ.set(k, s); bigFlush(); } else try { localStorage.setItem("tanach:" + k, s); PEND.delete(k); if (BIGS.includes(k)) MEM.set(k, s); } catch { MEM.delete(k); makeRoom(k, s); }
       if (PANE) { try { window.parent.postMessage({ tanachPane: "wrote", k, prev, s: OVER.has(k) ? s : null }, location.origin); } catch {} return; }   // (the main page sends it on)
-      cloudNote(k, prev, v);                                   // your account: note the change and send it on
+      cloudNote(k, prev, v, s);                                // your account: note the change and send it on
     },
   };
   const joinOld = (k, s) => {
@@ -1882,7 +1882,7 @@
     });
     document.addEventListener("pointerdown", (e) => { if (mine(e)) off(); }, true);
     document.addEventListener("selectionchange", () => {
-      if (document.querySelector("[data-nc], .cmp-b")) soon(); if (!w || busy) return; const s = getSelection(); if (s.rangeCount && !s.isCollapsed && w.ed.contains(s.anchorNode)) { off(); return; }
+      const ae = document.activeElement; if (!(ae && ae.id === "dvText") && document.querySelector("[data-nc], .cmp-b")) soon(); if (!w || busy) return; const s = getSelection(); if (s.rangeCount && !s.isCollapsed && w.ed.contains(s.anchorNode)) { off(); return; }
       clearTimeout(chk); chk = setTimeout(() => { if (!w || busy || !caret(w.ed)) return; if (placeOf(w.ed) !== w.at) off(); }, 60);
     });
     // (explanation or literal, for what is typed now; or for the words selected)
@@ -2583,6 +2583,19 @@
   }
   // the places in Shas and the Mishnah that have these words, the likeliest first → [[a source, how much of them is there]]
   const inShasAll = async (t, max = 4) => { try { const g = await loadGem(), l = await g.places(t, max); return l.map((x) => [gemO(x), x.q]).filter((x) => x[0]).map(([x, q]) => [oPick(x), q]); } catch { return []; } };
+  /* where in the Tanach three words stand one after another, remembered once looked for: all of the Tanach was gone through at every pause in writing, for
+     every three words of the dvar Torah again; now only for the new ones, and not at all when what was written has none (31 Dec 2026: "Make typing
+     smoother"). "w1 w2 w3" → [[how far into the Tanach, sefer, perek, pasuk, word]] */
+  const TRI = new Map();
+  async function triLook(keys, HE, HS, breathe) {
+    if (TRI.size > 90000) TRI.clear(); const want = keys.filter((k) => !TRI.has(k)); if (!want.length) return;
+    const by = new Map(), got = want.map((k) => { const [a, b, c] = k.split(" "), x = [b, c, []]; if (by.has(a)) by.get(a).push(x); else by.set(a, [x]); return [k, x[2]]; }); let o = 0;
+    for (const [s, chs] of Object.entries(HE)) for (let ci = 0; ci < chs.length; ci++) {
+      await breathe();
+      for (let vi = 0; vi < chs[ci].length; vi++) { if (!chs[ci][vi]) continue; const WS = HS[s][ci][vi]; for (let j = 0, e = WS.length - 2; j < e; j++, o++) { const l = by.get(WS[j]); if (l) for (const x of l) if (x[0] === WS[j + 1] && x[1] === WS[j + 2]) x[2].push([o, s, ci, vi, j]); } }
+    }
+    for (const [k, l] of got) TRI.set(k, l);
+  }
   async function findSources(text0, opt = {}) {
     // read with direction marks and soft hyphens as spaces and a maqaf as a dash (the same length: offsets hold)
     const text = text0.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069\u00ad\u00a0]/g, " ").replace(/[\u05be\u2010\u2011]/g, "-");
@@ -2747,19 +2760,15 @@
       const TS = T.map((t) => SKEL(t.w));
       const tri = new Map();
       for (let i = 0; i + 2 < T.length; i++) { if (!usable(T[i]) || !usable(T[i + 1]) || !usable(T[i + 2])) continue; const k = `${TS[i]} ${TS[i + 1]} ${TS[i + 2]}`; (tri.get(k) || tri.set(k, []).get(k)).push(i); }
-      const cands = [];
-      for (const [s, chs] of Object.entries(HE)) for (let ci = 0; ci < chs.length; ci++) { await breathe(); chs[ci].forEach((txt, vi) => {
-        if (!txt) return;
-        const W = txt.split(" "), WS = HS[s][ci][vi];
-        for (let j = 0; j + 2 < W.length; j++) {
-          const hits = tri.get(`${WS[j]} ${WS[j + 1]} ${WS[j + 2]}`); if (!hits) continue;
-          for (const i of hits) {
-            let n = 3; while (i + n < T.length && j + n < W.length && usable(T[i + n]) && TS[i + n] === WS[j + n]) n++;
-            if (j > 0 && i > 0 && usable(T[i - 1]) && TS[i - 1] === WS[j - 1]) continue;
-            cands.push({ s, c: ci + 1, v: vi + 1, i, j, n, W, letters: T.slice(i, i + n).reduce((t, x) => t + x.w.length, 0), whole: n === W.length });
-          }
-        }
-      }); }
+      const cands = []; await triLook([...tri.keys()], HE, HS, breathe);
+      const hits = []; for (const [k, is] of tri) for (const h of TRI.get(k) || []) for (const i of is) hits.push([h, i]); hits.sort((x, y) => x[0][0] - y[0][0]);
+      let W = null, at = "";
+      for (const [[, s, ci, vi, j], i] of hits) {
+        const WS = HS[s][ci][vi]; if (at !== `${s} ${ci} ${vi}`) { at = `${s} ${ci} ${vi}`; W = HE[s][ci][vi].split(" "); }
+        let n = 3; while (i + n < T.length && j + n < W.length && usable(T[i + n]) && TS[i + n] === WS[j + n]) n++;
+        if (j > 0 && i > 0 && usable(T[i - 1]) && TS[i - 1] === WS[j - 1]) continue;
+        cands.push({ s, c: ci + 1, v: vi + 1, i, j, n, W, letters: T.slice(i, i + n).reduce((t, x) => t + x.w.length, 0), whole: n === W.length });
+      }
       const refSefarim = new Set(found.map((f) => f.s).concat(ctxS ? [ctxS] : [], ctxP.map((p) => p.range[0]))), refPesukim = new Set(found.filter((f) => f.v).flatMap((f) => [`${f.s}:${f.c}:${f.v}`, ...(f.more || []).map(([s, c, v]) => `${s}:${c}:${v}`)]));
       const byStart = new Map();
       for (const x of cands) { if (x.letters < 9) continue; const k = `${x.i}:${x.n}`; (byStart.get(k) || byStart.set(k, []).get(k)).push(x); }
@@ -3208,10 +3217,15 @@
   /* is a link a quotation of a pasuk (red, like a dibbur hamatchil) rather than its reference? */
   const srcIsQuote = (x, q) => (x.k === "o" && !!x.qt) || x.k === "p" && (x.qt || (!x.ref && /[א-ת]{2,}[^\d()]*\s[א-ת]{2,}/.test(q || "") && !/[()\d]|\bשם\b|פרק|פסוק/.test(q || "")));
   /* links made by hand follow their words when the text around them changes; ones whose words are gone are dropped */
-  function relocate(list, text) {
+  /* (was: the words before the change. What stands before the first letter that changed stays where it is, and what stands after the last one moves along
+     with it; only what the change touched is looked for — with some hundreds of links in a long dvar Torah all were, after every letter) */
+  function relocate(list, text, was) {
+    if (was === text) return list; let from = -1, to = 0, by = 0;
+    if (was != null) { const n = Math.min(was.length, text.length); from = 0; while (from < n && was.charCodeAt(from) === text.charCodeAt(from)) from++; while (to < n - from && was.charCodeAt(was.length - 1 - to) === text.charCodeAt(text.length - 1 - to)) to++; to = was.length - to; by = text.length - was.length; }
     const out = [];
     for (const x of list) {
-      if (text.slice(x.a, x.b) === x.q) { out.push(x); continue; }
+      if (from >= 0 && x.a >= to && x.b > from) { if (text.slice(x.a + by, x.b + by) === x.q) { out.push(by ? Object.assign({}, x, { a: x.a + by, b: x.b + by }, movedSpans(x, (i) => i + by)) : x); continue; } }
+      else if (text.slice(x.a, x.b) === x.q) { out.push(x); continue; }
       let best = -1, d = Infinity, p = text.indexOf(x.q);
       while (p >= 0) { if (Math.abs(p - x.a) < d) { d = Math.abs(p - x.a); best = p; } p = text.indexOf(x.q, p + 1); }
       if (best >= 0 && x.q) out.push(Object.assign({}, x, { a: best, b: best + x.q.length }, movedSpans(x, (i) => i + best - x.a)));
@@ -4397,7 +4411,7 @@
       if (e.key === "Enter" && e.target.closest(".sh-hin")) { e.preventDefault(); e.target.blur(); }
     });
     // ── the words of it: yours on this sheet, or a source of your own
-    const srcItem = (k) => S.items[k];
+    const srcItem = (k) => S.items[k]; SHEET_SRC = srcItem;
     // (the English under words of the Gemara or of a meforash is Sefaria's: in the box with them, to be changed as they are)
     const withTheEn = (x) => { if (x.cut && !x.whole) { const d = sheetItemData(x, true); return d.rows.map((y) => `${y.he ? `<p dir="rtl">${y.he}</p>` : ""}${y.en ? `<p dir="ltr">${y.en}</p>` : ""}`).join(""); } const d = x.own && !x.ed && !x.whole && x.loc && !x.noEn && !S.noEn ? sheetItemData(x, true) : null, l = d ? (d.rows[d.rows.length - 1] || {}).en || "" : ""; return (x.html || "") + (l && !saidRows(x.html).some((y) => y.en) ? `<p dir="ltr">${l}</p>` : ""); };
     function editWords(k) {
@@ -7354,19 +7368,37 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     drawTags();
     // the text as the finder sees it (the editor's own DOM), its sources and mentions in the same offsets
     let partly = false;                                    // (the Gemara couldn't all be read: looked at again when it's opened)
-    let live = richText(ed), src = [], mentions = [], qspans = (d && dc.qs || []).map((x) => Object.assign({ q: (dc.text || "").slice(x.a, x.b) }, x)), rejected = new Set(d && dc.rej || []), busy = 0, dirty = false, timer = 0;
+    /* (gone through again only when something in it has changed: with a long dvar Torah it was gone through at every step of a highlight — the owner,
+       31 Dec 2026: "Highlights on dts are very glitchy") LT: its text; LB: its paragraphs */
+    let LT = null, LB = null, mutN = 0; const ltNew = () => { mutN++; LT = LB = null; }, ltMo = new MutationObserver(ltNew); ltMo.observe(ed, { childList: true, characterData: true, subtree: true });
+    const textNow = () => { if (ltMo.takeRecords().length) ltNew(); return LT || (LT = richText(ed)); };
+    const blocksNow = () => { if (ltMo.takeRecords().length) ltNew(); if (LB) return LB; const Q = "p, li, h1, h2, h3, h4, h5, h6, blockquote, td, th, pre, div", l = [...ed.querySelectorAll(Q)].filter((x) => !x.querySelector(Q)); return (LB = l.length ? l : [ed]); };
+    let live = textNow(), src = [], mentions = [], qspans = (d && dc.qs || []).map((x) => Object.assign({ q: (dc.text || "").slice(x.a, x.b) }, x)), rejected = new Set(d && dc.rej || []), busy = 0, dirty = false, timer = 0;
     if (d) src = remapSrc(dc.text || "", live.text, dc.src || []).map((x) => Object.assign(x, { q: live.text.slice(x.a, x.b) }));
-    const paint = () => {
+    /* the marks: only near what is seen — and while letters are coming, only what is just round it. The browser goes over every mark it has for each
+       letter, so with a long dvar Torah full of sources a letter took it two or three times as long to show (the owner, 31 Dec 2026: "Make typing
+       smoother") */
+    let paintedAt = null, tight = false;                   // (paintedAt: from where on the page they are drawn, and how far)
+    const mark = (k, l) => { if (l.length) CSS.highlights.set(k, new Highlight(...l)); else CSS.highlights.delete(k); };
+    const paint = (near = false) => {
       if (!window.CSS || !CSS.highlights || typeof Highlight === "undefined") return;
-      const rs = (list) => list.map((x) => rangeAt(ed, live.nodes, x.a, x.b)).filter(Boolean);
-      CSS.highlights.set("dvsrc", new Highlight(...rs(src.filter((x) => !x.m))));
-      CSS.highlights.set("dvman", new Highlight(...rs(src.filter((x) => x.m))));
-      CSS.highlights.set("dvmention", new Highlight(...rs(mentions)));
+      let from = -1, to = Infinity; paintedAt = null; tight = near;
+      if (live.text.length > (near ? 1500 : 9000)) {
+        const l = blocksNow(), v = $("#app").getBoundingClientRect(), H = Math.min(v.height, innerHeight), y = Math.max(v.top, 0), k = near ? .3 : 1.5, t = y - H * k, b = y + H * (1 + k), on = l.filter((x) => { const q = x.getBoundingClientRect(); return q.bottom > t && q.top < b; });
+        if (on.length) { const at = (x, end) => { const w = document.createTreeWalker(x, NodeFilter.SHOW_TEXT); let n, k = null; while ((n = w.nextNode())) { k = n; if (!end) break; } const z = k && live.nodes.find((e) => e[0] === k); return z ? z[1] + (end ? k.data.length : 0) : null; }; const a = at(on[0]), e = at(on[on.length - 1], true); if (a != null) from = a; if (e != null) to = e; paintedAt = { y: pageY(), d: H * (near ? .3 : 1) }; }
+      }
+      const rs = (list) => list.filter((x) => x.b > from && x.a < to).map((x) => rangeAt(ed, live.nodes, x.a, x.b)).filter(Boolean);
+      mark("dvsrc", rs(src.filter((x) => !x.m)));
+      mark("dvman", rs(src.filter((x) => x.m)));
+      mark("dvmention", rs(mentions));
       // the words that will show red and bold by themselves: a pasuk's or a meforash's words (not a bracket's reference)
       const HE = /[\u05d0-\u05ea]/;
-      const auto = qspans.concat(src.filter((x) => !x.ref && (x.quote || x.m))).filter((x) => HE.test(live.text.slice(x.a, x.b)));
-      CSS.highlights.set("dvautoq", new Highlight(...rs(auto)));
+      const auto = qspans.concat(src.filter((x) => !x.ref && (x.quote || x.m))).filter((x) => x.b > from && x.a < to && HE.test(live.text.slice(x.a, x.b)));
+      mark("dvautoq", rs(auto));
     };
+    // (before the first letter of a run, while the words are still as they were gone through)
+    ed.addEventListener("beforeinput", () => { if (!tight && !lightT && src.length + mentions.length + qspans.length > 12 && live === LT && !ltMo.takeRecords().length) { try { paint(true); } catch {} } });
+    { let T = 0; const A = $("#app"), on = () => { if (!ed.isConnected) { A.removeEventListener("scroll", on); return; } if (!paintedAt || T || Math.abs(pageY() - paintedAt.y) < paintedAt.d * .8) return; T = setTimeout(() => { T = 0; if (!ed.isConnected) return; if (lightT) settle(); else { live = textNow(); paint(); } }, 60); }; A.addEventListener("scroll", on, { passive: true }); }
     const showFound = () => {
       const t = live.text;
       const rows = src.map((x, n) => { const [le, lh] = srcLabel(x); const q = t.slice(x.a, x.b);
@@ -7388,14 +7420,14 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       paint();
     };
     const detect = async () => {
-      const my = ++busy; live = richText(ed);
+      const my = ++busy; live = textNow();
       if (!live.text.trim()) { src = []; mentions = []; status.textContent = ""; showFound(); return; }
       status.textContent = "Finding the sources…";
       const keep = relocate(src.filter((x) => x.m), live.text);
       const was = edits;
       let r; try { r = await findSources(live.text, { keep, rejected, s: sef.value || null, ps: ptags, stale: () => my !== busy || was !== edits || !ed.isConnected }); } catch (e) { if (e === STALE) return; r = { src: keep, mentions: [] }; }
       if (my !== busy || was !== edits) return; partly = !!r.part;
-      live = richText(ed); src = relocate(r.src, live.text); mentions = r.mentions.filter((x) => live.text.slice(x.a, x.b) === x.q); qspans = relocate(r.quotes || [], live.text);
+      live = textNow(); src = relocate(r.src, live.text); mentions = r.mentions.filter((x) => live.text.slice(x.a, x.b) === x.q); qspans = relocate(r.quotes || [], live.text);
       dirty = false; status.textContent = src.length ? `${new Set(src.map(srcKey)).size} source${new Set(src.map(srcKey)).size === 1 ? "" : "s"} linked` + (mentions.length ? ` · ${mentions.length} to link` : "") : mentions.length ? `${mentions.length} to link` : "No sources found yet";
       showFound();
       if (!sef.value && !ptags.length && !chags.length && !ths.length) {
@@ -7406,39 +7438,41 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     /* after a change: the sources' places, directions and marks put right (at once when the page made the change; a
        moment after the last key while you type — the owner, 13 Dec 2026: "the edit page is very laggy"), sources looked
        for again after a pause, a step for undo, and saved (autoSoon) */
-    let lightT = 0, edits = 0;
+    let lightT = 0, edits = 0, runAt = 0;                  // (runAt: since when letters have been coming without a stop)
     const settle = () => {
       clearTimeout(lightT); lightT = 0; if (!ed.isConnected) return;
-      fixIsoDirs(ed); upd();
-      live = richText(ed); src = relocate(src, live.text); mentions = relocate(mentions, live.text); qspans = relocate(qspans, live.text); paint();
+      fixIsoDirs(ed); upd(); const was = live.text; live = textNow();
+      src = relocate(src, live.text, was); mentions = relocate(mentions, live.text, was); qspans = relocate(qspans, live.text, was); paint();
     };
-    const fresh = () => { if (lightT) settle(); else live = richText(ed); };
+    const fresh = () => { if (lightT) settle(); else live = textNow(); };
     // (saved first of all: whatever goes wrong after it, what was written is kept)
     const changed = () => { autoSoon(); edits++; dirty = true; clearTimeout(timer); timer = setTimeout(detect, 1400); settle(); commitSoon(); };
-    const typed = () => { autoSoon(); edits++; dirty = true; clearTimeout(timer); timer = setTimeout(detect, 1400); clearTimeout(lightT); lightT = setTimeout(settle, 160); commitSoon(); };
+    const typed = () => { const t = performance.now(); autoSoon(); edits++; dirty = true; clearTimeout(timer); timer = setTimeout(detect, 1800); if (!lightT) runAt = t; clearTimeout(lightT); lightT = setTimeout(settle, t - runAt > 5000 ? 0 : 480); commitSoon(); };
     /* back and forward (undo / redo): the editor keeps its own history — the browser's can't follow the changes the page
        makes itself (transliterations, a file, lines split) — a step per pause in typing, per button, per paste */
     let hist = [], fut = [], curSnap = null, histT = 0, lastRange = null, toolAt = 0;
     const caretAt = () => {
       const sl = getSelection(); if (!sl.rangeCount || !ed.contains(sl.anchorNode)) return null;
-      const r = sl.getRangeAt(0), L = richText(ed), a = offsetOf(ed, L.nodes, r.startContainer, r.startOffset), b = offsetOf(ed, L.nodes, r.endContainer, r.endOffset);
+      const r = sl.getRangeAt(0), L = textNow(), a = offsetOf(ed, L.nodes, r.startContainer, r.startOffset), b = offsetOf(ed, L.nodes, r.endContainer, r.endOffset);
       return a == null ? null : [a, b == null ? a : b];
     };
     const snapNow = () => ({ html: ed.innerHTML, src: src.slice(), mentions: mentions.slice(), qspans: qspans.slice(), rej: [...rejected], caret: caretAt() });
-    const histBtns = () => { if (!ed.isConnected) return; $(".dv-undo", app).disabled = !hist.length && !(curSnap && curSnap.html !== ed.innerHTML); $(".dv-redo", app).disabled = !fut.length; };
+    const histBtns = (same) => { if (!ed.isConnected) return; $(".dv-undo", app).disabled = !hist.length && !(!same && curSnap && curSnap.html !== ed.innerHTML); $(".dv-redo", app).disabled = !fut.length; };
     const commit = () => {
       clearTimeout(histT); if (lightT) settle();
       if (!curSnap) { curSnap = snapNow(); histBtns(); return; }
-      if (curSnap.html === ed.innerHTML) { curSnap.caret = caretAt() || curSnap.caret; return; }
-      hist.push(curSnap); if (hist.length > 300) hist.shift(); fut = []; curSnap = snapNow(); histBtns();
+      const now = snapNow(); if (curSnap.html === now.html) { curSnap.caret = now.caret || curSnap.caret; return; }
+      hist.push(curSnap); histCut(); fut = []; curSnap = now; histBtns(true);
     };
-    function commitSoon() { clearTimeout(histT); histT = setTimeout(commit, 600); const u = $(".dv-undo", app); if (u && curSnap) u.disabled = false; }
+    // (the steps back: three hundred, or as many as come to some ten million letters — an iPad closes a page that holds too much)
+    function histCut() { let n = 0, k = hist.length; while (k && hist.length - k < 300 && (n += hist[k - 1].html.length) < 1e7) k--; if (k) hist.splice(0, k); }
+    let undoB = null; function commitSoon() { clearTimeout(histT); histT = setTimeout(commit, 600); const u = undoB || (undoB = $(".dv-undo", app)); if (u && curSnap && u.disabled) u.disabled = false; }
     /* a link made, changed or taken off, the words as they were: a step of its own for ⌘Z, and a search for sources that was under way
        (which knows nothing of it, and would put things back) given up and made again */
-    const linkStep = (f) => { commit(); const was = snapNow(); f(); edits++; clearTimeout(timer); timer = setTimeout(detect, 1400); hist.push(was); if (hist.length > 300) hist.shift(); fut = []; curSnap = snapNow(); histBtns(); };
+    const linkStep = (f) => { commit(); const was = snapNow(); f(); edits++; clearTimeout(timer); timer = setTimeout(detect, 1400); hist.push(was); histCut(); fut = []; curSnap = snapNow(); histBtns(); };
     const restore = (sn) => { TYPE.off();
       if (sn.rej) { rejected.clear(); for (const x of sn.rej) rejected.add(x); }
-      ed.innerHTML = sn.html; src = sn.src.slice(); mentions = sn.mentions.slice(); qspans = sn.qspans.slice(); fixIsoDirs(ed); live = richText(ed);
+      ed.innerHTML = sn.html; src = sn.src.slice(); mentions = sn.mentions.slice(); qspans = sn.qspans.slice(); fixIsoDirs(ed); live = textNow();
       if (sn.caret) { const r = rangeAt(ed, live.nodes, sn.caret[0], sn.caret[1]); if (r) { ed.focus(); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(r); } }
       dirty = true; upd(); clearTimeout(timer); timer = setTimeout(detect, 1400); showFound(); histBtns(); autoSoon();
     };
@@ -7537,20 +7571,24 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       caretRaf = 0;
       if (!caretEl.isConnected) return;
       const sl = getSelection();
-      if (document.activeElement !== ed || !sl.rangeCount || !sl.isCollapsed || !ed.contains(sl.anchorNode)) { caretEl.hidden = true; return; }
+      if (document.activeElement !== ed || !sl.rangeCount || !sl.isCollapsed || !ed.contains(sl.anchorNode)) { if (!caretEl.hidden) caretEl.hidden = true; return; }
       let c = null; try { c = caretBox(sl.getRangeAt(0)); } catch {}
-      if (!c) { caretEl.hidden = true; return; }
-      const box = caretEl.parentElement.getBoundingClientRect();
-      caretEl.style.transform = `translate(${Math.round((c.x - box.left - 1) * 2) / 2}px, ${Math.round(c.y - box.top)}px)`;
-      caretEl.style.height = `${Math.max(12, Math.round(c.h))}px`;
-      caretEl.hidden = false;
+      if (!c) { if (!caretEl.hidden) caretEl.hidden = true; return; }
+      const box = caretEl.parentElement.getBoundingClientRect(), x = Math.round((c.x - box.left - 1) * 2) / 2, y = Math.round(c.y - box.top), h = Math.max(12, Math.round(c.h)), at = `${x} ${y} ${h}`;
+      if (at !== caretAt0 || caretEl.hidden) {
+        // (along the line it glides with the letters; anywhere else it goes at once)
+        const [x0, y0] = caretAt0.split(" ").map(Number), tr = !caretEl.hidden && y0 === y && Math.abs(x - x0) < 60 && !CALM.matches ? "transform .075s ease-out" : "none"; if (tr !== caretTr) caretEl.style.transition = caretTr = tr;
+        caretEl.style.transform = `translate(${x}px, ${y}px)`; caretEl.style.height = `${h}px`; caretAt0 = at; caretEl.hidden = false;
+      }
+      if (seeIt) { seeIt = false; seeCaret(ed, true); }
     };
-    let blinkB = false;
+    // (steady while letters come, and blinking again when they stop)
+    let blinkT = 0, seeIt = false, caretAt0 = "0 0 0", caretTr = "none";
     const caretSoon = (typing) => {
-      if (typing) { blinkB = !blinkB; caretEl.classList.toggle("blink", !blinkB); caretEl.classList.toggle("blink2", blinkB); }
+      if (typing) { if (caretEl.classList.contains("blink")) caretEl.classList.remove("blink"); clearTimeout(blinkT); blinkT = setTimeout(() => caretEl.classList.add("blink"), 420); }
       if (!caretRaf) caretRaf = requestAnimationFrame(placeCaret);
     };
-    ed.addEventListener("input", () => { caretSoon(true); requestAnimationFrame(() => seeCaret(ed)); });
+    ed.addEventListener("input", () => { seeIt = true; caretSoon(true); });
     ed.addEventListener("keydown", () => caretSoon(true));
     ed.addEventListener("focus", () => caretSoon(true));
     ed.addEventListener("blur", () => { caretEl.hidden = true; });
@@ -7567,57 +7605,71 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
        the word under the finger over it. (An iPad colours a selection, and its handles, in the caret's colour, which is clear here, the caret
        being the site's own: nothing of it was to be seen.) */
     const edSel = (() => {
-      const el = document.createElement("div"); el.className = "hl-ov ed-ov no-copy"; el.hidden = true; el.setAttribute("aria-hidden", "true"); el.innerHTML = `<div class="hly"><i data-h="0"></i><i data-h="1"></i></div>`; $(".dvar-edit", app).append(el);
-      const H = [...el.querySelectorAll("i")], can = window.CSS && CSS.highlights && typeof Highlight !== "undefined"; let raf = 0, drag = null, roll = 0;
+      const el = document.createElement("div"); el.className = "hl-ov ed-ov no-copy"; el.hidden = true; el.setAttribute("aria-hidden", "true"); el.innerHTML = `<div class="hlx"></div><div class="hly"><i data-h="0"></i><i data-h="1"></i></div>`; $(".dvar-edit", app).append(el);
+      const X = el.firstChild, H = [...el.lastChild.children], LH = new WeakMap(); let raf = 0, drag = null, roll = 0, more = false;
+      const lineH = (b) => { const w = b.clientWidth, z = LH.get(b); if (z && z[1] === w) return z[0]; const cs = getComputedStyle(b), v = parseFloat(cs.lineHeight) || (parseFloat(cs.fontSize) || 18) * 1.5; LH.set(b, [v, w]); return v; };
       const range = () => { const s = getSelection(); if (!s.rangeCount || s.isCollapsed) return null; const r = s.getRangeAt(0); return ed.contains(r.commonAncestorContainer) && String(r).trim() ? r : null; };
       const rtlAt = (n, o) => { const t = n.nodeType === 3 ? n : null, ch = t ? t.data[Math.min(o, t.data.length - 1)] || "" : ""; return /[\u0590-\u05ff]/.test(ch) || (!/[A-Za-z0-9]/.test(ch) && getComputedStyle(n.nodeType === 1 ? n : n.parentElement).direction === "rtl"); };
+      const blockAt = (n) => { const e = n.nodeType === 1 ? n : n.parentElement; return e.closest("p, li, h1, h2, h3, h4, h5, h6, blockquote, td, th, pre, #dvText > div") || ed; };
       // (an end of it, at the letter that is in it: never at the start of the line after, or the end of the one before)
       const ends = (r) => {
-        const w = document.createTreeWalker(ed, NodeFilter.SHOW_TEXT), T = []; let n; while ((n = w.nextNode())) if (r.intersectsNode(n) && n.data.trim()) T.push(n); if (!T.length) return null;
-        const a = T[0], b = T[T.length - 1]; let i = a === r.startContainer ? r.startOffset : 0, j = b === r.endContainer ? r.endOffset : b.data.length; while (i < a.data.length - 1 && /\s/.test(a.data[i])) i++; while (j > 1 && /\s/.test(b.data[j - 1])) j--;
+        const w = document.createTreeWalker(ed, NodeFilter.SHOW_TEXT), from = (n, o) => (n.nodeType === 3 ? n : n.childNodes[o] || null); let a = from(r.startContainer, r.startOffset), b = r.endContainer.nodeType === 3 ? r.endContainer : r.endContainer.childNodes[r.endOffset - 1] || r.endContainer;
+        if (!a) { w.currentNode = r.startContainer; a = w.nextNode(); } else if (a.nodeType !== 3) { w.currentNode = a; a = w.nextNode(); } while (a && !(a === r.startContainer ? a.data.slice(r.startOffset) : a.data).trim()) { w.currentNode = a; a = w.nextNode(); }
+        if (b.nodeType !== 3) { let k = b; while (k.lastChild) k = k.lastChild; b = k; if (b.nodeType !== 3) { w.currentNode = b; b = w.previousNode(); } } while (b && !(b === r.endContainer ? b.data.slice(0, r.endOffset) : b.data).trim()) { w.currentNode = b; b = w.previousNode(); }
+        if (!a || !b || (a !== b && a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_PRECEDING)) return null;
+        let i = a === r.startContainer ? r.startOffset : 0, j = b === r.endContainer ? r.endOffset : b.data.length; while (i < a.data.length - 1 && /\s/.test(a.data[i])) i++; while (j > 1 && /\s/.test(b.data[j - 1])) j--; if (a === b && i >= j) return null;
         const box = (t, k) => { const q = document.createRange(); q.setStart(t, k); q.setEnd(t, Math.min(t.data.length, k + 1)); return q.getClientRects()[0]; }, p = box(a, Math.min(i, a.data.length - 1)), q = box(b, Math.max(0, j - 1)); if (!p || !q) return null;
-        const ra = rtlAt(a, i), rb = rtlAt(b, Math.max(0, j - 1)); return [{ x: ra ? p.right : p.left, y: p.bottom, h: p.height, side: ra ? "r" : "l", n: a, o: i }, { x: rb ? q.left : q.right, y: q.bottom, h: q.height, side: rb ? "l" : "r", n: b, o: j }];
+        const ra = rtlAt(a, i), rb = rtlAt(b, Math.max(0, j - 1)), ha = lineH(blockAt(a)), hb = lineH(blockAt(b)); return [{ x: ra ? p.right : p.left, y: (p.top + p.bottom + ha) / 2, h: ha, side: ra ? "r" : "l", n: a, o: i }, { x: rb ? q.left : q.right, y: (q.top + q.bottom + hb) / 2, h: hb, side: rb ? "l" : "r", n: b, o: j }];
+      };
+      // a band along each line of it that is near what is seen: [left, right, middle, height]
+      const bands = (r) => {
+        const v = $("#app").getBoundingClientRect(), T = Math.max(v.top, 0) - 700, B = Math.min(v.bottom, innerHeight) + 700, out = [], c = document.createRange(); more = false;
+        for (const b of blocksNow()) {
+          const q = b.getBoundingClientRect(); if (!q.height || !r.intersectsNode(b)) continue; if (q.bottom < T || q.top > B) { more = true; continue; }
+          c.selectNodeContents(b); if (r.compareBoundaryPoints(Range.START_TO_START, c) > 0) c.setStart(r.startContainer, r.startOffset); if (r.compareBoundaryPoints(Range.END_TO_END, c) < 0) c.setEnd(r.endContainer, r.endOffset); if (c.collapsed) continue;
+          const lh = lineH(b), L = []; for (const z of c.getClientRects()) { if (z.width < .6 || z.height < 4 || z.height > lh * 1.9) continue; const m = (z.top + z.bottom) / 2; let ln = L.find((y) => Math.abs(y.m - m) < lh * .45); if (!ln) L.push((ln = { m, w: [] })); ln.w.push([z.left, z.right]); }
+          for (const ln of L) { let run = null; for (const z of ln.w.sort((x, y) => x[0] - y[0])) { if (run && z[0] <= run[1] + 3) run[1] = Math.max(run[1], z[1]); else out.push((run = [z[0], z[1], ln.m, lh])); } }
+        }
+        return out;
       };
       function draw() {
-        raf = 0; if (!el.isConnected) return; const r = range(), E = r && ends(r); if (can) { if (E) CSS.highlights.set("edsel", new Highlight(r)); else CSS.highlights.delete("edsel"); }
-        el.hidden = !E; if (!E) return; const o = el.getBoundingClientRect();
+        raf = 0; if (!el.isConnected) return; const r = drag && drag.r ? drag.r : range(), E = r && ends(r); el.hidden = !E; if (!E) return; const o = el.getBoundingClientRect(), L = bands(r);
+        while (X.children.length < L.length) X.append(document.createElement("i"));
+        [...X.children].forEach((e, k) => { const z = L[k], css = z ? `left:${(z[0] - 1 - o.left).toFixed(1)}px;top:${(z[2] - z[3] / 2 - o.top).toFixed(1)}px;width:${(z[1] - z[0] + 2).toFixed(1)}px;height:${z[3].toFixed(1)}px` : "display:none"; if (e._c !== css) e.style.cssText = e._c = css; });
         E.forEach((e, k) => { H[k].dataset.side = e.side; H[k].style.left = (e.x - o.left).toFixed(1) + "px"; H[k].style.top = (e.y - o.top).toFixed(1) + "px"; H[k].style.setProperty("--h", e.h.toFixed(1) + "px"); }); el._E = E;
       }
+      { const A = $("#app"), on = () => { if (!el.isConnected) A.removeEventListener("scroll", on); else if (more && !el.hidden) soon(); }; A.addEventListener("scroll", on, { passive: true }); }
       const soon = () => { if (!raf) raf = requestAnimationFrame(draw); };
-      // the word at a point: its two ends
-      const wordAt = (x, y) => {
-        el.classList.add("off");                               // (the bubbles themselves aren't in the way)
-        let n = null, o = 0; if (document.caretPositionFromPoint) { const p = document.caretPositionFromPoint(x, y); if (p) { n = p.offsetNode; o = p.offset; } } else if (document.caretRangeFromPoint) { const r = document.caretRangeFromPoint(x, y); if (r) { n = r.startContainer; o = r.startOffset; } }
-        el.classList.remove("off"); if (!n || !ed.contains(n)) return null; if (n.nodeType === 1) { n = n.childNodes[Math.min(o, n.childNodes.length - 1)] || n; while (n && n.nodeType === 1 && n.firstChild) n = n.firstChild; o = 0; } if (!n || n.nodeType !== 3 || !n.data) return null;
-        // (over the parts a word is in, bold or linked)
-        const L = richText(ed), k = offsetOf(ed, L.nodes, n, o); if (k == null) return null; const t = L.text, W = /[^\s\u05be]/; let a = Math.min(k, t.length), b = a; if (!W.test(t[a] || " ") && a && W.test(t[a - 1])) a--; if (!W.test(t[a] || " ")) return null; b = a; while (a > 0 && W.test(t[a - 1])) a--; while (b < t.length && W.test(t[b])) b++; return { a, b, L, t: t.slice(a, b) };
-      };
+      let T = null;
       function bubble(q) {
         let b = $("#hlBub"); if (!q || !drag || !drag.touch) { if (b) b.remove(); return; } if (!b) { b = document.createElement("div"); b.id = "hlBub"; b.setAttribute("aria-hidden", "true"); document.body.append(b); }
-        b.className = `gem-bub ${/[\u0590-\u05ff]/.test(q.t) ? "he" : "en"}`; b.textContent = q.t; const r = b.getBoundingClientRect(), y = drag.y - r.height - 46; b.style.left = Math.max(8, Math.min(innerWidth - r.width - 8, drag.x - r.width / 2)) + "px"; b.style.top = (y < 6 ? drag.y + 46 : y) + "px";
+        HL.bubText(b, q.f.t.slice(q.w.a, q.w.b)); HL.bubAt(b, drag.x, drag.y);
       }
       function step() {
-        if (!drag) return; const q = wordAt(drag.x - drag.dx, drag.y - drag.dy); if (!q) return; const f = drag.fix, a = Math.min(f.a, q.a), b = Math.max(f.b, q.b), r = rangeAt(ed, q.L.nodes, a, b); if (!r) return;
-        if (drag.at !== a + ":" + b) { drag.at = a + ":" + b; const s = getSelection(); s.removeAllRanges(); s.addRange(r); lastRange = r.cloneRange(); draw(); } bubble(q);
+        if (!drag) return; const q = HL.wordAt(T, drag.x - drag.dx, drag.y - drag.dy); if (!q) return; const at = `${q.w.i}:${q.w.a}`; if (drag.f !== q.f || drag.at !== at) { const r = HL.rangeOf(T, drag.fix, { f: q.f, i: q.w.i }); if (!r) return; drag.f = q.f; drag.at = at; drag.r = r; draw(); } bubble(q);
         // (at the edge of what's seen the text goes on under it)
         if (!roll) roll = requestAnimationFrame(function go() { roll = 0; if (!drag) return; const B = $("#app").getBoundingClientRect(), bar = $(".dvar-top", app), t = (bar ? bar.getBoundingClientRect().bottom : B.top) + 22, f2 = B.bottom - 26, d = drag.y < t ? drag.y - t : drag.y > f2 ? drag.y - f2 : 0; if (!d) return; const y0 = pageY(); pageBy(Math.max(-16, Math.min(16, d / 2.5))); if (Math.abs(pageY() - y0) < .5) return; step(); });
       }
       el.addEventListener("pointerdown", (e) => {
-        const h = e.target.closest("i"), E = el._E; if (!h || !E || e.button) return; e.preventDefault(); e.stopPropagation(); const k = +h.dataset.h, me = E[k], L = richText(ed), a = offsetOf(ed, L.nodes, E[0].n, E[0].o), b = offsetOf(ed, L.nodes, E[1].n, E[1].o); if (a == null || b == null) return;
+        const h = e.target.closest("i"), E = el._E; if (!h || !E || e.button) return; e.preventDefault(); e.stopPropagation(); const k = +h.dataset.h, me = E[k], o = E[1 - k]; T = HL.textIn(ed);
         // (the word at the other end stays; how far the finger is from the end it holds is kept, so the words can be seen over it)
-        const t = L.text, W = /[^\s\u05be]/; let x = k ? a : b - 1, y = x; while (x > 0 && W.test(t[x - 1])) x--; while (y < t.length && W.test(t[y])) y++;
-        drag = { fix: { a: x, b: y }, touch: e.pointerType !== "mouse", x: e.clientX, y: e.clientY, dx: e.clientX - (me.x + (me.side === "r" ? -3 : 3)), dy: e.clientY - (me.y - me.h / 2), at: "" }; toolAt = Date.now(); try { h.setPointerCapture(e.pointerId); } catch {} document.body.classList.add("hl-picking");
+        const fix = HL.wordOf(T, o.n, k ? o.o : Math.max(0, o.o - 1)); if (!fix) return;
+        drag = { fix, touch: e.pointerType !== "mouse", x: e.clientX, y: e.clientY, dx: e.clientX - (me.x + (me.side === "r" ? -3 : 3)), dy: e.clientY - (me.y - me.h / 2), at: "" }; toolAt = Date.now(); try { h.setPointerCapture(e.pointerId); } catch {} document.body.classList.add("hl-picking");
       });
-      const mv = (e) => { if (!drag) return; e.preventDefault(); drag.x = e.clientX; drag.y = e.clientY; step(); }, up = () => { if (!drag) return; drag = null; bubble(null); document.body.classList.remove("hl-picking"); ed.focus({ preventScroll: true }); const r = lastRange, s = getSelection(); if (r && s.isCollapsed) { s.removeAllRanges(); s.addRange(r); } soon(); };
-      el.addEventListener("pointermove", mv); el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up); el.addEventListener("touchstart", (e) => { if (e.target.closest("i")) e.preventDefault(); }, { passive: false }); el.addEventListener("touchmove", (e) => { if (drag) e.preventDefault(); }, { passive: false }); el.addEventListener("mousedown", (e) => e.preventDefault());
-      return { soon, draw };
+      const mv = (e) => { if (!drag) return; e.preventDefault(); drag.x = e.clientX; drag.y = e.clientY; step(); }, up = () => { if (!drag) return; const r = drag.r || null; drag = null; bubble(null); document.body.classList.remove("hl-picking"); toolAt = Date.now(); if (document.activeElement !== ed) ed.focus({ preventScroll: true }); const s = getSelection(), q = r || lastRange; if (r || s.isCollapsed) { if (q) { s.removeAllRanges(); s.addRange(q); lastRange = q.cloneRange(); } } soon(); };
+      el.addEventListener("pointermove", mv); el.addEventListener("pointerup", up);
+      // (the iPad took the finger for a handle of its own, which is under this one: what it draws is what's shown, and nothing is put back over it)
+      el.addEventListener("pointercancel", () => { if (!drag) return; const t = drag.touch; if (!t) { up(); return; } drag = null; bubble(null); document.body.classList.remove("hl-picking"); soon(); }); el.addEventListener("touchstart", (e) => { if (e.target.closest("i")) e.preventDefault(); }, { passive: false }); el.addEventListener("touchmove", (e) => { if (drag) e.preventDefault(); }, { passive: false }); el.addEventListener("mousedown", (e) => e.preventDefault());
+      return { soon, draw, on: () => !el.hidden };
     })(); edSelOn = edSel.soon;
     document.addEventListener("selectionchange", function keepRange() {
       if (!document.body.contains(ed)) { document.removeEventListener("selectionchange", keepRange); return; }
-      caretSoon(true); edSel.soon();
-      const sl = getSelection(); if (!sl.rangeCount || !ed.contains(sl.anchorNode)) return;
-      if (sl.isCollapsed && Date.now() - toolAt < 700 && lastRange && !lastRange.collapsed) return;   // (a tap on the toolbar took the selection away: the words stay chosen)
-      lastRange = sl.getRangeAt(0).cloneRange();
+      const sl = getSelection(), none = !sl.rangeCount || sl.isCollapsed; caretSoon(true); if (!none || edSel.on()) edSel.soon();
+      if (!sl.rangeCount || !ed.contains(sl.anchorNode)) return;
+      if (none && Date.now() - toolAt < 700 && lastRange && !lastRange.collapsed) return;   // (a tap on the toolbar took the selection away: the words stay chosen)
+      // (the same one moved along, not another for each letter: the browser keeps every one of them in step with the text)
+      const r = sl.getRangeAt(0); if (lastRange && lastRange !== r) try { lastRange.setStart(r.startContainer, r.startOffset); lastRange.setEnd(r.endContainer, r.endOffset); return; } catch {}
+      lastRange = r.cloneRange();
     });
     const backToSel = () => {
       const sl = getSelection();
@@ -7734,7 +7786,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     };
     // the toolbar shows what the cursor is in: bold, a subheading, centred …
     ed.addEventListener("typestyle", () => toolState());
-    let toolRaf = 0;
+    let toolRaf = 0, toolT = 0;
     const toolState = () => { if (!toolRaf) toolRaf = requestAnimationFrame(toolNow); };
     const toolNow = () => {
       toolRaf = 0; if (!ed.isConnected) return;
@@ -7819,14 +7871,18 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       const was = caretAt();
       if (c) document.execCommand(c.dataset.cmd); else indent(+n.dataset.ind);
       // (making a list can leave the caret at the item's start: back where it was, to go on typing)
-      if (was) { const L = richText(ed), r = rangeAt(ed, L.nodes, was[0], was[1]); if (r) { const sl = getSelection(); sl.removeAllRanges(); sl.addRange(r); } }
+      if (was) { const L = textNow(), r = rangeAt(ed, L.nodes, was[0], was[1]); if (r) { const sl = getSelection(); sl.removeAllRanges(); sl.addRange(r); } }
       changed(); commit(); toolState();
     });
     // linking by hand: the words selected in the text, or a mention from the list
-    let selAB = null;
-    document.addEventListener("selectionchange", function onSel() {
-      if (!document.body.contains(ed)) { document.removeEventListener("selectionchange", onSel); return; }
-      const s = getSelection();
+    let selAB = null, selT = 0, selLast = 0;
+    document.addEventListener("selectionchange", function onSel0() {
+      if (!document.body.contains(ed)) { document.removeEventListener("selectionchange", onSel0); return; }
+      // (while it is being drawn along, ten times a second is enough; the last of it always)
+      const s = getSelection(); if (s.rangeCount && !s.isCollapsed) { clearTimeout(selT); const w = 90 - (performance.now() - selLast); if (w > 0) { selT = setTimeout(onSel, w); return; } } else clearTimeout(selT); onSel();
+    });
+    function onSel() {
+      selT = 0; selLast = performance.now(); if (!ed.isConnected) return; const s = getSelection();
       if (s.rangeCount && !s.isCollapsed && ed.contains(s.getRangeAt(0).commonAncestorContainer)) {
         const r = s.getRangeAt(0); fresh();
         const a = offsetOf(ed, live.nodes, r.startContainer, r.startOffset), b = offsetOf(ed, live.nodes, r.endContainer, r.endOffset);
@@ -7839,10 +7895,10 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
           selAB = [x, y];
         }
       } else if (s.rangeCount && ed.contains(s.getRangeAt(0).commonAncestorContainer) && Date.now() - toolAt > 700) selAB = null;   // a click elsewhere in the text (not a tap on the toolbar that took the selection away)
-      $(".dv-linksel").disabled = !selAB;
-      const ub = $(".dv-unlink", tools); if (ub) ub.hidden = !(selAB && src.some((y) => y.a < selAB[1] && selAB[0] < y.b));
-      toolState();
-    });
+      const lb = $(".dv-linksel"), ub = $(".dv-unlink", tools), no = !(selAB && src.some((y) => y.a < selAB[1] && selAB[0] < y.b)); if (lb.disabled !== !selAB) lb.disabled = !selAB; if (ub && ub.hidden !== no) ub.hidden = no;
+      // (the bar is lit by where the cursor is: while letters are coming, when they pause)
+      clearTimeout(toolT); if (lightT && !selAB) toolT = setTimeout(toolState, 170); else toolState();
+    }
     /* the sheet at the foot of the screen (linking, transliterations, replacing, the dictionary): it opens with the
        keyboard down, so it is seen whole, and while it is open it is put at the foot of what is seen every frame — above
        the keyboard only while a box in it is being typed in — so scrolling never leaves it floating (the owner, 13 Dec
@@ -8338,7 +8394,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     // opens the picker straight away, without putting the caret there or bringing up the iPad's keyboard
     const mentionAt = (x, y) => {
       if (!mentions.length) return null;
-      live = richText(ed);
+      live = textNow();
       for (const m of mentions) {
         const r = rangeAt(ed, live.nodes, m.a, m.b); if (!r) continue;
         for (const rc of r.getClientRects()) if (x >= rc.left - 4 && x <= rc.right + 4 && y >= rc.top - 4 && y <= rc.bottom + 4) return m;
@@ -8423,7 +8479,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     /* write Hebrew in place of stretches of the text — runs [{a, b, he}] in its plain text — each a right-to-left island
        (U+2067 … U+2069); the sources found, mentions and red quotations move with the text */
     const writeHebrew = (runs, noLog) => {
-      live = richText(ed);
+      live = textNow();
       if (!noLog) for (const r of runs) { const lat = live.text.slice(r.a, r.b); if (/[A-Za-z]/.test(lat) && r.he !== lat) { tlog = tlog.filter((x) => !(x.he === r.he && x.lat === lat)); tlog.push({ lat, he: r.he, plain: !!r.plain }); } }
       const edits = [];
       for (const r of runs.slice().reverse()) {
@@ -8440,7 +8496,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       }
       edits.sort((x, y) => x[0] - y[0]);
       const move = (x) => { let d = 0; for (const [p, o, nl] of edits) { if (p + o <= x) d += nl - o; else if (p < x) return p + d + nl; } return x + d; };
-      const t2 = richText(ed).text;
+      const t2 = textNow().text;
       const shiftAll = (lst) => lst.map((x) => { const a = move(x.a), b = Math.max(move(x.b), a); return Object.assign({}, x, { a, b, q: t2.slice(a, b) }); });
       src = shiftAll(src); mentions = shiftAll(mentions); qspans = shiftAll(qspans);
       const joined = mergeIsoEd();
@@ -8451,12 +8507,12 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
        פרשת on the right (the owner, 18 Dec 2026: "phrases in Hebrew read right to left even if both are replaced
        independently"); with a comma or anything but spaces between, each stays its own */
     const mergeIsoEd = () => {
-      const L = richText(ed), dels = isoJoins(L.text); if (!dels.length) return [];
+      const L = textNow(), dels = isoJoins(L.text); if (!dels.length) return [];
       for (const p of dels.slice().reverse()) {
         const hit = L.nodes.find(([n, st]) => p >= st && p < st + n.data.length); if (!hit) continue;
         const [n, st] = hit, i = p - st; n.data = n.data.slice(0, i) + n.data.slice(i + 1);
       }
-      const t3 = richText(ed).text, mv = (x) => x - dels.filter((q) => q < x).length;
+      const t3 = textNow().text, mv = (x) => x - dels.filter((q) => q < x).length;
       const sh = (lst) => lst.map((x) => { const a = mv(x.a), b = Math.max(mv(x.b), a); return Object.assign({}, x, { a, b, q: t3.slice(a, b) }); });
       src = sh(src); mentions = sh(mentions); qspans = sh(qspans);
       return dels;
@@ -8476,7 +8532,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
        (or, with nothing selected, all of them here), each word once; ticked stays in Hebrew, the rest go back; "Remove
        from dictionary" by each — yours taken out, and a word the automatic dictionary knows kept in English from now on. */
     const openUntl = () => {
-      live = richText(ed);
+      live = textNow();
       const t = live.text; const rows = [];
       const re = /\u2067([^\u2066-\u2069]+)\u2069/g; let m;
       while ((m = re.exec(t))) { const lg = [...tlog].reverse().find((x) => x.he === m[1] && !x.plain); if (lg) rows.push({ a: m.index, b: m.index + m[0].length, he: m[1], lat: lg.lat }); }
@@ -8560,11 +8616,11 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     const placesOf = (find, cap) => {
       const ws = find.trim().split(/\s+/).filter(Boolean); if (!ws.length) return [];
       const L = "[\\p{L}\\p{M}\\p{N}]", re = new RegExp(`(?<!${L})${ws.map(reEsc).join("[\\s\\u00a0\\-־]+")}(?!${L})`, cap ? "gu" : "giu");
-      live = richText(ed);
+      live = textNow();
       return [...live.text.matchAll(re)].map((m) => [m.index, m.index + m[0].length]);
     };
     const openReplace = () => {
-      live = richText(ed);
+      live = textNow();
       const pre = selAB ? live.text.slice(selAB[0], selAB[1]).replace(/\s+/g, " ").trim().slice(0, 80) : "";
       const tok = showSheet(`<div class="dv-pick dvr">
           <div class="dv-pq">Replace words <span class="he">החלפת מילים</span></div>
@@ -8615,7 +8671,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
          every place at once (and in your dictionary), or ↺ back to English letters */
       let reps = [];
       const repsNow = () => {
-        live = richText(ed); const t = live.text, rows = [], re = /\u2067([^\u2066-\u2069]+)\u2069/g; let m;
+        live = textNow(); const t = live.text, rows = [], re = /\u2067([^\u2066-\u2069]+)\u2069/g; let m;
         while ((m = re.exec(t))) { const lg = [...tlog].reverse().find((x) => x.he === m[1] && !x.plain); if (lg) rows.push({ a: m.index, b: m.index + m[0].length, he: m[1], lat: lg.lat }); }
         const g = new Map();
         for (const r of rows) { const k = r.lat.toLowerCase() + "\u0000" + r.he; const x = g.get(k) || { lat: r.lat, he: r.he, at: [] }; x.at.push(r); g.set(k, x); }
@@ -8728,11 +8784,11 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
         T = await loadTranslit();
         if (!sheetLive(tok)) return;
         if (!T) { panel.innerHTML = `<div class="dv-pick"><p class="dv-note">The list of transliterations couldn't be loaded — check the connection and try again.</p><div class="dv-btns"><button type="button" class="dvp-x">Close</button></div></div>`; return; }
-        live = richText(ed);
+        live = textNow();
         const sefs = src.filter((x) => x.k === "p").flatMap((x) => [x.s, ...(x.more || []).map((y) => y[0])]).concat([sef.value, onSefer({ ps: ptags })]);
         try { skip = await pasukEnSpans(live.text, src, qspans, sefs); } catch (e) { skip = []; }
         if (!sheetLive(tok)) return;
-        live = richText(ed);
+        live = textNow();
         skip = skip.concat(quotedSpans(ed));             // (quoted words stay as they are written)
         hits = findTranslit(live.text, T, skip);
       } catch (err) {
@@ -8765,7 +8821,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
           if (keep && on2.has(k)) myTl[tlKey(g.lat)] = { lat: g.lat.replace(/\s+/g, " "), he: v, cap: capOnly(g.lat, T), t: Date.now() };
         });
         if (keep && typed.size) saveMyTl();
-        live = richText(ed);
+        live = textNow();
         const chosen = findTranslit(live.text, T, skip).filter((h) => (!sa || (h.a >= sa[0] && h.b <= sa[1])) && on2.has(`${h.lat.toLowerCase()}\u0000${h.he}`)).map((h) => Object.assign({}, h, { he: typed.get(`${h.lat.toLowerCase()}\u0000${h.he}`) || h.he }));
         const runs = tlRuns(chosen);
         writeHebrew(runs);
@@ -8780,7 +8836,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
        own, so ↶ takes them back to English. Hebrew just before them, with only a space or a comma between, joins them in
        one right-to-left island, so the words read in order. (Account → My dictionary: on or off.) */
     const dictRuns = (lo, hi) => {
-      live = richText(ed); const t = live.text, out = [];
+      live = textNow(); const t = live.text, out = [];
       const nodeAt = (pos) => live.nodes.findIndex(([n, st]) => pos >= st && pos < st + n.data.length);
       for (const r of mineRuns(t, lo, hi)) {
         const prev = out[out.length - 1];
@@ -8811,7 +8867,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       if (over) { const [a, b] = selAB || [Math.min(c[0], c[1]), Math.max(c[0], c[1])]; putLink(L.x, a, b); toast(`Linked to ${srcLabel(L.x)[1]}`); return; }
       document.execCommand("insertText", false, L.words); fresh();
       let e1 = caretAt(), a = e1 ? e1[0] - L.words.length : -1; if (a < 0 || live.text.slice(a, a + L.words.length) !== L.words) return;
-      try { if (isolatePasted(a, a + L.words.length)) { const N = richText(ed), q = rangeAt(ed, N.nodes, e1[0] + 2, e1[0] + 2); if (q) { const sl = getSelection(); sl.removeAllRanges(); sl.addRange(q); } changed(); } } catch {}
+      try { if (isolatePasted(a, a + L.words.length)) { const N = textNow(), q = rangeAt(ed, N.nodes, e1[0] + 2, e1[0] + 2); if (q) { const sl = getSelection(); sl.removeAllRanges(); sl.addRange(q); } changed(); } } catch {}
       fresh(); const i = live.text.indexOf(L.words, Math.max(0, a - 2)); if (i >= 0 && i <= a + 3) putLink(L.x, i, i + L.words.length); commit();
     }, true);
     // quoting the Hebrew by itself: after a paste (the paste handler has put it in by then), a file, and on saving
@@ -8821,7 +8877,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     const autoQ = () => !!(settings.qMarks && qmNow());
     $(".dv-qall", app).addEventListener("click", () => {
       commit(); const n = qmNow(); setTimeout(closeTab, 0);
-      if (!n) { toast(qmarkRuns(richText(ed).text).length ? "Everything in quotation marks is a quote already" : "Nothing here is in quotation marks “ ”"); return; }
+      if (!n) { toast(qmarkRuns(textNow().text).length ? "Everything in quotation marks is a quote already" : "Nothing here is in quotation marks “ ”"); return; }
       changed(); commit(); toolState(); toast(`Quoted ${n} — in quotation marks`);
     });
     $(".dv-qautoc", app).addEventListener("change", (e) => {
@@ -8837,7 +8893,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     /* Hebrew pasted into an English line — "(בראשית א, א) בראשית ברא…" — is a right-to-left island of its own, so its
        bracket stays at its right (the owner, 16 Dec 2026: "the reference bracket should be rightmost still") */
     const isolatePasted = (a, b) => {
-      const L = richText(ed), t = L.text;
+      const L = textNow(), t = L.text;
       const ls = t.lastIndexOf("\n", a - 1) + 1;
       if (!/[A-Za-z]/.test(t.slice(ls, a))) return false;                 // (nothing English before it on the line)
       const seg = t.slice(a, b), m = /[(\[]?\s*[\u05d0-\u05ea]/.exec(seg); if (!m) return false;
@@ -8854,7 +8910,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     ed.addEventListener("paste", () => setTimeout(() => {
       if (autoQ()) { changed(); commit(); }
       let c = caretAt();
-      if (pasteAt != null && c && c[0] > pasteAt) { try { if (isolatePasted(pasteAt, c[0])) { const L = richText(ed), r = rangeAt(ed, L.nodes, c[0] + 2, c[0] + 2); if (r) { const sl = getSelection(); sl.removeAllRanges(); sl.addRange(r); } changed(); c = caretAt(); } } catch {} }
+      if (pasteAt != null && c && c[0] > pasteAt) { try { if (isolatePasted(pasteAt, c[0])) { const L = textNow(), r = rangeAt(ed, L.nodes, c[0] + 2, c[0] + 2); if (r) { const sl = getSelection(); sl.removeAllRanges(); sl.addRange(r); } changed(); c = caretAt(); } } catch {} }
       // (what is pasted is kept as it was written — no transliterations put in by themselves; the owner, 18 Dec 2026)
       pasteAt = null;
     }, 0));
@@ -8869,7 +8925,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       } catch { toast("That file couldn't be read — Word (.docx), RTF or text files work"); return; }
       if (!html) { toast("That file is empty"); return; }
       commit();
-      const n0 = ed.textContent.trim() ? richText(ed).text.length : 0;
+      const n0 = ed.textContent.trim() ? textNow().text.length : 0;
       if (n0) ed.insertAdjacentHTML("beforeend", html); else ed.innerHTML = html;
       if (!$("#dvTitle").value.trim()) { const h = richHolder(html).querySelector("h3"); $("#dvTitle").value = h ? h.textContent.trim() : file.name.replace(/\.[^.]+$/, ""); }
       autoQ(); changed(); commit();
@@ -8904,7 +8960,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     };
     const orig = d ? JSON.parse(JSON.stringify(d)) : null, openText = d ? d.text : null;
     const recNow = () => {
-      live = richText(ed);
+      live = textNow();
       const html = sanitizeRich(ed.innerHTML), text = textOfRich(html);
       const s2 = remapSrc(live.text, text, src).map((x) => { const o = Object.assign({}, x); delete o.q; return o; });
       const onv = { s: sef.value || "", ps: ptags.slice(), bk: bkTags(), c: numOf(perekEl.value), v: numOf(pasukEl.value), th: ths.slice(), chag: chags.slice(), mef: mefs.slice(), sf: sfs.map((x) => (x.at ? { id: x.id, at: x.at } : { id: x.id })), at: ats.slice(), intro: introEl.checked };
@@ -9000,9 +9056,10 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     /* and looked at every few seconds, however it was written — by hand, by dictation, by a keyboard's own suggestion: anything in it that hasn't been
        saved is, and a new page of the site is told of nothing before that */
     let seenH = ""; const watchI = setInterval(() => {
-      if (!ed.isConnected) { clearInterval(watchI); return; } if (!ready || autoT || document.hidden) return; const h = ed.innerHTML + "\u0001" + titleEl.value; if (h === seenH) return; seenH = h; try { autoSave(false); } catch (e) { console.error(e); }
+      if (!ed.isConnected) { clearInterval(watchI); return; } if (!ready || autoT || document.hidden) return; if (ltMo.takeRecords().length) ltNew(); const h = mutN + "\u0001" + titleEl.value; if (h === seenH) return; seenH = h; try { autoSave(false); } catch (e) { console.error(e); }
     }, 7000);
-    function autoSoon() { if (!ready) return; clearTimeout(autoT); autoT = setTimeout(() => autoSave(false), 2000); showSaved("Editing…", "busy"); }
+    // (two seconds after the last letter; and when you go on without such a stop, at the first moment between two words after a quarter of a minute)
+    let owed = 0; function autoSoon() { if (!ready) return; const t = Date.now(), first = !autoT; if (first) owed = t; clearTimeout(autoT); autoT = setTimeout(() => autoSave(false), t - owed > 30000 ? 0 : t - owed > 15000 ? 300 : 2000); if (first || !(headEl && /\bbusy\b/.test(headEl.className))) showSaved("Editing…", "busy"); }
     $(".dvar-edit", app).addEventListener("input", (e) => { if (!e.target.closest(".dv-panel, .sf-box") && e.target !== ed) autoSoon(); });
     $(".dvar-edit", app).addEventListener("change", (e) => { if (!e.target.closest(".dv-panel")) autoSoon(); });
     $(".dv-meta", app).addEventListener("click", (e) => { if (e.target.closest("button")) setTimeout(autoSoon, 0); });
@@ -9067,7 +9124,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     const aside = dvAside(app, ed, { onJump: (h) => { const r = document.createRange(); r.selectNodeContents(h); r.collapse(false); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(r); ed.focus({ preventScroll: true }); },
       toEnd: () => { const r = document.createRange(); r.selectNodeContents(ed); r.collapse(false); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(r); ed.focus({ preventScroll: true }); const b = ed.getBoundingClientRect(); pageBy(b.bottom - $("#app").getBoundingClientRect().bottom + 120, true); } });
     let asideT = 0;
-    ed.addEventListener("input", () => { clearTimeout(asideT); asideT = setTimeout(() => { aside.draw(); dvFind.refresh(); }, 400); });
+    ed.addEventListener("input", () => { clearTimeout(asideT); asideT = setTimeout(() => { aside.draw(); dvFind.refresh(); }, 900); });
     /* English typed is in the English face and size (the owner, 17 Dec 2026): a line's way of writing goes by its first
        letters — a line that was Hebrew and is now English is no longer held to right-to-left */
     ed.addEventListener("input", () => {
@@ -9484,6 +9541,8 @@ ${d.text.slice(0, 16000)}`;
         ${opts.confirm ? `${opts.part ? `<p class="sp-parthint">To add only some of the words, select them first</p>` : ""}<div class="sp-acts sp-confirm"><button type="button" class="sp-go sp-first sp-ok">${opts.okLabel || "Confirm link"}</button><button type="button" class="sp-go sp-no">Cancel</button></div>`
           : `<div class="sp-acts">${d ? `<button type="button" class="sp-go sp-copy">${iconCopy}<span>Copy</span></button>` : ""}${it.k === "o" && !dafLink(it) ? "" : first === "split" ? btn("split") + btn("full") : btn("full") + btn("split")}</div>${toolsHTML(opts.tools)}`}
 `;   // (which comes first is set in Settings — "Links in divrei Torah and sheets")
+      // (each row, of which source it is: what's copied from it says so)
+      if (d) { const of = its.flatMap((y) => ((sheetItemData(y, true) || {}).rows || []).map((r) => ({ it: y, r }))); $$(".sp-row", pop).forEach((el, i) => { el._at = of[i] || { it, r: d.rows[i] }; }); }
     };
     try { await sheetLoad([it]); } catch {}
     if (it.k === "c" && !opts.item) { its = await cHold(it, opts.words); it = its[0]; }      // (a midrash: the dibburei hamatchil its words are in now)
@@ -9554,7 +9613,7 @@ ${d.text.slice(0, 16000)}`;
     const pop = document.createElement("div"); pop.className = "dt-pop src-pop"; pop.setAttribute("role", "dialog"); pop.setAttribute("aria-label", "Quotation");
     pop.innerHTML = `<div class="dtp-card sp-card"><button type="button" class="dtp-x" aria-label="Close">${iconX}</button><div class="sp-head" dir="rtl"><span class="sh-badge">${esc(src ? d.badge : "ציטוט")}</span>${src ? `<span class="sp-loc">${esc(d.loc || d.ref || "")}</span>${d.refEn && d.refEn !== d.loc ? `<span class="sp-refen" dir="ltr">${esc(d.refEn)}</span>` : ""}` : ""}</div>
       <div class="sp-body${src ? "" : " dvar-body"}">${src ? d.rows.map((r) => `<div class="sp-row${r.said ? " sp-said" : ""}">${r.n ? `<span class="sp-n">${esc(r.n)}</span>` : ""}${r.he ? `<div class="sp-he" dir="rtl" lang="he">${r.he}</div>` : ""}${r.en ? `<div class="sp-en" dir="ltr">${r.en}</div>` : ""}</div>`).join("") : x.html || ""}</div><div class="sp-acts"><button type="button" class="sp-go sp-copy">${iconCopy}<span>Copy</span></button>${at ? (first === "split" ? btn("split") + btn("full") : btn("full") + btn("split")) : ""}</div>${toolsHTML(tools)}</div>`;
-    document.body.append(pop);
+    document.body.append(pop); if (src) $$(".sp-row", pop).forEach((el, i) => { el._at = { it: x, r: d.rows[i] }; });
     pop.addEventListener("click", (e) => {
       if (e.target === pop || e.target.closest(".dtp-x")) { closeDvarPopup(); return; }
       if (toolTap(e, tools)) return;
@@ -9905,12 +9964,12 @@ ${d.text.slice(0, 16000)}`;
         BREFS.set(el, { text, links });
         if (++n % 40 === 0) await sleep(0);
       }
-      CSS.highlights.set("bref", new Highlight(...[...BREFS.values()].flatMap((v) => v.links.map((l) => l.range))));
+      const L = [...BREFS.values()].flatMap((v) => v.links.map((l) => l.range)); if (L.length) CSS.highlights.set("bref", new Highlight(...L)); else CSS.highlights.delete("bref");
     } catch (e) { console.error(e); }
     brefBusy = false;
   }
   function brefSoon() { clearTimeout(brefT); brefT = setTimeout(brefScan, 300); }
-  new MutationObserver(brefSoon).observe(document.body, { childList: true, subtree: true, characterData: true });
+  new MutationObserver((ms) => { if (ms.some((m) => { const e = m.target.nodeType === 1 ? m.target : m.target.parentElement; return !e || !e.closest("#dvText, .dvar-top, .ed-ov, .dv-caret, .dv-saved"); })) brefSoon(); }).observe(document.body, { childList: true, subtree: true, characterData: true });
   window.addEventListener("click", (e) => {
     const b = e.target.closest && e.target.closest(".gq"); if (!b || document.body.classList.contains("copy-mode")) return;
     e.preventDefault(); e.stopImmediatePropagation(); const [m, d, w0, w1] = b.dataset.gq.split(":"); goPlace({ k: "gem", m, d, w: [+w0, +w1] });
@@ -12121,8 +12180,8 @@ ${d.text.slice(0, 16000)}`;
     st._copy = () => {
       if (host.classList.contains("pg-c") || pas) { const u = unitInfo(host); u.heSel = { txt: heTxt }; u.enSel = sg.en; u.phrase = true; copyBlocks(buildBlocks([u])); return; }
       // (an introduction's phrase: its Hebrew, and its English)
-      const en = settings.copyFmt === "both" && sg.en ? sg.en : "";
-      writeClipboard({ html: `<p dir="rtl">${esc(heTxt)}</p>${en ? `<p dir="ltr">${esc(en)}</p>` : ""}`, plain: heTxt + (en ? "\n" + en : "") }).then((ok) => toast(ok ? "Copied" : "Couldn't reach the clipboard"));
+      const en = settings.copyFmt === "both" && sg.en ? sg.en : "", z = sheetItemData({ k: "i", cid: host.dataset.cid, s: PG.slug, key: host.dataset.key, p: +host.dataset.p || 0 }, false), at = z ? `(${z.ref}) ` : "";
+      writeClipboard({ html: `<p dir="rtl">${esc(at)}${esc(heTxt)}</p>${en ? `<p dir="ltr">${esc(en)}</p>` : ""}`, plain: at + heTxt + (en ? "\n" + en : "") }).then((ok) => toast(ok ? "Copied" : "Couldn't reach the clipboard"));
     };
     st.hidden = false;
     const enBox = $(".pgp-en", st);
@@ -12822,7 +12881,10 @@ ${d.text.slice(0, 16000)}`;
       if (hit(".cs-write")) { const t = TAP; if (t) writeAt(!t.he, t.x, t.y); return; }
       const cy = pairOf(".cs-copy"); if (cy !== undefined) {
         if (!cy) return; const h = htmlToText(cy.ht).trim(), t = htmlToText(pairMine(cy) || cy.et || "").trim();
-        writeClipboard({ html: `<p dir="rtl">${esc(h)}</p>${t ? `<p dir="ltr">${esc(t)}</p>` : ""}`, plain: h + (t ? `\n${t}` : "") }).then((ok) => toast(ok ? "Copied" : "Couldn't reach the clipboard")); if (TAP) { TAP = null; lit(null); say(); } return;
+        // (with where it's from, like all that's copied)
+        if (comm || pas) copyBlocks(buildBlocks([Object.assign(unitInfo($(".cmp-cols", pop)), { heSel: { txt: h }, enSel: t, phrase: true })]));
+        else { const n = settings.copyFmt === "both" ? t : ""; writeClipboard({ html: `<p dir="rtl">(${esc(ref)}) ${esc(h)}</p>${n ? `<p dir="ltr">${esc(n)}</p>` : ""}`, plain: `\u200F(${ref}) ${h}` + (n ? `\n\u200E${n}` : "") }).then((ok) => toast(ok ? "Copied" : "Couldn't reach the clipboard")); }
+        if (TAP) { TAP = null; lit(null); say(); } return;
       }
       const ul = pairOf(".cs-unlink"); if (ul !== undefined) {
         if (!ul) return; myPairs[key] = pairs().filter((x) => x.id !== ul.id); keepPairs(); pop._changed = true; TAP = null; if (linking) letGo(); redraw();
@@ -13475,12 +13537,19 @@ ${d.text.slice(0, 16000)}`;
     if (on) { const ed = $("#dvText"); if (ed && document.activeElement === ed) seeCaret(ed); }
   }
   if (!PANE && window.visualViewport) { visualViewport.addEventListener("resize", fitEd); visualViewport.addEventListener("scroll", fitEd); window.addEventListener("hashchange", () => setTimeout(fitEd, 0)); document.addEventListener("focusin", () => setTimeout(fitEd, 60)); }
-  // the line the cursor is on, between the editing bar and the foot of the box — moved only as far as it has to be
-  function seeCaret(ed) {
+  // the line the cursor is on, between the editing bar and the foot of the box — moved only as far as it has to be; gently, when it is by a line or
+  // two while you type (the owner, 31 Dec 2026: "Make typing smoother")
+  const CALM = matchMedia("(prefers-reduced-motion: reduce)"); let slide = 0, slideTo = 0;
+  function slideBy(b, d) {
+    const goal = Math.max(0, Math.min(b.scrollHeight - b.clientHeight, b.scrollTop + d)); if (slide && Math.abs(goal - slideTo) < 1.5) return; slideTo = goal; if (slide) return;
+    let y = b.scrollTop, t = performance.now(); const f = (n) => { const k = 1 - Math.exp(-Math.min(50, Math.max(4, n - t)) / 38); t = n; y += (slideTo - y) * k; if (!b.isConnected || !edBox()) { slide = 0; return; } const end = Math.abs(slideTo - y) < .7; b.scrollTop = end ? slideTo : y; slide = end ? 0 : requestAnimationFrame(f); }; slide = requestAnimationFrame(f);
+  }
+  for (const ev of ["touchstart", "wheel", "pointerdown"]) window.addEventListener(ev, () => { if (slide) { cancelAnimationFrame(slide); slide = 0; } }, { capture: true, passive: true });
+  function seeCaret(ed, gently) {
     const b = edBox(), sl = getSelection(); if (!b || !sl.rangeCount || !sl.isCollapsed || !ed.contains(sl.anchorNode) || touching) return;
     const r = sl.getRangeAt(0); let c = r.getClientRects()[0]; if (!c || !c.height) { const e = sl.anchorNode.nodeType === 1 ? sl.anchorNode.childNodes[sl.anchorOffset] || sl.anchorNode : sl.anchorNode.parentElement; c = e && e.getBoundingClientRect ? e.getBoundingClientRect() : null; if (c && c.height > 90) return; } if (!c) return;
     const bar = $(".dvar-edit .dvar-top"), t = (bar ? bar.getBoundingClientRect().bottom : b.getBoundingClientRect().top) + 6, f = b.getBoundingClientRect().bottom - 14;
-    if (c.top < t) pageBy(c.top - t); else if (c.bottom > f) pageBy(c.bottom - f);
+    const d = c.top < t ? c.top - t : c.bottom > f ? c.bottom - f : 0; if (!d) return; if (gently && Math.abs(d) < 110 && !CALM.matches) slideBy(b, d); else { if (slide) { cancelAnimationFrame(slide); slide = 0; } pageBy(d); }
   }
 
   const win = (() => {
@@ -15073,6 +15142,36 @@ ${d.text.slice(0, 16000)}`;
     };
   }
 
+  /* words chosen by hand wherever a source is shown by itself — its pop up in a dvar Torah, a source sheet, an introduction — are copied with
+     where they're from, as they are on the pages of the text (the owner, 31 Dec 2026: "What happened to the references when copying parts of
+     Meforshim or all of it", "ensure that when copying Gemara the daf and amud (or plural if relevant) are referenced too"). A row there knows
+     the source it's of (row._at = { it, r }); on a sheet, by its card (SHEET_SRC) */
+  let SHEET_SRC = null;
+  function sourceOut(range) {
+    const L = [], br = (t) => (/^\(.*\)$/s.test(t) ? t : `(${t})`), both = settings.copyFmt === "both";
+    const all = (el) => { const r = document.createRange(); r.selectNodeContents(el); return norm(cleanFrag(r.cloneContents()).textContent); };
+    const cut = (el) => { if (!el || !range.intersectsNode(el)) return null; const { frag, atStart } = partSelection(el, range), t = norm(frag.textContent); return t ? { t, atStart, whole: t === all(el), bare: () => (atStart ? stripDH(frag) : t) } : null; };
+    for (const row of $$(".src-pop .sp-row, .sh-src .sh-row, .pg-para[data-key], .cm-pop .cmp-cols:not(.cu)")) {
+      if (!range.intersectsNode(row)) continue; const card = row.closest(".sh-it"), D = row.dataset;
+      const x = row._at ? row._at.it : card ? SHEET_SRC && SHEET_SRC(+card.dataset.i) : row.matches(".pg-para") && PG ? { k: "i", cid: D.cid, s: PG.slug, key: D.key, p: +D.p || 0 } : null, src = x && (x.k === "n" ? x.loc : x); if (!src) continue;
+      const heEl = row.matches(".pg-para") ? row : $(".sp-he, .sh-he, .cmp-he", row), enEl = $(".sp-en, .sh-en, .cmp-en", row), he = cut(heEl), en = cut(enEl), d = he || en ? sheetItemData(x, true) : null; if (!d) continue;
+      // (the whole of it: its English too, as Copying is set)
+      const e = en ? en.t : he && he.whole && enEl && both ? all(enEl) : "", own = x.k !== "n" && !isPart(x) && !x.cut && !row.matches(".sh-said, .sp-said"), r = (row._at && row._at.r) || {};
+      if (he && own && src.k === "p") { L.push({ u: { kind: "verse", s: src.s, c: +(r.c || D.c || src.c), v: +(r.v || D.v || src.v || 1), heSel: { txt: he.t }, enSel: e, phrase: true } }); continue; }
+      if (he && own && src.k === "c") { L.push({ u: { kind: "comm", cid: src.cid, s: src.s, c: src.c, v: src.v, i: src.i, heSel: { txt: he.bare() || he.t }, enSel: e, phrase: true } }); continue; }
+      const z = L[L.length - 1], g = z && z.d && z.x === x ? z : { x, d, k: src.k, he: [], en: [] }; if (g !== z) L.push(g); if (he) g.he.push(he.t); if (e) g.en.push(e);
+    }
+    if (!L.length) return null; const out = [];
+    for (let i = 0; i < L.length; i++) {
+      if (L[i].u) { const us = []; while (i < L.length && L[i].u) us.push(L[i++].u); i--; out.push(formatCopy(buildBlocks(us))); continue; }
+      const { d, k } = L[i], he = L[i].he.join(" "), en = he && !both ? "" : L[i].en.join(" "), ref = br(d.ref || d.loc || ""), refE = br(d.refEn || d.ref || "");
+      // (the Gemara's place comes after its words, as on the daf)
+      const h = he ? (k === "o" ? `${he} ${ref}` : `${ref} ${he}`) : "", n = he ? en : en ? `${en} ${refE}` : "";
+      out.push({ html: (h ? `<p dir="rtl" style="direction:rtl;text-align:right;margin:0 0 4px">${esc(h)}</p>` : "") + (n ? `<p dir="ltr" style="direction:ltr;text-align:left;margin:0 0 4px">${esc(n)}</p>` : ""), plain: [h && `\u200F${h}`, n && `\u200E${n}`].filter(Boolean).join("\n"), label: he ? ref : refE });
+    }
+    return { html: `<div>${out.map((x) => x.html).join('<p style="margin:0">&nbsp;</p>')}</div>`, plain: out.map((x) => x.plain).join("\n\n"), label: out[0].label + (out.length > 1 ? ` +${out.length - 1}` : "") };
+  }
+
   /* ── several pesukim picked for copying (copy mode: tap pesukim; in Pages, "Select" on the page) ── */
   const picks = new Map();                       // "s:c:v" → {s, c, v}
   const pickKey = (s, c, v) => `${s}:${c}:${v}`;
@@ -15225,7 +15324,11 @@ ${d.text.slice(0, 16000)}`;
       const f = LEAF.get(el) || { el }; let a = 0; f.nodes = nodes.map((n) => { const x = { n, a }; a += n.data.length; return x; }); f.t = nodes.map((n) => n.data).join(""); f.g = null; LEAF.set(el, f); return f;
     }
     const whole = (f) => { let k = 0; for (const x of f.nodes) { if (!x.n.isConnected) return false; k += x.n.data.length; } return k === f.t.length && f.of === f.el.textContent.length; };
+    const VER = new WeakMap(), verOf = (root) => { let v = VER.get(root); if (!v) { v = { n: 1, mo: null }; v.mo = new MutationObserver(() => { v.n++; }); v.mo.observe(root, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ["hidden", "class"] }); VER.set(root, v); } if (v.mo.takeRecords().length) v.n++; return v.n; };
     function leaves(T) {
+      const v = verOf(T.root); if (T.list && T.ver === v) return T.list; T.ver = v; return (T.list = leavesNow(T));
+    }
+    function leavesNow(T) {
       const out = [];
       for (const box of T.b1 ? [T.root] : T.root.querySelectorAll(T.b)) {
         const had = T.boxes.get(box); if (had && had.length && had.every(whole)) { out.push(...had); continue; }
@@ -15319,9 +15422,10 @@ ${d.text.slice(0, 16000)}`;
     // the word a finger is on, over it, where it can be seen
     function bubble(q) {
       let b = $("#hlBub"); if (!q || !drag || !drag.touch) { if (b) b.remove(); return; } if (!b) { b = document.createElement("div"); b.id = "hlBub"; b.setAttribute("aria-hidden", "true"); document.body.append(b); }
-      const t = q.f.t.slice(q.w.a, q.w.b), he = /[\u0590-\u05ff]/.test(t); b.className = `gem-bub ${he ? "he" : "en"}`; b.textContent = t; const r = b.getBoundingClientRect(), y = drag.y - r.height - 46;
-      b.style.left = Math.max(8, Math.min(innerWidth - r.width - 8, drag.x - r.width / 2)) + "px"; b.style.top = (y < 6 ? drag.y + 46 : y) + "px";
+      bubText(b, q.f.t.slice(q.w.a, q.w.b)); bubAt(b, drag.x, drag.y);
     }
+    const bubText = (b, t) => { if (b._t === t) return; b._t = t; b.className = `gem-bub ${/[\u0590-\u05ff]/.test(t) ? "he" : "en"}`; b.textContent = t; b._w = b.offsetWidth; b._h = b.offsetHeight; };
+    const bubAt = (b, x, y) => { const t = y - b._h - 46; b.style.cssText = `left:0;top:0;transform:translate(${Math.max(8, Math.min(innerWidth - b._w - 8, x - b._w / 2)).toFixed(0)}px,${(t < 6 ? y + 46 : t).toFixed(0)}px)`; };
 
     /* ── drawing it ── */
     function begin(x, y, T, s, touch, off) { if (!drag && P) bar(false); drag = { T, s, x, y, dx: off ? off[0] : 0, dy: off ? off[1] : 0, touch, raf: 0 }; document.body.classList.add("hl-picking"); move(x, y); }
@@ -15422,7 +15526,11 @@ ${d.text.slice(0, 16000)}`;
       addRange: (r) => { clear(true); if (!put(r)) nat().addRange(r); }, collapse: native("collapse"), setBaseAndExtent: native("setBaseAndExtent"), selectAllChildren: native("selectAllChildren"), extend: native("extend"), modify: native("modify"), deleteFromDocument: () => {} };
     window.getSelection = () => (P && live() ? fake : nat());
     document.documentElement.classList.add("hl-on");
-    return { clear, put, copy, parts: (r) => RP.get(r) || null, clone: (r) => { const q = r.cloneRange(); if (RP.has(r)) RP.set(q, RP.get(r)); return q; }, get on() { return live(); }, get busy() { return !!drag; }, _: { near, wordAt, textsAt, leaves, geo, span, get P() { return P; } } };
+    // (for the editor: a text of its own to look for words in, and the words from one of them to another)
+    const textIn = (root) => ({ b: "*", b1: true, root, boxes: new WeakMap(), host: hostOf(root) }), rangeOf = (T, s, e) => { const l = leaves(T), a = l.indexOf(s.f), b = l.indexOf(e.f); if (a < 0 || b < 0 || !geo(s.f) || !geo(e.f)) return null; const on = a < b || (a === b && s.i <= e.i), A = on ? s : e, B = on ? e : s, r = document.createRange(); r.setStart(...pt(A.f, A.f.g.words[A.i].a)); r.setEnd(...pt(B.f, B.f.g.words[B.i].b, true)); return r; };
+    // (the word a letter is in)
+    const wordOf = (T, n, o) => { for (const f of leaves(T)) { const x = f.nodes.find((z) => z.n === n); if (!x) continue; const g = geo(f); if (!g || !g.words.length) return null; const p = x.a + o; let i = g.words.findIndex((w) => p < w.b); if (i < 0) i = g.words.length - 1; return { f, i }; } return null; };
+    return { textIn, rangeOf, wordOf, wordAt, bubText, bubAt, clear, put, copy, parts: (r) => RP.get(r) || null, clone: (r) => { const q = r.cloneRange(); if (RP.has(r)) RP.set(q, RP.get(r)); return q; }, get on() { return live(); }, get busy() { return !!drag; }, _: { near, wordAt, textsAt, leaves, geo, span, get P() { return P; } } };
   })();
 
   /* selection tracking (so the Copy button works even if a tap collapses the selection) */
@@ -15453,7 +15561,11 @@ ${d.text.slice(0, 16000)}`;
     if (an && an.closest && an.closest(".cm-pop .cmp-en, #pgPhrase")) {
       e.preventDefault(); toast(PG ? "האנגלית מועתקת רק עם כל הדיבור המתחיל, או ביטוי מהסרגל" : "A meforash's English is copied only with the whole comment, or a phrase from the bar"); return;
     }
-    const r = selectionInContent(sel); if (!r) return;   // every copy from the text gets its reference
+    const r = selectionInContent(sel);                       // every copy from the text gets its reference
+    if (!r) {
+      if (!sel || !sel.rangeCount || sel.isCollapsed || (an && an.closest('input, textarea, [contenteditable="true"]'))) return; let x = null; try { x = sourceOut(sel.getRangeAt(0)); } catch {}
+      if (x) { e.clipboardData.setData("text/html", x.html); e.clipboardData.setData("text/plain", x.plain); e.preventDefault(); toast(PG ? `הועתק · ${x.label}` : `Copied ${x.label}`); } return;
+    }
     const blocks = buildBlocks(unitsFromRange(r));
     if (!blocks.length) { if (blocks.enRefused) { e.preventDefault(); toast(PG ? "האנגלית מועתקת רק עם כל הדיבור המתחיל" : "A meforash's English is copied only with the whole comment"); } return; }
     const out = formatCopy(blocks);
@@ -16015,14 +16127,16 @@ ${d.text.slice(0, 16000)}`;
     const o = {}; for (const [id, p] of m) { const key = id.slice(0, id.lastIndexOf("|")); (o[key] = o[key] || []).push(p); } return o;
   }
   const tsOf = (k, x) => (SYNCED[k].ts ? SYNCED[k].ts(x) : (x && x.t) || 0);
-  function cloudNote(k, prevRaw, v) {
+  const NOTED = new Map();                                 // (a list → its JSON as it was last written, and what was in it: not read through again at each save)
+  function cloudNote(k, prevRaw, v, s) {
     if (!SYNCED[k] || cloudApplying || PANE) return;
     const m = (syncMeta[k] = syncMeta[k] || { t: 0, tomb: {} }); m.t = Date.now();
     if (!SYNCED[k].whole) {   // what was removed is remembered, so another device's copy doesn't bring it back
-      let prev = null; try { prev = JSON.parse(prevRaw); } catch {}
-      const now = itemsOf(k, v);
-      for (const id of itemsOf(k, prev).keys()) if (!now.has(id)) m.tomb[id] = Date.now();
+      const now = itemsOf(k, v), had = NOTED.get(k); let ids = had && had.s === prevRaw ? had.ids : null;
+      if (!ids) { let prev = null; try { prev = JSON.parse(prevRaw); } catch {} ids = [...itemsOf(k, prev).keys()]; }
+      for (const id of ids) if (!now.has(id)) m.tomb[id] = Date.now();
       for (const id of now.keys()) delete m.tomb[id];
+      if (BIGS.includes(k) && s) NOTED.set(k, { s, ids: [...now.keys()] });
     }
     saveMeta();
     if (acct && cloudReady() && !SYNCED[k].lazy) { clearTimeout(cloudTimer); cloudTimer = setTimeout(() => { cloudTimer = 0; cloudSync(); }, 1500); }
@@ -16131,7 +16245,7 @@ ${d.text.slice(0, 16000)}`;
         if (WAIT.has(k)) { errs.push("not read on this device"); continue; }
         const S = SYNCED[k], m = (syncMeta[k] = syncMeta[k] || { t: 0, tomb: {} }), rm = remote[k];
         const local = store.get(k, S.list ? [] : S.whole ? null : {});
-        let merged, tomb = Object.assign({}, m.tomb);
+        let merged, same = false, tomb = Object.assign({}, m.tomb);
         if (S.whole) {
           merged = rm && (rm.t || 0) > (m.t || 0) ? rm.data : local;
           if (k === "settings" && merged && local) merged = Object.assign({}, merged, { view: local.view });   // the layout stays per device
@@ -16146,10 +16260,12 @@ ${d.text.slice(0, 16000)}`;
           const cut = Date.now() - 180 * 864e5;                  // tombstones older than half a year are forgotten
           for (const id of Object.keys(tomb)) if (tomb[id] < cut) delete tomb[id];
           merged = fromItems(k, M);
+          // (all of it what is here already, in its order: nothing to compare)
+          if (S.list && Array.isArray(local) && merged.length === local.length) same = merged.every((x, i) => x === local[i]);
         }
         const t = Math.max(m.t || 0, (rm && rm.t) || 0);
         // (into the page's own list then and there: what the page writes while the rest is still being sent would otherwise be its old list)
-        if (stable(merged) !== stable(local)) { cloudApplying = true; try { store.set(k, merged); } finally { cloudApplying = false; } changed.push(k); if (k !== "settings") cloudTookIn([k], true); }
+        if (!same && stable(merged) !== stable(local)) { cloudApplying = true; try { store.set(k, merged); } finally { cloudApplying = false; } changed.push(k); if (k !== "settings") cloudTookIn([k], true); }
         m.tomb = tomb; m.t = t; sentAt[k] = t;
         // (one that can't be sent doesn't hold up the others)
         try {

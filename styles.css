@@ -2322,8 +2322,6 @@ body.pane:not(.pane-full) .pg-w { display: none; }
 /* the page itself: no credits at its foot, no bouncing past it */
 body:has(.dvar-edit) .site-footer { display: none; }
 html:has(.dvar-edit), html:has(.dvar-edit) body { overscroll-behavior-y: none; }
-.dv-caret.blink2 { animation: dvblink2 1.05s step-end infinite; }
-@keyframes dvblink2 { 0%, 55% { opacity: 1; } 56%, 100% { opacity: 0; } }
 .dv-side { display: inline-flex; align-items: center; gap: 6px; flex: none; }
 /* the document's foot kept apart from what's under it (the owner, 13 Dec 2026: "prevent merging of bottom of document
    with things beneath it") */
@@ -3765,10 +3763,9 @@ body.split-on.split-tb:not(.split-full) .gs-body { max-height: max(116px, calc((
 html.hl-on :is(.dvar-view .dvar-h1, .dvar-body):not([contenteditable="true"]) { -webkit-user-select: none !important; user-select: none !important; -webkit-touch-callout: none; cursor: text; }
 html.hl-on [contenteditable="true"], html.hl-on [contenteditable="true"] * { -webkit-user-select: text !important; user-select: text !important; }
 /* writing one: the browser's own selection, drawn by the site */
-#dvText::selection, #dvText *::selection { background: transparent; } ::highlight(edsel) { background-color: color-mix(in srgb, var(--accent) 24%, transparent); }
-@supports not selector(::highlight(x)) { #dvText::selection, #dvText *::selection { background: color-mix(in srgb, var(--accent) 24%, transparent); } }
+#dvText::selection, #dvText *::selection { background: transparent; }
 .ed-ov { z-index: 5; }
-.hl-ov { position: absolute; left: 0; top: 0; width: 0; height: 0; margin: 0 !important; padding: 0 !important; z-index: 4; pointer-events: none; direction: ltr; } .hl-ov[hidden] { display: none; }
+.hl-ov { position: absolute; left: 0; top: 0; width: 0; height: 0; margin: 0 !important; padding: 0 !important; z-index: 4; pointer-events: none; direction: ltr; will-change: transform; } .hl-ov[hidden] { display: none; }
 .hl-ov .hlx, .hl-ov .hly { inset: 0 auto auto 0; } .hl-ov .hlx i { border-radius: 1px; } .hl-ov .hly i { pointer-events: auto; } .hl-ov.off .hly i { pointer-events: none; }
 .hly i[data-side="r"]::after { left: 22px; right: auto; border-radius: 0 50% 50% 50%; } .hly i[data-side="l"]::after { left: auto; right: 22px; border-radius: 50% 0 50% 50%; }
 .gem-bub.en { font-family: var(--f-en); font-size: 1.35rem; }
