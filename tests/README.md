@@ -18,6 +18,8 @@ python3 tests/saving_asleep.py         # any of them can be given another addres
 | `saving_account.py`, `saving_windows.py`, `saving_random.py` | the account (`account.py` stands in for it), two devices, two windows, a store that goes back, requests never answered; and all of it at random (`saving_random.py <address> <seed>`) |
 | `links_hebrew.py` | which dapim named in Hebrew are linked, and which words aren't |
 | `replace.py`, `tags.py` | Replace, and the tags, in the editor |
+| `places.py` | the Talmud and the Mishnah as tags: every spelling of the masechtot, the dropdowns, the filters, on the daf itself |
+| `pop_ups.py` | Replace and Transliterations say what is in the dictionary already; what is to be linked can be left as it is |
 | `copying.py` | what is copied, and where it says it is from |
 | `scrolling.py`, `scrolling_up.py` | a sefer in Scroll, up and down, with `scrollTo` made deaf while in motion as on an iPad |
 

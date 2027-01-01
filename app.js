@@ -244,7 +244,7 @@ onmessage=(e)=>{const m=e.data;line=line.then(()=>put(m)).catch((x)=>postMessage
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "609e897da228";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "b39dc47574cf";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   // (the pane put away: some browsers say it has no size, others the size it had, with all that is in it at nought)
   const paneShut = () => { if (!PANE) return false; try { return innerHeight < 80 || !window.frameElement.getClientRects().length; } catch { return innerHeight < 80; } };
@@ -2477,7 +2477,21 @@ onmessage=(e)=>{const m=e.data;line=line.then(()=>put(m)).catch((x)=>postMessage
   const sfOf = (id) => { const x = SEFARIM.find((y) => y[0] === id); if (x) return { id, en: x[1], he: x[2], g: x[3] }; const u = mySf.find((y) => y.id === id); return u ? { id, en: u.en || u.he, he: u.he || u.en, g: u.g || "u", au: u.au || "" } : null; };
   const sfAll = () => SEFARIM.map(([id, en, he, g]) => ({ id, en, he, g })).concat(mySf.map((u) => ({ id: u.id, en: u.en || u.he, he: u.he || u.en, g: u.g || "u", au: u.au || "" })));
   const dvSf = (d) => ((d.on || {}).sf || []).map((x) => (typeof x === "string" ? { id: x } : x)).filter((x) => x && sfOf(x.id));
-  const sfLabel = (x) => { const f = sfOf(x.id); return f ? [f.en + (x.at ? ` ${x.at}` : "") + (f.au ? ` — ${f.au}` : ""), f.he + (x.at ? ` ${x.at}` : "") + (f.au ? ` — ${f.au}` : "")] : ["", ""]; };
+  /* the Talmud and the Mishnah are kinds of tag by themselves (the owner, 1 Jan 2027: "Remove Gemara and Mishnah from Sefer and give own tags, with dropdowns to search and
+     to select correct one"): kept with the sefarim as before (on.sf), told apart by their ids; beside their kind's name they go by the masechet's name alone */
+  const sfKind = (id) => (/^b-|^yerushalmi$/.test(id) ? "b" : /^m-/.test(id) ? "m" : "s"), sfShort = (he) => he.replace(/^(?:תלמוד|משנה|פרקי) (?=\S)/, "");
+  /* where in the Talmud or the Mishnah, however it was written — "5b", "ה:", "דף ה ע״ב"; "4:1", "ד:א", "פ״ד מ״א"; "פרק ד" — in numbers: { n, b } a daf and whether
+     it is its second amud, { p, v } a perek and a mishnah, { p } a whole perek; null: it's something else. sfAt: that place in English and in Hebrew */
+  const sfPlace = (kind, at) => {
+    const t = String(at || "").trim().replace(/^(?:דף|daf)\s+/i, ""), H = (w) => numOf(String(w || "").replace(/["'׳״]/g, "")) || 0, two = (a, b) => (H(a) ? Object.assign({ p: H(a) }, H(b) ? { v: H(b) } : {}) : null); let x;
+    if (!t || !/^[bm]$/.test(kind)) return null;
+    if ((x = /^(?:פרק|perek|chapter)\s+([א-ת"'׳״]{1,4}|\d{1,2})$/i.exec(t))) return two(x[1]);
+    if (kind === "b") { x = /^(\d{1,3})\s*([ab.:])?$/i.exec(t) || /^([א-ת]{1,3}["'׳״]?[א-ת]?)\s*,?\s*([.:]|(?:ע["״'׳]?|עמוד\s+)?[אב]["'׳]?)?$/.exec(t); return x && H(x[1]) ? { n: H(x[1]), b: /[b:ב]/i.test(x[2] || "") } : null; }
+    x = /^(\d{1,2})(?:\s*[:.,]\s*(\d{1,2}))?$/.exec(t) || /^(?:פרק\s+|פ["״'׳]?)?([א-ת]["'׳״]?[א-ת]?)['׳]?(?:\s*[:,]\s*|\s+)(?:משנה\s+|מ["״'׳])?([א-ת]["'׳״]?[א-ת]?)['׳]?$/.exec(t) || /^([א-ת]["'׳״]?[א-ת]?)['׳]?$/.exec(t); return x ? two(x[1], x[2]) : null;
+  };
+  const perHe = (p) => `פרק ${plainGem(p)}${plainGem(p).length === 1 ? "׳" : ""}`;
+  const sfAt = (x) => { const o = sfPlace(sfKind(x.id), x.at); return !o ? [x.at || "", x.at || ""] : o.n ? [`${o.n}${o.b ? "b" : "a"}`, `${plainGem(o.n)}${o.b ? ":" : "."}`] : o.v ? [`${o.p}:${o.v}`, `${plainGem(o.p)}:${plainGem(o.v)}`] : [`Perek ${o.p}`, perHe(o.p)]; };
+  const sfLabel = (x) => { const f = sfOf(x.id), [ae, ah] = f ? sfAt(x) : []; return f ? [f.en + (ae ? ` ${ae}` : "") + (f.au ? ` — ${f.au}` : ""), f.he + (ah ? ` ${ah}` : "") + (f.au ? ` — ${f.au}` : "")] : ["", ""]; };
   // a sefer you add yourself: its name as you typed it (Hebrew or English) — the same name again is the same sefer
   function sfFor(name, g) {
     name = (name || "").replace(/\s+/g, " ").trim(); if (!name) return null;
@@ -2491,11 +2505,24 @@ onmessage=(e)=>{const m=e.data;line=line.then(()=>put(m)).catch((x)=>postMessage
   // matching what you type: Hebrew without nikkud, geresh or gershayim; English as spelt either way (Berachos / Berakhot)
   const sfKey = (t) => HE_CHAR.test(t || "") ? heNorm(t || "").replace(/["'״׳־—\-]/g, " ").replace(/\s+/g, " ").trim()
     : (t || "").toLowerCase().replace(/[’'`ʼ.\-—]/g, " ").replace(/kh/g, "ch").replace(/\bshab+os\b/g, "shabbat").replace(/\bk'?e?su+bo[st]\b/g, "ketubot").replace(/\bk'?e?ri[st]u?[ou][st]\b/g, "keritot").replace(/\bbas+ra\b/g, "batra").replace(/\bkot[oa]n\b/g, "katan").replace(/c(?!h)/g, "k").replace(/([a-z])\1/g, "$1").replace(/(\w)(os|ot)\b/g, "$1ot").replace(/([a-z]{3})is\b/g, "$1it").replace(/([a-z]{2})ah\b/g, "$1a").replace(/\b(gemara|talmud|mishnah?|bavli|masechet|maseches|tractate|rabbah?|midrash|sefer|the)\b/g, " ").replace(/\s+/g, " ").trim();
+  /* a masechet by any of the names people give it — Brachos, Baba Kama, BK, ב״ק, ע״ז, נידה, ידיים — as the lists here have it */
+  const MAS_HE = { "מדות": "מידות", "אוהלות": "אהלות", "מקואות": "מקוואות", "ידיים": "ידים", "בכורים": "ביכורים", "עדויות": "עדיות", "עוקצים": "עוקצין", "מכשירים": "מכשירין", "טהורות": "טהרות" };
+  const MAS_EN = { bk: "bava-kamma", bm: "bava-metzia", bb: "bava-batra", az: "avodah-zarah", rh: "rosh-hashanah", mk: "moed-katan", keilim: "kelim", ohalos: "oholot", ohalot: "oholot", taharos: "tahorot", taharot: "tahorot", trumos: "terumot", trumot: "terumot", shviis: "sheviit", shviit: "sheviit", mikvaot: "mikvaot", mikvaos: "mikvaot" };
+  function masName(q) {
+    q = q.replace(/(^|\s)(?:מסכת|מס['׳]|masech\w+|tractate)\s+(?=\S)/i, "$1");
+    const m = /^((?:(?:תלמוד|בבלי|ירושלמי|משנה|תוספתא|talmud|bavli|yerushalmi|mishnah?|tosefta)\s+){0,2})(\S.*)$/i.exec(q); if (!m) return q; const w = m[2].split(" ");
+    for (let n = Math.min(3, w.length); n; n--) {
+      const said = w.slice(0, n).join(" "), k = said.toLowerCase().replace(/["״׳’ʼ']/g, "");
+      if (HE_CHAR.test(k) && k.length < 4 && k === said && w.length === n && GEM_HE[k] && !GEM_HEN[GEM_HE[k]].startsWith(k + " ") && GEM_HEN[GEM_HE[k]] !== k) continue;      // (בב, still being typed: not yet ב״ב)
+      const to = HE_CHAR.test(k) ? MAS_HE[k] || GEM_HEN[GEM_HE[k]] : (MAS_EN[k] || GEM_EN[k]) && enName(MAS_EN[k] || GEM_EN[k]); if (to) return m[1] + [to, ...w.slice(n)].join(" ");
+    }
+    return q;
+  }
   /* the sefarim that fit what you typed, best first; "ברכות ב." / "Berachos 2a" — a sefer's name and then where in it */
   function sfSearch(q, lim = 40) {
     // (it is called the Talmud here since 30 Dec 2026; typed as the Gemara it is found just the same)
     q = String(q || "").replace(/(^|\s)gem[ao]r[ao](?=\s|$)/i, "$1talmud").replace(/(^|\s)ה?(?:גמרא|גמ['׳])(?=\s|$)/, "$1תלמוד");
-    q = (q || "").replace(/\s+/g, " ").trim(); const all = sfAll();
+    q = masName((q || "").replace(/\s+/g, " ").trim()); const all = sfAll();
     if (!q) return all.slice(0, lim).map((f) => ({ f, at: "" }));
     const kq = sfKey(q), out = [];
     for (const f of all) {
@@ -2528,7 +2555,7 @@ onmessage=(e)=>{const m=e.data;line=line.then(()=>put(m)).catch((x)=>postMessage
     return out.sort((a, b) => b.best - a.best).slice(0, lim);
   }
   // the select of the sefarim in use (by group, counted) — the filter's dropdown
-  const sfOptions = (count) => SF_GROUPS.map(([g, en, he]) => { const o = sfAll().filter((f) => f.g === g).map((f) => { const n = count ? count(f.id) : 0; return count && !n ? "" : `<option value="${f.id}">${esc(f.he)}${n ? ` (${n})` : ""}</option>`; }).join(""); return o ? `<optgroup label="${esc(he)}">${o}</optgroup>` : ""; }).join("");
+  const sfOptions = (count, kind) => SF_GROUPS.map(([g, en, he]) => { const o = sfAll().filter((f) => f.g === g && (!kind || sfKind(f.id) === kind)).map((f) => { const n = count ? count(f.id) : 0; return count && !n ? "" : `<option value="${f.id}">${esc(kind && kind !== "s" ? sfShort(f.he) : f.he)}${n ? ` (${n})` : ""}</option>`; }).join(""); return !o ? "" : kind && kind !== "s" ? o : `<optgroup label="${esc(he)}">${o}</optgroup>`; }).join("");
   const dvChag = (d) => ((d.on || {}).chag || []);
   const dvMef = (d) => ((d.on || {}).mef || []);
   const dvPtags = (on) => (on && (on.ps || (on.p ? [on.p] : []))) || [];
@@ -2576,9 +2603,9 @@ onmessage=(e)=>{const m=e.data;line=line.then(()=>put(m)).catch((x)=>postMessage
   const fAny = (val, f) => String(val).split("|").filter(Boolean).some(f);
   function onMatches(d, F) {
     const on = d.on || {}, s = onSefer(on);
-    if (F.sec === "sf") { if (!dvSf(d).length) return false; }
+    if (/^(?:sf|gem|mish)$/.test(F.sec || "")) { const k = { sf: "s", gem: "b", mish: "m" }[F.sec]; if (!dvSf(d).some((x) => sfKind(x.id) === k)) return false; }
     else if (F.sec && !(s && book(s).section === F.sec) && !dvBks(on).some((b) => book(b).section === F.sec)) return false;
-    if (F.sf && !fAny(F.sf, (id) => dvSf(d).some((x) => x.id === id))) return false;
+    if ([F.sf, F.gem, F.mish].some((v) => v && !fAny(v, (id) => dvSf(d).some((x) => x.id === id)))) return false;
     if (F.sefer && !fAny(F.sefer, (b) => s === b || dvBks(on).includes(b))) return false;
     if (F.parsha) {
       const tags = dvPtags(on);
@@ -2669,6 +2696,7 @@ onmessage=(e)=>{const m=e.data;line=line.then(()=>put(m)).catch((x)=>postMessage
         for (const k of keys) put(k, d);
       }
       const on = d.on || {}; if (on.s && on.c && on.v) put(`p:${on.s}:${on.c}:${on.v}`, d);   // the pasuk it is on
+      for (const x of dvSf(d)) { const o = sfPlace(sfKind(x.id), x.at); if (o && o.n) put(`g:${x.id.slice(2)}:${o.n}${o.b ? "b" : "a"}`, d); else if (o && o.v) put(`g:mishnah-${x.id.slice(2)}:${o.p}:${o.v}`, d); }   // (and the amud, or the mishnah)
       for (const x of dvAt(d)) if (x.k === "o") { for (const k of gemKeys(x)) put(k, d); } else put(x.k === "c" ? `c:${x.cid}:${x.s}:${x.c}:${x.v}:${x.i}` : `p:${x.s}:${x.c}:${x.v}`, d);
     }
     return DT_INDEX;
@@ -3457,10 +3485,12 @@ onmessage=(e)=>{const m=e.data;line=line.then(()=>put(m)).catch((x)=>postMessage
     while ((m = PASUK_SAYS.exec(text))) { const a = m.index, b = a + m[0].length; if (!/[A-Za-z]/.test(m[0]) && !covered(a, b) && !out.some((y) => a < y.b && y.a < b)) mentions.push({ kind: "p", a, b }); }
     for (let k = mentions.length - 1; k >= 0; k--) if (zones.some((z) => mentions[k].a < z.zb && mentions[k].b > z.a)) mentions.splice(k, 1);
     mentions.sort((x, y) => x.a - y.a);
+    // (and those you left as they are: the owner, 1 Jan 2027, "Allow removal of things that will be linked")
+    const toLink = notOff(mentions, text0, rejected);
     return {
       src: out.map((x) => { if (x.k === "o") return Object.assign(oPick(x), { a: x.a, b: x.b, q: text0.slice(x.a, x.b) }, x.m ? { m: 1 } : {}, x.qt ? { qt: 1 } : {}, x.ws ? { ws: x.ws } : {}, x.tr ? { tr: x.tr } : {}, x.wx ? { wx: x.wx } : {}, x.cont ? { cont: 1 } : {}, x.in ? { in: 1 } : {}); if (x.k === "d") return { k: "d", id: x.id, a: x.a, b: x.b, m: 1, q: text0.slice(x.a, x.b) };
         const o = x.k === "i" ? { k: "i", s: x.s, cid: x.cid, key: x.key, parsha: x.parsha || null, c: x.c || null, t: x.t, a: x.a, b: x.b } : x.k === "c" ? { k: "c", s: x.s, c: x.c, v: x.v, cid: x.cid, i: x.i, a: x.a, b: x.b } : { k: "p", s: x.s, c: x.c, v: x.v, a: x.a, b: x.b }; if (x.m) o.m = 1; if (x.k === "p" && x.quote && !x.ref) o.qt = 1; if (x.in) o.in = 1; if (x.more) o.more = x.more; o.q = text0.slice(x.a, x.b); return o; }),
-      mentions: mentions.map((x) => Object.assign(x, { q: text0.slice(x.a, x.b) })),
+      mentions: toLink.map((x) => Object.assign(x, { q: text0.slice(x.a, x.b) })),
       part: partly,
       quotes: qspans.filter((x) => !out.some((y) => x.a < y.b && y.a < x.b)).map((x) => ({ a: x.a, b: x.b, q: text0.slice(x.a, x.b) })),
     };
@@ -3618,7 +3648,8 @@ onmessage=(e)=>{const m=e.data;line=line.then(()=>put(m)).catch((x)=>postMessage
      "*|its words|what is before|what is after"; nothing is linked there by itself, to that source or to another. (Those from before are
      "its source|its words", and count wherever those words are linked to it.) */
   const bareWords = (t) => String(t || "").replace(/[\u0591-\u05bd\u05bf-\u05c7]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-  const offNote = (text, x) => `*|${bareWords(text.slice(x.a, x.b))}|${bareWords(text.slice(Math.max(0, x.a - 90), x.a)).slice(-28).trim()}|${bareWords(text.slice(x.b, x.b + 90)).slice(0, 28).trim()}`;
+  // (by whole words: a link begins after a word's first letter, "במגילה ו:", and its words alone weren't found again — so it came back; 1 Jan 2027)
+  const offNote = (text, x) => { const LET = /[\p{L}\p{N}\p{M}]/u; let a = x.a, b = x.b; if (LET.test(text[a] || "")) while (a > 0 && LET.test(text[a - 1])) a--; if (LET.test(text[b - 1] || "")) while (b < text.length && LET.test(text[b])) b++; return `*|${bareWords(text.slice(a, b))}|${bareWords(text.slice(Math.max(0, a - 90), a)).slice(-28).trim()}|${bareWords(text.slice(b, b + 90)).slice(0, 28).trim()}`; };
   function offPlaces(text, rejected) {
     const E = [...rejected].filter((e) => typeof e === "string" && e.includes("|")); if (!E.length) return [];
     let t = " "; const map = [0], LET = /[\p{L}\p{N}]/u, out = [];
@@ -4438,8 +4469,8 @@ onmessage=(e)=>{const m=e.data;line=line.then(()=>put(m)).catch((x)=>postMessage
     $(".sh-pop-n", pop).addEventListener("submit", (e) => { e.preventDefault(); const name = $(".sh-pop-n input", pop).value.trim() || "New sheet"; const sh = makeSheet(name); add(sh); });
   }
   /* ── a sheet ── */
-  const SHEET_DF = { q: "", sec: "", sefer: "", sf: "", parsha: "", c: "", v: "", rabbi: "", th: "", chag: "", mef: "", intro: "", haft: "", hak: "", ver: "" };
-  const LINK_DF = { q: "", sec: "", sefer: "", sf: "", parsha: "", c: "", v: "", rabbi: "", th: "", chag: "", mef: "", intro: "", haft: "", hak: "", ver: "" };   // (linking to a dvar Torah)   // (the filters of "＋ Dvar Torah", kept while you're here)
+  const SHEET_DF = { q: "", sec: "", sefer: "", sf: "", gem: "", mish: "", parsha: "", c: "", v: "", rabbi: "", th: "", chag: "", mef: "", intro: "", haft: "", hak: "", ver: "" };
+  const LINK_DF = { q: "", sec: "", sefer: "", sf: "", gem: "", mish: "", parsha: "", c: "", v: "", rabbi: "", th: "", chag: "", mef: "", intro: "", haft: "", hak: "", ver: "" };   // (linking to a dvar Torah)   // (the filters of "＋ Dvar Torah", kept while you're here)
   // a pasuk's or a comment's HTML kept to bold, italic and underline (no footnotes, links or classes)
   function inlineOnly(h) {
     const t = richHolder(h || "");
@@ -6168,11 +6199,11 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
      especially on phone"): each native <select> lies unseen over a pill of its own width (not the longest option's)
      that names the filter, or shows what it is set to — gold, with × to clear it; tapping still opens the device's own
      list. Kept up to date on every change in the filters (a page may set one select from another). */
-  const PILL_L = { sf: ["ספרים נוספים", "Sefer beyond Tanach"], sefer: ["ספר", "Sefer"], parsha: ["פרשה", "Parsha"], chag: ["חג / תענית", "Festival or fast"], mef: ["מבאר את", "Explains a meforash"], rabbi: ["רב", "Rabbi"], tp: ["נושא", "Topic"], th: ["דרך", "Method"], cid: ["מפרש", "Meforash"] };
+  const PILL_L = { gem: ["תלמוד", "Talmud"], mish: ["משנה", "Mishnah"], sf: ["ספרים נוספים", "Other sefarim"], sefer: ["ספר", "Sefer"], parsha: ["פרשה", "Parsha"], chag: ["חג / תענית", "Festival or fast"], mef: ["מבאר את", "Explains a meforash"], rabbi: ["רב", "Rabbi"], tp: ["נושא", "Topic"], th: ["דרך", "Method"], cid: ["מפרש", "Meforash"] };
   const PILL_CH = `<svg class="fp-ch" viewBox="0 0 10 6" aria-hidden="true"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   /* several of one kind in one filter (where the page takes it — data-multi): each one picked is added ("בראשית + נח"),
      × clears them (the owner, 16–17 Dec 2026: "search several tags of the same type at the same time, eg two parshiot") */
-  const MULTI_F = new Set(["parsha", "sefer", "sf", "chag", "mef", "rabbi", "th", "tp"]);
+  const MULTI_F = new Set(["parsha", "sefer", "sf", "gem", "mish", "chag", "mef", "rabbi", "th", "tp"]);
   const optLabel = (sel, v) => { const o = [...sel.options].find((x) => x.value === v); return o ? o.textContent.replace(/\s*\(\d+\)\s*$/, "").trim() : v; };
   function setSelVal(sel, v) {
     $$("option[data-multi]", sel).forEach((o) => o.remove());
@@ -6207,7 +6238,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     if (!root.dataset.pills) { root.dataset.pills = "1"; root.addEventListener("change", sync); }
     sync();
   }
-  const DT_F = { q: "", sec: "", sefer: "", sf: "", parsha: "", c: "", v: "", rabbi: "", th: "", tp: "", chag: "", mef: "", intro: "", haft: "", hak: "", ver: "" };
+  const DT_F = { q: "", sec: "", sefer: "", sf: "", gem: "", mish: "", parsha: "", c: "", v: "", rabbi: "", th: "", tp: "", chag: "", mef: "", intro: "", haft: "", hak: "", ver: "" };
   /* the Divrei Torah page and its Sheets beside it (#divrei-torah, #sheets) */
   const dtSub = (on) => `<nav class="dt-sub" aria-label="Divrei Torah and sheets"><a href="#divrei-torah" class="${on === "dt" ? "on" : ""}">Divrei Torah <span class="he">דברי תורה</span></a><a href="#sheets" class="${on === "sh" ? "on" : ""}">Sheets <span class="he">דפי מקורות</span></a></nav>`;
   // a dvar Torah's card (with ＋ to put it on a sheet)
@@ -6229,18 +6260,20 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
      adding divrei Torah to sheet include regular divrei Torah search stuff eg tags") */
   function dvFiltersHTML(F, all, nums = true, srcTog = false) {
     const nSrc = srcTog ? all.filter((d) => srcSheetOf(d.id)).length : 0, nVer = all.filter((d) => dvVers(d).length).length;
-    const cnt = (fn) => (x) => all.filter((d) => fn(d, x)).length, rabbis = dvRabbis(), nHaft = all.filter((d) => dvPtags(d.on).some(ptagH)).length, nHak = all.filter(dvHak).length, nSf = all.filter((d) => dvSf(d).length).length;
-    const sfo = nSf ? sfOptions(cnt((d, id) => dvSf(d).some((x) => x.id === id))) : "";
+    const cnt = (fn) => (x) => all.filter((d) => fn(d, x)).length, rabbis = dvRabbis(), nHaft = all.filter((d) => dvPtags(d.on).some(ptagH)).length, nHak = all.filter(dvHak).length, nK = Object.fromEntries(["b", "m", "s"].map((k) => [k, all.filter((d) => dvSf(d).some((x) => sfKind(x.id) === k)).length]));
+    const [gemo, misho, sfo] = ["b", "m", "s"].map((k) => (nK[k] ? sfOptions(cnt((d, id) => dvSf(d).some((x) => x.id === id)), k) : "")), secB = (v, n, en, he, say) => (n ? `<button type="button" data-v="${v}" class="${F.sec === v ? "on" : ""}" title="${say}">${en} <span class="he">${he}</span> <small>${n}</small></button>` : "");
     const ropts = `<option value="">כל הרבנים</option>` + rabbis.map((v) => `<option value="${esc(v)}">${esc(v)} (${all.filter((d) => dvRabbisOf(d).includes(v)).length})</option>`).join("");
     const topts = themeOptions(cnt((d, id) => dvThemes(d).includes(id)), "method"), popts = themeOptions(cnt((d, id) => dvThemes(d).includes(id)), "topic");
     return `<div class="sp-filters sp-compact" data-multi>
-          <div class="sp-chips" data-f="sec">${[["", "All"], ...INDEX.sections.map((s) => [s.id, s.en, s.he])].map(([v, en, he]) => `<button type="button" data-v="${v}" class="${F.sec === v ? "on" : ""}">${esc(en)}${he ? ` <span class="he">${esc(he)}</span>` : ""}</button>`).join("")}${nSf ? `<button type="button" data-v="sf" class="${F.sec === "sf" ? "on" : ""}" title="On a sefer beyond Tanach — Talmud, Mishnah, Midrash, Rambam …">Beyond Tanach <span class="he">ספרים נוספים</span> <small>${nSf}</small></button>` : ""}<button type="button" class="sp-tog${F.haft ? " on" : ""}" data-tog="haft" aria-pressed="${!!F.haft}" title="On a haftarah">Haftarot <span class="he">הפטרות</span>${nHaft ? ` <small>${nHaft}</small>` : ""}</button><button type="button" class="sp-tog${F.hak ? " on" : ""}" data-tog="hak" aria-pressed="${!!F.hak}" title="A hakdama — to a parsha or a sefer, or on a meforash's introduction (hakdama)">Hakdamot <span class="he">הקדמות</span>${nHak ? ` <small>${nHak}</small>` : ""}</button>${srcTog ? `<button type="button" class="sp-tog${F.src ? " on" : ""}" data-tog="src" aria-pressed="${!!F.src}" title="The divrei Torah with a source sheet — opens the source sheet">Source sheets <span class="he">דפי מקורות</span>${nSrc ? ` <small>${nSrc}</small>` : ""}</button>` : ""}${srcTog || nVer || F.ver ? `<button type="button" class="sp-tog${F.ver ? " on" : ""}" data-tog="ver" aria-pressed="${!!F.ver}" title="The divrei Torah you have another version of, made for a sheet">Other versions <span class="he">נוסחאות</span>${nVer ? ` <small>${nVer}</small>` : ""}</button>` : ""}</div>
+          <div class="sp-chips" data-f="sec">${[["", "All"], ...INDEX.sections.map((s) => [s.id, s.en, s.he])].map(([v, en, he]) => `<button type="button" data-v="${v}" class="${F.sec === v ? "on" : ""}">${esc(en)}${he ? ` <span class="he">${esc(he)}</span>` : ""}</button>`).join("")}${secB("gem", nK.b, "Talmud", "תלמוד", "On a place in the Talmud")}${secB("mish", nK.m, "Mishnah", "משנה", "On a mishnah")}${secB("sf", nK.s, "Other sefarim", "ספרים נוספים", "On another sefer — Midrash, Rambam …")}<button type="button" class="sp-tog${F.haft ? " on" : ""}" data-tog="haft" aria-pressed="${!!F.haft}" title="On a haftarah">Haftarot <span class="he">הפטרות</span>${nHaft ? ` <small>${nHaft}</small>` : ""}</button><button type="button" class="sp-tog${F.hak ? " on" : ""}" data-tog="hak" aria-pressed="${!!F.hak}" title="A hakdama — to a parsha or a sefer, or on a meforash's introduction (hakdama)">Hakdamot <span class="he">הקדמות</span>${nHak ? ` <small>${nHak}</small>` : ""}</button>${srcTog ? `<button type="button" class="sp-tog${F.src ? " on" : ""}" data-tog="src" aria-pressed="${!!F.src}" title="The divrei Torah with a source sheet — opens the source sheet">Source sheets <span class="he">דפי מקורות</span>${nSrc ? ` <small>${nSrc}</small>` : ""}</button>` : ""}${srcTog || nVer || F.ver ? `<button type="button" class="sp-tog${F.ver ? " on" : ""}" data-tog="ver" aria-pressed="${!!F.ver}" title="The divrei Torah you have another version of, made for a sheet">Other versions <span class="he">נוסחאות</span>${nVer ? ` <small>${nVer}</small>` : ""}</button>` : ""}</div>
           <div class="sp-row sp-wrap">
             ${popts ? `<select data-f="tp" aria-label="Topic"><option value="">כל הנושאים</option>${popts}</select>` : ""}
             ${topts ? `<select data-f="th" aria-label="Method"><option value="">כל הדרכים</option>${topts}</select>` : ""}
             <select data-f="sefer" aria-label="On which sefer"><option value="">כל הספרים</option>${seferOptions(cnt((d, s) => onSefer(d.on || {}) === s || dvBks(d.on).includes(s)))}</select>
             <select data-f="parsha" aria-label="On which parsha"><option value="">כל הפרשיות</option>${parshaOptions(cnt((d, id) => onMatches(d, { parsha: id })), null, true)}</select>
-            ${sfo ? `<select data-f="sf" aria-label="On a sefer beyond Tanach"><option value="">כל שאר הספרים</option>${sfo}</select>` : ""}
+            ${gemo ? `<select data-f="gem" aria-label="On which masechet of the Talmud"><option value="">כל התלמוד</option>${gemo}</select>` : ""}
+            ${misho ? `<select data-f="mish" aria-label="On which masechet of the Mishnah"><option value="">כל המשנה</option>${misho}</select>` : ""}
+            ${sfo ? `<select data-f="sf" aria-label="On another sefer"><option value="">כל שאר הספרים</option>${sfo}</select>` : ""}
             <select data-f="chag" aria-label="Festival or fast day"><option value="">כל החגים והתעניות</option>${chagOptions(cnt((d, id) => dvChag(d).includes(id)))}</select>
             <select data-f="mef" aria-label="Explains a meforash"><option value="">כל המפרשים</option>${mefOptions(cnt((d, id) => dvMef(d).includes(id)))}</select>
             ${rabbis.length ? `<select data-f="rabbi" aria-label="Rabbi">${ropts}</select>` : ""}
@@ -7556,8 +7589,10 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
               <button type="button" class="tb-x" data-onx aria-label="Take off what it is on" title="Take it off">×</button></span></div>
             <div class="tagbox mt" id="dvAt"><span class="tb-l" title="Pesukim and dibburim">פסוקים</span><span class="tb-v"><span class="tb-tags"></span>
               <span class="tb-add">${tgPlus("פסוק או דיבור")}<button type="button" class="dv-atadd" aria-label="Add a pasuk or a dibbur hamatchil that it is on"></button></span></span></div>
-            <div class="tagbox sf-tb mt" id="dvSf"><span class="tb-l" title="Sefarim beyond Tanach">ספרים</span><span class="tb-v"><span class="tb-tags"></span>
-              <span class="tb-add tb-in">${tgPlus("ספר", "Add a sefer beyond Tanach")}<span class="sf-box"><input type="text" class="sf-in" placeholder="תלמוד, משנה, מדרש, רמב״ם…" dir="auto" autocomplete="off" autocapitalize="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="dvSfList" aria-autocomplete="list" aria-label="Add a sefer beyond Tanach that it is on — type to search; a name and then where in it (ברכות ב.) works too" enterkeyhint="done">
+            ${[["b", "תלמוד", "Talmud", "Add a place in the Talmud"], ["m", "משנה", "Mishnah", "Add a mishnah"]].map(([k, he, en, say]) => `<div class="tagbox sf-tb mt" data-sfk="${k}"><span class="tb-l" title="${en}">${he}</span><span class="tb-v"><span class="tb-tags"></span>
+              <span class="tb-add">${tgPlus(he, say)}</span></span></div>`).join("")}
+            <div class="tagbox sf-tb mt" id="dvSf" data-sfk="s"><span class="tb-l" title="Sefarim beyond Tanach, the Talmud and the Mishnah">ספרים</span><span class="tb-v"><span class="tb-tags"></span>
+              <span class="tb-add tb-in">${tgPlus("ספר", "Add a sefer beyond Tanach")}<span class="sf-box"><input type="text" class="sf-in" placeholder="מדרש, רמב״ם, מוסר…" dir="auto" autocomplete="off" autocapitalize="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="dvSfList" aria-autocomplete="list" aria-label="Add another sefer that it is on — type to search; a name and then where in it (תניא פרק ב) works too" enterkeyhint="done">
               <div class="sf-list" id="dvSfList" role="listbox" hidden></div></span></span></span></div>
             <div class="tagbox dv-tk mt" id="dvTopics" data-kind="topic"><span class="tb-l" title="Topics">נושאים</span><span class="tb-v"><span class="tb-tags"></span>
               <span class="tb-add">${tgPlus("נושא")}<select aria-label="Add a topic — or make a new one"></select></span></span></div>
@@ -7633,7 +7668,8 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
         $(".tb-tags", box).innerHTML = ths.map((id, i) => (kindOf(id) === k ? `<span class="tag th${k === "topic" ? " tp" : ""}" dir="auto" data-ord="${i}">${esc(themeOf(id).name)}<button type="button" data-thr="${i}" aria-label="Remove">×</button></span>` : "")).join("");
         $("select", box).innerHTML = `<option value="">＋ ${TAGK[k][2]}</option>` + tagsSorted(k).filter((x) => !ths.includes(x.id)).map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join("") + `<option value="__new">＋ ${TAGK[k][2]} ${k === "topic" ? "חדש" : "חדשה"}…</option>`;
       }
-      $("#dvSf .tb-tags").innerHTML = sfs.map((x, i) => { const f = sfOf(x.id); return f ? `<span class="tag sf" data-ord="${i}" title="${esc(f.en)}${f.au ? ` — ${esc(f.au)}` : ""}"><span class="he">${esc(f.he)}</span>${f.au ? `<span class="sf-au set" title="Who wrote it">${esc(f.au)}</span>` : ""}${sfAtEd === i ? `<input type="text" class="sf-atin" value="${esc(x.at || "")}" placeholder="דף ב. / פרק ג" dir="auto" aria-label="Where in ${esc(f.en)}" enterkeyhint="done" autocomplete="off">` : `<button type="button" class="sf-at${x.at ? " set" : ""}" data-sfa="${i}" title="Where in it — a daf, a perek, a halacha">${x.at ? esc(x.at) : "＋ איפה"}</button>`}<button type="button" data-sfr="${i}" aria-label="Remove ${esc(f.en)}">×</button></span>` : ""; }).join("");
+      for (const k of ["b", "m"]) $(`[data-sfk=${k}] .tb-tags`, app).innerHTML = sfs.map((x, i) => { const f = sfKind(x.id) === k && sfOf(x.id); return f ? `<span class="tag sf" data-ord="${i}" title="${esc(f.en)}"><button type="button" class="tp-ed" data-tpe="${i}" title="Choose another place"><span class="he">${esc(sfShort(f.he))}${x.at ? ` ${esc(sfAt(x)[1])}` : ""}</span></button><button type="button" data-sfr="${i}" aria-label="Remove ${esc(f.en)}">×</button></span>` : ""; }).join("");
+      $("#dvSf .tb-tags").innerHTML = sfs.map((x, i) => { const f = sfKind(x.id) === "s" && sfOf(x.id); return f ? `<span class="tag sf" data-ord="${i}" title="${esc(f.en)}${f.au ? ` — ${esc(f.au)}` : ""}"><span class="he">${esc(f.he)}</span>${f.au ? `<span class="sf-au set" title="Who wrote it">${esc(f.au)}</span>` : ""}${sfAtEd === i ? `<input type="text" class="sf-atin" value="${esc(x.at || "")}" placeholder="דף ב. / פרק ג" dir="auto" aria-label="Where in ${esc(f.en)}" enterkeyhint="done" autocomplete="off">` : `<button type="button" class="sf-at${x.at ? " set" : ""}" data-sfa="${i}" title="Where in it — a daf, a perek, a halacha">${x.at ? esc(x.at) : "＋ איפה"}</button>`}<button type="button" data-sfr="${i}" aria-label="Remove ${esc(f.en)}">×</button></span>` : ""; }).join("");
       const ai = $("#dvSf .sf-atin"); if (ai) { ai.focus(); ai.select(); }
       // (what it has none of goes to the last line; what it is on, as the sefer's name with its places beside it)
       $(".dv-onrow .tb-selt .he", app).textContent = sef.value ? book(sef.value).he : "ספר";
@@ -7684,7 +7720,16 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     tagDrag($("#dvChag .tb-tags"), (o) => { chags = reorderIn(chags, o); reordered(); });
     tagDrag($("#dvMef .tb-tags"), (o) => { mefs = reorderIn(mefs, o); reordered(); });
     $$(".dv-tk .tb-tags", app).forEach((row) => tagDrag(row, (o) => { ths = reorderIn(ths, o); reordered(); }));
-    tagDrag($("#dvSf .tb-tags"), (o) => { sfs = reorderIn(sfs, o); reordered(); });
+    $$("[data-sfk] .tb-tags", app).forEach((row) => tagDrag(row, (o) => { sfs = reorderIn(sfs, o); reordered(); }));
+    // the Talmud's and the Mishnah's: ＋ opens the box that chooses the place, and so does a tap on one that is there
+    for (const bx of $$("[data-sfk=b], [data-sfk=m]", app)) bx.addEventListener("click", (e) => {
+      const rm = e.target.closest("[data-sfr]"), one = e.target.closest("[data-tpe]"), plus = e.target.closest(".tb-open"), i = one ? +one.dataset.tpe : -1;
+      if (rm) { if (TPOP) TPOP.shut(); sfs.splice(+rm.dataset.sfr, 1); drawTags(); autoSoon(); return; } if (!one && !plus) return;
+      placePop(bx.closest(".dv-meta"), one ? one.closest(".tag") : plus, bx.dataset.sfk, one ? sfs[i] : null, (v) => {
+        const have = sfs.findIndex((x, j) => j !== i && x.id === v.id && sfAt(x)[1] === sfAt(v)[1]); if (have < 0) { if (one) sfs[i] = v; else sfs.push(v); } else if (one) sfs.splice(i, 1);
+        drawTags(); autoSoon();
+      });
+    });
     const addPtag = (t) => { if (!t || ptags.includes(t)) return; ptags.push(t); if (!sef.value) sef.value = ptagP(t).range[0]; $(".dv-onnote").hidden = true; drawTags(); };
     const addBk = (sl) => { if (!nonTorah(sl)) return; if (!bks.includes(sl)) bks.push(sl); if (!sef.value) sef.value = sl; $(".dv-onnote").hidden = true; drawTags(); };
     $("#dvParshiot select").addEventListener("change", (e) => { const v = e.target.value; if (v.startsWith("bk:")) addBk(v.slice(3)); else addPtag(v); e.target.value = ""; });
@@ -7713,7 +7758,8 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     const sfClose = () => { sfList.hidden = true; sfIn.setAttribute("aria-expanded", "false"); };
     const drawSfList = () => {
       const q = sfIn.value.replace(/\s+/g, " ").trim();
-      sfRes = sfSearch(q, q ? 40 : 400).filter((r) => !sfs.some((x) => x.id === r.f.id && (x.at || "") === (r.at || "")));
+      // (the Talmud and the Mishnah have lines of their own; a daf or a mishnah typed here all the same is offered, and goes there)
+      sfRes = sfSearch(q, q ? 60 : 800).filter((r) => !sfs.some((x) => x.id === r.f.id && (x.at || "") === (r.at || ""))); { const own = sfRes.filter((r) => sfKind(r.f.id) === "s" && r.f.id !== "tosefta"), top = own.length ? own[0].best : 0; sfRes = (q ? sfRes.filter((r) => sfKind(r.f.id) !== "s" && r.best >= 4 && r.best > top).slice(0, 3) : []).concat(own).slice(0, q ? 40 : 800); }
       const exact = sfRes.some((r) => r.best >= 4);
       if (q && !exact) sfRes.push({ f: null, at: "", q });
       sfAct = Math.min(sfAct, Math.max(0, sfRes.length - 1));
@@ -7721,7 +7767,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
         : `<button type="button" role="option" class="sf-opt sf-new${i === sfAct ? " act" : ""}" data-i="${i}">＋ Add “${esc(r.q)}” as a sefer <span class="he">ספר חדש</span></button>`;
       let h = "";
       if (q) h = sfRes.map(opt).join("");
-      else for (const [g, en, he] of SF_GROUPS) { const l = sfRes.map((r, i) => [r, i]).filter(([r]) => r.f && r.f.g === g); if (l.length) h += `<div class="sf-g"><span class="he">${esc(he)}</span> ${esc(en)}</div>` + l.map(([r, i]) => opt(r, i)).join(""); }
+      else for (const [g, en, he] of SF_GROUPS.map((x) => (x[0] === "b" ? ["b", "", "עין יעקב"] : x))) { const l = sfRes.map((r, i) => [r, i]).filter(([r]) => r.f && r.f.g === g); if (l.length) h += `<div class="sf-g"><span class="he">${esc(he)}</span> ${esc(en)}</div>` + l.map(([r, i]) => opt(r, i)).join(""); }
       sfList.innerHTML = h || `<p class="dv-note">Nothing matches.</p>`;
       sfList.hidden = false; sfIn.setAttribute("aria-expanded", "true");
       const a = $(".sf-opt.act", sfList); if (a && q) a.scrollIntoView({ block: "nearest" });
@@ -7729,8 +7775,8 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     const sfPick = (i) => {
       const r = sfRes[i]; if (!r) return;
       if (!r.f) { sfIn.value = ""; sfAct = 0; sfClose(); openTags("sefer", r.q); return; }      // (made in Your tags, with who wrote it)
-      const id = r.f.id;
-      if (!sfs.some((x) => x.id === id && (x.at || "") === (r.at || ""))) sfs.push(r.at ? { id, at: r.at } : { id });
+      const id = r.f.id, at = r.at ? sfAt({ id, at: r.at })[1] : "";
+      if (!sfs.some((x) => x.id === id && (x.at || "") === at)) sfs.push(at ? { id, at } : { id });
       sfIn.value = ""; sfAct = 0; sfClose(); drawTags();
     };
     sfIn.addEventListener("input", () => { sfAct = 0; drawSfList(); });
@@ -7798,12 +7844,12 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
         return `<div class="dt-srow dv-srow${x.m ? " man" : ""}"><span class="dv-q" dir="ltr">“<bdi dir="${lineDir(qs)}">${esc(qs)}</bdi>”</span><span class="dv-to"><span class="dv-arr" aria-hidden="true">→</span>${srcLabelHTML(x)}${x.m ? `<span class="dv-tag">linked by you</span>` : ""}</span>
           <button type="button" class="dv-rm" data-n="${n}" aria-label="Remove this link">✕</button></div>`; }).join("");
       const ment = mentions.map((x, n) => `<div class="dt-srow dv-srow ment"><span class="dv-q" dir="ltr">“<bdi dir="${lineDir(x.q)}">${esc(x.q)}</bdi>”</span> <span class="dv-tag">${x.kind === "c" ? esc(commMeta(x.cid).en) + " — which comment?" : "which pasuk?"}</span>
-          <button type="button" class="dv-linkm" data-n="${n}">Link…</button></div>`).join("");
+          <span class="dv-mb"><button type="button" class="dv-linkm" data-n="${n}">Link…</button><button type="button" class="dv-leave" data-n="${n}" aria-label="Don’t link “${esc(x.q)}”" title="Don’t link it — it stays as it is">✕</button></span></div>`).join("");
       const nS = new Set(src.map(srcKey)).size;
       const html = src.length || mentions.length ? `<div class="dv-srcs">
           <div class="dv-srch"><span class="dv-srct">Sources <span class="he">מקורות</span></span>${nS ? `<span class="dv-pill">${nS} linked</span>` : ""}${mentions.length ? `<span class="dv-pill red">${mentions.length} to link</span>` : ""}</div>
           ${src.length ? `<p class="dv-note">Found as you paste or type — remove any that isn't right, or select words and link them yourself.</p><div class="dv-srows">${rows}</div>` : ""}
-          ${mentions.length ? `<div class="dv-srch2">Not linked yet <span class="he">טרם קושרו</span></div><p class="dv-note">These name a source without quoting it — tap the word in the text (marked red), or Link… here.</p><div class="dv-srows">${ment}</div>` : ""}
+          ${mentions.length ? `<div class="dv-srch2">Not linked yet <span class="he">טרם קושרו</span>${mentions.length > 1 ? `<button type="button" class="dv-leaveall">Leave them all</button>` : ""}</div><p class="dv-note">These name a source without quoting it — tap the word in the text (marked red), or Link… here. ✕ leaves it as it is.</p><div class="dv-srows">${ment}</div>` : ""}
         </div>` : "";
       if (box.dataset.html !== html) {
         const h0 = box.offsetHeight; box.innerHTML = html; box.dataset.html = html;
@@ -7811,6 +7857,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       }
       paint();
     };
+    const sayFound = () => { const n = new Set(src.map(srcKey)).size; status.textContent = [n ? `${n} source${n === 1 ? "" : "s"} linked` : "", mentions.length ? `${mentions.length} to link` : ""].filter(Boolean).join(" · ") || "No sources found yet"; };
     const detect = async () => {
       const my = ++busy; live = textNow();
       if (!live.text.trim()) { src = []; mentions = []; status.textContent = ""; showFound(); return; }
@@ -7820,8 +7867,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       let r; try { r = await findSources(live.text, { keep, rejected, s: sef.value || null, ps: ptags, stale: () => my !== busy || was !== edits || !ed.isConnected }); } catch (e) { if (e === STALE) return; r = { src: keep, mentions: [] }; }
       if (my !== busy || was !== edits) return; partly = !!r.part;
       live = textNow(); src = relocate(r.src, live.text); mentions = r.mentions.filter((x) => live.text.slice(x.a, x.b) === x.q); qspans = relocate(r.quotes || [], live.text);
-      dirty = false; status.textContent = src.length ? `${new Set(src.map(srcKey)).size} source${new Set(src.map(srcKey)).size === 1 ? "" : "s"} linked` + (mentions.length ? ` · ${mentions.length} to link` : "") : mentions.length ? `${mentions.length} to link` : "No sources found yet";
-      showFound();
+      dirty = false; sayFound(); showFound();
       if (!sef.value && !ptags.length && !chags.length && !ths.length) {
         const g = guessOn(src);
         if (g.s && !bks.length) { sef.value = g.s; ptags = (g.ps || []).slice(); $("#dvPerek").value = g.c || ""; $(".dv-onnote").hidden = false; drawTags(); }
@@ -8386,6 +8432,14 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       toast(n > 1 ? `${n} links removed` : "Link removed", { label: "Undo", run: () => { $("#toast").classList.remove("show"); if (ed.isConnected) undo(); } });
       const ub = $(".dv-unlink", tools); if (ub) ub.hidden = true;
     };
+    /* words that only name a source ("Rashi says"), marked red to be linked, left as they are (the owner, 1 Jan 2027: "Allow removal of things that will be linked"):
+       kept like a link that was taken off, so they aren't marked again */
+    const leaveOut = (list) => {
+      fresh(); const all = list.map((m) => mentions.find((x) => x === m || (x.a === m.a && x.b === m.b))).filter(Boolean); if (!all.length) return;
+      linkStep(() => { for (const m of all) rejected.add(offNote(live.text, m)); mentions = mentions.filter((m) => !all.includes(m)); });
+      sayFound(); showFound(); upd(); paint(); autoSoon();
+      toast(all.length > 1 ? `${all.length} left as they are` : "Left as it is — it won’t be marked again", { label: "Undo", run: () => { $("#toast").classList.remove("show"); if (ed.isConnected) { undo(); sayFound(); showFound(); } } });
+    };
     // these words linked to x, in place of whatever they were part of — which stays on the words either side
     const putLink = (x, a, b) => {
       const t = live.text, rest = [];
@@ -8432,6 +8486,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
         if (best) pre = Object.assign({}, pre, { cid: best.cid });
       }
       const t = live.text, near = src.filter((x) => x.b <= a && x.v).sort((x, y) => y.b - x.b)[0] || src.find((x) => x.v);
+      const asked = !pre.tag && mentions.find((m) => m.a === a && m.b === b), LEAVE = asked ? `<button type="button" class="dvp-leave" title="It stays as it is, and isn’t marked again">Don’t link it</button>` : "";
       const TAG = !!pre.tag, pHead = () => (TAG ? "Add a pasuk or a dibbur hamatchil" : `Link “${esc(t.slice(a, b).slice(0, 90))}” to…`);
       const P = { k: pre.cid ? "c" : pre.k || "p", s: pre.s || (near && near.s) || sef.value || "genesis", c: pre.c || (near && near.c) || numOf($("#dvPerek").value) || 1, v: pre.v || (near && near.v) || numOf($("#dvPasuk").value) || 1, cid: pre.cid || "rashi", i: pre.i != null ? pre.i : null, key: null, list: [], o: pre.o || null };
       const commsOf = (s) => COMMENTARIES.filter((cm) => (INDEX.comm[cm.id] || []).includes(s));
@@ -8458,7 +8513,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
             <input type="search" class="dvp-q she-q" value="${esc(F.q)}" placeholder="Search — title, text, Rabbi, theme…  חיפוש" aria-label="Search your divrei Torah" autocomplete="off">
             ${dvFiltersHTML(F, all, true)}
             <div class="dvp-dts">${list()}</div>
-            <div class="dv-btns"><button type="button" class="dvp-ok"${P.dt ? "" : " disabled"}>Link</button><button type="button" class="dvp-x">Cancel</button></div>
+            <div class="dv-btns"><button type="button" class="dvp-ok"${P.dt ? "" : " disabled"}>Link</button><button type="button" class="dvp-x">Cancel</button>${LEAVE}</div>
           </div>`;
         const redraw = () => { $(".dvp-dts", panel).innerHTML = list(); };
         dvFiltersWire(panel, F, redraw, drawDv);
@@ -8472,7 +8527,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
           panel.innerHTML = `<div class="dv-pick">
             <div class="dv-pq dvp-head"><span dir="auto">${TAG ? "Add a source" : `Link “${esc(t.slice(a, b).slice(0, 90))}” to…`}</span><button type="button" class="dvp-x dvp-xx" aria-label="Close">${iconX}</button></div>
             ${chipsHTML(cms, ics)}<div class="dvp-sugg"></div><div class="own-box"></div>
-            <div class="dv-btns"><button type="button" class="dvp-own">${TAG ? "Add" : "Link"}</button><button type="button" class="dvp-x">Cancel</button></div></div>`;
+            <div class="dv-btns"><button type="button" class="dvp-own">${TAG ? "Add" : "Link"}</button><button type="button" class="dvp-x">Cancel</button>${LEAVE}</div></div>`;
           if (TAG) $(".sp-chips", panel).classList.add("dvp-tag");
           ownForm($(".own-box", panel), P.o, TAG ? "Add" : "Link", (v) => { P.o = v; doLink(); }, TAG ? "" : "With no words chosen, the words you’re linking are used.", { tanach: false }); suggest();
           return;
@@ -8488,7 +8543,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
               ${ms.length ? `<select class="dvp-m" aria-label="Meforash">${ms.map((cm) => `<option value="${cm.id}">${esc(cmHe(cm, P.s))}</option>`).join("")}</select>` : ""}${P.k === "c" ? `<span class="dvp-lv"></span>` : ""}</div>
             <div class="dvp-sugg"></div>
             <div class="dvp-show" dir="rtl"></div>
-            <div class="dv-btns"><button type="button" class="dvp-ok" disabled>${TAG ? "Add" : "Link"}</button><button type="button" class="dvp-x">Cancel</button></div>
+            <div class="dv-btns"><button type="button" class="dvp-ok" disabled>${TAG ? "Add" : "Link"}</button><button type="button" class="dvp-x">Cancel</button>${LEAVE}</div>
           </div>`;
         $(".dvp-s", panel).value = P.s; if ($(".dvp-m", panel)) $(".dvp-m", panel).value = P.cid;
         drawShow(); suggest();
@@ -8711,6 +8766,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       const setBox = (sel, n) => { const el = $(sel, panel); if (el) el.value = n || ""; };
       panel.addEventListener("keydown", () => { touched = true; P.why = null; }, true);
       panel.onclick = (e) => {
+        if (asked && e.target.closest(".dvp-leave")) { closePanel(); leaveOut([asked]); return; }
         const k = e.target.closest("[data-k]"); if (k && !k.disabled) { readCV(); P.k = k.dataset.k; P.i = null; P.kk = null; P.key = null; drawAll(); return; }
         const dt = e.target.closest(".dvp-dt");
         if (dt) { P.dt = dt.dataset.dt; $$(".dvp-dt", panel).forEach((x) => { x.classList.toggle("on", x === dt); const m = x.querySelector(":scope > span:last-child"); if (m) m.textContent = x === dt ? "✓" : ""; }); $(".dvp-ok", panel).disabled = false; return; }
@@ -8866,6 +8922,8 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       if (lightT) settle();
       const r = e.target.closest(".dv-rm");
       if (r) { const x = src[+r.dataset.n]; if (x) dropLinks([x]); return; }
+      const lv = e.target.closest(".dv-leave"); if (lv) { const m = mentions[+lv.dataset.n]; if (m) leaveOut([m]); return; }
+      if (e.target.closest(".dv-leaveall")) { const b = e.target.closest(".dv-leaveall"); if (confirmInline(b, `Leave all ${mentions.length}?`)) leaveOut(mentions.slice()); return; }
       const l = e.target.closest(".dv-linkm");
       if (l) { const x = mentions[+l.dataset.n]; openPicker(x.a, x.b, x.kind === "c" ? { cid: x.cid } : {}); }
     });
@@ -8924,8 +8982,8 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
        kept; there should be another option by each one to remove them from the dictionary". The list: the words selected
        (or, with nothing selected, all of them here), each word once; ticked stays in Hebrew, the rest go back; "Remove
        from dictionary" by each — yours taken out, and a word the automatic dictionary knows kept in English from now on. */
-    const openUntl = () => {
-      live = textNow();
+    const openUntl = async () => {
+      const T = TRANSLIT || (await within2(loadTranslit().catch(() => null), 2500)); if (!ed.isConnected) return; live = textNow();
       const t = live.text; const rows = [];
       const re = /\u2067([^\u2066-\u2069]+)\u2069/g; let m;
       while ((m = re.exec(t))) { const lg = [...tlog].reverse().find((x) => x.he === m[1] && !x.plain); if (lg) rows.push({ a: m.index, b: m.index + m[0].length, he: m[1], lat: lg.lat }); }
@@ -8939,7 +8997,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       const groups = [...gm.values()];
       showSheet(`<div class="dv-pick dvu"><div class="dv-pq">Back to English letters <span class="he">חזרה לאותיות לועזיות</span>${sa ? ` <span class="dv-note">— in the words selected</span>` : ""}</div>
           ${groups.length ? `<p class="dv-note">Ticked ones stay in Hebrew; the rest go back to English letters.</p>
-            <div class="dvu-list">${groups.map((g, i) => `<div class="dvu-row"><label class="dvu-keepl"><input type="checkbox" class="dvu-keep" data-i="${i}"> <span class="he" dir="rtl">${esc(g.he)}</span></label> <span class="dvu-ar">←</span> <span dir="ltr">${esc(g.lat)}</span>${g.at.length > 1 ? ` <small class="dv-note">×${g.at.length}</small>` : ""}<label class="dvu-rml"><input type="checkbox" class="dvu-rm" data-i="${i}"> Remove from dictionary</label></div>`).join("")}</div>`
+            <div class="dvu-list">${groups.map((g, i) => `<div class="dvu-row"><label class="dvu-keepl"><input type="checkbox" class="dvu-keep" data-i="${i}"> <span class="he" dir="rtl">${esc(g.he)}</span></label> <span class="dvu-ar">←</span> <span dir="ltr">${esc(g.lat)}</span>${g.at.length > 1 ? ` <small class="dv-note">×${g.at.length}</small>` : ""}${((h) => (h && h.he ? `<label class="dvu-rml"><input type="checkbox" class="dvu-rm" data-i="${i}"> Remove from ${h.mine ? "my" : "the"} dictionary</label>` : `<span class="dvu-rml dvu-not">${h && h.off ? "kept in English in your dictionary" : T ? "not in the dictionary" : ""}</span>`))(dictHas(g.lat, T))}</div>`).join("")}</div>`
             : `<p class="dv-note">Nothing written in Hebrew here from English letters${tlog.length ? "" : " yet"}.</p>`}
           <div class="dv-btns">${groups.length ? `<button type="button" class="dvu-go"></button>` : ""}<button type="button" class="dvp-x">${groups.length ? "Cancel" : "Close"}</button></div></div>`);
       const label = () => {
@@ -9004,6 +9062,17 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       }
       return sug;
     };
+    /* is it in the dictionary already? (the owner, 1 Jan 2027: "All the transliteration replace pop ups should tell if things are already in dictionary or not as of rn
+       its as if you’re adding something 17 times") → { he, mine }: what Transliterations writes for these letters now, by yours or by the automatic dictionary;
+       { off }: kept in English letters; null: it isn't there */
+    const dictHas = (lat, T) => {
+      const l = String(lat || "").replace(/\s+/g, " ").trim(), k = tlKey(l); if (!k) return null; const x = (T ? T.mine : mineMap()).get(k);
+      if (x) return x.off || !x.he ? { off: true, mine: true } : { he: x.he, mine: true };
+      const hs = T ? findTranslit(l, T, []) : []; if (!hs.length) return null; let o = "", p = 0; for (const h of hs) { o += l.slice(p, h.a) + h.he; p = h.b; } o += l.slice(p);
+      return /[A-Za-z]/.test(o) ? null : { he: o.replace(/\s+/g, " ").trim(), mine: hs.every((h) => h.mine) };
+    };
+    const sameHe = (a, b) => { const z = (h) => String(h || "").replace(/[\u0591-\u05bd\u05bf-\u05c7]/g, "").replace(/['’׳]/g, "'").replace(/["”“״]/g, '"').replace(/[\s\u05be-]+/g, " ").trim(); return z(a) === z(b); };
+    const latHe = (lat, he) => `<bdi dir="ltr">${esc(lat)}</bdi> → <bdi dir="rtl" class="he">${esc(he)}</bdi>`;
     const reEsc = (w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     // each place the words stand as words: [a, b] in the text
     const placesOf = (find, cap) => {
@@ -9022,16 +9091,16 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
           <label class="dvr-f"><span>With</span><span class="dvm-row"><input type="text" class="dvm-he dvr-to" dir="auto" lang="he" placeholder="עברית" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" aria-label="What to write instead"><button type="button" class="dvm-kbt" aria-expanded="false" title="Hebrew letters to tap">⌨ א–ת</button></span></label>
           ${kbHTML()}
           <div class="dvm-sug"></div>
-          <label class="dvm-opt dvr-keepl"><input type="checkbox" class="dvr-keep" checked> <span>Add to my dictionary — write it in Hebrew by itself from now on</span></label>
+          <div class="dvr-dst" aria-live="polite"></div>
           <div class="dv-btns"><button type="button" class="dvr-ok" disabled>Replace</button><button type="button" class="dvr-one" hidden>Only this one</button><button type="button" class="dvp-x">Cancel</button><button type="button" class="dvr-dict">📖 Dictionary</button></div>
           <details class="dvr-reps" hidden><summary>Your replacements here <span class="he">ההחלפות כאן</span> <small class="dvr-repn"></small></summary>
             <p class="dv-note">Change one's Hebrew and every place it was written in it changes; ↺ puts it back in English letters.</p>
             <div class="dvr-list"></div>
-            <label class="dvm-opt"><input type="checkbox" class="dvr-repdict" checked> Change my dictionary too</label></details>
+            <label class="dvm-opt"><input type="checkbox" class="dvr-repdict" checked> When I change one’s Hebrew here, change it in my dictionary too</label></details>
         </div>`);
-      const fIn = $(".dvr-find", panel), tIn = $(".dvr-to", panel), nEl = $(".dvr-n", panel), ok = $(".dvr-ok", panel), sugEl = $(".dvm-sug", panel), keepL = $(".dvr-keepl", panel);
+      const fIn = $(".dvr-find", panel), tIn = $(".dvr-to", panel), nEl = $(".dvr-n", panel), ok = $(".dvr-ok", panel), sugEl = $(".dvm-sug", panel), dstEl = $(".dvr-dst", panel);
       (pre ? tIn : fIn).focus();                     // (while the tap is still the user's: the iPad's keyboard comes up)
-      let T = TRANSLIT, skip = null, hits = [], out = [], outQ = [], cap = false, tq = 0, autoTo = true;
+      let T = TRANSLIT, skip = null, hits = [], out = [], outQ = [], cap = false, tq = 0, autoTo = true, dst = "", tick = false;       // (dst: whether it is in the dictionary; tick: whether it is to be put there)
       /* (what you selected yourself is always replaced, in a quote and in the English of a pasuk too; and what is found only there. With others elsewhere, those there are
          replaced as well when it is ticked: the owner, 31 Dec 2026, "If I want to replace text i should be able to even if you think its in the translation") */
       const selQ = selAB && selAB[1] > selAB[0] ? selAB.slice() : null; let alsoT = false, alsoQ = false;
@@ -9053,13 +9122,19 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
         const qsp = quotedSpans(ed), own = ([x, y]) => !!selQ && x < selQ[1] && selQ[0] < y, within = (l, [x, y]) => l.some(([p, q]) => x < q && p < y);
         out = all.filter((h) => !own(h) && within(skip || [], h)); outQ = all.filter((h) => !own(h) && !out.includes(h) && within(qsp, h)); hits = all.filter((h) => !out.includes(h) && !outQ.includes(h));
         const only = !hits.length, nT = out.length, nQ = outQ.length; if (only || alsoT) hits = hits.concat(out); if (only || alsoQ) hits = hits.concat(outQ); hits.sort((x, y) => x[0] - y[0]);
-        const tick = (k, n, on, where) => (n ? `<label class="dvm-opt"><input type="checkbox" class="dvr-also" data-also="${k}"${on ? " checked" : ""}> <span>Also the ${n === 1 ? "one" : n} in ${where}</span></label>` : "");
-        nEl.innerHTML = !f ? `<span class="dv-note">Type a word, or select it in the text first.</span>` : !hits.length ? `<span class="dv-note">Not found.</span>` : `Found <b>${hits.length}</b> time${hits.length === 1 ? "" : "s"}` + (only ? (nT && !nQ ? ` <span class="dv-note">· in the English of a pasuk it quotes</span>` : nQ && !nT ? ` <span class="dv-note">· in a quote</span>` : nT ? ` <span class="dv-note">· in quotes, and in the English of a pasuk</span>` : "") : tick("t", nT, alsoT, "the English of a pasuk it quotes") + tick("q", nQ, alsoQ, nQ === 1 ? "a quote" : "quotes"));
+        const also = (k, n, on, where) => (n ? `<label class="dvm-opt"><input type="checkbox" class="dvr-also" data-also="${k}"${on ? " checked" : ""}> <span>Also the ${n === 1 ? "one" : n} in ${where}</span></label>` : "");
+        nEl.innerHTML = !f ? `<span class="dv-note">Type a word, or select it in the text first.</span>` : !hits.length ? `<span class="dv-note">Not found.</span>` : `Found <b>${hits.length}</b> time${hits.length === 1 ? "" : "s"}` + (only ? (nT && !nQ ? ` <span class="dv-note">· in the English of a pasuk it quotes</span>` : nQ && !nT ? ` <span class="dv-note">· in a quote</span>` : nT ? ` <span class="dv-note">· in quotes, and in the English of a pasuk</span>` : "") : also("t", nT, alsoT, "the English of a pasuk it quotes") + also("q", nQ, alsoQ, nQ === 1 ? "a quote" : "quotes"));
         ok.disabled = !hits.length || !to;
         ok.textContent = hits.length > 1 ? `Replace all ${hits.length}` : "Replace";
         const one = $(".dvr-one", panel); if (one) { one.hidden = hits.length < 2; one.disabled = ok.disabled; }
-        keepL.hidden = !(lat && HE_CHAR.test(to) || lat && !to);
-        $("span", keepL).textContent = `Add to my dictionary — write “${f.slice(0, 40) || "it"}” in Hebrew by itself from now on${cap ? " (with a capital)" : ""}`;
+        // (whether it is in the dictionary: said once, whatever the number of places; asked only when there is something to add or change)
+        const heb = HE_CHAR.test(to), has = lat ? dictHas(f, T) : null, was = dst, w = f.slice(0, 40), whose = has && has.mine ? "your" : "the";
+        dst = !lat || !T || (to && !heb) ? "" : has && has.he && (!to || sameHe(has.he, to)) ? "in" : has && has.off ? "off" : has ? "other" : "new"; if (dst !== was) tick = dst === "new" || (dst === "other" && !has.mine);
+        const box = (h) => `<label class="dvm-opt"><input type="checkbox" class="dvr-keep"${tick ? " checked" : ""}> <span>${h}</span></label>`;
+        dstEl.innerHTML = dst === "in" ? `<p class="dv-note dvr-in"><b>✓ Already in ${whose} dictionary</b> · ${latHe(w, has.he)}</p>` : !to || !dst ? (dst === "new" ? `<p class="dv-note">Not in the dictionary yet</p>` : "")
+          : dst === "new" ? box(`<b>Not in the dictionary yet.</b> Add it once: ${latHe(w, to)}${cap ? " (when it has a capital)" : ""}`)
+          : dst === "off" ? box(`<b>Your dictionary keeps “${esc(w)}” in English letters.</b> Change that: ${latHe(w, to)}`)
+          : box(`<b>${has.mine ? "Your" : "The"} dictionary has</b> ${latHe(w, has.he)}. Change it to <bdi dir="rtl" class="he">${esc(to)}</bdi>`);
         mark();
       };
       draw();
@@ -9077,7 +9152,8 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       const drawReps = () => {
         reps = repsNow(); const box = $(".dvr-reps", panel); if (!box) return;
         box.hidden = !reps.length; $(".dvr-repn", panel).textContent = reps.length ? String(reps.length) : "";
-        $(".dvr-list", panel).innerHTML = reps.map((x, i) => `<div class="dvr-rep" data-i="${i}"><span dir="ltr" class="dvr-replat">${esc(x.lat)}</span><span class="dict-ar">→</span><input type="text" class="dvr-rephe dvm-he" dir="rtl" lang="he" value="${esc(x.he)}" aria-label="The Hebrew for ${esc(x.lat)}" autocomplete="off" spellcheck="false" enterkeyhint="done">${x.at.length > 1 ? `<small>×${x.at.length}</small>` : ""}<button type="button" class="dvr-repback" title="Back to English letters, everywhere here">↺</button></div>`).join("");
+        const inD = (x) => { const h = T && dictHas(x.lat, T); return !T ? "" : h && h.he && sameHe(h.he, x.he) ? `<span class="dv-tag dvr-ind" title="Already in ${h.mine ? "your" : "the"} dictionary">✓ ${h.mine ? "mine" : "in dictionary"}</span>` : `<button type="button" class="dvr-repadd" title="${h && h.he ? `The dictionary has ${esc(h.he)}: change it to this` : "Not in the dictionary: add it"}">＋ Dictionary</button>`; };
+        $(".dvr-list", panel).innerHTML = reps.map((x, i) => `<div class="dvr-rep" data-i="${i}"><span dir="ltr" class="dvr-replat">${esc(x.lat)}</span><span class="dict-ar">→</span><input type="text" class="dvr-rephe dvm-he" dir="rtl" lang="he" value="${esc(x.he)}" aria-label="The Hebrew for ${esc(x.lat)}" autocomplete="off" spellcheck="false" enterkeyhint="done">${x.at.length > 1 ? `<small>×${x.at.length}</small>` : ""}${inD(x)}<button type="button" class="dvr-repback" title="Back to English letters, everywhere here">↺</button></div>`).join("");
       };
       const repChange = (inp) => {
         const x = reps[+inp.closest(".dvr-rep").dataset.i]; if (!x) return;
@@ -9093,15 +9169,15 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
         drawReps();
       };
       drawReps();
-      panel.onchange = (e) => { if (e.target.matches(".dvr-rephe")) repChange(e.target); if (e.target.matches(".dvr-also")) { const k = e.target.dataset.also; if (k === "t") alsoT = e.target.checked; else alsoQ = e.target.checked; draw(); const b = $(`.dvr-also[data-also="${k}"]`, panel); if (b) b.focus({ preventScroll: true }); } };
+      panel.onchange = (e) => { if (e.target.matches(".dvr-keep")) tick = e.target.checked; if (e.target.matches(".dvr-rephe")) repChange(e.target); if (e.target.matches(".dvr-also")) { const k = e.target.dataset.also; if (k === "t") alsoT = e.target.checked; else alsoQ = e.target.checked; draw(); const b = $(`.dvr-also[data-also="${k}"]`, panel); if (b) b.focus({ preventScroll: true }); } };
       // (the lists and the pesukim's English, once: then counted again)
       (async () => {
         try {
           const sefs = src.filter((x) => x.k === "p").flatMap((x) => [x.s, ...(x.more || []).map((y) => y[0])]).concat([sef.value, onSefer({ ps: ptags })]);
           skip = await pasukEnSpans(live.text, src, qspans, sefs);
         } catch { skip = []; }
-        T = await loadTranslit().catch(() => null);
-        draw();
+        T = await loadTranslit().catch(() => null); if (!sheetLive(tok)) return;
+        draw(); if (reps.length && !$(".dvr-list", panel).contains(document.activeElement)) drawReps();
       })();
       panel.oninput = (e) => { if (e.target === tIn) autoTo = false; if (e.target === fIn || e.target === tIn) { clearTimeout(tq); tq = setTimeout(draw, e.target === fIn ? 180 : 60); } };
       panel.onkeydown = (e) => {
@@ -9122,6 +9198,8 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
           tlog = tlog.filter((y) => !(y.he === x.he && y.lat === x.lat));
           changed(); commit(); toast(`“${x.lat}” back in English letters`); drawReps(); return;
         }
+        const ra = e.target.closest(".dvr-repadd");
+        if (ra) { const x = reps[+ra.closest(".dvr-rep").dataset.i], k = x && tlKey(x.lat); if (!k) return; myTl[k] = { lat: x.lat.replace(/\s+/g, " "), he: x.he, cap: T ? capOnly(x.lat, T) : false, t: Date.now() }; saveMyTl(); toast(`${x.lat} → ${x.he}: in your dictionary`); drawReps(); draw(); return; }
         const sg = e.target.closest(".dvm-s"); if (sg) { tIn.value = sg.textContent; autoTo = false; draw(); return; }
         if (e.target.closest(".dvr-one")) {
           // (the one selected, or the first from where the cursor is — the owner, 16 Dec 2026: "add options to replace only this one")
@@ -9138,10 +9216,10 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
         commit();
         const he = HE_CHAR.test(to);
         writeHebrew(hits.slice().sort((x, y) => x[0] - y[0]).map(([x, y]) => ({ a: x, b: y, he: to, plain: !he })));
-        const keep = !keepL.hidden && $(".dvr-keep", panel).checked && he && /[A-Za-z]/.test(f);
-        if (keep && tlKey(f)) { myTl[tlKey(f)] = { lat: f, he: to, cap, t: Date.now() }; saveMyTl(); }
+        const kb = $(".dvr-keep", panel), keep = !!kb && kb.checked && he && /[A-Za-z]/.test(f) && !!tlKey(f);
+        if (keep) { myTl[tlKey(f)] = { lat: f, he: to, cap, t: Date.now() }; saveMyTl(); }
         const n = hits.length; closePanel(); selAB = null; $(".dv-linksel").disabled = true;
-        toast(`Replaced ${n === 1 ? "once" : `${n} times`}${keep ? " — and kept in your dictionary" : ""}`); changed(); commit();
+        toast(`Replaced ${n === 1 ? "once" : `${n} times`}${keep ? (dst === "new" ? " · added to your dictionary" : " · changed in your dictionary") : ""}`); changed(); commit();
       };
     };
     $(".dv-repl", app).addEventListener("click", openReplace);
@@ -9199,24 +9277,30 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
         if (sheetLive(tok)) panel.innerHTML = `<div class="dv-pick"><p class="dv-note">Something went wrong looking for transliterations: ${esc(String((err && err.message) || err))}</p><div class="dv-btns"><button type="button" class="dvp-x">Close</button></div></div>`;
         return;
       }
-      if (sa && !hits.length) { closePanel(); toast("Nothing in the words selected is in the dictionary"); return; }
+      if (sa && !hits.length) { const w = live.text.slice(sa[0], sa[1]).trim(), few = /[A-Za-z]/.test(w) && w.split(/\s+/).length < 6; closePanel(); toast(few ? `“${w}” isn’t in the dictionary` : "Nothing in the words selected is in the dictionary", few ? { label: "Add it", run: () => { $("#toast").classList.remove("show"); if (ed.isConnected) { selAB = sa; openReplace(); } } } : undefined); return; }
       if (!hits.length) { panel.innerHTML = `<div class="dv-pick"><p class="dv-note">No transliterated words found. To change a word the lists don't know, use ⇄ Replace.</p><div class="dv-btns"><button type="button" class="dvp-x">Close</button></div></div>`; return; }
       const groups = new Map();
       for (const h of hits) { const k = keyOf(h); const g = groups.get(k) || { lat: h.lat, he: h.he, n: 0, phrase: h.phrase, mine: h.mine, inT: h.inT }; g.n++; groups.set(k, g); }
       const only = hits.every((h) => h.inT), list = [...groups.entries()].sort((a, b) => (a[1].inT ? 1 : 0) - (b[1].inT ? 1 : 0) || (b[1].phrase ? 1 : 0) - (a[1].phrase ? 1 : 0) || b[1].n - a[1].n || a[1].lat.localeCompare(b[1].lat));
       panel.innerHTML = `<div class="dv-pick"><div class="dv-pq">Write these in Hebrew?${sa ? " <span class=\"dv-note\">— in the words selected</span>" : ""} Untick any to keep as they are; tap the Hebrew to change it.</div>
           <div class="dvt-list">${list.map(([k, g], i) => `<div class="dvt-row"><label><input type="checkbox"${g.inT && !only ? "" : " checked"} data-i="${i}"> <span>${esc(g.lat)}</span></label> → <input type="text" class="dvt-he" dir="rtl" lang="he" data-i="${i}" value="${esc(g.he)}" size="${Math.max(4, g.he.length + 1)}" autocomplete="off" spellcheck="false" aria-label="Hebrew for ${esc(g.lat)}">${g.inT ? ` <span class="dv-tag">in a quote</span>` : ""}${g.mine ? ` <span class="dv-tag">yours</span>` : ""}${g.phrase ? ` <span class="dv-tag">phrase</span>` : ""}${g.n > 1 ? ` <span class="dv-tag">×${g.n}</span>` : ""}</div>`).join("")}</div>
-          <label class="dvm-opt"><input type="checkbox" class="dvt-keep" checked> Add the Hebrew I change to my dictionary — write those words that way from now on</label>
+          <div class="dvt-dst" aria-live="polite"></div>
           <div class="dv-btns"><button type="button" class="dvt-ok"></button><button type="button" class="dvp-x">Cancel</button></div></div>`;
       const say = () => { const n = $$(".dvt-row input[type=checkbox]", panel).filter((c) => c.checked).length, b = $(".dvt-ok", panel); b.textContent = `Change ${n === 1 && list.length === 1 ? "it" : n}`; b.disabled = !n; };
-      say(); panel.onchange = (e) => { if (e.target.matches(".dvt-row input[type=checkbox]")) say(); };
+      // (all of them are in the dictionary — that is how they were found; only a Hebrew that is changed here is something to put there)
+      let tick = true; const dstSay = () => {
+        const L = $$(".dvt-he", panel).map((x) => [list[+x.dataset.i][1], x.value.trim().replace(/\s+/g, " ")]).filter(([g, v]) => v && HE_CHAR.test(v) && !sameHe(v, g.he)), nm = list.filter(([, g]) => g.mine).length;
+        $(".dvt-dst", panel).innerHTML = L.length ? `<label class="dvm-opt"><input type="checkbox" class="dvt-keep"${tick ? " checked" : ""}> <span>Change ${L.length === 1 ? "it" : `these ${L.length}`} in my dictionary too: ${L.slice(0, 4).map(([g, v]) => latHe(g.lat, v)).join(" · ")}${L.length > 4 ? " …" : ""}</span></label>`
+          : `<p class="dv-note dvr-in"><b>✓ ${list.length === 1 ? "It is" : `All ${list.length} are`} in the dictionary already</b>${nm && nm < list.length ? ` · ${nm} yours` : nm ? " · yours" : ""}</p>`;
+      };
+      say(); dstSay(); panel.onchange = (e) => { if (e.target.matches(".dvt-row input[type=checkbox]")) say(); if (e.target.matches(".dvt-keep")) tick = e.target.checked; }; panel.oninput = (e) => { if (e.target.matches(".dvt-he")) dstSay(); };
       panel.onclick = (e) => {
         if (e.target.closest(".dvp-x")) { closePanel(); return; }
         if (!e.target.closest(".dvt-ok")) return;
         commit();
         const on2 = new Set(); $$(".dvt-row input[type=checkbox]", panel).forEach((c) => { if (c.checked) on2.add(list[+c.dataset.i][0]); });
         // the Hebrew changed by hand: used, and remembered if asked
-        const typed = new Map(), keep = $(".dvt-keep", panel).checked;
+        const typed = new Map(), kb = $(".dvt-keep", panel), keep = !!kb && kb.checked;
         $$(".dvt-he", panel).forEach((x) => {
           const [k, g] = list[+x.dataset.i], v = x.value.trim().replace(/\s+/g, " ");
           if (!v || v === g.he || !HE_CHAR.test(v)) return;
@@ -9885,6 +9969,52 @@ ${d.text.slice(0, 16000)}`;
       delete v.name; return Object.assign({ sf: id }, v);
     };
     return { get, take, focus: () => gs.focus() };
+  }
+  /* a place in the Talmud ("b") or the Mishnah ("m"), for a tag (the owner, 1 Jan 2027: "… with dropdowns to search and to select correct one"): typed, in either language, with
+     where in it — or by the two dropdowns, the masechet, and the daf (or the perek and the mishnah) in it, by perek; what is typed moves the dropdowns. It opens beneath what
+     was tapped (by), over the page: nothing moves. init: { id, at }, to change one; done({ id, at }) */
+  let TPOP = null;
+  function placePop(host, by, kind, init, done) {
+    const again = TPOP && TPOP.by === by; if (TPOP) TPOP.shut(); if (again) return;
+    const T = kind === "b", pop = document.createElement("div"), ac = new AbortController(), st = { m: "", at: "" }, slug = (id) => id.replace(/^[bm]-/, ""); let X = null, lost = false, drawn = null;
+    pop.className = "tp"; pop.dir = "rtl"; pop.setAttribute("role", "dialog"); pop.setAttribute("aria-label", T ? "A place in the Talmud" : "A place in the Mishnah");
+    pop.innerHTML = `<input type="text" class="tp-q" dir="rtl" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" placeholder="${T ? "חיפוש בתלמוד — ברכות ה:" : "חיפוש במשנה — אבות ד:א"}" aria-label="${T ? "Search the Talmud — Berachos 5b" : "Search the Mishnah — Avos 4:1"}">
+      <div class="tp-s"><select data-x="m" aria-label="Masechet"></select><select data-x="at" aria-label="${T ? "Daf" : "Perek and mishnah"}"></select></div><div class="tp-h"></div><button type="button" class="tp-ok"></button>`;
+    host.append(pop); by.classList.add("tp-by"); const q = $(".tp-q", pop), sm = $("[data-x=m]", pop), sa = $("[data-x=at]", pop), hits = $(".tp-h", pop), ok = $(".tp-ok", pop);
+    const shut = () => { ac.abort(); pop.remove(); by.classList.remove("tp-by"); if (TPOP && TPOP.pop === pop) TPOP = null; }; TPOP = { by, pop, shut };
+    const put = () => { if (!pop.isConnected) return shut(); const H = host.getBoundingClientRect(), r = by.getBoundingClientRect(), W = Math.min(420, H.width); pop.style.width = `${W}px`; pop.style.left = `${Math.max(0, Math.min(r.left - H.left, H.width - W))}px`; pop.style.top = `${r.bottom - H.top + 6}px`; };
+    put(); addEventListener("resize", put, { signal: ac.signal });
+    document.addEventListener("pointerdown", (e) => { if (!pop.contains(e.target) && !by.contains(e.target)) shut(); }, { capture: true, signal: ac.signal });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); shut(); } }, { capture: true, signal: ac.signal });
+    const heOf = (m) => (/^yerushalmi-/.test(m) ? "ירושלמי " : "") + X.m[m].he, num = (d) => (parseInt(d, 10) - 1) * 2 + (d.endsWith("b") ? 1 : 0), daf = (i) => `${plainGem((i >> 1) + 1)}${i & 1 ? ":" : "."}`;
+    // its places, by perek: [the perek, its name, [place, …]]
+    const places = (m) => {
+      const M = X.m[m]; if (!M) return []; if (!T) return [...new Set(M.pg.map((x) => x[0]))].map((p) => [p, "", Array.from({ length: Math.max(...M.pg.filter((x) => x[0] === p).map((x) => x[2])) }, (_, i) => `${plainGem(p)}:${plainGem(i + 1)}`)]);
+      const out = []; let next = num(M.from); for (const [n, he, , a, z] of M.per) { const l = []; for (let i = Math.max(next, num(a)); i <= num(z); i++) l.push(daf(i)); next = Math.max(next, num(z) + 1); out.push([n, he, l]); }
+      for (; next <= num(M.to); next++) if (out.length) out[out.length - 1][2].push(daf(next)); return out;
+    };
+    // (only a place that there is in it)
+    const where = (m, t) => { const o = m && sfPlace(kind, t); if (!o) return ""; const at = sfAt({ id: `${kind}-`, at: t })[1]; return places(m).some((x) => (o.n || o.v ? x[2].includes(at) : x[0] === o.p)) ? at : ""; };
+    const opt = (v, t) => `<option value="${esc(v)}">${esc(t)}</option>`;
+    const show = () => {
+      if (!X) { sm.innerHTML = opt("", lost ? "אין חיבור" : "טוען…"); sm.disabled = sa.disabled = ok.disabled = true; sa.innerHTML = opt("", T ? "דף" : "פרק ומשנה"); ok.textContent = init ? "שינוי" : "הוספה"; hits.innerHTML = lost ? `<span class="dv-note" dir="ltr">The ${T ? "Talmud" : "Mishnah"} couldn’t be loaded — check the connection</span>` : ""; return; }
+      if (drawn === null) { sm.disabled = false; sm.innerHTML = opt("", "מסכת") + X.sedarim.map((sd) => `<optgroup label="${esc(sd.he)}">${sd.m.map((k) => opt(k, heOf(k))).join("")}</optgroup>`).join(""); }
+      sm.value = st.m; if (drawn !== st.m) { drawn = st.m; sa.innerHTML = opt("", st.m ? "כל המסכת" : T ? "דף" : "פרק ומשנה") + places(st.m).map(([p, he, l]) => `<optgroup label="${esc(perHe(p) + (he ? ` · ${he}` : ""))}">${opt(perHe(p), `כל ${perHe(p)}`)}${l.map((x) => opt(x, x)).join("")}</optgroup>`).join(""); }
+      sa.value = st.at; sa.disabled = !st.m; ok.disabled = !st.m; ok.textContent = `${init ? "שינוי" : "הוספה"}${st.m ? `: ${heOf(st.m)}${st.at ? ` ${st.at}` : ""}` : ""}`;
+    };
+    const look = () => {
+      const v = q.value.trim(); q.dir = v ? "auto" : "rtl"; if (!X) return;
+      const r = v ? sfSearch(v.replace(/^sha?vu(?:os|ot)\b/i, "Shevuot"), 90).filter((x) => sfKind(x.f.id) === kind && X.m[slug(x.f.id)]) : [], top = r[0];
+      if (top && top.best >= 2.5) { st.m = slug(top.f.id); st.at = where(st.m, top.at); } else if (v) st.m = st.at = "";
+      hits.innerHTML = r.filter((x) => slug(x.f.id) !== st.m).slice(0, 6).map((x) => { const m = slug(x.f.id), at = where(m, x.at); return `<button type="button" data-m="${m}" data-at="${esc(at)}">${esc(heOf(m))}${at ? ` ${esc(at)}` : ""}</button>`; }).join("") || (v && !st.m ? `<span class="dv-note">לא נמצא</span>` : ""); show();
+    };
+    const give = () => { if (!st.m) return; shut(); done(Object.assign({ id: `${kind}-${st.m}` }, st.at ? { at: st.at } : {})); }, clear = () => { q.value = ""; q.dir = "rtl"; hits.innerHTML = ""; };
+    q.addEventListener("input", look); q.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); give(); } });
+    pop.addEventListener("change", (e) => { const k = e.target.dataset.x; if (!k) return; clear(); if (k === "m") { st.m = sm.value; st.at = ""; } else st.at = sa.value; show(); });
+    pop.addEventListener("click", (e) => { e.stopPropagation(); const h = e.target.closest("[data-m]"); if (h) { st.m = h.dataset.m; st.at = h.dataset.at; clear(); show(); } else if (e.target.closest(".tp-ok")) give(); });
+    show(); if (innerWidth >= 700 || matchMedia("(hover: hover)").matches) q.focus({ preventScroll: true });      // (on a phone the keyboard would cover it: a tap in the box brings it)
+    pop.scrollIntoView({ block: "nearest" });
+    (T ? GEMX() : MIX ? Promise.resolve(MIX) : fetchJSON("data/mishnah/index.json").then((x) => (MIX = x))).then((x) => { X = x; if (init && X.m[slug(init.id)]) { st.m = slug(init.id); st.at = where(st.m, init.at); } }, () => { lost = true; }).then(() => { if (!pop.isConnected) return; if (X && q.value.trim()) look(); else show(); });
   }
   // the place, the words of it, and the button (its words come from the Gemara or the Tanach, or are written here)
   function ownForm(box, init, okLabel, onOk, hint, opt = {}) {

@@ -3813,3 +3813,25 @@ html.hl-on [contenteditable="true"], html.hl-on [contenteditable="true"] * { -we
 .tg > .tm-open { order: 4; margin-inline-start: auto; width: 30px; height: 30px; } .dvar-edit .dv-meta.tg .dv-onnote { order: 5; flex-basis: 100%; margin: 0 0 4px; }
 @media (max-width: 500px) { .dvar-edit .dv-meta.tg > .tagbox { grid-template-columns: 4.9em minmax(0, 1fr); gap: 0 6px; } }
 @container app (max-width: 500px) { .dvar-edit .dv-meta.tg > .tagbox { grid-template-columns: 4.9em minmax(0, 1fr); gap: 0 6px; } }
+
+/* whether a word is in the dictionary already, in Replace, Transliterations and Back to English (1 Jan 2027) */
+.dvr-dst:empty, .dvt-dst:empty { display: none; } .dvr-dst .he, .dvt-dst .he { font-family: var(--f-he); font-size: 1.05em; } .dvr-in { margin: 0; } .dvr-in b { color: #2f7d55; font-weight: 600; } [data-theme="dark"] .dvr-in b { color: #7cc79b; } .dvr-dst .dv-note { margin: 0; }
+.dvr-dst .dvm-opt b { font-weight: 600; color: var(--ink); } .dvr-ind { color: #2f7d55; white-space: nowrap; } [data-theme="dark"] .dvr-ind { color: #7cc79b; }
+.dvr-repadd { border: 1px solid var(--rule); background: none; color: var(--accent); border-radius: 999px; padding: 3px 10px; font: inherit; font-size: .82rem; cursor: pointer; white-space: nowrap; } .dvu-not { cursor: default; }
+/* what is to be linked can be left as it is (1 Jan 2027) */
+.dv-mb { display: inline-flex; align-items: center; gap: 2px; align-self: center; margin-inline-start: auto; } .dv-mb .dv-linkm { margin: 0; } .dv-leave { width: 34px; height: 34px; border: 0; background: none; color: var(--ink-3); font: inherit; cursor: pointer; } .dv-leave:hover { color: var(--accent); }
+.dv-srch2 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } .dv-leaveall { margin-inline-start: auto; border: 0; background: none; color: var(--ink-3); font: inherit; font-size: .82rem; letter-spacing: 0; text-transform: none; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; padding: 6px 2px; }
+.dv-btns .dvp-leave { margin-inline-start: auto; border-color: var(--rule); color: var(--ink-2); }
+@media (max-width: 620px) { .dv-srow.ment { grid-template-columns: minmax(0, 1fr) auto; } .dv-srow.ment > .dv-tag { grid-column: 1; grid-row: 2; justify-self: start; } .dv-srow > .dv-mb { grid-column: 2; grid-row: 1 / span 2; align-self: center; } } @container app (max-width: 620px) { .dv-srow.ment { grid-template-columns: minmax(0, 1fr) auto; } .dv-srow.ment > .dv-tag { grid-column: 1; grid-row: 2; justify-self: start; } .dv-srow > .dv-mb { grid-column: 2; grid-row: 1 / span 2; align-self: center; } }
+
+/* a place in the Talmud or the Mishnah, for a tag: typed, or by its dropdowns; beneath what was tapped, over the page (1 Jan 2027) */
+.dvar-edit .dv-meta.tg { position: relative; }
+.tp { position: absolute; z-index: 40; display: grid; gap: 8px; padding: 10px; box-sizing: border-box; border: 1px solid var(--rule); border-radius: 14px; background: var(--card); box-shadow: 0 10px 34px rgb(0 0 0 / .16); }
+.tp-s { display: flex; gap: 8px; min-width: 0; }
+.dvar-edit .dv-meta.tg .tp :is(.tp-q, select) { flex: 1 1 0; width: 100%; min-width: 0; max-width: none; height: 40px; margin: 0; box-sizing: border-box; padding: 0 12px !important; border: 1px solid var(--rule) !important; border-radius: 10px; background: var(--paper) !important; color: var(--ink); font-size: 16px; }
+.dvar-edit .dv-meta.tg .tp .tp-s select { appearance: none; -webkit-appearance: none; font-family: var(--f-he); padding: 0 12px 0 28px !important; text-overflow: ellipsis; cursor: pointer; background: var(--paper) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238a7a63' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat 11px 50% / 10px !important; } .dvar-edit .dv-meta.tg .tp select:disabled { opacity: .5; } .dvar-edit .dv-meta.tg .tp :is(.tp-q, select):focus { border-color: var(--accent) !important; outline: 0; }
+.tp-q::placeholder { font-family: var(--f-he); color: var(--ink-3); opacity: .9; }
+.tp-h { display: flex; flex-wrap: wrap; gap: 6px; } .tp-h:empty { display: none; } .tp-h button { border: 1px solid var(--rule); background: var(--paper); border-radius: 999px; padding: 4px 12px; font: 400 1rem/1.4 var(--f-he); color: var(--ink); cursor: pointer; }
+.tp-ok { justify-self: start; min-height: 40px; padding: 0 18px; border: 0; border-radius: 999px; background: var(--accent); color: var(--paper); font: 400 1.02rem/1 var(--f-he-display); cursor: pointer; } .tp-ok:disabled { opacity: .45; cursor: default; }
+.dvar-edit .dv-meta.tg .tag .tp-ed { width: auto; height: auto; min-height: 28px; padding: 0; border: 0; background: none; font: inherit; color: inherit; opacity: 1; cursor: pointer; }
+.tg button.tb-p.tp-by, .tg .tag.tp-by { box-shadow: 0 0 0 1.5px var(--accent); }
