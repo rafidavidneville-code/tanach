@@ -14,6 +14,7 @@ python3 tests/saving_asleep.py         # any of them can be given another addres
 | `smoke.py` | the main pages of the site open, in Scroll and in Pages, with no error |
 | `saving_asleep.py` | the browser's store goes to sleep in the middle of writing, and the page is killed: nothing may be lost, and no pop-up. Also two windows, a slow store, no file system |
 | `saving_stale.py` | an older copy of a dvar Torah never takes the place of a newer one, whatever their times: a phone with the words of two days ago, its own links coming to them, a word written in them before it has heard of the new ones; much taken out on purpose stays out; the iPad's versions put back on the phone; the longest list in the larger store and the iPad refusing it: nothing is said to be lost (`saving_asleep_parts.py`: how the store is cut off) |
+| `saving_bar.py` | the other side of it: when what is written really isn't kept anywhere (the store silent, refusing or full, with no file or with one that stops), in a dvar Torah and on a page of Tanach, it must say so within some ten seconds |
 | `saving_place.py` | the page opened again by itself: the same line, the cursor in it |
 | `saving_stopped.py` | the page stopped for six seconds in the middle of a save: no false alarm |
 | `saving_account.py`, `saving_windows.py`, `saving_random.py` | the account (`account.py` stands in for it), two devices, two windows, a store that goes back, requests never answered; and all of it at random (`saving_random.py <address> <seed>`) |

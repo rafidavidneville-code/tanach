@@ -249,7 +249,7 @@ onmessage=(e)=>{const m=e.data;line=line.then(()=>put(m)).catch((x)=>postMessage
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "2a0fd3c70ac9";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "2c2f048aac56";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   // (the pane put away: some browsers say it has no size, others the size it had, with all that is in it at nought)
   const paneShut = () => { if (!PANE) return false; try { return innerHeight < 80 || !window.frameElement.getClientRects().length; } catch { return innerHeight < 80; } };
@@ -455,7 +455,7 @@ onmessage=(e)=>{const m=e.data;line=line.then(()=>put(m)).catch((x)=>postMessage
     clearInterval(healI); if (!dead) { lifeBar(false); return; } const R = window.TanachKept; lifeNet();
     const step = async () => {
       // (what was written while the file was being written isn't in it yet: looked at again before anything is said)
-      if (!R.LIFE.dead) { clearInterval(healI); return; } let ok = await R.safe(); for (let n = 0; !ok && n < 4 && R.LIFE.dead; n++) { await nap(700); ok = await R.safe(); } if (!R.LIFE.dead) return;
+      if (!R.LIFE.dead) { clearInterval(healI); return; } const t0 = Date.now(); let ok = await R.safe(); while (!ok && R.LIFE.dead && Date.now() - t0 < 2500) { await nap(500); ok = await R.safe(); } if (!R.LIFE.dead) return;
       if (!ok) { if (!$("#lifeBar:not(.back)")) { R.note(`the bar was shown (${R.FILE.on === true ? "the file took nothing" : "no file"})`); lifeBar(true); } } else { const b = $("#lifeBar"); if (b) b.remove(); }
       const now = Date.now(), gone = now - R.LIFE.dead, idle = now - TOUCHED; R.sure(null, 2500);
       // (the site itself still hears from the internet: then it is only slow, and is given longer)
