@@ -105,7 +105,7 @@ onmessage=(e)=>{const m=e.data;line=line.then(()=>put(m)).catch((x)=>postMessage
     clearTimeout(jT); jT = 0; if (FILE.on === false) return Promise.resolve(false); if (fileSafe()) return Promise.resolve(true);
     if (fNow) return fNext || (fNext = fNow.then(() => { fNext = null; return filePut(); }));
     return (fNow = (async () => {
-      if (!(await fileIn)) return false; const len = ([k, v]) => (k.startsWith("n:") ? 0 : (v.s || "").length + 1), L = [...JQ].sort((a, b) => len(a) - len(b)); if (!L.length) return true;
+      if (!(await fileIn) && FILE.on !== true) return false; const len = ([k, v]) => (k.startsWith("n:") ? 0 : (v.s || "").length + 1), L = [...JQ].sort((a, b) => len(a) - len(b)); if (!L.length) return true;
       const n = ++FILE.n, got = await within(new Promise((ok) => { FILE.ask.set(n, ok); FILE.w.postMessage({ n, l: L }); }), 4000); if (!got) return false;
       FILE.t = Date.now(); for (const [, v] of L.slice(0, got)) { INF.add(v); const f = WAITF.get(v); if (f) { WAITF.delete(v); f(); } } return got === L.length;
     })().finally(() => { fNow = null; }));
@@ -159,15 +159,18 @@ onmessage=(e)=>{const m=e.data;line=line.then(()=>put(m)).catch((x)=>postMessage
     for (const [k, v] of JR) if (k.startsWith("n:") && v.x && v.x.id && T0 - v.t < MONTH && !(M.has(v.x.id) && M.get(v.x.id).t >= v.t)) M.set(v.x.id, v); return [...M.values()];
   };
   const drop = (id) => { JR.delete(`n:${id}`); JQ.delete(`n:${id}`); return del(`n:${id}`); };
+  /* this device: its name, for the list of earlier versions ("on phone you can also restore to ipad versions": the owner, 1 Jan 2027), and a mark of its own, for telling whose words are newer (rv, in app.js's cloudSync) */
+  const DEVN = (() => { const u = navigator.userAgent, t = navigator.maxTouchPoints > 1; return /iPhone/.test(u) ? "iPhone" : /iPad/.test(u) || (/Macintosh/.test(u) && t) ? "iPad" : /Android/.test(u) ? (/Mobile/.test(u) ? "phone" : "tablet") : "computer"; })();
+  const DEV = (() => { const n = () => DEVN[DEVN === "iPhone" ? 2 : 1].toLowerCase() + Math.random().toString(36).slice(2, 6); try { const k = "tanach:dev", d = localStorage.getItem(k) || n(); localStorage.setItem(k, d); return d; } catch { return n(); } })();
   const QK = "tanach:verq", queue = () => { const l = parse(localStorage.getItem(QK) || "[]"); return Array.isArray(l) ? l : []; }, setQueue = (l) => { try { localStorage.setItem(QK, JSON.stringify(l)); } catch {} };
   let sendT = 0;
   async function version(x) {
     try {
       const t = Date.now(), pre = `v:${x.id}:`, ks = await keys(pre), T = (k) => +k.slice(pre.length), last = ks.length ? await get(ks[ks.length - 1]) : null; if (last && same(last.x, x)) return;
-      await put(pre + t, { t, x: slim(x) });
+      await put(pre + t, { t, x: slim(x), d: DEVN });
       const day = new Map(), off = new Set(); for (const k of ks) if (t - T(k) > 2 * 864e5) { const q = new Date(T(k)).toDateString(); if (day.has(q)) off.add(day.get(q)); day.set(q, k); }
       const rest = ks.filter((k) => !off.has(k)); for (const k of [...off, ...rest.slice(0, Math.max(0, rest.length - 40))]) await del(k);
-      setQueue([...new Set([...queue(), x.id])]); clearTimeout(sendT); sendT = setTimeout(send, 20000);
+      setQueue([...new Set([...queue(), x.id])]); clearTimeout(sendT); sendT = setTimeout(send, document.hidden ? 200 : 20000);          // (being put away: now, or it is on no other device until this one is opened again)
     } catch (e) { console.error(e); }
   }
   // …and to your account; what wasn't sent when the page was closed is sent the next time
@@ -176,27 +179,29 @@ onmessage=(e)=>{const m=e.data;line=line.then(()=>put(m)).catch((x)=>postMessage
     if (sending || !acct() || navigator.onLine === false) return; sending = true;
     try {
       for (const id of queue()) {
-        const L = []; for (const k of (await keys(`v:${id}:`)).reverse()) { const v = await get(k); if (v) L.push(v); }
+        const L = []; for (const k of (await keys(`v:${id}:`)).reverse()) { const v = await get(k); if (v) L.push(Object.assign({ d: DEVN }, v)); }
+        for (const k of await keys("c:")) if (k.endsWith(":" + id)) { const v = await get(k); if (v && v.x) L.push({ t: v.t, x: slim(v.x), d: DEVN, f: v.from }); }          // (and what was set aside)
         const old = (parse(jsonOf(await doc(`zz-dt-${id}`))) || {}).v || [], all = new Map(); for (const v of [...old, ...L]) all.set(v.t, v);
-        let n = 0; const out = []; for (const v of [...all.values()].sort((a, b) => b.t - a.t)) { const z = new Blob([JSON.stringify(v)]).size; if (n + z > 850000 || out.length >= 40) break; n += z; out.push(v); }
+        let n = 0; const out = [], seen = new Set(), words = new Set(), now = Date.now(); for (const v of [...all.values()].sort((a, b) => b.t - a.t)) { const age = now - v.t, q = (v.d || "") + (age < 36e5 ? v.t : age < 864e5 ? Math.floor(v.t / 12e5) : age < 3 * 864e5 ? Math.floor(v.t / 72e5) : new Date(v.t).toDateString()); const wd = `${v.x.title || ""}\u0001${v.x.html || v.x.text || ""}`; if (words.has(wd) || (!v.f && seen.has(q))) continue; seen.add(q); words.add(wd); const z = new Blob([JSON.stringify(v)]).size; if (n + z > 850000 || out.length >= 40) break; n += z; out.push(v); }
         await docPut(`zz-dt-${id}`, { v: out }); setQueue(queue().filter((x) => x !== id));
       }
-    } catch (e) { info.errs.push("versions: " + e.message); } finally { sending = false; }
+    } catch (e) { info.errs.push("versions: " + e.message); } finally { sending = false; if (queue().length) { clearTimeout(sendT); sendT = setTimeout(send, 120000); } }
   }
   document.addEventListener("visibilitychange", () => { if (document.hidden) { if (queue().length) { clearTimeout(sendT); setTimeout(send, 400); } } });
-  setTimeout(() => { if (queue().length) send(); }, 12000);
+  // (once: every version there is on this device, so that it can be put back on any other — what was kept while the account took nothing had never gone: 1 Jan 2027)
+  setTimeout(async () => { try { if (acct() && localStorage.getItem("tanach:versent") !== "1") { const ids = new Set(); for (const k of await keys("v:")) ids.add(k.slice(2, k.lastIndexOf(":"))); for (const k of await keys("c:")) ids.add(k.split(":").slice(2).join(":")); setQueue([...new Set([...queue(), ...ids])].filter(Boolean)); localStorage.setItem("tanach:versent", "1"); } } catch {} if (queue().length) send(); }, 12000);
   const keep = (x, from) => { const t = Date.now(); put(`c:${t}:${x.id}`, { t, x: copy(x), from }); };
   // deleted for good: everywhere it was kept
   async function forget(id) { JR.delete(`n:${id}`); JQ.delete(`n:${id}`); for (const k of await keys()) if (k.startsWith(`v:${id}:`) || k === `n:${id}` || (k.startsWith("c:") && k.endsWith(":" + id))) await del(k); setQueue(queue().filter((x) => x !== id)); if (acct()) await docDel(`zz-dt-${id}`).catch(() => {}); }
 
   /* ── what is found of one, newest first: [{ t: when it was last changed, x, from: [where] }], each different text once ── */
   const hm = (t) => new Date(t).toLocaleString([], { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-  const list = (L, id) => { const out = [], add = (x, from, at) => { if (!x || x.id !== id || (!x.html && !x.text)) return; const y = out.find((z) => same(z.x, x)), t = x.u || at || x.t || 0; if (y) { if (!y.from.includes(from)) y.from.push(from); y.t = Math.min(y.t, t) || t; } else out.push({ t, x, from: [from] }); }; for (const [x, from, at] of L) add(x, from, at); return out.sort((a, b) => b.t - a.t); };
+  const list = (L, id) => { const out = [], add = (x, from, at) => { if (!x || x.id !== id || (!x.html && !x.text)) return; const y = out.find((z) => same(z.x, x)), t = x.u || at || x.t || 0; if (y) { if (from && !y.from.includes(from)) y.from.push(from); y.t = Math.min(y.t, t) || t; } else out.push({ t, x, from: [from] }); }; for (const [x, from, at] of L) add(x, from, at); return out.sort((a, b) => b.t - a.t); };
   async function versions(id, wide, step) {
     const L = [], here = () => list(L, id);
     for (const k of await keys()) { if (k.startsWith(`v:${id}:`)) { const v = await get(k); if (v) L.push([v.x, "kept while you wrote", v.t]); } else if (k === `n:${id}`) { const v = await get(k); if (v) L.push([v.x, "the last that was kept", v.t]); } else if (k.startsWith("c:") && k.endsWith(":" + id)) { const v = await get(k); if (v) L.push([v.x, v.from, v.t]); } }
     if (step) step(here());
-    if (acct()) { try { for (const v of (parse(jsonOf(await doc(`zz-dt-${id}`))) || {}).v || []) L.push([v.x, "kept in your account", v.t]); } catch (e) { info.errs.push("account: " + e.message); } if (step) step(here()); }
+    if (acct()) { try { for (const v of (parse(jsonOf(await doc(`zz-dt-${id}`))) || {}).v || []) L.push([v.x, v.d ? (v.d === DEVN ? "" : `on your ${v.d}`) : "in your account", v.t]); info.acct = ""; } catch (e) { info.acct = e.message || "no answer"; info.errs.push("account: " + e.message); } if (step) step(here()); }
     if (!wide) return here();
     const one = (l, from, at) => { for (const x of Array.isArray(l) ? l : []) if (x && x.id === id) L.push([x, from, at]); };
     const snap = (r, t) => { one(parse(r.divrei), `on this device ${hm(t)}`, t); const nb = parse(r["names-before"]); if (Array.isArray(nb)) one(nb.filter((x) => x.g === "divrei").map((x) => x.was), "an older copy on this device"); };
@@ -233,7 +238,7 @@ onmessage=(e)=>{const m=e.data;line=line.then(()=>put(m)).catch((x)=>postMessage
   };
   /* → true when all that was written is kept somewhere, the store or the file */
   const safe = async () => (!JQ.size || (await filePut())) && fileSafe();
-  window.TanachKept = { version, versions, keep, forget, counts, facts, info, send, sure, newest, drop, LIFE, mirror, mirNow, mirTimes, mirGet, note, safe, FILE };
+  window.TanachKept = { DEV, DEVN, version, versions, keep, forget, counts, facts, info, send, sure, newest, drop, LIFE, mirror, mirNow, mirTimes, mirGet, note, safe, FILE };
 })();
 
 (() => {
@@ -244,7 +249,7 @@ onmessage=(e)=>{const m=e.data;line=line.then(()=>put(m)).catch((x)=>postMessage
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "28eb3485cf67";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "2a0fd3c70ac9";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   // (the pane put away: some browsers say it has no size, others the size it had, with all that is in it at nought)
   const paneShut = () => { if (!PANE) return false; try { return innerHeight < 80 || !window.frameElement.getClientRects().length; } catch { return innerHeight < 80; } };
@@ -340,7 +345,7 @@ onmessage=(e)=>{const m=e.data;line=line.then(()=>put(m)).catch((x)=>postMessage
   };
   const saveAcct = () => { const s = acct ? JSON.stringify(acct) : null; try { if (s) localStorage.setItem("tanach:acct", s); else localStorage.removeItem("tanach:acct"); } catch {} wrote("acct", s); };
   // (another open page may have noted what was deleted there: none of it is forgotten)
-  const metaIn = (o) => { for (const [k, y] of Object.entries(o || {})) { if (!y || !SYNCED[k]) continue; const x = syncMeta[k] || (syncMeta[k] = { t: 0, tomb: {} }); if ((y.t || 0) > (x.t || 0)) { x.t = y.t; if (y.base) { x.base = y.base; x.core = y.core; } } x.tomb = x.tomb || {}; for (const [id, t] of Object.entries(y.tomb || {})) if (!(x.tomb[id] >= t)) x.tomb[id] = t; } };
+  const metaIn = (o) => { for (const [k, y] of Object.entries(o || {})) { if (!y || !SYNCED[k]) continue; const x = syncMeta[k] || (syncMeta[k] = { t: 0, tomb: {} }); if ((y.t || 0) > (x.t || 0)) { x.t = y.t; if (y.base) { x.base = y.base; x.core = y.core; x.rvs = y.rvs; } } x.tomb = x.tomb || {}; for (const [id, t] of Object.entries(y.tomb || {})) if (!(x.tomb[id] >= t)) x.tomb[id] = t; } };
   const saveMeta = () => {
     if (PANE) return; try { const w = ktRead().syncmeta; if (w && w[1] !== ME && w[0] > (KT.syncmeta || 0)) metaIn(JSON.parse(localStorage.getItem("tanach:syncmeta") || "{}")); } catch {}
     const s = JSON.stringify(syncMeta); try { localStorage.setItem("tanach:syncmeta", s); } catch {} wrote("syncmeta", s);
@@ -354,17 +359,25 @@ onmessage=(e)=>{const m=e.data;line=line.then(()=>put(m)).catch((x)=>postMessage
        PEND  what had no room until one of the long ones moved  tanach:over  the names of what is there */
   const OVER = new Map(), PEND = new Map(), OVK = "tanach:over", BIGS = ["divrei", "dtbin", "sheets", "mytx", "myhe", "pairs", "mytl", "favourites"], nap = (ms) => new Promise((r) => setTimeout(r, ms));
   const overL = () => { try { const l = JSON.parse(localStorage.getItem(OVK) || "[]"); return Array.isArray(l) ? l.filter((k) => BIGS.includes(k)) : []; } catch { return []; } }, WAIT = new Set(overL());
-  let bigP = null, bigBusy = null, UNKEPT = "";
+  let bigP = null, bigBusy = null, UNKEPT = "", bigT = 0;
   const bigDB = () => bigP || (bigP = new Promise((res, no) => { const t = setTimeout(() => no(new Error("slow")), 5000); try { const r = indexedDB.open("tanach-store", 1); r.onupgradeneeded = () => r.result.createObjectStore("kv"); r.onsuccess = () => { clearTimeout(t); r.result.onclose = r.result.onversionchange = () => { bigP = null; }; res(r.result); }; r.onerror = r.onblocked = () => no(r.error || new Error("blocked")); } catch (e) { no(e); } }));
   // (an iPad drops the connection of a page that was put away: opened again, and tried again)
-  const bigTx = async (mode, f) => { for (let n = 0; ; n++) { try { const d = await bigDB(); return await new Promise((ok, no) => { const t = d.transaction("kv", mode), q = f(t.objectStore("kv")); t.oncomplete = () => ok(q && q.result); t.onerror = t.onabort = () => no(t.error || new Error("store")); }); } catch (e) { bigP = null; if (n >= 3) throw e; await nap(200 * (n + 1)); } } };
+  const bigTx = async (mode, f) => { for (let n = 0; ; n++) { try { const d = await bigDB(); return await new Promise((ok, no) => { setTimeout(() => no(new Error("no answer")), 8000); const t = d.transaction("kv", mode), q = f(t.objectStore("kv")); t.oncomplete = () => ok(q && q.result); t.onerror = t.onabort = () => no(t.error || new Error("store")); }); } catch (e) { bigP = null; if (n >= 3) throw e; await nap(200 * (n + 1)); } } };
   const bigC = (() => { try { return new BroadcastChannel("tanach-store"); } catch { return null; } })(), BIGQ = new Map();
+  // (is all that was written in the second copy, or in the file? — the page beside asks the page it is in, which keeps them for both)
+  const heldToo = async () => { try { const R = (PANE ? window.parent : window).TanachKept; return !!(R && await R.safe()); } catch { return false; } };
   // (its place in the small storage is given up only once it is safe in the large one)
   const bigFlush = () => bigBusy || (bigBusy = (async () => {
     try {
       while (BIGQ.size) {
         const [k, s] = BIGQ.entries().next().value;
-        try { await bigTx("readwrite", (o) => o.put(s, k)); } catch (e) { UNKEPT = k; toast("There's no room on this device for what you write. It's only in this open page — copy it before you close it", { label: "Try again", run: () => bigFlush() }); console.error(e); return; }
+        try { await bigTx("readwrite", (o) => o.put(s, k)); } catch (e) {
+          /* (1 Jan 2027, the owner: "last night a couple times I had the pop up saying it wasn't going to be saved". An iPad that has cut the page off from its store, after another app, refuses
+             here just as one that is full does — and it was told that there is no room, and that what he wrote is in the open page alone. It was in the second copy, or in the page's own file, all
+             along: so that is asked first, and here it is tried again by itself until it goes in) */
+          console.error(e); clearTimeout(bigT); bigT = setTimeout(bigFlush, 5000); if (await heldToo()) { if (UNKEPT === k) UNKEPT = ""; return; } UNKEPT = k;
+          if (/quota|space|full/i.test(`${e && e.name} ${e && e.message}`)) toast("There's no room on this device for what you write. It's only in this open page — copy it before you close it", { label: "Try again", run: () => bigFlush() }); else if (window.TanachKept) window.TanachKept.sure(null); return;
+        }
         if (BIGQ.get(k) === s) BIGQ.delete(k); if (UNKEPT === k) UNKEPT = "";
         if (!overL().includes(k)) { try { localStorage.removeItem("tanach:" + k); localStorage.setItem(OVK, JSON.stringify([...overL(), k])); } catch (e) { console.error(e); } }
         if (bigC) bigC.postMessage({ k, s });
@@ -441,8 +454,9 @@ onmessage=(e)=>{const m=e.data;line=line.then(()=>put(m)).catch((x)=>postMessage
   function lifeSeen(dead) {
     clearInterval(healI); if (!dead) { lifeBar(false); return; } const R = window.TanachKept; lifeNet();
     const step = async () => {
-      if (!R.LIFE.dead) { clearInterval(healI); return; } const ok = await R.safe(); if (!R.LIFE.dead) return;
-      if (!ok) { if (!$("#lifeBar:not(.back)")) lifeBar(true); } else { const b = $("#lifeBar"); if (b) b.remove(); }
+      // (what was written while the file was being written isn't in it yet: looked at again before anything is said)
+      if (!R.LIFE.dead) { clearInterval(healI); return; } let ok = await R.safe(); for (let n = 0; !ok && n < 4 && R.LIFE.dead; n++) { await nap(700); ok = await R.safe(); } if (!R.LIFE.dead) return;
+      if (!ok) { if (!$("#lifeBar:not(.back)")) { R.note(`the bar was shown (${R.FILE.on === true ? "the file took nothing" : "no file"})`); lifeBar(true); } } else { const b = $("#lifeBar"); if (b) b.remove(); }
       const now = Date.now(), gone = now - R.LIFE.dead, idle = now - TOUCHED; R.sure(null, 2500);
       // (the site itself still hears from the internet: then it is only slow, and is given longer)
       if (ok && !document.hidden && gone > (LIFE_NET > R.LIFE.dead ? 25000 : 2500) && (TOUCHED < CAME_BACK || idle > (inWords() ? 45000 : 6000))) lifeReload();
@@ -1637,7 +1651,7 @@ onmessage=(e)=>{const m=e.data;line=line.then(()=>put(m)).catch((x)=>postMessage
     else {
       const v = vers.find((x) => x.id === by) || newestVer(vers); if (window.TanachKept) window.TanachKept.version(d);
       Object.assign(rec, { kind: "base", x: Object.assign(verFields(d), { u: d.u, t: d.t }), on: jcopy(d.on || {}), rabbis: dvRabbisOf(d).slice(), by: { id: v.id, sheet: v.sheet, stitle: v.stitle, t: v.t }, shs: showBase(v) });
-      setFields(d, v); d.vers = vers.filter((x) => x.id !== v.id); if (!d.vers.length) delete d.vers; d.u = now;
+      setFields(d, v); d.vers = vers.filter((x) => x.id !== v.id); if (!d.vers.length) delete d.vers; d.u = now; rvUp(d);
     }
     dtBin.push(rec); saveBin(); saveDivrei(); for (const sh of touched) saveSheets(sh);
     toast(rec.kind === "all" ? `Deleted: “${rec.name.slice(0, 36)}” — kept for ${BIN_DAYS} days` : rec.kind === "ver" ? "This version is deleted — kept for 30 days" : `Deleted — ${verName(rec.by)} is the dvar Torah now`, { label: "Undo", run: () => { const h = dvRestore(rec.id); if (h) goNow(h); } });
@@ -1648,13 +1662,13 @@ onmessage=(e)=>{const m=e.data;line=line.then(()=>put(m)).catch((x)=>postMessage
     const r = dtBin.find((x) => x.id === bid); if (!r) return null; const now = Date.now(), touched = new Set(); let d = divrei.find((x) => x.id === r.did), to = `#dvar-${r.did}`;
     const showVer = (vk) => { for (const [sh, y] of sheetsWith(r.did, null)) if ((r.shs || []).includes(sh.id)) { y.vk = vk; sh.u = now; touched.add(sh); } };
     if (r.kind === "all") {
-      const x = jcopy(r.x); x.u = now; if (d) { x.id = newId(); to = `#dvar-${x.id}`; } divrei.push(x);          // (it is there again already, from another device: this one beside it)
+      const x = jcopy(r.x); x.u = now; rvUp(x); if (d) { x.id = newId(); to = `#dvar-${x.id}`; } divrei.push(x);          // (it is there again already, from another device: this one beside it)
     } else if (!d) {                                                      // (the rest of it has been deleted since: by itself)
       divrei.push(Object.assign({ id: r.did, t: r.x.t || now, on: jcopy(r.on || {}), rabbis: (r.rabbis || []).slice(), src: [], qs: [], hq: 1 }, verFields(r.x), { u: now, fv: 0 })); d = divrei[divrei.length - 1]; if (d.html && !d.text) d.text = textOfRich(d.html);
     } else if (r.kind === "ver") {
       if (!(d.vers || []).some((v) => v.id === r.x.id)) (d.vers = d.vers || []).push(jcopy(r.x)); d.u = now; showVer(r.x.id); to += `~${r.x.id}`;
     } else {
-      if (!(d.vers || []).some((v) => v.id === r.by.id)) { (d.vers = d.vers || []).push(Object.assign({}, r.by, verFields(d), { u: d.u || now })); showVer(r.by.id); } setFields(d, r.x); d.u = now;
+      if (!(d.vers || []).some((v) => v.id === r.by.id)) { (d.vers = d.vers || []).push(Object.assign({}, r.by, verFields(d), { u: d.u || now })); showVer(r.by.id); } setFields(d, r.x); d.u = now; rvUp(d);
     }
     dtBin = dtBin.filter((x) => x.id !== bid); saveBin(); saveDivrei(); for (const sh of touched) saveSheets(sh); toast("Put back"); return to;
   }
@@ -3746,7 +3760,7 @@ onmessage=(e)=>{const m=e.data;line=line.then(()=>put(m)).catch((x)=>postMessage
     const likeIt = (x) => { const t = textOf(), w = (y) => bareWords(t.slice(y.a, y.b)).toLowerCase(), z = w(x); return z ? (own.doc.src || []).filter((y) => y === x || (y.a != null && w(y) === z)) : [x]; };
     const off = (xs) => {
       closeDvarPopup(); const D = own.doc, l = [...new Set(xs.flatMap((x) => wholeLink(D.src || [], x)))], t = textOf(), was = { src: D.src, rej: D.rej || [] }, y = scrollY;
-      const put = (z) => { Object.assign(D, z); own.whole.u = Date.now(); if (D !== own.whole) D.u = own.whole.u; saveDivrei(); own.draw(); window.scrollTo(0, y); };
+      const put = (z) => { Object.assign(D, z); own.whole.u = Date.now(); rvUp(own.whole); if (D !== own.whole) D.u = own.whole.u; saveDivrei(); own.draw(); window.scrollTo(0, y); };
       put({ src: withoutLinks(D.src || [], l), rej: [...new Set([...(D.rej || []), ...l.map((z) => offNote(t, z))])].slice(-300) });
       toast(xs.length > 1 ? `${xs.length} links removed` : "Link removed", { label: "Undo", run: () => { $("#toast").classList.remove("show"); put(was); } });
     };
@@ -6593,29 +6607,31 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     app.innerHTML = `<div class="saved-page rcv">
         <div class="dvar-top"><a href="${d() ? `#dvar-${id}` : "#recover"}" class="dvar-back">← Back</a><a href="#recover" class="rc-all">↺ Recover <span class="he">שחזור</span></a></div>
         <h1 class="dict-h1 rc-h1" dir="auto">${esc(name)}</h1>${d() && !(d().title || "").trim() ? recStart(d(), 12) : ""}<p class="rc-sub">Earlier versions <span class="he">גרסאות קודמות</span></p>
-        <div class="rc-list"></div><p class="rc-st" aria-live="polite"></p><div class="rc-b rc-more"><button type="button" data-wide>Look further back</button></div>
+        <div class="rc-list"></div><p class="rc-st" aria-live="polite"></p><div class="rc-b rc-more"><button type="button" data-again hidden>Try again</button><button type="button" data-wide>Look further back</button></div>
         <details class="rc-facts"><summary>Details</summary><pre></pre></details></div>`;
-    const list = $(".rc-list", app), st = $(".rc-st", app), draw = () => {
+    const list = $(".rc-list", app), st = $(".rc-st", app), again = $("[data-again]", app), draw = () => {
       if (!list.isConnected) return; const n = d(), nowW = n ? recWords(n) : null; let day = "";
       const rows = L.filter((v) => !n || (v.x.html || v.x.text || "") !== (n.html || n.text || "") || (v.x.title || "") !== (n.title || "")).map((v) => {
         const W = recWords(v.x), g = nowW ? wordsGone(W, nowW).size : 0, m = nowW ? wordsGone(nowW, W).size : 0, dd = new Date(v.t).toDateString(), head = dd !== day ? `<h2 class="rc-day">${esc(recWhen(v.t).replace(/, [^,]*$/, ""))}</h2>` : "", k = tk(v); day = dd;
-        return `${head}<section class="rc rc-v" data-k="${esc(k)}"><p class="rc-t"><b>${esc(new Date(v.t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }))}</b> · ${nWords(W.length)}${n && (v.x.title || "") !== (n.title || "") ? ` · <bdi>${esc(v.x.title || "no title")}</bdi>` : ""}</p>
+        return `${head}<section class="rc rc-v" data-k="${esc(k)}"><p class="rc-t"><b>${esc(new Date(v.t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }))}</b> · ${nWords(W.length)}${(() => { const f = (v.from || []).find((q) => /^on your /.test(q)); return f ? ` · <b class="rc-dev">${esc(f)}</b>` : ""; })()}${n && (v.x.title || "") !== (n.title || "") ? ` · <bdi>${esc(v.x.title || "no title")}</bdi>` : ""}</p>
           <p class="rc-m">${nowW ? [g ? `<mark class="rc-new">${nWords(g)} that ${g === 1 ? "isn't" : "aren't"} there now</mark>` : "", m ? `missing ${nWords(m)} that ${m === 1 ? "is" : "are"} there now` : ""].filter(Boolean).join(" · ") || "the same words" : ""}</p>
           <div class="rc-b"><button type="button" class="go" data-put>${n ? "Put this back" : "Bring back"}</button><button type="button" data-read>${open.has(k) ? "Hide" : "Read"}</button><button type="button" data-new>As a new one</button><button type="button" data-copy>Copy</button></div><div class="rc-r" hidden></div></section>`; });
       list.innerHTML = `${n ? `<p class="rc-now"><b>Now</b> · ${nWords(nowW.length)} · last changed ${esc(recWhen(n.u || n.t, 1))}</p>` : ""}${rows.join("")}`; for (const c of $$(".rc-v", list)) if (open.has(c.dataset.k)) readIt(c);
-      st.textContent = busy ? "Looking…" : rows.length ? "" : wide ? "No other version was found, here or in your account." : "No other version is kept yet. One is kept every few minutes while you write.";
+      const noA = !busy && K && K.info.acct ? (isFull(K.info.acct) ? `The versions from your other devices can’t be fetched until ${fullTill()}: your account has had its share for today. ` : "The versions from your other devices couldn’t be fetched just now. ") : !busy && !acct ? "Sign in to your account to see the versions from your other devices here too. " : "";
+      if (again) again.hidden = busy || !(K && K.info.acct); st.textContent = busy ? "Looking, here and on your other devices…" : rows.length ? noA : noA + (wide ? "No other version was found, here or in your account." : "No other version is kept yet. One is kept every few minutes while you write.");
     };
     const readIt = (c) => { const v = L.find((x) => tk(x) === c.dataset.k), R = $(".rc-r", c); if (!v) return; R.replaceChildren(recRead(v.x, d() ? recWords(d()) : null)); R.hidden = false; $("[data-read]", c).textContent = "Hide"; };
     const look = async () => { busy = true; draw(); try { L = await K.versions(id, wide, (l) => { L = l; draw(); }); } catch (e) { console.error(e); } busy = false; draw(); }; if (K) look(); else { busy = false; draw(); }
-    $("[data-wide]", app).addEventListener("click", (e) => { wide = true; e.currentTarget.parentNode.remove(); look(); });
+    $("[data-wide]", app).addEventListener("click", (e) => { wide = true; e.currentTarget.remove(); look(); });
+    again.addEventListener("click", () => { if (!busy) look(); });
     list.addEventListener("click", (e) => {
       const c = e.target.closest(".rc-v"), b = e.target.closest("button"), v = c && b && L.find((x) => tk(x) === c.dataset.k); if (!v) return; const n = d(), now = Date.now();
       if (b.hasAttribute("data-read")) { if (open.has(c.dataset.k)) { open.delete(c.dataset.k); $(".rc-r", c).hidden = true; b.textContent = "Read"; } else { open.add(c.dataset.k); readIt(c); } return; }
       if (b.hasAttribute("data-copy")) { recCopy(v.x, b); return; }
       if (b.hasAttribute("data-put") && n) {
-        const was = jcopy(n); K.version(was).then(() => { setFields(n, v.x); if (v.x.on) n.on = jcopy(v.x.on); if (v.x.rabbis) n.rabbis = v.x.rabbis.slice(); n.u = Date.now(); saveDivrei(); K.version(n); goNow(`#dvar-${id}`); toast("Put back — what was there is kept too", { label: "Undo", run: () => { const k = divrei.findIndex((x) => x.id === id); was.u = Date.now(); if (k >= 0) divrei[k] = was; else divrei.push(was); saveDivrei(); goNow(`#dvar-${id}`); } }); }); return;
+        const was = jcopy(n); K.version(was).then(() => { setFields(n, v.x); if (v.x.on) n.on = jcopy(v.x.on); if (v.x.rabbis) n.rabbis = v.x.rabbis.slice(); n.u = Date.now(); rvUp(n); saveDivrei(); K.version(n); goNow(`#dvar-${id}`); toast("Put back — what was there is kept too", { label: "Undo", run: () => { const k = divrei.findIndex((x) => x.id === id); was.u = Date.now(); rvUp(was, n); if (k >= 0) divrei[k] = was; else divrei.push(was); saveDivrei(); goNow(`#dvar-${id}`); } }); }); return;
       }
-      const x = Object.assign({ on: {}, rabbis: [], src: [], qs: [], hq: 1 }, jcopy(v.x), { id: b.hasAttribute("data-new") || n ? newId() : id, u: now, fv: 0 }); delete x.vers; if (b.hasAttribute("data-new") && x.title) x.title += ` (${recWhen(v.t)})`; if (x.html && !x.text) x.text = textOfRich(x.html); divrei.push(x); saveDivrei(); toast(b.hasAttribute("data-new") ? "Made a dvar Torah of its own" : "Back"); goNow(`#dvar-${x.id}`);
+      const x = Object.assign({ on: {}, rabbis: [], src: [], qs: [], hq: 1 }, jcopy(v.x), { id: b.hasAttribute("data-new") || n ? newId() : id, u: now, fv: 0 }); delete x.vers; rvUp(x); if (b.hasAttribute("data-new") && x.title) x.title += ` (${recWhen(v.t)})`; if (x.html && !x.text) x.text = textOfRich(x.html); divrei.push(x); saveDivrei(); toast(b.hasAttribute("data-new") ? "Made a dvar Torah of its own" : "Back"); goNow(`#dvar-${x.id}`);
     });
     wireFacts(app);
   }
@@ -7352,7 +7368,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     const out = t.split("");
     words.forEach((m, k) => {
       const w = m[0], lw = w.toLowerCase(), i = m.index;
-      const prev = t.slice(0, i), afterColon = /[:—–?!]\s*$/.test(prev), joined = /[A-Za-z0-9]$/.test(prev) || /['’]$/.test(prev) && /[A-Za-z]['’]$/.test(prev);
+      const prev = t.slice(0, i), afterColon = /[:—–?!]\s*$/.test(prev), joined = /[A-Za-z0-9]$/.test(prev) || /\p{L}['’׳]$/u.test(prev);
       if (joined) return;                                // (the letters after an apostrophe or in the middle of a word)
       const first = k === 0 || afterColon, last = k === words.length - 1;
       if (!first && !last && TC_SMALL.has(lw)) { if (w === w[0] + w.slice(1).toLowerCase() && w.length > 1 || w.length === 1) { out[i] = w[0].toLowerCase(); } return; }
@@ -9553,6 +9569,14 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       let at = null; try { at = ED_AT && ED_AT.id === c.id && Date.now() - ED_AT.t < 12000 && TOUCHED < ED_AT.t ? ED_AT : hereNow(); } catch {} DV_GOTO = at && at.pl ? { id: c.id, pl: at.pl, y: at.y, edit: true } : null; renderDvarEdit(c.id); toast("Brought in what you wrote on your other device");
     };
     const orig = d ? JSON.parse(JSON.stringify(d)) : null, openText = d ? d.text : null;
+    /* (by hand: something typed or pasted, or a button pressed since it was last saved — not what the site puts in order by itself; for rv: "which of two copies is the newer") */
+    let handIt = false; const HANDS = ["beforeinput", "input", "paste", "cut", "drop", "change", "click"], hand = (e) => {
+      if (!ed.isConnected) { for (const t of HANDS) document.removeEventListener(t, hand, true); return; }
+      const q = e.target && e.target.closest ? e.target : null; if (e.isTrusted && (e.type !== "click" || (q && q.closest("button, label, a, [role=menuitem], [role=option], .chip") && !q.closest(".dv-save, .dvar-back, .dv-aside, .dv-jump, .toast, .topbar")))) handIt = true;
+    };
+    for (const t of HANDS) document.addEventListener(t, hand, { capture: true, passive: true });
+    // (the copy of it in the list now has my words: what it has of the counts is mine too. Else it was changed elsewhere, and they stay apart)
+    const counted = () => { const c = divrei.find((x) => x.id === saved.id); if (c && c !== saved && wordsHash(c) === baseH) saved.rv = rvMax(saved.rv, c.rv); if (handIt) { rvUp(saved); handIt = false; } };
     const recNow = () => {
       live = textNow();
       const html = sanitizeRich(ed.innerHTML), text = textOfRich(html);
@@ -9606,9 +9630,9 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
         (saved.vers = saved.vers || []).push(v); shc.vk = v.id;
         const x = itemOfShc(sh); if (x) { x.vk = v.id; sh.u = now; saveSheets(sh); }
       }
-      for (const k of DV_VER_FIELDS) v[k] = r[k]; v.u = now;
+      for (const k of DV_VER_FIELDS) v[k] = r[k]; v.u = now; counted();
       const k = divrei.findIndex((x) => x.id === saved.id); if (k < 0) divrei.push(saved); else if (divrei[k] !== saved) divrei[k] = saved;
-      saveDivrei(); lastSig = sigOf(r); savedAt = now;
+      saveDivrei(); lastSig = sigOf(r); savedAt = now; baseU = now; baseH = wordsHash(saved);
       try { localStorage.removeItem(DRAFT); } catch {}
     };
     const write = (r) => {
@@ -9617,13 +9641,13 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       r.u = Date.now();
       if (saved) {
         const c = elsewhere(); if (c && wordsHash(c) !== wordsHash(r) && window.TanachKept) { window.TanachKept.keep(c, "written elsewhere while it was open here"); toast("This was changed on another device too. That version is kept", { label: "See it", run: () => { location.hash = "#recover"; } }); }
-        Object.assign(saved, r);
+        counted(); Object.assign(saved, r);
         // (a sync brings in new copies of every dvar Torah: this one goes back in, as you have it now — else what you
         //  wrote after a sync was written to a copy no longer kept, and lost: "saving doesn't work sometimes")
         const k = divrei.findIndex((x) => x.id === saved.id);
         if (k < 0) divrei.push(saved); else if (divrei[k] !== saved) divrei[k] = saved;
       } else {
-        saved = Object.assign({ id: r.u.toString(36) + Math.random().toString(36).slice(2, 6), t: r.u }, r); divrei.push(saved);
+        saved = Object.assign({ id: r.u.toString(36) + Math.random().toString(36).slice(2, 6), t: r.u }, r); divrei.push(saved); rvUp(saved);
         if (ed.isConnected) history.replaceState(null, "", location.pathname + location.search + `#dvar-edit-${saved.id}`);
       }
       delete saved.rabbi; saveDivrei(); lastSig = sigOf(r); savedAt = r.u; baseU = r.u; baseH = wordsHash(saved); keepVer(saved);
@@ -9659,13 +9683,14 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     $(".dv-meta", app).addEventListener("click", (e) => { if (e.target.closest("button")) setTimeout(autoSoon, 0); });
     $("#dvSf").addEventListener("click", () => setTimeout(autoSoon, 0));
     // leaving — another page, the app put away, the tab closed: saved first
-    const leave = () => { if (shc && saved && location.hash !== `#dvar-edit-${saved.id}`) DV_SHEET = null; if (!ready) return; if (!document.body.contains(ed)) { window.removeEventListener("hashchange", leave); window.removeEventListener("pagehide", leave); document.removeEventListener("visibilitychange", hide); } autoSave(true); };
-    const hide = () => { if (document.visibilityState === "hidden") autoSave(false); };
+    const leave = () => { if (shc && saved && location.hash !== `#dvar-edit-${saved.id}`) DV_SHEET = null; if (!ready) return; if (!document.body.contains(ed)) { window.removeEventListener("hashchange", leave); window.removeEventListener("pagehide", leave); document.removeEventListener("visibilitychange", hide); } autoSave(true); if (saved && savedAt) keepVer(saved, true); };          // (and as it was left, a version of it: to be put back on any device)
+    // (put away: also a version of it, so that it can be put back from another device)
+    const hide = () => { if (document.visibilityState !== "hidden") return; autoSave(false); if (ed.isConnected && saved && savedAt && Date.now() - keptAt > 60000) keepVer(saved, true); };
     window.addEventListener("hashchange", leave); window.addEventListener("pagehide", leave); document.addEventListener("visibilitychange", hide);
     if (undoAllB) undoAllB.addEventListener("click", () => {
       if (!confirmInline(undoAllB, "Undo all?")) return;
       clearTimeout(autoT); ready = false;
-      if (orig) { Object.keys(saved).forEach((k) => delete saved[k]); Object.assign(saved, orig); { const k = divrei.findIndex((x) => x.id === saved.id); if (k < 0) divrei.push(saved); else divrei[k] = saved; } saveDivrei(); if (window.TanachKept) window.TanachKept.sure(saved); location.hash = `#dvar-${orig.id}`; }
+      if (orig) { const now = { rv: saved.rv }; Object.keys(saved).forEach((k) => delete saved[k]); Object.assign(saved, orig); rvUp(saved, now); saved.u = Date.now(); { const k = divrei.findIndex((x) => x.id === saved.id); if (k < 0) divrei.push(saved); else divrei[k] = saved; } saveDivrei(); if (window.TanachKept) window.TanachKept.sure(saved); location.hash = `#dvar-${orig.id}`; }
       else if (saved) { dtBin.push({ id: newId(), did: saved.id, t: Date.now(), kind: "all", name: dvTitle(saved), x: jcopy(saved) }); saveBin(); divrei = divrei.filter((x) => x.id !== saved.id); saveDivrei(); location.hash = "#divrei-torah"; }
       toast(orig ? "Put back as it was" : "Discarded");
     });
@@ -16987,7 +17012,7 @@ ${d.text.slice(0, 16000)}`;
   const cloudForget = () => { REM.clear(); WROTE.clear(); REREAD.clear(); GONE.clear(); PULSE = GEMS = null; fullAt = 0; };      // (another account)
   const uKey = (u) => String(u || "").replace(/(?:\.(\d+))?Z$/, (_, f = "") => "." + f.padEnd(9, "0")), uLater = (a, b) => uKey(a) > uKey(b);      // (times as the account writes them)
   const pField = (n) => "d_" + n.replace(/[^A-Za-z0-9]/g, (c) => `_${c.charCodeAt(0).toString(16)}_`), pDoc = (f) => f.slice(2).replace(/_([0-9a-f]+)_/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
-  const pulseGet = async () => { const j = await docGet("/pulse"), ix = new Map(); for (const [f, x] of Object.entries(j.fields || {})) if (/^d_/.test(f) && x && x.stringValue) ix.set(pDoc(f), x.stringValue); return (PULSE = { ix, at: Date.now() }); };
+  const pulseGet = async () => { const j = await docGet("/pulse"), ix = new Map(); for (const [f, x] of Object.entries(j.fields || {})) if (/^d_/.test(f) && x && x.stringValue) ix.set(pDoc(f), x.stringValue); return (PULSE = { ix, at: Date.now(), u: j.updateTime || "" }); };
   // (should it ever not be given, though everything else is: the whole list is asked for, as before)
   const pulseTry = async () => { try { await pulseGet(); return true; } catch (e) { if (e instanceof TypeError || isFull(e) || /SIGNED_OUT|TOKEN|UNAUTHENTICATED/.test(String(e.message))) throw e; PULSE = null; return false; } };
   // what another device wrote and isn't here yet
@@ -16998,8 +17023,15 @@ ${d.text.slice(0, 16000)}`;
   async function pulseSend() {
     clearTimeout(pulseT); if (!WROTE.size || !acct) return; const mine = [...WROTE]; WROTE.clear(); pulseSent = Date.now();
     try {
-      const r = await cfetch(`${docsUrl()}/pulse?mask.fieldPaths=none${mine.map(([n]) => `&updateMask.fieldPaths=${pField(n)}`).join("")}`, { method: "PATCH", keepalive: true, headers: { Authorization: `Bearer ${await idToken()}`, "Content-Type": "application/json" }, body: JSON.stringify({ fields: Object.fromEntries(mine.map(([n, u]) => [pField(n), { stringValue: u }])) }) }, 15000);
-      if (!r.ok) throw new Error("PULSE"); pulseBad = 0; if (PULSE) for (const [n, u] of mine) if (uLater(u, PULSE.ix.get(n))) PULSE.ix.set(n, u);
+      /* (only onto the state of it that was read last. Told of some seconds late, as it is while one goes on writing, an older time went over what another device had told of since — and
+         none heard of that until the whole list was next asked for: 1 Jan 2027) */
+      let news = false; for (let n = 0; ; n++) {
+        const L = PULSE ? mine.filter(([k, u]) => uLater(u, PULSE.ix.get(k))) : mine, at = PULSE && PULSE.u; if (!L.length) break;
+        const r = await cfetch(`${docsUrl()}/pulse?mask.fieldPaths=none${L.map(([k]) => `&updateMask.fieldPaths=${pField(k)}`).join("")}${at ? `&currentDocument.updateTime=${encodeURIComponent(at)}` : ""}`, { method: "PATCH", keepalive: true, headers: { Authorization: `Bearer ${await idToken()}`, "Content-Type": "application/json" }, body: JSON.stringify({ fields: Object.fromEntries(L.map(([k, u]) => [pField(k), { stringValue: u }])) }) }, 15000);
+        const j = await r.json().catch(() => ({})); if (!r.ok) { if (at && n < 4 && r.status !== 429 && r.status < 500 && r.status !== 401 && r.status !== 403) { await pulseGet(); news = true; continue; } throw new Error("PULSE"); }
+        if (PULSE) { if (PULSE.u === at) PULSE.u = j.updateTime || ""; for (const [k, u] of L) if (uLater(u, PULSE.ix.get(k))) PULSE.ix.set(k, u); } break;
+      }
+      pulseBad = 0; if (news && !document.hidden && !cloudBusy && !cloudTimer && (cloudNews().length || gemNews())) cloudTimer = setTimeout(() => { cloudTimer = 0; cloudSync(); }, 300);
     } catch { pulseBad++; for (const [n, u] of mine) if (!WROTE.has(n)) WROTE.set(n, u); }          // (tried again a little later, below)
   }
   // open on the screen: that one is looked at every twenty seconds while the site is in use, every minute when it isn't, and every three when it hasn't been for half an hour
@@ -17032,6 +17064,8 @@ ${d.text.slice(0, 16000)}`;
       const l = await list(true), names = new Set(l.map((x) => x[0])); for (const n of [...REM.keys()]) if (!names.has(n)) REM.delete(n);
       await fetchAll(l.filter(([n, d]) => !REM.has(n) || !d.updateTime || REM.get(n).u !== d.updateTime).map((x) => x[0]));
     }
+    /* (written, and not told of: the page was closed first, or it has the site as it was before this. Whoever reads the whole list puts that right) */
+    if (PULSE) for (const [n, d] of REM) if (mineDoc(n) && uLater(d.u, PULSE.ix.get(n))) pulseSoon(n, d.u);
     REREAD.clear(); fullAt = began; return together();
   }
   // the parts of each list put together: of two copies of an item, the newer
@@ -17090,14 +17124,40 @@ ${d.text.slice(0, 16000)}`;
   let cloudAgain = false, cloudGen = 0, cloudSince = 0, cloudHid = 0, sentT = 0;        // (sentT: when what was here had all reached the account)
   const wordsHash = (x) => { const w = `${x.title || ""}\u0001${x.html || x.text || ""}\u0001${(x.vers || []).map((v) => v.id + (v.html || v.text || "")).join("\u0001")}`; let h = 5381; for (let i = 0; i < w.length; i++) h = ((h * 33) ^ w.charCodeAt(i)) >>> 0; return h.toString(36); };
   /* (both by the dvar Torah as it is: not worked out again for each sending) */
-  const HASHED = new WeakMap(), hashOf = (x) => { const h = HASHED.get(x); if (h && h.u === x.u && h.html === x.html && h.title === x.title && h.v === x.vers) return h; const n = { u: x.u, html: x.html, title: x.title, v: x.vers, all: wordsHash(x), core: wordsHash({ title: letters(x.title), html: letters(String(x.html || x.text || "").replace(/<[^>]*>/g, "").replace(/&[a-z]+;|&#\d+;/gi, "")), vers: (x.vers || []).map((v) => ({ id: v.id, html: letters(String(v.html || v.text || "").replace(/<[^>]*>/g, "").replace(/&[a-z]+;|&#\d+;/gi, "")) })) }) }; HASHED.set(x, n); return n; };
+  const HASHED = new WeakMap(), hashOf = (x) => { const h = HASHED.get(x); if (h && h.u === x.u && h.html === x.html && h.title === x.title && h.v === x.vers) return h; const n = { u: x.u, html: x.html, title: x.title, v: x.vers, all: wordsHash(x), core: "", low: "" }, W = { title: letters(x.title), html: letters(String(x.html || x.text || "").replace(/<[^>]*>/g, "").replace(/&[a-z]+;|&#\d+;/gi, "")), vers: (x.vers || []).map((v) => ({ id: v.id, html: letters(String(v.html || v.text || "").replace(/<[^>]*>/g, "").replace(/&[a-z]+;|&#\d+;/gi, "")) })) }; n.core = wordsHash(W); n.low = wordsHash({ title: W.title.toLowerCase(), html: W.html.toLowerCase(), vers: W.vers.map((v) => ({ id: v.id, html: v.html.toLowerCase() })) }); HASHED.set(x, n); return n; };
   const letters = (t) => String(t || "").replace(/[^\p{L}\p{N}]+/gu, "");
+  /* ── which of two copies is the newer ── (the owner, 1 Jan 2027: "Two divrei Torah got stuck on an earlier version because of the syncing problem (I opened them on my phone)".) The time
+     each was changed can't tell: a phone that had heard nothing for days still had them as they were, and when one was opened there the site found links in it by itself, which gave the old
+     words a new time — and they took the place of the newer ones on every device. So each keeps a count for every device on which it was changed by hand:
+       rv   { the device's mark (TanachKept.DEV): how many times }
+     One that has all the other's counts, and more, was made from it: that is the one, whatever their times. Neither has: they were changed apart, and the later is taken. The counts the same
+     (none yet, or changed by a device that has the site as it was before this): the one that changed since they were last the same; both, the later. But where counts don't say, never one that is
+     the other with much missing and hardly a word of its own. What isn't taken is kept with the earlier versions, for every device (putAside), unless it is known to be what the other was made from */
+  const rvDom = (a, b) => Object.keys(b || {}).every((k) => ((a || {})[k] || 0) >= b[k]), rvMax = (a, b) => { const o = Object.assign({}, a); for (const [k, n] of Object.entries(b || {})) if (n > (o[k] || 0)) o[k] = n; return o; };
+  const rvUp = (x, was) => { const D = (window.TanachKept && window.TanachKept.DEV) || "x"; x.rv = rvMax(x.rv, was && was.rv); x.rv[D] = (x.rv[D] || 0) + 1; return x; };
+  // → 1: b is a with much missing and hardly anything of its own; −1: the other way; 0: neither
+  const draftOf = (a, b) => { const A = recWords(a), B = recWords(b), g = wordsGone(A, B).size, h = wordsGone(B, A).size; return g > Math.max(25, A.length * 0.03) && h * 3 < g ? 1 : h > Math.max(25, B.length * 0.03) && g * 3 < h ? -1 : 0; };
+  const putAside = (x, from) => { const K = window.TanachKept; if (K) { K.keep(x, from); K.version(x); } };
+  /* x: here; y: in the account; w: the later; b, c, n: what both were when they were last the same, and the counts then → { x: the one to have, old: an older copy was turned away, two: changed on both } */
+  function newerOf(k, x, y, w, b, c, n) {
+    const hx = hashOf(x), hy = hashOf(y), tx = tsOf(k, x), ty = tsOf(k, y), dx = rvDom(x.rv, y.rv), dy = rvDom(y.rv, x.rv), mine = !!b && hx.all !== b && (!c || hx.core !== c), its = !!b && hy.all !== b && (!c || hy.core !== c);
+    const end = (z) => { const o = z === x ? y : x, rv = rvMax(x.rv, y.rv), up = tsOf(k, z) > tsOf(k, o) ? 0 : Math.max(tx, ty) + 1; return !up && rvDom(z.rv, rv) ? z : Object.assign({}, z, { rv }, up ? { u: up } : {}); };
+    const says = (l) => (l === y ? "changed on your other device" : "changed on this device");
+    if (hx.low === hy.low) {                                            // (the same words: only its tags, its links, how it is laid out)
+      if (dx !== dy) return { x: end(dx ? x : y) }; const pick = b && tx !== ty && hx.all !== hy.all ? (mine && !its ? x : its && !mine ? y : null) : null;
+      if (pick && pick !== w) return { x: end(pick) }; const rv = rvMax(x.rv, y.rv); return { x: rvDom(w.rv, rv) ? w : Object.assign({}, w, { rv }) };
+    }
+    const part = draftOf(x, y);
+    if (dx !== dy) { const z = dx ? x : y, l = dx ? y : x, own = (l === x ? mine : its) && rvDom(l.rv, n) && rvDom(n, l.rv); if (own || !b || part === (l === x ? 1 : -1)) putAside(l, own ? says(l) : "as it was before the change on your other device"); return { x: end(z), two: own }; }
+    if (!dx) { const z = part ? (part === 1 ? x : y) : w, l = z === x ? y : x; putAside(l, says(l)); return { x: end(z), two: true }; }
+    const z = part ? (part === 1 ? x : y) : mine !== its ? (mine ? x : y) : w, l = z === x ? y : x; putAside(l, part ? "an older copy" : says(l)); return { x: end(z), old: !!part && z === x, two: !part && mine && its };
+  }
   /* (one that hasn't changed here since it was last the same as the account's, where the account's hasn't changed either: nothing to go through) */
   const EVEN = new Map(), docsOf = (k) => [...REM].filter(([n]) => kOf(n) === k).map(([n, d]) => n + d.u).sort().join("|");
   let clashed = 0;
   async function cloudSync(quiet = true) {
     if (!acct || !cloudReady()) return; if (cloudBusy && Date.now() - cloudSince < 150000) { cloudAgain = true; return; }
-    cloudBusy = true; cloudAgain = false; cloudState = "syncing"; paintAcct(); const errs = [], both = [], my = ++cloudGen, began = (cloudSince = Date.now()), gone = () => { if (my !== cloudGen) throw new Error("GIVEN_UP"); };
+    cloudBusy = true; cloudAgain = false; cloudState = "syncing"; paintAcct(); const errs = [], both = [], older = [], my = ++cloudGen, began = (cloudSince = Date.now()), gone = () => { if (my !== cloudGen) throw new Error("GIVEN_UP"); };
     try {
       await BIG_READY; await Promise.race([MIR_READY, nap(8000)]); gone();
       const remote = await cloudPull(!quiet); gone(); let again = false;
@@ -17120,12 +17180,9 @@ ${d.text.slice(0, 16000)}`;
           for (const [id, x] of L) { const y = M.get(id), a = tsOf(k, x), b = y ? tsOf(k, y) : 0; if (!y || a > b || (a === b && (!S.list || mineToo(id, x, y)))) M.set(id, x); }
           /* changed since they were last the same — only here, or only on another device: that one is it, whichever has the later time (a link the site finds by itself, or a
              tag, gives a time too: 31 Dec 2026). On both: the newer is the one you have, and the other isn't lost */
-          if (k === "divrei" && m.base) for (const [id, x] of L) {
-            const y = R.get(id), b = m.base[id], c = (m.core || {})[id]; if (!y || !b || tsOf(k, x) === tsOf(k, y) || !M.get(id)) continue; const hx = hashOf(x), hy = hashOf(y); if (hx.all === hy.all) continue;
-            const mine = hx.all !== b && (!c || hx.core !== c), its = hy.all !== b && (!c || hy.core !== c), pick = mine && !its ? x : its && !mine ? y : null;
-            if (pick) { if (M.get(id) !== pick) M.set(id, Object.assign({}, pick, { u: Math.max(tsOf(k, x), tsOf(k, y)) + 1 })); continue; }
-            if (!mine && !its) continue; if (hx.core === hy.core) continue;
-            const lost = M.get(id) === x ? y : x; if (window.TanachKept) window.TanachKept.keep(lost, M.get(id) === x ? "changed on your other device" : "changed on this device"); both.push(M.get(id));
+          if (k === "divrei") for (const [id, x] of L) {
+            const y = R.get(id), w = M.get(id); if (!y || !w || x === y) continue;
+            const z = newerOf(k, x, y, w, (m.base || {})[id], (m.core || {})[id], (m.rvs || {})[id]); if (z.x !== w) M.set(id, z.x); if (z.two) both.push(z.x); else if (z.old) older.push(z.x);
           }
           for (const [id, x] of [...M]) if (tomb[id] != null && tomb[id] >= tsOf(k, x)) M.delete(id);
           const cut = Date.now() - 180 * 864e5;                  // tombstones older than half a year are forgotten
@@ -17141,7 +17198,7 @@ ${d.text.slice(0, 16000)}`;
         // (one that can't be sent doesn't hold up the others)
         try {
           const s1 = store.raw(k); if (!rm || JSON.stringify(rm.data) !== JSON.stringify(merged) || JSON.stringify(rm.tomb || {}) !== JSON.stringify(tomb)) await cloudPush(k, { data: merged, tomb, t: t || Date.now() }); gone();
-          if (k === "divrei") { const H = (merged || []).map((x) => [x.id, hashOf(x)]); m.base = Object.fromEntries(H.map(([id, h]) => [id, h.all])); m.core = Object.fromEntries(H.map(([id, h]) => [id, h.core])); }
+          if (k === "divrei") { const H = (merged || []).map((x) => [x.id, hashOf(x)]); m.base = Object.fromEntries(H.map(([id, h]) => [id, h.all])); m.core = Object.fromEntries(H.map(([id, h]) => [id, h.core])); m.rvs = Object.fromEntries((merged || []).filter((x) => x.rv).map((x) => [x.id, x.rv])); }
           EVEN.set(k, { s: s1, t: m.t, d: docsOf(k) });
         } catch (e) { if (e.message === "CHANGED") { again = true; continue; } if (my !== cloudGen || e instanceof TypeError || /SIGNED_OUT|TOKEN|UNAUTHENTICATED/.test(String(e.message))) throw e; errs.push(e.message || String(e)); console.error(k, e); }
       }
@@ -17152,6 +17209,7 @@ ${d.text.slice(0, 16000)}`;
       if (acct) { acct.synced = Date.now(); saveAcct(); } cloudState = ""; FULL_T = fullN = 0; if (!again) { clashed = 0; sentT = began; }
       if (changed.length) cloudTookIn(changed);
       if (both.length) toast(`“${dvTitle(both[0]).slice(0, 40)}” was changed on two of your devices. The newer one is here; the other is kept`, { label: "See it", run: () => { location.hash = "#recover"; } });
+      else if (older.length) toast(`An older copy of “${dvTitle(older[0]).slice(0, 40)}” came from another device. The newer one stays, there too`);
       if (!quiet) toast(changed.length ? "Synced — brought in what changed on your other devices" : "Synced");
     } catch (e) {
       if (my !== cloudGen) return; cloudState = "error"; saveMeta(); const full = isFull(e); if (full) { FULL_T = Date.now(); fullN++; }
@@ -17629,7 +17687,7 @@ ${d.text.slice(0, 16000)}`;
   }
   window.addEventListener("storage", (e) => { if (e.key === "tanach:acct" || e.key === null) acctFromStorage(); });
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") { try { memCheck(); setIn(); } catch (e) { console.error(e); } acctFromStorage(); if (cloudBusy && cloudSince < cloudHid + 1500) { cloudGen++; cloudBusy = false; } if (acct) cloudSync(); return; }
+    if (document.visibilityState === "visible") { try { memCheck(); setIn(); } catch (e) { console.error(e); } acctFromStorage(); if (cloudBusy && cloudSince < cloudHid + 1500) { cloudGen++; cloudBusy = false; } if (PULSE) PULSE.at = 0; if (acct) cloudSync(); return; }
     cloudHid = Date.now(); if (WROTE.size && !PANE) pulseSend();
     cloudLeave(); setTimeout(() => { if (acct && cloudTimer && !PANE) { clearTimeout(cloudTimer); cloudTimer = 0; cloudSync(); } }, 0);       // (after the page has written what was being typed)
   });

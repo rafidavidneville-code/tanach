@@ -60,6 +60,7 @@ class FS2(FS):
             u=urllib.parse.urlparse(rq.url); q=urllib.parse.parse_qs(u.query); nm=urllib.parse.unquote(u.path.split('/')[-1])
             if s.before: s.before(nm)
             cur=s.d.get(nm); ut=q.get('currentDocument.updateTime',[None])[0]; ex=q.get('currentDocument.exists',[None])[0]
+            if nm=='pulse': cur=[(s.pt,'')] if s.p else None
             if ut is not None and (not cur or s.iso(cur[-1][0])!=ut): s.refused+=1; return route.fulfill(status=400,json={'error':{'code':400,'message':'the stored version does not match the required base version','status':'FAILED_PRECONDITION'}})
             if ex=='false' and cur: s.refused+=1; return route.fulfill(status=409,json={'error':{'code':409,'message':'Document already exists','status':'ALREADY_EXISTS'}})
         return super().route(route)
