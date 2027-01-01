@@ -244,7 +244,7 @@ onmessage=(e)=>{const m=e.data;line=line.then(()=>put(m)).catch((x)=>postMessage
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "99c4dea25e57";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "d5cf6b987983";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   // (the pane put away: some browsers say it has no size, others the size it had, with all that is in it at nought)
   const paneShut = () => { if (!PANE) return false; try { return innerHeight < 80 || !window.frameElement.getClientRects().length; } catch { return innerHeight < 80; } };
@@ -3739,15 +3739,19 @@ onmessage=(e)=>{const m=e.data;line=line.then(()=>put(m)).catch((x)=>postMessage
      it), draw(), edit(x, the link's place on the page) } */
   function wireDvarSources(root, d, own = null) {
     const textOf = () => richText(richHolder(d.html || plainToRich(d.text || ""))).text;
+    const likeIt = (x) => { const t = textOf(), w = (y) => bareWords(t.slice(y.a, y.b)).toLowerCase(), z = w(x); return z ? (own.doc.src || []).filter((y) => y === x || (y.a != null && w(y) === z)) : [x]; };
+    const off = (xs) => {
+      closeDvarPopup(); const D = own.doc, l = [...new Set(xs.flatMap((x) => wholeLink(D.src || [], x)))], t = textOf(), was = { src: D.src, rej: D.rej || [] }, y = scrollY;
+      const put = (z) => { Object.assign(D, z); own.whole.u = Date.now(); if (D !== own.whole) D.u = own.whole.u; saveDivrei(); own.draw(); window.scrollTo(0, y); };
+      put({ src: withoutLinks(D.src || [], l), rej: [...new Set([...(D.rej || []), ...l.map((z) => offNote(t, z))])].slice(-300) });
+      toast(xs.length > 1 ? `${xs.length} links removed` : "Link removed", { label: "Undo", run: () => { $("#toast").classList.remove("show"); put(was); } });
+    };
     const toolsFor = (x) => x.a == null ? null : Object.assign([
       { label: "Copy link", icon: iconLinkP, run: () => copyLink(x, textOf().slice(x.a, x.b)) },
       own && { label: "Edit", icon: iconPen, run: () => { closeDvarPopup(); own.edit(x, $(`.dt-src[data-n="${d.src.indexOf(x)}"]`, root)); } },
-      own && { label: "Remove", icon: iconUnlink, run: () => {
-        closeDvarPopup(); const D = own.doc, l = wholeLink(D.src || [], x), t = textOf(), was = { src: D.src, rej: D.rej || [] }, y = scrollY;
-        const put = (z) => { Object.assign(D, z); own.whole.u = Date.now(); if (D !== own.whole) D.u = own.whole.u; saveDivrei(); own.draw(); window.scrollTo(0, y); };
-        put({ src: withoutLinks(D.src || [], l), rej: [...new Set([...(D.rej || []), ...l.map((z) => offNote(t, z))])].slice(-300) });
-        toast("Link removed", { label: "Undo", run: () => { $("#toast").classList.remove("show"); put(was); } });
-      } },
+      own && { label: "Remove", icon: iconUnlink, run: () => off([x]) },
+      // (the links on the same words: all of them at once — the owner, 1 Jan 2027, "When undoing allow to undo all words like that")
+      own && likeIt(x).length > 1 && { label: likeIt(x).length === 2 ? "Remove both" : `Remove all ${likeIt(x).length} like it`, icon: iconUnlink, cls: "sp-all", run: () => off(likeIt(x)) },
     ].filter(Boolean), { seg: true });
     root.addEventListener("click", (e) => {
       const o = e.target.closest(".dt-src, .dt-open");
@@ -6794,6 +6798,15 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
   const TL_CAPS = new Set("i a an the he him his himself you your yours who whom whose thee thou thy thine me my mine we us our it its she her they them their this that god lord almighty creator divine heaven heavens heavenly holy sages sage rabbis patriarchs matriarchs prophets prophet torah jewish jew jews english hebrew aramaic greek greeks roman romans rome christian christians america american americans england british europe monday tuesday wednesday thursday friday saturday sunday january february march april may june july august september october november december mr mrs ms dr rebbetzin chief new york jersey london world war".split(" "));
   const tlNorm = (w) => w.toLowerCase().replace(/['’`ʼ]/g, "").replace(/kh/g, "ch").replace(/(.)\1+/g, "$1").replace(/([aeiou])h$/, "$1");
   const tlKey = (lat) => (lat.match(/[A-Za-z'’`ʼ]+/g) || []).map(tlNorm).filter(Boolean).join(" ");
+  /* words as he means them in replacing (the owner, 1 Jan 2027: "for replacement purpose all punctuation external to the word basically everything except for an apostrophe or
+     hyphen in the middle of it should be ignored"): without the commas, quotation marks, brackets and stops that stand round them. Kept at the end: the geresh of ה׳ and וכו׳,
+     and the mark of a letter that stands for a word (R', R.). Signs with no word in them stay as they are */
+  const bareFind = (w) => {
+    const t = String(w || "").replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, "").replace(/\s+/g, " ").trim(), LET = /[\p{L}\p{M}\p{N}]/u; if (!/[\p{L}\p{N}]/u.test(t)) return t;
+    let a = 0, b = t.length; while (!LET.test(t[a])) a++; while (!LET.test(t[b - 1])) b--;
+    const z = t[b] || "", core = t.slice(a, b), open = /['‘]/.test(t.slice(0, a)); if (!open && ((/[׳'’]/.test(z) && /[א-ת][\u0591-\u05c7]*$/.test(core)) || (/['’.]/.test(z) && /^[A-Za-z]$/.test(core)))) b++;
+    return t.slice(a, b);
+  };
   // (a word of yours that is also an English word — Lot, Even — is Hebrew only when written with a capital)
   const capOnly = (lat, T) => { const w = lat.trim(), r = w.toLowerCase().replace(/['’`ʼ]/g, ""); return /^[A-Z]/.test(w) && !/\s/.test(w) && !!T && (T.en.has(r) || T.enx.has(r) || T.dic.has(r) || TL_CAPS.has(r)); };
   async function loadTranslit() {
@@ -7889,12 +7902,13 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     /* back and forward (undo / redo): the editor keeps its own history — the browser's can't follow the changes the page
        makes itself (transliterations, a file, lines split) — a step per pause in typing, per button, per paste */
     let hist = [], fut = [], curSnap = null, histT = 0, lastRange = null, toolAt = 0;
+    let tlog = (d && dc.tl || []).slice();                // what was written in Hebrew, and its English letters before ({ lat, he, plain, p: what it is made of, [[lat, he, p], …]; u: 1, a phrase found as one })
     const caretAt = () => {
       const sl = getSelection(); if (!sl.rangeCount || !ed.contains(sl.anchorNode)) return null;
       const r = sl.getRangeAt(0), L = textNow(), a = offsetOf(ed, L.nodes, r.startContainer, r.startOffset), b = offsetOf(ed, L.nodes, r.endContainer, r.endOffset);
       return a == null ? null : [a, b == null ? a : b];
     };
-    const snapNow = () => ({ html: ed.innerHTML, src: src.slice(), mentions: mentions.slice(), qspans: qspans.slice(), rej: [...rejected], caret: caretAt() });
+    const snapNow = () => ({ html: ed.innerHTML, src: src.slice(), mentions: mentions.slice(), qspans: qspans.slice(), rej: [...rejected], tl: tlog, caret: caretAt() });
     const histBtns = (same) => { if (!ed.isConnected) return; $(".dv-undo", app).disabled = !hist.length && !(!same && curSnap && curSnap.html !== ed.innerHTML); $(".dv-redo", app).disabled = !fut.length; };
     const commit = () => {
       clearTimeout(histT); if (lightT) settle();
@@ -7909,12 +7923,12 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
        (which knows nothing of it, and would put things back) given up and made again */
     const linkStep = (f) => { commit(); const was = snapNow(); f(); edits++; clearTimeout(timer); timer = setTimeout(detect, 1400); hist.push(was); histCut(); fut = []; curSnap = snapNow(); histBtns(); };
     const restore = (sn) => { TYPE.off();
-      if (sn.rej) { rejected.clear(); for (const x of sn.rej) rejected.add(x); }
+      if (sn.rej) { rejected.clear(); for (const x of sn.rej) rejected.add(x); } if (sn.tl) tlog = sn.tl;
       ed.innerHTML = sn.html; src = sn.src.slice(); mentions = sn.mentions.slice(); qspans = sn.qspans.slice(); fixIsoDirs(ed); live = textNow();
       if (sn.caret) { const r = rangeAt(ed, live.nodes, sn.caret[0], sn.caret[1]); if (r) { ed.focus(); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(r); } }
       dirty = true; upd(); clearTimeout(timer); timer = setTimeout(detect, 1400); showFound(); histBtns(); autoSoon();
     };
-    const undo = () => { commit(); if (!hist.length) return; fut.push(curSnap); curSnap = hist.pop(); restore(curSnap); };
+    const undo = () => { commit(); if (!hist.length) return; const was = tlog.length ? tlRows(textNow().text) : []; fut.push(curSnap); curSnap = hist.pop(); restore(curSnap); if (was.length) sayLike(was); };
     const redo = () => { commit(); if (!fut.length) return; hist.push(curSnap); curSnap = fut.pop(); restore(curSnap); };
     /* a shortcut for every tool (the owner, 16 Dec 2026: "add shortcuts for all editing options"; each one is in its
        button's tooltip). ⌘ is Ctrl away from Apple keyboards; the keys are read by place (e.code), since ⌥ changes letters */
@@ -8327,10 +8341,11 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
         const a = offsetOf(ed, live.nodes, r.startContainer, r.startOffset), b = offsetOf(ed, live.nodes, r.endContainer, r.endOffset);
         if (a != null && b != null && b > a) {
           let x = a, y = b; while (x < y && /\s/.test(live.text[x])) x++; while (y > x && /\s/.test(live.text[y - 1])) y--;
-          // (whole words: a selection that stops inside a word takes in the rest of it — the owner, "make highlighting easier")
-          const W = /[\p{L}\p{M}"'״׳’]/u;
-          while (x > 0 && W.test(live.text[x - 1]) && W.test(live.text[x])) x--;
-          while (y < live.text.length && W.test(live.text[y]) && W.test(live.text[y - 1])) y++;
+          // (whole words: a selection that stops inside a word takes in the rest of it — the owner, "make highlighting easier" — with an apostrophe or gershayim in its middle;
+          //  a quotation mark beside it only when it was highlighted too: 1 Jan 2027, "when highlighting it only include the punctuation if it is also highlighted")
+          const t = live.text, LET = /[\p{L}\p{M}]/u, MID = /["'״׳’‘ʼ`”“]/, W = (i) => i >= 0 && i < t.length && (LET.test(t[i]) || (MID.test(t[i]) && LET.test(t[i - 1] || "") && LET.test(t[i + 1] || "")));
+          while (W(x - 1) && W(x)) x--; while (W(y - 1) && W(y)) y++;
+          if (/[׳'’]/.test(t[y] || "") && /[א-ת\u05b0-\u05bc]/.test(t[y - 1]) && !/['‘]/.test(t[x - 1] || "")) y++;      // (the geresh of ה׳, וכו׳)
           selAB = [x, y];
         }
       } else if (s.rangeCount && ed.contains(s.getRangeAt(0).commonAncestorContainer) && Date.now() - toolAt > 700) selAB = null;   // a click elsewhere in the text (not a tap on the toolbar that took the selection away)
@@ -8432,6 +8447,16 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       toast(n > 1 ? `${n} links removed` : "Link removed", { label: "Undo", run: () => { $("#toast").classList.remove("show"); if (ed.isConnected) undo(); } });
       const ub = $(".dv-unlink", tools); if (ub) ub.hidden = true;
     };
+    /* the ones like it (the owner, 1 Jan 2027: "When undoing allow to undo all words like that"): the links on the same words, itself among them; what is to be linked that is
+       the same words, or names the same meforash */
+    const sameAs = (a, b) => bareWords(live.text.slice(a, b)).toLowerCase(), likeLinks = (x) => { const w = sameAs(x.a, x.b); return w ? src.filter((y) => y === x || sameAs(y.a, y.b) === w) : [x]; };
+    const likeMents = (m) => mentions.filter((y) => y === m || (m.kind === "c" && y.kind === "c" ? y.cid === m.cid : sameAs(y.a, y.b) === sameAs(m.a, m.b)));
+    // (one of several in a list: this one or all of them, asked where its ✕ was)
+    const askLike = (el, n, one, all) => {
+      const w = document.createElement("span"); w.className = "dv-like"; w.innerHTML = `<button type="button">Only this one</button><button type="button" class="all">${n === 2 ? "Both of them" : `All ${n} like it`}</button>`; el.hidden = true; el.after(w);
+      const shut = (e) => { if (e && w.contains(e.target)) return; document.removeEventListener("pointerdown", shut, true); w.remove(); el.hidden = false; }; document.addEventListener("pointerdown", shut, true);
+      w.addEventListener("click", (e) => { e.stopPropagation(); const b = e.target.closest("button"); if (!b) return; shut(); if (b.classList.contains("all")) all(); else one(); });
+    };
     /* words that only name a source ("Rashi says"), marked red to be linked, left as they are (the owner, 1 Jan 2027: "Allow removal of things that will be linked"):
        kept like a link that was taken off, so they aren't marked again */
     const leaveOut = (list) => {
@@ -8486,7 +8511,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
         if (best) pre = Object.assign({}, pre, { cid: best.cid });
       }
       const t = live.text, near = src.filter((x) => x.b <= a && x.v).sort((x, y) => y.b - x.b)[0] || src.find((x) => x.v);
-      const asked = !pre.tag && mentions.find((m) => m.a === a && m.b === b), LEAVE = asked ? `<button type="button" class="dvp-leave" title="It stays as it is, and isn’t marked again">Don’t link it</button>` : "";
+      const asked = !pre.tag && mentions.find((m) => m.a === a && m.b === b), likeN = asked ? likeMents(asked).length : 0, LEAVE = asked ? `<button type="button" class="dvp-leave" title="It stays as it is, and isn’t marked again">Don’t link it</button>${likeN > 1 ? `<button type="button" class="dvp-leave all" title="All of them stay as they are">${likeN === 2 ? "Nor the other one" : `All ${likeN} like it`}</button>` : ""}` : "";
       const TAG = !!pre.tag, pHead = () => (TAG ? "Add a pasuk or a dibbur hamatchil" : `Link “${esc(t.slice(a, b).slice(0, 90))}” to…`);
       const P = { k: pre.cid ? "c" : pre.k || "p", s: pre.s || (near && near.s) || sef.value || "genesis", c: pre.c || (near && near.c) || numOf($("#dvPerek").value) || 1, v: pre.v || (near && near.v) || numOf($("#dvPasuk").value) || 1, cid: pre.cid || "rashi", i: pre.i != null ? pre.i : null, key: null, list: [], o: pre.o || null };
       const commsOf = (s) => COMMENTARIES.filter((cm) => (INDEX.comm[cm.id] || []).includes(s));
@@ -8766,7 +8791,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       const setBox = (sel, n) => { const el = $(sel, panel); if (el) el.value = n || ""; };
       panel.addEventListener("keydown", () => { touched = true; P.why = null; }, true);
       panel.onclick = (e) => {
-        if (asked && e.target.closest(".dvp-leave")) { closePanel(); leaveOut([asked]); return; }
+        if (asked && e.target.closest(".dvp-leave")) { const all = !!e.target.closest(".dvp-leave.all"); closePanel(); fresh(); leaveOut(all ? likeMents(asked) : [asked]); return; }
         const k = e.target.closest("[data-k]"); if (k && !k.disabled) { readCV(); P.k = k.dataset.k; P.i = null; P.kk = null; P.key = null; drawAll(); return; }
         const dt = e.target.closest(".dvp-dt");
         if (dt) { P.dt = dt.dataset.dt; $$(".dvp-dt", panel).forEach((x) => { x.classList.toggle("on", x === dt); const m = x.querySelector(":scope > span:last-child"); if (m) m.textContent = x === dt ? "✓" : ""; }); $(".dvp-ok", panel).disabled = false; return; }
@@ -8884,7 +8909,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       chipFor = x;
       openChip.innerHTML = `<button type="button" class="ol-open"><span aria-hidden="true">↗</span> <span class="ol-t" dir="auto">${esc(srcLabel(x)[1])}</span></button><button type="button" class="ol-copy" title="Copy the link — paste it over other words, or anywhere">${iconCopy}<span>Copy</span></button><button type="button" class="ol-edit" title="Link these words to something else (${esc(keyLabel(scKey("chlink")))})">${iconPen}<span>Edit</span></button><button type="button" class="ol-un" title="Remove the link (${esc(keyLabel(scKey("unlink")))})">${iconUnlink}<span>Remove</span></button>`;
       $(".ol-open", openChip).title = `Open it (${keyLabel(scKey("openlink"))})`;
-      const many = linksInSel(x).length; if (many > 1) $(".ol-un > span", openChip).textContent = `Remove all ${many}`;
+      const many = linksInSel(x).length, like = many > 1 ? 0 : likeLinks(x).length; if (many > 1) $(".ol-un > span", openChip).textContent = `Remove all ${many}`; if (like > 1) openChip.insertAdjacentHTML("beforeend", `<button type="button" class="ol-un ol-unall" title="All the links on these words"><span>${like === 2 ? "Remove both" : `Remove all ${like} like it`}</span></button>`);
       openChip.hidden = false;
       const box = openChip.parentElement.getBoundingClientRect(), w = openChip.offsetWidth;
       const left = Math.max(4, Math.min(box.width - w - 4, c.x - box.left - w / 2));
@@ -8893,6 +8918,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     openChip.addEventListener("pointerdown", (e) => e.preventDefault());       // (the caret stays where it is)
     openChip.addEventListener("click", (e) => {
       const x = chipFor; hideChip(); if (!x) return;
+      if (e.target.closest(".ol-unall")) { fresh(); dropLinks(likeLinks(x)); return; }
       if (e.target.closest(".ol-un")) { dropLinks(linksInSel(x)); return; }
       if (e.target.closest(".ol-copy")) { fresh(); copyLink(x, live.text.slice(x.a, x.b)); return; }
       if (e.target.closest(".ol-edit")) { editLink(x); return; }
@@ -8921,8 +8947,8 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     box.addEventListener("click", (e) => {
       if (lightT) settle();
       const r = e.target.closest(".dv-rm");
-      if (r) { const x = src[+r.dataset.n]; if (x) dropLinks([x]); return; }
-      const lv = e.target.closest(".dv-leave"); if (lv) { const m = mentions[+lv.dataset.n]; if (m) leaveOut([m]); return; }
+      if (r) { const x = src[+r.dataset.n]; if (!x) return; fresh(); const n = likeLinks(x).length; if (n > 1) askLike(r, n, () => dropLinks([x]), () => { fresh(); dropLinks(likeLinks(x)); }); else dropLinks([x]); return; }
+      const lv = e.target.closest(".dv-leave"); if (lv) { const m = mentions[+lv.dataset.n]; if (!m) return; fresh(); const n = likeMents(m).length; if (n > 1) askLike(lv.closest(".dv-mb"), n, () => leaveOut([m]), () => { fresh(); leaveOut(likeMents(m)); }); else leaveOut([m]); return; }
       if (e.target.closest(".dv-leaveall")) { const b = e.target.closest(".dv-leaveall"); if (confirmInline(b, `Leave all ${mentions.length}?`)) leaveOut(mentions.slice()); return; }
       const l = e.target.closest(".dv-linkm");
       if (l) { const x = mentions[+l.dataset.n]; openPicker(x.a, x.b, x.kind === "c" ? { cid: x.cid } : {}); }
@@ -8931,7 +8957,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
        (U+2067 … U+2069); the sources found, mentions and red quotations move with the text */
     const writeHebrew = (runs, noLog) => {
       live = textNow();
-      if (!noLog) for (const r of runs) { const lat = live.text.slice(r.a, r.b); if (/[A-Za-z]/.test(lat) && r.he !== lat) { tlog = tlog.filter((x) => !(x.he === r.he && x.lat === lat)); tlog.push({ lat, he: r.he, plain: !!r.plain }); } }
+      if (!noLog) for (const r of runs) for (const x of r.log || [{ lat: live.text.slice(r.a, r.b), he: r.he }]) if (/[A-Za-z]/.test(x.lat) && x.he !== x.lat) tlog = tlog.filter((y) => !(y.he === x.he && y.lat === x.lat)).concat([Object.assign({ lat: x.lat, he: x.he, plain: !!r.plain }, x.p ? { p: x.p } : {}, x.u ? { u: 1 } : {})]);
       const edits = [];
       for (const r of runs.slice().reverse()) {
         const rep = r.plain ? r.he : "\u2067" + r.he + "\u2069"; let first = true;
@@ -8974,7 +9000,6 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
        words — and what to write instead; Hebrew is written as Hebrew (a right-to-left island). Each place it stands as a
        word, not inside the English of a pasuk it quotes; the places are marked in the text as you type. For words in
        English letters, what the lists would write is offered, and "Add to my dictionary" keeps it (see dictRuns) */
-    let tlog = (d && dc.tl || []).slice();                // what was written in Hebrew, and its English letters before
     /* back to the English letters (the owner, 16 Dec 2026: "allow for removing of specific or all transliteration
        changes"): each word or phrase written in Hebrew here that was English letters, one by one or all at once */
     /* back to English letters (⌥Z) — the owner, 20 Dec 2026: "when you press alt z on highlighted text, the list for the
@@ -8982,42 +9007,86 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
        kept; there should be another option by each one to remove them from the dictionary". The list: the words selected
        (or, with nothing selected, all of them here), each word once; ticked stays in Hebrew, the rest go back; "Remove
        from dictionary" by each — yours taken out, and a word the automatic dictionary knows kept in English from now on. */
+    /* each place a word was written in Hebrew from English letters, word by word — by itself, or within a Hebrew phrase it has come to stand in ("⁧שבת קודש⁩"): is = where that
+       begins and ends; u = the phrase found as one that it is a word of (Moshe Aharon); of, n = all that was written there at once, and of how many words */
+    const tlRows = (t) => {
+      const rows = [], by = new Map(); for (const x of tlog) if (!x.plain) { by.delete(x.he); by.set(x.he, x); }      // (written two ways in English: the last of them)
+      const H = [...by.values()].sort((x, y) => y.he.length - x.he.length), LT = /[\p{L}\p{M}"״'׳’-]/u, re = /\u2067([^\u2066-\u2069]+)\u2069/g; let m;
+      const words = (p, he, at, f) => { let k = 0; for (const z of p) { const j = he.indexOf(z[1], k); if (j < 0) continue; f(z, at + j); k = j + z[1].length; } };
+      while ((m = re.exec(t))) {
+        const h = m[1], is = [m.index, m.index + m[0].length], x0 = by.get(h), used = []; if (x0 && !x0.p) { rows.push({ a: is[0], b: is[1], he: h, lat: x0.lat }); continue; }
+        const put = (x, i) => {
+          const from = rows.length, at = is[0] + 1 + i, one = (lat, he, a, u) => rows.push({ a, b: a + he.length, he, lat, is, u }), unit = (lat, he, p, a) => { if (!p) { one(lat, he, a); return; } const u = { lat, he, n: p.length }; words(p, he, a, (z, q) => one(z[0], z[1], q, u)); };
+          used.push([i, i + x.he.length]); if (x.u || !x.p) { unit(x.lat, x.he, x.p, at); return; } words(x.p, x.he, at, (z, q) => unit(z[0], z[1], z[2], q)); const l = rows.slice(from); for (const r of l) Object.assign(r, { of: x.lat, gs: i, n: l.length });
+        };
+        if (x0) { put(x0, 0); continue; }
+        for (const x of H) for (let i = h.indexOf(x.he); i >= 0; i = h.indexOf(x.he, i + x.he.length)) { const j = i + x.he.length; if (!LT.test(h[i - 1] || "") && !LT.test(h[j] || "") && !used.some(([p, q]) => i < q && p < j)) put(x, i); }
+      }
+      for (const lg of tlog.filter((x) => x.plain)) { let i = 0; while ((i = t.indexOf(lg.he, i)) >= 0) { const b = i + lg.he.length; if (!rows.some((r) => i < r.b && r.a < b)) rows.push({ a: i, b, he: lg.he, lat: lg.lat }); i = b; } }
+      return rows.sort((x, y) => x.a - y.a);
+    };
+    // (a phrase found as one is one line, when all its words are among these: all = the words)
+    const asUnits = (l) => { const out = [], done = new Set(); for (const r of l) { if (!r.u) { out.push(r); continue; } if (done.has(r.u)) continue; const w = l.filter((z) => z.u === r.u); if (w.length < r.u.n) { out.push(r); continue; } done.add(r.u); out.push({ a: w[0].a, b: w[w.length - 1].b, he: r.u.he, lat: r.u.lat, is: r.is, all: w }); } return out; };
+    const tlSame = (r) => r.lat.toLowerCase() + "\u0000" + r.he;
+    // these places, back in the English letters they had; what is beside them in the same phrase stays in Hebrew
+    const toLatin = (list0) => {
+      const list = list0.flatMap((r) => r.all || [r]), t = textNow().text, runs = [], isl = new Map(), LT = /[\p{L}\p{M}\p{N}]/u, all = tlRows(t), SEP = /[\s,;:.]/;
+      for (const r of list) { if (!r.is) { runs.push({ a: r.a, b: r.b, he: r.lat, plain: true }); continue; } const k = r.is[0]; if (!isl.has(k)) isl.set(k, { E: r.is[1], l: [] }); isl.get(k).l.push(r); }
+      for (const [S, { E, l }] of isl) {
+        const U = [], cl = []; l.sort((x, y) => x.a - y.a);
+        // (all that was written at once, or a whole phrase, goes back as it was written: Beis-Din)
+        for (const r of l) { const g = r.of == null ? [] : l.filter((z) => z.of === r.of && z.gs === r.gs), u = r.u ? l.filter((z) => z.u === r.u) : [], as = g.length && g.length === r.n ? [g, r.of] : u.length && u.length === r.u.n ? [u, r.u.lat] : null; if (!as) U.push(r); else if (as[0][0] === r) U.push({ a: r.a, b: as[0][as[0].length - 1].b, lat: as[1] }); }
+        for (const u of U) { const c = cl[cl.length - 1]; if (c && !LT.test(t.slice(c.b, u.a))) { c.lat += t.slice(c.b, u.a) + u.lat; c.b = u.b; } else cl.push({ a: u.a, b: u.b, lat: u.lat }); }
+        let from = S + 1; cl.forEach((c, i) => {
+          const to = i + 1 < cl.length ? cl[i + 1].a : E - 1, L0 = LT.test(t.slice(from, c.a)), R0 = LT.test(t.slice(c.b, to)); let p = L0 ? c.a : S, q = R0 ? c.b : E;
+          if (L0) while (p > from && SEP.test(t[p - 1])) p--; if (R0) while (q < to && SEP.test(t[q])) q++;
+          runs.push({ a: p, b: q, plain: true, he: (L0 ? "\u2069" + t.slice(p, c.a) : t.slice(S + 1, c.a)) + c.lat + (R0 ? t.slice(c.b, q) + "\u2067" : t.slice(c.b, E - 1)) }); from = q;
+        });
+      }
+      const gone = new Set(list.map(tlSame)), left = new Set(all.filter((r) => !list.some((x) => x.a === r.a && x.b === r.b)).map(tlSame));
+      writeHebrew(runs.sort((x, y) => x.a - y.a), true);
+      tlog = tlog.filter((x) => (x.p ? t.includes(x.he) : !gone.has(tlSame(x)) || left.has(tlSame(x))));
+    };
+    /* (the owner, 1 Jan 2027: "When undoing allow to undo all words like that") a step back that put a word in English letters again: the others like it are offered */
+    const sayLike = (was) => {
+      const n = new Map(), now = tlRows(live.text); for (const r of was) n.set(tlSame(r), (n.get(tlSame(r)) || 0) + 1); for (const r of now) n.set(tlSame(r), (n.get(tlSame(r)) || 0) - 1);
+      const gone = [...n].filter(([, k]) => k > 0), like = gone.length === 1 ? now.filter((r) => tlSame(r) === gone[0][0]) : []; if (!like.length) return; const lat = like[0].lat;
+      toast(`“${lat}” is back in English letters`, { label: like.length === 1 ? "The other one too" : `The other ${like.length} too`, run: () => {
+        $("#toast").classList.remove("show"); if (!ed.isConnected) return; commit(); const l = tlRows(textNow().text).filter((r) => tlSame(r) === gone[0][0]); if (!l.length) return;
+        toLatin(l); changed(); commit(); toast(`“${lat}” back in English letters, ${l.length === 1 ? "once more" : `${l.length} times`}`);
+      } });
+    };
     const openUntl = async () => {
       const T = TRANSLIT || (await within2(loadTranslit().catch(() => null), 2500)); if (!ed.isConnected) return; live = textNow();
-      const t = live.text; const rows = [];
-      const re = /\u2067([^\u2066-\u2069]+)\u2069/g; let m;
-      while ((m = re.exec(t))) { const lg = [...tlog].reverse().find((x) => x.he === m[1] && !x.plain); if (lg) rows.push({ a: m.index, b: m.index + m[0].length, he: m[1], lat: lg.lat }); }
-      for (const lg of tlog.filter((x) => x.plain)) { let i = 0; while ((i = t.indexOf(lg.he, i)) >= 0) { const b = i + lg.he.length; if (!rows.some((r) => i < r.b && r.a < b)) rows.push({ a: i, b, he: lg.he, lat: lg.lat }); i = b; } }
-      rows.sort((x, y) => x.a - y.a);
+      const rows = tlRows(live.text);
       const sa = selAB && selAB[0] < selAB[1] ? selAB.slice() : null;
-      const mine = sa ? rows.filter((r) => r.a < sa[1] && sa[0] < r.b) : rows;
+      const mine = asUnits(sa ? rows.filter((r) => r.a < sa[1] && sa[0] < r.b) : rows), rest = sa ? rows.filter((r) => !(r.a < sa[1] && sa[0] < r.b)) : [], restU = asUnits(rest).filter((r) => r.all);
       if (sa && !mine.length) { toast("Nothing in the words selected was written in Hebrew from English letters"); return; }
       const gm = new Map();
-      for (const r of mine) { const k = r.lat.toLowerCase() + "\u0000" + r.he; const g = gm.get(k) || { lat: r.lat, he: r.he, at: [] }; g.at.push(r); gm.set(k, g); }
+      for (const r of mine) { const k = tlSame(r); const g = gm.get(k) || { lat: r.lat, he: r.he, at: [], more: [] }; g.at.push(r); gm.set(k, g); }
+      // (the same word elsewhere in it, when only some words were selected: offered too)
+      for (const r of restU) { const g = gm.get(tlSame(r)); if (g && g.at[0].all) g.more.push(r); } for (const r of rest) { const g = gm.get(tlSame(r)); if (g && !g.at[0].all) g.more.push(r); }
       const groups = [...gm.values()];
       showSheet(`<div class="dv-pick dvu"><div class="dv-pq">Back to English letters <span class="he">חזרה לאותיות לועזיות</span>${sa ? ` <span class="dv-note">— in the words selected</span>` : ""}</div>
           ${groups.length ? `<p class="dv-note">Ticked ones stay in Hebrew; the rest go back to English letters.</p>
-            <div class="dvu-list">${groups.map((g, i) => `<div class="dvu-row"><label class="dvu-keepl"><input type="checkbox" class="dvu-keep" data-i="${i}"> <span class="he" dir="rtl">${esc(g.he)}</span></label> <span class="dvu-ar">←</span> <span dir="ltr">${esc(g.lat)}</span>${g.at.length > 1 ? ` <small class="dv-note">×${g.at.length}</small>` : ""}${((h) => (h && h.he ? `<label class="dvu-rml"><input type="checkbox" class="dvu-rm" data-i="${i}"> Remove from ${h.mine ? "my" : "the"} dictionary</label>` : `<span class="dvu-rml dvu-not">${h && h.off ? "kept in English in your dictionary" : T ? "not in the dictionary" : ""}</span>`))(dictHas(g.lat, T))}</div>`).join("")}</div>`
+            <div class="dvu-list">${groups.map((g, i) => `<div class="dvu-row"><label class="dvu-keepl"><input type="checkbox" class="dvu-keep" data-i="${i}"> <span class="he" dir="rtl">${esc(g.he)}</span></label> <span class="dvu-ar">←</span> <span dir="ltr">${esc(g.lat)}</span>${g.at.length > 1 ? ` <small class="dv-note">×${g.at.length}</small>` : ""}${g.more.length ? ` <small class="dv-note">· ${g.more.length} more here</small>` : ""}${((h) => (h && h.he ? `<label class="dvu-rml"><input type="checkbox" class="dvu-rm" data-i="${i}"> Remove from ${h.mine ? "my" : "the"} dictionary</label>` : `<span class="dvu-rml dvu-not">${h && h.off ? "kept in English in your dictionary" : T ? "not in the dictionary" : ""}</span>`))(dictHas(g.lat, T))}</div>`).join("")}</div>`
             : `<p class="dv-note">Nothing written in Hebrew here from English letters${tlog.length ? "" : " yet"}.</p>`}
-          <div class="dv-btns">${groups.length ? `<button type="button" class="dvu-go"></button>` : ""}<button type="button" class="dvp-x">${groups.length ? "Cancel" : "Close"}</button></div></div>`);
+          <div class="dv-btns">${groups.length ? `<button type="button" class="dvu-go"></button><button type="button" class="dvu-all" hidden></button>` : ""}<button type="button" class="dvp-x">${groups.length ? "Cancel" : "Close"}</button></div></div>`);
       const label = () => {
         const b = $(".dvu-go", panel); if (!b) return;
         const keep = new Set($$(".dvu-keep:checked", panel).map((c) => +c.dataset.i)), rm = $$(".dvu-rm:checked", panel).length;
         const n = groups.filter((g, i) => !keep.has(i)).reduce((s2, g) => s2 + g.at.length, 0);
         b.textContent = n ? `${n === 1 ? "It" : n} back to English${rm ? ` · ${rm} out of the dictionary` : ""}` : rm ? `Take ${rm} out of the dictionary` : "Keep them all";
+        const back = groups.filter((g, i) => !keep.has(i)), more = back.reduce((k, g) => k + g.more.length, 0), al = $(".dvu-all", panel); al.hidden = !more; if (more) b.textContent = (n === 1 ? "Only this one" : `Only these ${n}`) + (rm ? ` · ${rm} out of the dictionary` : ""); al.textContent = n + more === 2 ? "Both of them" : `All ${n + more} like ${back.length === 1 ? "it" : "them"}`;
       };
       label();
       panel.onchange = label;
       panel.onclick = (e) => {
         if (e.target.closest(".dvp-x")) { closePanel(); return; }
-        if (!e.target.closest(".dvu-go")) return;
+        const every = !!e.target.closest(".dvu-all"); if (!every && !e.target.closest(".dvu-go")) return;
         const keep = new Set($$(".dvu-keep:checked", panel).map((c) => +c.dataset.i)), rmI = new Set($$(".dvu-rm:checked", panel).map((c) => +c.dataset.i));
-        const goBack = groups.filter((g, i) => !keep.has(i)), list = goBack.flatMap((g) => g.at);
-        commit();
-        if (list.length) {
-          writeHebrew(list.map((r) => ({ a: r.a, b: r.b, he: r.lat, plain: true })), true);
-          for (const g of goBack) tlog = tlog.filter((x) => !(x.he === g.he && x.lat === g.lat) || rows.some((o) => !list.includes(o) && o.he === g.he));
-        }
+        const goBack = groups.filter((g, i) => !keep.has(i)), list = goBack.flatMap((g) => (every ? g.at.concat(g.more) : g.at));
+        commit(); if (list.length) toLatin(list);
         let out = 0;
         for (const i of rmI) {
           const g = groups[i], k = tlKey(g.lat); if (!k) continue;
@@ -9074,16 +9143,24 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     const sameHe = (a, b) => { const z = (h) => String(h || "").replace(/[\u0591-\u05bd\u05bf-\u05c7]/g, "").replace(/['’׳]/g, "'").replace(/["”“״]/g, '"').replace(/[\s\u05be-]+/g, " ").trim(); return z(a) === z(b); };
     const latHe = (lat, he) => `<bdi dir="ltr">${esc(lat)}</bdi> → <bdi dir="rtl" class="he">${esc(he)}</bdi>`;
     const reEsc = (w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    // each place the words stand as words: [a, b] in the text
+    /* each place the words stand as words: [a, b] in the text — whatever stands round them there or stood round them here (bareFind): a comma, a bracket, quotation marks. An
+       apostrophe or a hyphen in the middle of a word is part of it, of either shape (' ’, - ־) */
     const placesOf = (find, cap) => {
-      const ws = find.trim().split(/\s+/).filter(Boolean); if (!ws.length) return [];
-      const L = "[\\p{L}\\p{M}\\p{N}]", re = new RegExp(`(?<!${L})${ws.map(reEsc).join("[\\s\\u00a0\\-־]+")}(?!${L})`, cap ? "gu" : "giu");
-      live = textNow();
-      return [...live.text.matchAll(re)].map((m) => [m.index, m.index + m[0].length]);
+      live = textNow(); const f = bareFind(find); if (!f) return []; const all = (re) => [...live.text.matchAll(re)].map((m) => [m.index, m.index + m[0].length]);
+      if (!/[\p{L}\p{N}]/u.test(f)) return all(new RegExp(reEsc(f), "gu"));                       // (only signs: as they are)
+      const L = "\\p{L}\\p{M}\\p{N}", ch = (c) => (/['’‘ʼ`´׳]/.test(c) ? "['’‘ʼ`´׳]" : /["״”“„]/.test(c) ? "[\"״”“„]" : /[-־‐‑]/.test(c) ? "[\\-־‐‑]" : reEsc(c)); let re = "", p = 0;
+      for (const m of f.matchAll(/[\p{L}\p{M}\p{N}]+(?:[^\s\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N}]+)*/gu)) { if (p) re += /^[\s\-־‐‑]+$/.test(f.slice(p, m.index)) ? "[ \\t\\u00a0\\-־‐‑]+" : `[^${L}\\n]+`; re += [...m[0]].map(ch).join(""); p = m.index + m[0].length; }
+      return all(new RegExp(`(?<![${L}])${re}${[...f.slice(p)].map(ch).join("")}(?![${L}])`, cap ? "gu" : "giu"));
+    };
+    // (only part of a longer word — b'Shabbos, erev-Shabbos — and not with an 's: that word, else "")
+    const longerWord = ([a, b]) => {
+      const t = live.text, L = /[\p{L}\p{M}\p{N}]/u, J = (i) => (/['’‘ʼ`]/.test(t[i] || "") || (/[-‐‑]/.test(t[i] || "") && /[A-Za-z]/.test(t[i - 1] + t[i + 1]))) && L.test(t[i - 1] || "") && L.test(t[i + 1] || "");
+      let x = a, y = b; if (J(a - 1)) { x = a - 1; while (L.test(t[x - 1] || "") || J(x - 1)) x--; } if (J(b) && !/^['’ʼ`](?:s|re|ll|ve|d|m)(?![\p{L}])/iu.test(t.slice(b, b + 4))) { y = b + 1; while (L.test(t[y] || "") || J(y)) y++; }
+      return x < a || y > b ? t.slice(x, y) : "";
     };
     const openReplace = () => {
       live = textNow();
-      const pre = selAB ? live.text.slice(selAB[0], selAB[1]).replace(/\s+/g, " ").trim().slice(0, 80) : "";
+      const pre = selAB ? bareFind(live.text.slice(selAB[0], selAB[1])).slice(0, 80) : "";
       const tok = showSheet(`<div class="dv-pick dvr">
           <div class="dv-pq">Replace words <span class="he">החלפת מילים</span></div>
           <label class="dvr-f"><span>Find</span><input type="text" class="dvr-find" dir="auto" value="${esc(pre)}" placeholder="A word — e.g. Shabbos" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="next" aria-label="The words to find"></label>
@@ -9100,11 +9177,11 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
         </div>`);
       const fIn = $(".dvr-find", panel), tIn = $(".dvr-to", panel), nEl = $(".dvr-n", panel), ok = $(".dvr-ok", panel), sugEl = $(".dvm-sug", panel), dstEl = $(".dvr-dst", panel);
       (pre ? tIn : fIn).focus();                     // (while the tap is still the user's: the iPad's keyboard comes up)
-      let T = TRANSLIT, skip = null, hits = [], out = [], outQ = [], cap = false, tq = 0, autoTo = true, dst = "", tick = false;       // (dst: whether it is in the dictionary; tick: whether it is to be put there)
+      let T = TRANSLIT, skip = null, hits = [], cap = false, tq = 0, autoTo = true, dst = "", tick = false;       // (dst: whether it is in the dictionary; tick: whether it is to be put there)
       /* (what you selected yourself is always replaced, in a quote and in the English of a pasuk too; and what is found only there. With others elsewhere, those there are
          replaced as well when it is ticked: the owner, 31 Dec 2026, "If I want to replace text i should be able to even if you think its in the translation") */
-      const selQ = selAB && selAB[1] > selAB[0] ? selAB.slice() : null; let alsoT = false, alsoQ = false;
-      const findTxt = () => fIn.value.replace(/\s+/g, " ").trim();
+      const selQ = selAB && selAB[1] > selAB[0] ? selAB.slice() : null; const also = { t: false, q: false, w: false };
+      const findTxt = () => bareFind(fIn.value);
       const mark = () => {
         if (!(window.CSS && CSS.highlights && typeof Highlight !== "undefined")) return;
         const rs = hits.map(([x, y]) => rangeAt(ed, live.nodes, x, y)).filter(Boolean);
@@ -9119,11 +9196,15 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
         const to = tIn.value.trim();
         cap = lat && T ? capOnly(f, T) : false;
         const all = f ? placesOf(f, cap) : [];
-        const qsp = quotedSpans(ed), own = ([x, y]) => !!selQ && x < selQ[1] && selQ[0] < y, within = (l, [x, y]) => l.some(([p, q]) => x < q && p < y);
-        out = all.filter((h) => !own(h) && within(skip || [], h)); outQ = all.filter((h) => !own(h) && !out.includes(h) && within(qsp, h)); hits = all.filter((h) => !out.includes(h) && !outQ.includes(h));
-        const only = !hits.length, nT = out.length, nQ = outQ.length; if (only || alsoT) hits = hits.concat(out); if (only || alsoQ) hits = hits.concat(outQ); hits.sort((x, y) => x[0] - y[0]);
-        const also = (k, n, on, where) => (n ? `<label class="dvm-opt"><input type="checkbox" class="dvr-also" data-also="${k}"${on ? " checked" : ""}> <span>Also the ${n === 1 ? "one" : n} in ${where}</span></label>` : "");
-        nEl.innerHTML = !f ? `<span class="dv-note">Type a word, or select it in the text first.</span>` : !hits.length ? `<span class="dv-note">Not found.</span>` : `Found <b>${hits.length}</b> time${hits.length === 1 ? "" : "s"}` + (only ? (nT && !nQ ? ` <span class="dv-note">· in the English of a pasuk it quotes</span>` : nQ && !nT ? ` <span class="dv-note">· in a quote</span>` : nT ? ` <span class="dv-note">· in quotes, and in the English of a pasuk</span>` : "") : also("t", nT, alsoT, "the English of a pasuk it quotes") + also("q", nQ, alsoQ, nQ === 1 ? "a quote" : "quotes"));
+        /* (by themselves: the ones in the English of a pasuk; in a quote — a word alone in quotation marks isn't one, they are only punctuation round it; and in a longer
+           word, b'Shabbos. Ticked, or when there are no others, they are replaced too) */
+        const t0 = live.text, qsp = quotedSpans(ed), own = ([x, y]) => !!selQ && x < selQ[1] && selQ[0] < y, over = ([x, y], [p, q]) => x < q && p < y, LT = /[\p{L}\p{N}]/u;
+        const kindOfHit = (h) => (own(h) ? "" : (skip || []).some((z) => over(h, z)) ? "t" : qsp.some((z) => over(h, z) && LT.test(t0.slice(z[0], h[0]) + t0.slice(h[1], z[1]))) ? "q" : longerWord(h) ? "w" : "");
+        const K = { "": [], t: [], q: [], w: [] }; for (const h of all) K[kindOfHit(h)].push(h); const only = !K[""].length;
+        hits = all.filter((h) => { const k = Object.keys(K).find((x) => K[x].includes(h)); return !k || only || also[k]; });
+        const inW = [...new Set(K.w.map(longerWord))], where = { t: "the English of a pasuk it quotes", q: K.q.length === 1 ? "a quote" : "quotes", w: `a longer word: ${inW.slice(0, 3).map((x) => `<bdi>${esc(x)}</bdi>`).join(", ")}${inW.length > 3 ? " …" : ""}` }, ks = ["t", "q", "w"].filter((k) => K[k].length);
+        const tickAlso = ks.map((k) => `<label class="dvm-opt"><input type="checkbox" class="dvr-also" data-also="${k}"${also[k] ? " checked" : ""}> <span>Also the ${K[k].length === 1 ? "one" : K[k].length} in ${where[k]}</span></label>`).join("");
+        nEl.innerHTML = !f ? `<span class="dv-note">Type a word, or select it in the text first.</span>` : !hits.length ? `<span class="dv-note">Not found.</span>` : `Found <b>${hits.length}</b> time${hits.length === 1 ? "" : "s"}` + (only ? ` <span class="dv-note">· in ${ks.map((k) => where[k]).join(", and in ")}</span>` : tickAlso);
         ok.disabled = !hits.length || !to;
         ok.textContent = hits.length > 1 ? `Replace all ${hits.length}` : "Replace";
         const one = $(".dvr-one", panel); if (one) { one.hidden = hits.length < 2; one.disabled = ok.disabled; }
@@ -9143,10 +9224,9 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
          every place at once (and in your dictionary), or ↺ back to English letters */
       let reps = [];
       const repsNow = () => {
-        live = textNow(); const t = live.text, rows = [], re = /\u2067([^\u2066-\u2069]+)\u2069/g; let m;
-        while ((m = re.exec(t))) { const lg = [...tlog].reverse().find((x) => x.he === m[1] && !x.plain); if (lg) rows.push({ a: m.index, b: m.index + m[0].length, he: m[1], lat: lg.lat }); }
+        live = textNow(); const rows = asUnits(tlRows(live.text)).filter((r) => HE_CHAR.test(r.he));
         const g = new Map();
-        for (const r of rows) { const k = r.lat.toLowerCase() + "\u0000" + r.he; const x = g.get(k) || { lat: r.lat, he: r.he, at: [] }; x.at.push(r); g.set(k, x); }
+        for (const r of rows) { const k = tlSame(r); const x = g.get(k) || { lat: r.lat, he: r.he, at: [] }; x.at.push(r); g.set(k, x); }
         return [...g.values()].sort((x, y) => x.lat.localeCompare(y.lat));
       };
       const drawReps = () => {
@@ -9160,8 +9240,13 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
         const to = inp.value.replace(/\s+/g, " ").trim();
         if (!to || to === x.he) { inp.value = x.he; return; }
         if (!HE_CHAR.test(to)) { toast("Type its Hebrew"); inp.value = x.he; return; }
-        commit(); writeHebrew(x.at.map((r) => ({ a: r.a, b: r.b, he: to })), true);
-        tlog = tlog.map((y) => (y.he === x.he && y.lat === x.lat ? Object.assign({}, y, { he: to }) : y));
+        commit(); writeHebrew(x.at.map((r) => ({ a: r.a, b: r.b, he: to, plain: !!r.is })), true);
+        // (and in the phrases it is one of the words of: e = [lat, he, what it is made of])
+        const relog = (e) => {
+          if (e[0] === x.lat && e[1] === x.he) return [e[0], to]; if (!e[2]) return e; let he = e[1], k = 0;
+          const p = e[2].map((z) => { const n = relog(z), j = he.indexOf(z[1], k); if (j >= 0) { he = he.slice(0, j) + n[1] + he.slice(j + z[1].length); k = j + n[1].length; } return n; }); return [e[0], he, p];
+        };
+        tlog = tlog.map((y) => { const n = relog([y.lat, y.he, y.p]); if (n[1] === y.he) return y; const o = Object.assign({}, y, { he: n[1] }); if (n[2]) o.p = n[2]; else { delete o.p; delete o.u; } return o; });
         const dk = tlKey(x.lat);
         if ($(".dvr-repdict", panel).checked && dk) { myTl[dk] = { lat: x.lat.replace(/\s+/g, " "), he: to, cap: T ? capOnly(x.lat, T) : false, t: Date.now() }; saveMyTl(); }
         changed(); commit();
@@ -9169,7 +9254,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
         drawReps();
       };
       drawReps();
-      panel.onchange = (e) => { if (e.target.matches(".dvr-keep")) tick = e.target.checked; if (e.target.matches(".dvr-rephe")) repChange(e.target); if (e.target.matches(".dvr-also")) { const k = e.target.dataset.also; if (k === "t") alsoT = e.target.checked; else alsoQ = e.target.checked; draw(); const b = $(`.dvr-also[data-also="${k}"]`, panel); if (b) b.focus({ preventScroll: true }); } };
+      panel.onchange = (e) => { if (e.target.matches(".dvr-keep")) tick = e.target.checked; if (e.target.matches(".dvr-rephe")) repChange(e.target); if (e.target.matches(".dvr-also")) { const k = e.target.dataset.also; also[k] = e.target.checked; draw(); const b = $(`.dvr-also[data-also="${k}"]`, panel); if (b) b.focus({ preventScroll: true }); } };
       // (the lists and the pesukim's English, once: then counted again)
       (async () => {
         try {
@@ -9194,8 +9279,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
         const rb = e.target.closest(".dvr-repback");
         if (rb) {
           const x = reps[+rb.closest(".dvr-rep").dataset.i]; if (!x) return;
-          commit(); writeHebrew(x.at.map((r) => ({ a: r.a, b: r.b, he: x.lat, plain: true })), true);
-          tlog = tlog.filter((y) => !(y.he === x.he && y.lat === x.lat));
+          commit(); toLatin(x.at);
           changed(); commit(); toast(`“${x.lat}” back in English letters`); drawReps(); return;
         }
         const ra = e.target.closest(".dvr-repadd");
@@ -9238,12 +9322,14 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     const tlRuns = (chosen) => {
       const runs = [];
       for (const h of chosen) {
-        const r = runs[runs.length - 1];
+        const r = runs[runs.length - 1], one = ((lat, he) => { const l = lat.split(/[\s-]+/), w = he.split(/\s+/); return l.length > 1 && l.length === w.length ? { lat, he, p: l.map((x, i) => [x, w[i]]), u: 1 } : { lat, he }; })(live.text.slice(h.a, h.b), h.he);
         // (only a space, a hyphen or a comma between — a stop, a colon or a semicolon ends a sentence or a clause, and the
         //  next Hebrew word starts an island of its own: "Eretz Yisroel. Rashi" stays two)
-        if (r && /^[ \t\u00A0-]*,?[ \t\u00A0-]*$/.test(live.text.slice(r.b, h.a)) && !/\n/.test(live.text.slice(r.b, h.a))) { r.he += live.text.slice(r.b, h.a).replace(/-/g, " ").replace(/\s+/g, " ") + h.he; r.b = h.b; }
-        else runs.push({ a: h.a, b: h.b, he: h.he });
+        if (r && /^[ \t\u00A0-]*,?[ \t\u00A0-]*$/.test(live.text.slice(r.b, h.a)) && !/\n/.test(live.text.slice(r.b, h.a))) { r.he += live.text.slice(r.b, h.a).replace(/-/g, " ").replace(/\s+/g, " ") + h.he; r.b = h.b; r.log.push(one); }
+        else runs.push({ a: h.a, b: h.b, he: h.he, log: [one] });
       }
+      // (each word by itself, so that one can go back to English letters without the others; and all of them as they were written, Beis-Din)
+      for (const r of runs) if (r.log.length > 1) r.log = r.log.concat([{ lat: live.text.slice(r.a, r.b), he: r.he, p: r.log.map((x) => (x.p ? [x.lat, x.he, x.p] : [x.lat, x.he])) }]);
       return runs;
     };
     $(".dv-tlit", app).addEventListener("click", async () => {
@@ -9271,7 +9357,8 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
         try { skip = await pasukEnSpans(live.text, src, qspans, sefs); } catch (e) { skip = []; }
         if (!sheetLive(tok)) return;
         live = textNow();
-        skip = skip.concat(quotedSpans(ed));             // (quoted words stay as they are written)
+        // (quoted words stay as they are written — but a single word in quotation marks, "teshuvah", is that word: they are only punctuation round it)
+        skip = skip.concat(quotedSpans(ed).filter(([p, q]) => { const w = bareFind(live.text.slice(p, q)); return /\s/.test(w) || !findTranslit(w, T, []).some((h) => h.a === 0 && h.b === w.length); }));
         hits = look();
       } catch (err) {
         if (sheetLive(tok)) panel.innerHTML = `<div class="dv-pick"><p class="dv-note">Something went wrong looking for transliterations: ${esc(String((err && err.message) || err))}</p><div class="dv-btns"><button type="button" class="dvp-x">Close</button></div></div>`;
@@ -9326,11 +9413,11 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       live = textNow(); const t = live.text, out = [];
       const nodeAt = (pos) => live.nodes.findIndex(([n, st]) => pos >= st && pos < st + n.data.length);
       for (const r of mineRuns(t, lo, hi)) {
-        const prev = out[out.length - 1];
-        if (prev && /^[ \t\u00A0]*[,;:]?[ \t\u00A0]*$/.test(t.slice(prev.b, r.a)) && nodeAt(prev.a) === nodeAt(r.a)) { prev.he += t.slice(prev.b, r.a).replace(/\s+/g, " ") + r.he; prev.b = r.b; continue; }
+        const prev = out[out.length - 1], one = { lat: t.slice(r.a, r.b), he: r.he };
+        if (prev && /^[ \t\u00A0]*[,;:]?[ \t\u00A0]*$/.test(t.slice(prev.b, r.a)) && nodeAt(prev.a) === nodeAt(r.a)) { prev.he += t.slice(prev.b, r.a).replace(/\s+/g, " ") + r.he; prev.b = r.b; prev.log.push(one); continue; }
         const m = /\u2067([^\u2066-\u2069\n]*)\u2069([ \t\u00A0]*[,;:]?[ \t\u00A0]*)$/.exec(t.slice(0, r.a));
-        if (m && (!prev || prev.b <= r.a - m[0].length) && nodeAt(r.a - m[0].length) === nodeAt(r.a)) out.push({ a: r.a - m[0].length, b: r.b, he: m[1] + m[2].replace(/\s+/g, " ") + r.he });
-        else out.push(Object.assign({}, r));
+        if (m && (!prev || prev.b <= r.a - m[0].length) && nodeAt(r.a - m[0].length) === nodeAt(r.a)) out.push({ a: r.a - m[0].length, b: r.b, he: m[1] + m[2].replace(/\s+/g, " ") + r.he, log: [one] });
+        else out.push(Object.assign({}, r, { log: [one] }));
       }
       return out;
     };
@@ -10153,7 +10240,7 @@ ${d.text.slice(0, 16000)}`;
   const mishAt = (at) => { const l = String(at || "").replace(/פרק|משניות|משנה|הלכות|הלכה|perek|chapter|mishnah?|halach?ah?|(?<![א-ת])[פמה]["״'׳](?=[א-ת])/gi, " ").match(/\d+|[א-ת]{1,3}(?:["״][א-ת])?/g) || [], n = l.slice(0, 3).map((x) => (/\d/.test(x) ? +x : parseGematria(x))); return n[0] ? [n[0], n[1] || 1, n[2] > (n[1] || 1) ? n[2] : n[1] || 1] : null; };
   const dafLink = (it) => (it && it.k === "o" && byMi(it) ? (mishAt(it.at) ? `#${miName(it.sf)}-${mishAt(it.at).slice(0, 2).join("-")}${it.w ? `-w${it.w[0]}x${it.w[1]}` : ""}` : null) : it && it.k === "o" && /^b-/.test(it.sf || "") && it.sf !== "b-shekalim" && +it.daf ? `#${isYer(it) ? "" : "gemara-"}${it.sf.slice(2)}-${+it.daf}${it.am === "b" ? "b" : "a"}${/^[rt]\d*$/.test(it.ln || "") ? "-" + it.ln : it.w ? `-w${it.w[0]}x${it.w[1]}` : ""}` : null);
   function closeDvarPopup() { $$(".dt-pop").forEach((x) => x.remove()); }
-  const toolsHTML = (tools) => tools ? `<div class="sp-acts sp-tools${tools.seg ? " sp-seg" : ""}">${tools.map((t, i) => `<button type="button" class="sp-go" data-tool="${i}">${t.icon ? `${t.icon}<span>${esc(t.label)}</span>` : esc(t.label)}</button>`).join("")}</div>` : "";
+  const toolsHTML = (tools) => tools ? `<div class="sp-acts sp-tools${tools.seg ? " sp-seg" : ""}">${tools.map((t, i) => `<button type="button" class="sp-go${t.cls ? ` ${t.cls}` : ""}" data-tool="${i}">${t.icon ? `${t.icon}<span>${esc(t.label)}</span>` : esc(t.label)}</button>`).join("")}</div>` : "";
   function toolTap(e, tools) {
     const b = tools && e.target.closest("[data-tool]"); if (!b) return false;
     const t = tools[+b.dataset.tool];
