@@ -41,7 +41,7 @@ def text(h, keep=False):
 def page(f):
     """→ (who wrote it, [{dh: transliterated, note, he: its dibbur hamatchil, sum, P: [[level, Hebrew, label, English]]}])"""
     s = open(f, "rb").read(); s = s.decode("utf-8") if b'charset="utf-8"' in s[:600].lower() else s.decode("cp1255", errors="replace")
-    who = re.search(r"prepared by\s*(.*?)\s*(?:of\s+Kollel|</p>|<br)", s, re.S | re.I); who = text(who[1]) if who else ""
+    who = re.search(r"prepared by\s*(.*?)\s*(?:of\s+Kollel|</p>|<br)", s, re.S | re.I); who = text(who[1]) if who else ""; who = {"Pesach Feldman": "Rabbi Pesach Feldman", "Yaakov Montrose": "Rabbi Yaakov Montrose"}.get(who, who)      # (as they are called on their other pages)
     i = s.find('<div id="content">'); s = s[i:] if i >= 0 else s; s = re.split(r'<div class="navlinks"|<!--\s*end #content', s)[0]
     out, odd = [], collections.Counter()
     for m in re.finditer(r'<div class="([\w-]+)"[^>]*>(.*?)</div>', s, re.S):
