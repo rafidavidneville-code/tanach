@@ -1,7 +1,7 @@
 # copying from a daf: where it's from comes before the first Hebrew word; pasted into a dvar Torah it is still linked
 import sys,json
 from playwright.sync_api import sync_playwright
-U=sys.argv[1]; bad=0
+U=sys.argv[1] if len(sys.argv)>1 else 'http://localhost:8765/'; bad=0
 def ok(n,c,x=''):
     global bad; bad+=not c; print('OK ' if c else 'BAD',n,x)
 D=[{'id':'t1','title':'A dvar Torah','html':'<p>A first line.</p><p><br></p>','tags':['x'],'created':1,'updated':2,'t':2}]

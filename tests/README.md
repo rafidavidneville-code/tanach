@@ -16,6 +16,8 @@ python3 tests/saving_asleep.py         # any of them can be given another addres
 | `saving_place.py` | the page opened again by itself: the same line, the cursor in it |
 | `saving_stopped.py` | the page stopped for six seconds in the middle of a save: no false alarm |
 | `saving_account.py`, `saving_windows.py`, `saving_random.py` | the account (`account.py` stands in for it), two devices, two windows, a store that goes back, requests never answered; and all of it at random (`saving_random.py <address> <seed>`) |
+| `saving_devices.py` | two devices open at once: what one writes is seen on the open page of the other within half a minute, and how many documents the account is asked for (50,000 a day are free); the day's share used up; a device that still has an older version of the site |
+| `new_version.py` | a newer version of the site is opened by itself when nothing is disturbed by it, in the same place; else offered |
 | `links_hebrew.py` | which dapim named in Hebrew are linked, and which words aren't |
 | `replace.py`, `tags.py` | Replace, and the tags, in the editor |
 | `undoing.py` | Replace whatever stands round a word; one word undone, or all the words like it: back to English letters, links, what is to be linked |

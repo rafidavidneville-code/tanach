@@ -212,25 +212,36 @@
     }
     async function pullOne(k) {
       const j = await api("/" + DOC(k)), c = await chunk(k); let rm = {}; try { rm = JSON.parse(j.fields.json.stringValue); } catch {}
-      const r = merge(c, rm); c.seen = j.updateTime; c.dirty = r.mine; c.who = C.uid(); await keep(k, true); return r.theirs;
+      const r = merge(c, rm); c.seen = j.updateTime; c.dirty = r.mine; c.who = C.uid(); await keep(k, true); C.had(DOC(k), j.updateTime); return r.theirs;
     }
     async function pushOne(k) {
       const c = await chunk(k), body = JSON.stringify({ fields: { json: { stringValue: JSON.stringify({ data: c.items, tomb: c.tomb, t: Date.now() }) } } });
       const cond = c.seen ? `currentDocument.updateTime=${encodeURIComponent(c.seen)}` : "currentDocument.exists=false";
       c.dirty = false;
-      try { const j = await api(`/${DOC(k)}?updateMask.fieldPaths=json&${cond}`, { method: "PATCH", body }); c.seen = j.updateTime; c.who = C.uid(); await keep(k, true); }
+      try { const j = await api(`/${DOC(k)}?updateMask.fieldPaths=json&${cond}`, { method: "PATCH", body }); c.seen = j.updateTime; c.who = C.uid(); await keep(k, true); C.wrote(DOC(k), j.updateTime); }
       catch (e) { c.dirty = true; if (e.code === 409 || e.code === 400 || e.code === 404 || e.code === 412) return false; throw e; }   // (changed on another device meanwhile)
       return true;
+    }
+    /* which there are in the account, and the time of each. They are asked for by their names: the list of everything tells of every dvar Torah's copies too, and each document told of is
+       counted (see "as little as possible", app.js) — it was asked for at every pause in writing. Should that not be answered, the list of everything */
+    async function inAccount() {
+      const out = [], on = (d) => { const n = d && d.name && decodeURIComponent(d.name.split("/").pop()); if (n && n.startsWith("z-gem-")) out.push([n, d.updateTime]); };
+      try {
+        const at = C.url().replace(/^.*?\/v1\//, ""), f = (op, n) => ({ fieldFilter: { field: { fieldPath: "__name__" }, op, value: { referenceValue: `${at}/${n}` } } });
+        const r = await (C.fetch || fetch)(C.url().replace(/\/tanach$/, ":runQuery"), { method: "POST", headers: { Authorization: `Bearer ${await C.token()}`, "Content-Type": "application/json" }, body: JSON.stringify({ structuredQuery: { select: { fields: [{ fieldPath: "__name__" }] }, from: [{ collectionId: "tanach" }], where: { compositeFilter: { op: "AND", filters: [f("GREATER_THAN_OR_EQUAL", "z-gem-"), f("LESS_THAN", "z-gem.")] } } } }) });
+        const j = await r.json(); if (r.ok && Array.isArray(j) && j.every((x) => !x.document || x.document.updateTime)) { j.forEach((x) => on(x.document)); return out; }
+      } catch (e) { if (e instanceof TypeError) throw e; }
+      let tok = ""; do { const j = await api(`?pageSize=300&mask.fieldPaths=v${tok ? `&pageToken=${encodeURIComponent(tok)}` : ""}`).catch((e) => { if (e.code === 404) return {}; throw e; }); (j.documents || []).forEach(on); tok = j.nextPageToken || ""; } while (tok);
+      return out;
     }
     async function sync() {
       if (PANE || busy || !C.ready()) return; busy = true;
       let brought = false;
       try {
-        const remote = {}; let tok = "";
-        do { const j = await api(`?pageSize=300&mask.fieldPaths=v${tok ? `&pageToken=${encodeURIComponent(tok)}` : ""}`).catch((e) => { if (e.code === 404) return {}; throw e; }); for (const d of j.documents || []) { const n = d.name.split("/").pop(); if (n.startsWith("z-gem-")) remote[n.slice(6)] = d.updateTime; } tok = j.nextPageToken || ""; } while (tok);
+        let L = C.lately(); if (!L) { L = await inAccount(); C.listed(L); } const remote = {}; for (const [n, u] of L) remote[n.slice(6)] = u;
         const local = await dbKeys(), who = C.uid();
         for (const k of local) { const c = await chunk(k); if (c.who && c.who !== who) { c.seen = ""; c.dirty = true; c.who = who; } }
-        for (const k of Object.keys(remote)) { const c = await chunk(k); if (c.seen !== remote[k]) brought = (await pullOne(k)) || brought; }
+        for (const k of Object.keys(remote)) { const c = await chunk(k); if (C.later(remote[k], c.seen)) brought = (await pullOne(k)) || brought; }
         for (const k of new Set([...local, ...CH.keys()])) { const c = await chunk(k); if (!c.dirty || (!Object.keys(c.items).length && !Object.keys(c.tomb).length)) continue; if (!(await pushOne(k))) { await pullOne(k).catch(() => { c.seen = ""; }); await pushOne(k); } }
       } catch (e) { console.warn("gemara sync", e.message); if (/PERMISSION_DENIED/.test(e.st || e.message) && !told) { told = true; toast("Your stages are kept on this device — your account didn’t take them"); } }
       busy = false;

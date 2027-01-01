@@ -244,7 +244,7 @@ onmessage=(e)=>{const m=e.data;line=line.then(()=>put(m)).catch((x)=>postMessage
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "9b0073e8f826";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "aebd069cbbb9";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   // (the pane put away: some browsers say it has no size, others the size it had, with all that is in it at nought)
   const paneShut = () => { if (!PANE) return false; try { return innerHeight < 80 || !window.frameElement.getClientRects().length; } catch { return innerHeight < 80; } };
@@ -321,6 +321,7 @@ onmessage=(e)=>{const m=e.data;line=line.then(()=>put(m)).catch((x)=>postMessage
     myhe: { map: true, ts: (x) => (x && x.t) || 0 },
     mytl: { map: true, ts: (x) => (x && x.t) || 0 },          // (your own Hebrew for transliterated words)
     pairs: { pairs: true },
+    ourp: { map: true, ts: (x) => (x && x.t) || 0 },          // (“our parsha”, for each sheet)
     settings: { whole: true },
     gembm: { list: true, id: (x) => `${x.m}:${x.d}`, ts: (x) => x.t || 0 },      // (Gemara: bookmarks, and where you're up to)
     gemlast: { whole: true, lazy: true }, mishlast: { whole: true, lazy: true }, toslast: { whole: true, lazy: true }, yerlast: { whole: true, lazy: true },      // (each its own: learning a Mishnah doesn't lose your daf)
@@ -1091,7 +1092,10 @@ onmessage=(e)=>{const m=e.data;line=line.then(()=>put(m)).catch((x)=>postMessage
           // (a daf named on a daf is gone to, with the way back — the owner, 30 Dec 2026: "Opening link of sources of the same
           // type Gemara/tanach should just take you to that source with a back button")
           openRef: (x) => { if (splitFirst() && !(x.k === "gem" && current.view === "daf")) splitOpen(x.k === "gem" ? dafHash(x.m, x.d) : x); else goPlace(x); },
-          cloud: { fetch: cfetch, ready: () => !!(acct && cloudReady()), url: docsUrl, token: idToken, uid: () => (acct ? acct.uid : "") },
+          cloud: { fetch: cfetch, ready: () => !!(acct && cloudReady() && !cloudFull()), url: docsUrl, token: idToken, uid: () => (acct ? acct.uid : ""), later: uLater,
+            // (which stages there are in the account, by the list and the pulse — null: to be asked for; one that is here now; one written here)
+            lately: () => { if (!GEMS || Date.now() - gemsAt > FULL_EVERY) return null; const o = new Map(GEMS); if (PULSE) for (const [n, u] of PULSE.ix) if (n.startsWith("z-gem-") && uLater(u, o.get(n))) o.set(n, u); return o; },
+            listed: (L) => { GEMS = new Map(L); gemsAt = Date.now(); }, had: (n, u) => { if (GEMS && uLater(u, GEMS.get(n))) GEMS.set(n, u); }, wrote: (n, u) => { if (GEMS) GEMS.set(n, u); pulseSoon(n, u); } },
         });
         if (acct && cloudReady()) setTimeout(() => GEM.sync(), 400);
         res(GEM);
@@ -4603,7 +4607,7 @@ onmessage=(e)=>{const m=e.data;line=line.then(()=>put(m)).catch((x)=>postMessage
      → our Parsha / פרשתנו; 2: and "Vayechi" by itself too. The divrei Torah themselves are not changed. */
   let OURP = store.get("ourp", {});
   const ourpKey = (sh) => sh.id || `${sh.auto}:${sh.key}`;
-  const ourpOf = (sh) => (sh ? OURP[ourpKey(sh)] || 0 : 0);
+  const ourpOf = (sh) => { const x = sh && OURP[ourpKey(sh)]; return (x && typeof x === "object" ? x.v : x) || 0; };          // ({ v, t } — since 1 Jan 2027 it goes to your other devices too)
   const ourpFor = (sh) => { const mode = ourpOf(sh); if (!mode) return null; const ps = [...sheetContext(sh).ps].map(parshaById).filter(Boolean); return ps.length ? { mode, ps } : null; };
   let OURP_NOW = null;                                   // {ps: [parshiot], mode} while a sheet is drawn
   function ourParsha(html, op) {
@@ -4991,7 +4995,7 @@ onmessage=(e)=>{const m=e.data;line=line.then(()=>put(m)).catch((x)=>postMessage
       ].filter((y, i, l) => y && !(y === "-" && !l[i + 1])));
     };
     /* "our Parsha", in this sheet only */
-    const ourMenu = (b) => { const cur = ourpOf(S), p0 = [...sheetContext(S).ps].map(parshaById).filter(Boolean)[0], set = (v) => () => { if (v) OURP[ourpKey(S)] = v; else delete OURP[ourpKey(S)]; store.set("ourp", OURP); OURP_NOW = ourpFor(S); drawList(); };
+    const ourMenu = (b) => { const cur = ourpOf(S), p0 = [...sheetContext(S).ps].map(parshaById).filter(Boolean)[0], set = (v) => () => { if (v) OURP[ourpKey(S)] = { v, t: Date.now() }; else delete OURP[ourpKey(S)]; store.set("ourp", OURP); OURP_NOW = ourpFor(S); drawList(); };
       popMenu(b, [{ t: "As written", sub: "Nothing changed", on: !cur, run: set(0) }, { t: `“Parshat ${p0 ? p0.en : "…"}” → “our Parsha”`, sub: `and פרשת ${p0 ? p0.he : "…"} → פרשתנו`, on: cur === 1, run: set(1) }, { t: `…and “${p0 ? p0.en : "…"}” by itself too`, sub: "Every mention of the parsha’s name", on: cur === 2, run: set(2) }], `Our parsha <span class="he">פרשתנו</span> <small class="mm">in this sheet only</small>`); };
     page.addEventListener("click", (e) => {
       const t = e.target, on = (q) => t.closest(q); let b;
@@ -6450,7 +6454,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       const x = themeOf(r.dataset.id); if (!x || !v) { draw(); return; }
       const same = themes.find((y) => y !== x && y.name.toLowerCase() === v.toLowerCase() && isTopic(y) === isTopic(x));
       if (same) {                                              // (renamed to one you have: the two become one)
-        for (const y of divrei) if (y.on && y.on.th && y.on.th.includes(x.id)) y.on.th = [...new Set(y.on.th.map((id) => (id === x.id ? same.id : id)))];
+        for (const y of divrei) if (y.on && y.on.th && y.on.th.includes(x.id)) { y.on.th = [...new Set(y.on.th.map((id) => (id === x.id ? same.id : id)))]; y.u = Date.now(); }
         themes = themes.filter((y) => y !== x); saveDivrei(); if (opts.onTheme) opts.onTheme(x.id, same.id);
       } else { x.name = v; x.u = Date.now(); }
       saveThemes(); changed();
@@ -6474,7 +6478,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
       }
       const id = r.dataset.id;
       themes = themes.filter((x) => x.id !== id);
-      for (const y of divrei) if (y.on && y.on.th && y.on.th.includes(id)) y.on.th = y.on.th.filter((t) => t !== id);
+      for (const y of divrei) if (y.on && y.on.th && y.on.th.includes(id)) { y.on.th = y.on.th.filter((t) => t !== id); y.u = Date.now(); }
       saveThemes(); saveDivrei(); if (opts.onTheme) opts.onTheme(id, ""); changed();
     });
   }
@@ -16952,7 +16956,7 @@ ${d.text.slice(0, 16000)}`;
     if (acct.idToken && acct.exp > Date.now() + 60000) return acct.idToken;
     const r = await cfetch(`https://securetoken.googleapis.com/v1/token?key=${CLOUD.apiKey}`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: `grant_type=refresh_token&refresh_token=${encodeURIComponent(acct.refreshToken)}` });
     const j = await r.json();
-    if (!r.ok) { if (/TOKEN_EXPIRED|USER_DISABLED|USER_NOT_FOUND|INVALID_REFRESH_TOKEN/.test((j.error && j.error.message) || "")) { acct = null; saveAcct(); } throw new Error((j.error && j.error.message) || "TOKEN"); }
+    if (!r.ok) { if (/TOKEN_EXPIRED|USER_DISABLED|USER_NOT_FOUND|INVALID_REFRESH_TOKEN/.test((j.error && j.error.message) || "")) { acct = null; saveAcct(); paintAcct(); toast("You’re signed out on this device, so nothing goes between it and your others", { label: "Sign in", run: () => { location.hash = "#account"; } }); } throw new Error((j.error && j.error.message) || "TOKEN"); }
     acct.idToken = j.id_token; acct.refreshToken = j.refresh_token; acct.exp = Date.now() + (+j.expires_in || 3600) * 1000; saveAcct();
     return acct.idToken;
   }
@@ -16971,25 +16975,67 @@ ${d.text.slice(0, 16000)}`;
   }
   const docGet = async (q) => { const r = await cfetch(`${docsUrl()}${q}`, { headers: { Authorization: `Bearer ${await idToken()}` }, cache: "no-store" }); if (r.status === 404) return {}; const j = await r.json(); if (!r.ok) throw new Error((j.error && j.error.message) || "PULL"); return j; };
   const mineDoc = (n) => !!SYNCED[n.split("~")[0]], kOf = (n) => n.split("~")[0];
-  async function cloudPull() {
+  /* ── as little as possible, and at once ── (the owner, 1 Jan 2027: "phone and mobile don't seem to be entirely synced".) An account answers 50,000 times a day, each document it
+     tells of counted, and then no more until midnight in California. At every pause in writing it was asked for the list of them all, and again for the stages of Talmud: an hour of
+     writing came to 80,000 and more — and from then until the next morning nothing went from one device to another.
+     So there is one very small document more, "pulse": the time each of the others was last written. Whoever writes one puts that in (each has a field of its own there, so two devices
+     never undo one another's). To know whether another device wrote something that one is read, and then only what it names. The whole list is still looked over when the site is opened
+     and every ten minutes, for what was written by a device that has the site as it was before this.
+       PULSE  as it was read last: { ix: document → its time, at }     WROTE  what was written here and hasn't been put in it yet     REREAD  to be read again (a write was refused)
+       GONE   in it, and not in the account     GEMS  the stages of Talmud there are, and the time of each (gemara.js)     fullAt  when the whole list was looked over */
+  const FULL_EVERY = 10 * 60 * 1000, WROTE = new Map(), REREAD = new Set(), GONE = new Map(); let PULSE = null, GEMS = null, gemsAt = 0, fullAt = 0, pulseT = 0, pulseTick = 0, pulseSent = 0, pulseBad = 0; const pulseFrom = Date.now();
+  const cloudForget = () => { REM.clear(); WROTE.clear(); REREAD.clear(); GONE.clear(); PULSE = GEMS = null; fullAt = 0; };      // (another account)
+  const uKey = (u) => String(u || "").replace(/(?:\.(\d+))?Z$/, (_, f = "") => "." + f.padEnd(9, "0")), uLater = (a, b) => uKey(a) > uKey(b);      // (times as the account writes them)
+  const pField = (n) => "d_" + n.replace(/[^A-Za-z0-9]/g, (c) => `_${c.charCodeAt(0).toString(16)}_`), pDoc = (f) => f.slice(2).replace(/_([0-9a-f]+)_/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
+  const pulseGet = async () => { const j = await docGet("/pulse"), ix = new Map(); for (const [f, x] of Object.entries(j.fields || {})) if (/^d_/.test(f) && x && x.stringValue) ix.set(pDoc(f), x.stringValue); return (PULSE = { ix, at: Date.now() }); };
+  // (should it ever not be given, though everything else is: the whole list is asked for, as before)
+  const pulseTry = async () => { try { await pulseGet(); return true; } catch (e) { if (e instanceof TypeError || isFull(e) || /SIGNED_OUT|TOKEN|UNAUTHENTICATED/.test(String(e.message))) throw e; PULSE = null; return false; } };
+  // what another device wrote and isn't here yet
+  const cloudNews = () => [...new Set([...REREAD, ...[...(PULSE ? PULSE.ix : [])].filter(([n, u]) => mineDoc(n) && GONE.get(n) !== u && (!REM.has(n) || uLater(u, REM.get(n).u))).map((x) => x[0])])];
+  const gemNews = () => !!(GEM && PULSE && GEMS) && [...PULSE.ix].some(([n, u]) => n.startsWith("z-gem-") && uLater(u, GEMS.get(n)));
+  // (at once — but while one goes on writing, once in ten seconds: the others look no oftener than that)
+  const pulseSoon = (n, u) => { if (!u || PANE) return; WROTE.set(n, u); clearTimeout(pulseT); if (document.hidden) pulseSend(); else pulseT = setTimeout(pulseSend, Math.max(300, pulseSent + 10000 - Date.now())); };
+  async function pulseSend() {
+    clearTimeout(pulseT); if (!WROTE.size || !acct) return; const mine = [...WROTE]; WROTE.clear(); pulseSent = Date.now();
+    try {
+      const r = await cfetch(`${docsUrl()}/pulse?mask.fieldPaths=none${mine.map(([n]) => `&updateMask.fieldPaths=${pField(n)}`).join("")}`, { method: "PATCH", keepalive: true, headers: { Authorization: `Bearer ${await idToken()}`, "Content-Type": "application/json" }, body: JSON.stringify({ fields: Object.fromEntries(mine.map(([n, u]) => [pField(n), { stringValue: u }])) }) }, 15000);
+      if (!r.ok) throw new Error("PULSE"); pulseBad = 0; if (PULSE) for (const [n, u] of mine) if (uLater(u, PULSE.ix.get(n))) PULSE.ix.set(n, u);
+    } catch { pulseBad++; for (const [n, u] of mine) if (!WROTE.has(n)) WROTE.set(n, u); }          // (tried again a little later, below)
+  }
+  // open on the screen: that one is looked at every twenty seconds while the site is in use, every minute when it isn't, and every three when it hasn't been for half an hour
+  setInterval(async () => {
+    const now = Date.now(), idle = now - Math.max(TOUCHED, CAME_BACK, pulseFrom); if (!acct || PANE || !cloudReady() || document.hidden || cloudBusy || cloudTimer || !firstSynced || navigator.onLine === false || cloudFull()) return;
+    if (WROTE.size && now - pulseSent > (pulseBad > 4 ? 600000 : 12000)) { pulseSend(); return; } if (!PULSE || now - Math.max(PULSE.at, pulseTick) < (idle < 180000 ? 20000 : idle < 18e5 ? 60000 : 180000)) return; pulseTick = now;
+    try { await pulseGet(); if (!cloudBusy && (cloudNews().length || gemNews())) cloudSync(); } catch (e) { if (isFull(e)) cloudSync(); }
+  }, 5000);
+  /* the day's share used up (it can be, by all the sites that are on this account together): said as it is, and asked again every ten minutes — not every twenty seconds */
+  let FULL_T = 0, fullN = 0; const isFull = (e) => /quota|RESOURCE_EXHAUSTED/i.test(String((e && e.message) || e)), cloudFull = () => fullN > 1 && Date.now() - FULL_T < 9.5 * 60 * 1000;
+  const fullTill = () => { try { const now = new Date(), la = new Date(now.toLocaleString("en-US", { timeZone: "America/Los_Angeles" })), m = new Date(la); m.setHours(24, 0, 0, 0); return new Date(now.getTime() + (m - la)).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); } catch { return "tomorrow morning"; } };
+  async function cloudPull(must) {
     // (your Gemara stages, z-gem-…, are brought in by gemara.js: in the list they come after all of these)
     const list = async (meta) => {
       const out = []; let tok = "";
       do {
-        const j = await docGet(`?pageSize=${meta ? 100 : Object.keys(SYNCED).length + 6}${meta ? "&mask.fieldPaths=none" : ""}${tok ? `&pageToken=${encodeURIComponent(tok)}` : ""}`); let past = false;
+        const j = await docGet(`?pageSize=${meta ? Math.max(20, REM.size + 3) : Object.keys(SYNCED).length + 6}${meta ? "&mask.fieldPaths=none" : ""}${tok ? `&pageToken=${encodeURIComponent(tok)}` : ""}`); let past = false;
         for (const d of j.documents || []) { const n = decodeURIComponent(d.name.split("/").pop()); if (n >= "z") { past = true; continue; } if (mineDoc(n)) out.push([n, d]); }
         tok = past ? "" : j.nextPageToken || "";
       } while (tok);
       return out;
     };
     const take = (n, d) => { let v = null; try { v = JSON.parse(d.fields.json.stringValue); } catch {} REM.set(n, { u: d.updateTime || "", v }); };
+    const fetchAll = (L) => { let i = 0; return Promise.all([0, 1, 2, 3].map(async () => { while (i < L.length) { const n = L[i++], d = await docGet("/" + encodeURIComponent(n)); if (d.fields) { take(n, d); GONE.delete(n); } else { REM.delete(n); GONE.set(n, (PULSE && PULSE.ix.get(n)) || ""); } REREAD.delete(n); } })); };
+    // (only what was written since — and nothing at all is asked if it was just now looked at, or the page is being put away: a write over what has changed meanwhile is refused anyway)
+    if (!must && REM.size && Date.now() - fullAt < FULL_EVERY && (document.hidden || (PULSE && Date.now() - PULSE.at < 12000) || await pulseTry())) { await fetchAll(cloudNews()); return together(); }
+    await pulseTry(); const began = Date.now();
     if (!REM.size) for (const [n, d] of await list()) take(n, d);
     else {
       const l = await list(true), names = new Set(l.map((x) => x[0])); for (const n of [...REM.keys()]) if (!names.has(n)) REM.delete(n);
-      const L = l.filter(([n, d]) => !REM.has(n) || !d.updateTime || REM.get(n).u !== d.updateTime); let i = 0;
-      await Promise.all([0, 1, 2, 3].map(async () => { while (i < L.length) { const n = L[i++][0], d = await docGet("/" + encodeURIComponent(n)); if (d.fields) take(n, d); } }));
+      await fetchAll(l.filter(([n, d]) => !REM.has(n) || !d.updateTime || REM.get(n).u !== d.updateTime).map((x) => x[0]));
     }
-    // the parts of each put together: of two copies of an item, the newer
+    REREAD.clear(); fullAt = began; return together();
+  }
+  // the parts of each list put together: of two copies of an item, the newer
+  function together() {
     const out = {};
     for (const [n, { v }] of [...REM].sort((a, b) => (a[0].length - b[0].length) || (a[0] < b[0] ? -1 : 1))) {
       if (!v) continue; const k = kOf(n); if (n === k) { out[k] = v; continue; }
@@ -17003,8 +17049,8 @@ ${d.text.slice(0, 16000)}`;
     const o = REM.get(n), only = leaving || clashed > 3 ? "" : o && o.u ? `&currentDocument.updateTime=${encodeURIComponent(o.u)}` : o ? "" : "&currentDocument.exists=false";
     const r = await cfetch(`${docsUrl()}/${encodeURIComponent(n)}?updateMask.fieldPaths=json&mask.fieldPaths=none${only}`, { method: "PATCH", keepalive: !!leaving, headers: { Authorization: `Bearer ${await idToken()}`, "Content-Type": "application/json" },
       body: JSON.stringify({ fields: { json: { stringValue: JSON.stringify(payload) } } }) }, 45000);
-    const j = await r.json().catch(() => ({})), st = (j.error && j.error.status) || ""; if (!r.ok && only && (/FAILED_PRECONDITION|ALREADY_EXISTS|NOT_FOUND|ABORTED/.test(st) || r.status === 409 || r.status === 412)) { REM.delete(n); throw new Error("CHANGED"); }
-    if (!r.ok) throw new Error((j.error && j.error.message) || "PUSH"); REM.set(n, { u: j.updateTime || "", v: payload });
+    const j = await r.json().catch(() => ({})), st = (j.error && j.error.status) || ""; if (!r.ok && only && (/FAILED_PRECONDITION|ALREADY_EXISTS|NOT_FOUND|ABORTED/.test(st) || r.status === 409 || r.status === 412)) { REM.delete(n); REREAD.add(n); throw new Error("CHANGED"); }
+    if (!r.ok) throw new Error((j.error && j.error.message) || "PUSH"); REM.set(n, { u: j.updateTime || "", v: payload }); pulseSoon(n, j.updateTime);
   }
   async function cloudPush(k, payload, leaving) {
     if (SYNCED[k].whole) return docPut(k, payload, leaving);
@@ -17054,7 +17100,7 @@ ${d.text.slice(0, 16000)}`;
     cloudBusy = true; cloudAgain = false; cloudState = "syncing"; paintAcct(); const errs = [], both = [], my = ++cloudGen, began = (cloudSince = Date.now()), gone = () => { if (my !== cloudGen) throw new Error("GIVEN_UP"); };
     try {
       await BIG_READY; await Promise.race([MIR_READY, nap(8000)]); gone();
-      const remote = await cloudPull(); gone(); let again = false;
+      const remote = await cloudPull(!quiet); gone(); let again = false;
       const changed = [];
       for (const k of Object.keys(SYNCED)) {
         if (WAIT.has(k)) { errs.push("not read on this device"); continue; }
@@ -17069,7 +17115,9 @@ ${d.text.slice(0, 16000)}`;
           for (const [id, t] of Object.entries((rm && rm.tomb) || {})) tomb[id] = Math.max(tomb[id] || 0, t);
           const L = itemsOf(k, local), R = itemsOf(k, rm && rm.data), M = new Map();
           for (const [id, x] of R) M.set(id, x);
-          for (const [id, x] of L) if (!M.has(id) || tsOf(k, x) >= tsOf(k, M.get(id))) M.set(id, x);
+          // (of one time and yet not the same — the site put something in order by itself on one of them: every device takes the same one. Each used to keep its own, for good)
+          const mineToo = (id, x, y) => { const p = stable(x), q = stable(y); if (p === q) return true; const b = k === "divrei" && m.base && m.base[id]; if (b) { const hx = hashOf(x).all === b, hy = hashOf(y).all === b; if (hx !== hy) return hy; } return p.length !== q.length ? p.length > q.length : p > q; };
+          for (const [id, x] of L) { const y = M.get(id), a = tsOf(k, x), b = y ? tsOf(k, y) : 0; if (!y || a > b || (a === b && (!S.list || mineToo(id, x, y)))) M.set(id, x); }
           /* changed since they were last the same — only here, or only on another device: that one is it, whichever has the later time (a link the site finds by itself, or a
              tag, gives a time too: 31 Dec 2026). On both: the newer is the one you have, and the other isn't lost */
           if (k === "divrei" && m.base) for (const [id, x] of L) {
@@ -17101,16 +17149,30 @@ ${d.text.slice(0, 16000)}`;
       if (errs.length) throw new Error(errs[0]);
       // (another device wrote there while this was being put together: put together again with it, and only then sent)
       if (again && ++clashed < 6) { cloudState = ""; if (changed.length) cloudTookIn(changed); clearTimeout(cloudTimer); cloudTimer = setTimeout(() => { cloudTimer = 0; cloudSync(); }, 200 + Math.random() * 500); return; }
-      if (acct) { acct.synced = Date.now(); saveAcct(); } cloudState = ""; if (!again) { clashed = 0; sentT = began; }
+      if (acct) { acct.synced = Date.now(); saveAcct(); } cloudState = ""; FULL_T = fullN = 0; if (!again) { clashed = 0; sentT = began; }
       if (changed.length) cloudTookIn(changed);
       if (both.length) toast(`“${dvTitle(both[0]).slice(0, 40)}” was changed on two of your devices. The newer one is here; the other is kept`, { label: "See it", run: () => { location.hash = "#recover"; } });
       if (!quiet) toast(changed.length ? "Synced — brought in what changed on your other devices" : "Synced");
     } catch (e) {
-      if (my !== cloudGen) return; cloudState = "error"; saveMeta(); if (!quiet) toast(`Couldn't sync: ${String(e.message || e).replace(/_/g, " ").toLowerCase()}`);
-    } finally { if (my === cloudGen) { cloudBusy = false; firstSynced = true; firstSyncDone(); paintAcct(); if (GEM) GEM.sync(); } if (my === cloudGen && cloudState === "error" && navigator.onLine !== false) { clearTimeout(cloudTimer); cloudTimer = setTimeout(() => { cloudTimer = 0; cloudSync(); }, 20000); } else if (my === cloudGen && cloudAgain) { clearTimeout(cloudTimer); cloudTimer = setTimeout(() => { cloudTimer = 0; cloudSync(); }, 1500); } }
+      if (my !== cloudGen) return; cloudState = "error"; saveMeta(); const full = isFull(e); if (full) { FULL_T = Date.now(); fullN++; }
+      if (full ? fullN === 2 || !quiet : !quiet) toast(full ? `Your account has had its share for today: until ${fullTill()} your devices aren’t brought together. All you write is kept on this device, and goes to the others then` : `Couldn't sync: ${String(e.message || e).replace(/_/g, " ").toLowerCase()}`, full ? { label: "OK", run: () => {} } : undefined);
+    } finally { if (my === cloudGen) { cloudBusy = false; firstSynced = true; firstSyncDone(); paintAcct(); if (GEM) GEM.sync(); } if (my === cloudGen && cloudState === "error" && navigator.onLine !== false) { clearTimeout(cloudTimer); cloudTimer = setTimeout(() => { cloudTimer = 0; cloudSync(); }, cloudFull() ? 10 * 60 * 1000 : 20000); } else if (my === cloudGen && cloudAgain) { clearTimeout(cloudTimer); cloudTimer = setTimeout(() => { cloudTimer = 0; cloudSync(); }, 1500); } }
   }
   /* what came in from the account: into the app's own lists, and onto the screen */
+  /* what of yours the page of Tanach that is open shows: your English and Hebrew of its sefarim, phrases linked, and the divrei Torah on its pesukim. (In Scroll only the marks were
+     put right when something came in from another device, and the rest was seen when the page was next opened: 1 Jan 2027) */
+  let SIG_OLD = false; const tanachSig = () => {
+    if (!readerState || PG) return ""; const S = new Set($$(".reader .verse[data-s]").map((r) => r.dataset.s)), of = (k) => k.split(":").some((x) => S.has(x)), out = [];
+    for (const [n, o] of [["t", myTx], ["h", myHe], ["p", myPairs]]) for (const k of Object.keys(o || {})) if (of(k)) out.push(n + k + (Array.isArray(o[k]) ? JSON.stringify(o[k]) : (o[k] && o[k].t) || ""));
+    try { for (const [k, l] of dtIndex()) if (of(k)) out.push(k + [...l].join()); } catch {} return out.sort().join("\n");
+  };
+  let tipT = 0; function tanachInPlace(n = 0) {
+    clearTimeout(tipT); const f = document.activeElement, st = readerState; if (!st || PG) return;
+    if (moving(900) || (f && f.matches && f.matches("input, textarea, [contenteditable=true]")) || document.body.classList.contains("copying") || document.querySelector(".cmp-pop, .cm-pop, .dt-pop, .sh-pop, .dict-ov, .overlay:not([hidden])")) { if (n < 240) tipT = setTimeout(() => { if (readerState === st) tanachInPlace(n + 1); }, 500); return; }
+    quietShow = true; Promise.resolve(rerenderKeepingPlace()).finally(() => { quietShow = false; });
+  }
   function cloudTookIn(keys, quiet) {
+    const sig = !SIG_OLD && keys.some((k) => /^(?:mytx|myhe|pairs|divrei)$/.test(k)) ? tanachSig() : "-";
     if (keys.includes("favourites")) favourites = store.take("favourites", []);
     if (keys.includes("bookmarks")) bookmarks = store.take("bookmarks", []);
     if (keys.includes("divrei")) { divrei = store.take("divrei", []); DT_INDEX = null; if (DV_EDIT_IN) setTimeout(DV_EDIT_IN, 0); }
@@ -17123,18 +17185,21 @@ ${d.text.slice(0, 16000)}`;
     if (keys.includes("myhe")) myHe = store.take("myhe", {});
     if (keys.includes("mytl")) { myTl = store.take("mytl", {}); try { tlDedupe(); } catch {} if (TRANSLIT) TRANSLIT.mine = mineMap(); }
     if (keys.includes("pairs")) myPairs = store.take("pairs", {});
+    if (keys.includes("ourp")) OURP = store.get("ourp", {});
     if (keys.includes("settings")) setIn();
+    if (sig !== "-" && sig !== tanachSig()) SIG_OLD = true;
     if (quiet) return;                                          // (taken in, nothing drawn again: from the pane beside)
     if (PG) pagerRefresh(pagerSpot());
     else if (readerState) {
       $$(".verse[data-s]").forEach((r) => syncMarks(r.dataset.s, +r.dataset.c, +r.dataset.v));
       $$(".rrow.cu").forEach((r) => { const d = r.dataset, on = isCommFav(d.cid, d.s, +d.c, +d.v, +d.i); $$(".c-fav", r).forEach((b) => b.classList.toggle("on", on)); });
+      if (SIG_OLD) { SIG_OLD = false; tanachInPlace(); }
     } else if (current && !$("#app .dvar-edit") && !$("#app .sh-it.editing") && !document.body.classList.contains("sh-drag") && keys.some((k) => (SHOWS[(current && current.view) || "home"] || "").split(" ").includes(k))) redrawInPlace();    // (never while writing a dvar Torah or a sheet; and with nothing drawn yet, the first drawing has it all)
   }
   /* what each page shows of what is kept: anything else brought in changes nothing on it, and it isn't drawn again (where you
      are reading comes in from your other devices all the time, and each time the page was drawn again under you) */
   const SHOWS = { home: "favourites bookmarks divrei sheets last gemlast mishlast toslast yerlast gembm mytl mytx myhe", tanach: "bookmarks last", gemara: "gemlast mishlast toslast yerlast gembm", daf: "", favourites: "favourites bookmarks divrei sheets mytx myhe pairs gembm",
-    divrei: "divrei sheets themes sefarim rabbis", dvar: "divrei sheets favourites themes sefarim rabbis", sheets: "sheets divrei", sheet: "sheets divrei mytx myhe pairs", dict: "mytl", recover: "dtbin divrei" };
+    divrei: "divrei sheets themes sefarim rabbis", dvar: "divrei sheets favourites themes sefarim rabbis", sheets: "sheets divrei", sheet: "sheets divrei mytx myhe pairs ourp", dict: "mytl", recover: "dtbin divrei" };
   /* the page drawn again with what a sync brought in, leaving you where you were (the owner, 24 Dec 2026: "going on
      and off the website causes the scroll to jump a lot"); not while something is being typed into */
   let redrawT = 0, redrawN = 0;
@@ -17162,7 +17227,7 @@ ${d.text.slice(0, 16000)}`;
     USER_DISABLED: "This account is switched off." };
   const fbErr = (e) => { const m = String(e.message || e); return FB_ERR[m.split(" ")[0].replace(/:$/, "")] || (/WEAK_PASSWORD/.test(m) ? "The password needs at least 6 characters." : m.replace(/_/g, " ").toLowerCase()); };
   async function cloudSignIn(email, password, create) {
-    REM.clear();
+    cloudForget();
     const j = await fbAuth(create ? "signUp" : "signInWithPassword", { email, password, returnSecureToken: true });
     acct = { email: j.email, uid: j.localId, idToken: j.idToken, refreshToken: j.refreshToken, exp: Date.now() + (+j.expiresIn || 3600) * 1000 }; saveAcct();
     await cloudSync(false);
@@ -17170,7 +17235,7 @@ ${d.text.slice(0, 16000)}`;
   function cloudSignOut() { acct = null; saveAcct(); paintAcct(); toast("Signed out — what's on this device stays here"); }
   function acctHTML() {
     if (!cloudReady()) return `<p class="set-note">Accounts aren't switched on for this site yet.</p>`;
-    if (acct) return `<div class="acct-in"><div><b>${esc(acct.email)}</b><div class="set-note acct-st">${cloudState === "syncing" ? "Syncing…" : cloudState === "error" ? "Couldn't sync — will try again" : acct.synced ? `Synced ${new Date(acct.synced).toLocaleString()}` : ""}</div></div>
+    if (acct) return `<div class="acct-in"><div><b>${esc(acct.email)}</b><div class="set-note acct-st">${cloudState === "syncing" ? "Syncing…" : cloudState === "error" ? (fullN > 1 ? `Your account has had its share for today: your devices are brought together again after ${fullTill()}` : "Couldn't sync — will try again") : acct.synced ? `Synced ${new Date(acct.synced).toLocaleString()}` : ""}</div></div>
         <div class="acct-btns"><button type="button" class="acct-sync">Sync now</button><button type="button" class="acct-pwchange">Change password</button><button type="button" class="acct-out">Sign out</button></div>
         <p class="set-note acct-msg"></p></div>`;
     return `<form class="acct-form" autocomplete="on">
@@ -17559,13 +17624,13 @@ ${d.text.slice(0, 16000)}`;
     let a = null; try { a = JSON.parse(localStorage.getItem("tanach:acct") || "null"); } catch {}
     if (((a && a.uid) || null) === ((acct && acct.uid) || null)) { if (a) acct = a; return; }   // the same person: take the newest tokens
     if (!a && acct && divrei.length && localStorage.getItem("tanach:divrei") == null && !OVER.has("divrei")) { lifeSoon(); return; }        // (nothing at all is there: the browser's store is cut off, not the account signed out)
-    acct = a; cloudState = ""; REM.clear(); paintAcct();
+    acct = a; cloudState = ""; cloudForget(); paintAcct();
     if (acct) cloudSync();
   }
   window.addEventListener("storage", (e) => { if (e.key === "tanach:acct" || e.key === null) acctFromStorage(); });
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") { try { memCheck(); setIn(); } catch (e) { console.error(e); } acctFromStorage(); if (cloudBusy && cloudSince < cloudHid + 1500) { cloudGen++; cloudBusy = false; } if (acct) cloudSync(); return; }
-    cloudHid = Date.now();
+    cloudHid = Date.now(); if (WROTE.size && !PANE) pulseSend();
     cloudLeave(); setTimeout(() => { if (acct && cloudTimer && !PANE) { clearTimeout(cloudTimer); cloudTimer = 0; cloudSync(); } }, 0);       // (after the page has written what was being typed)
   });
   setInterval(() => { if (acct && document.visibilityState === "visible") cloudSync(); }, 4 * 60 * 1000);
@@ -18090,11 +18155,20 @@ ${d.text.slice(0, 16000)}`;
     /* a newer version: offered only when there really is one — the site's own version (SITE_V, written by
        tools/build_manifest.py) against version.json on the server (the service worker's "this file changed" could
        be wrong: the server's copies of a file differ in their headers) */
-    let told = false;
+    let told = 0, newV = "", hiddenAt = 0, away = 0;
     // (sw.js looks for it and fetches it behind the page, and says when the whole of it is here: opened again, the page is the new one at once)
     navigator.serviceWorker.addEventListener("message", (e) => { if (e.data && e.data.type === "ready") tellV(e.data.v); });
-    const tellV = (v) => {
-        if (!v || v === SITE_V || told || PANE) return; told = true;
+    /* …and opened by itself when that disturbs nothing: as the site is come back to after a minute or more, or has only just been opened, and nothing was touched yet — not while a
+       dvar Torah or a sheet is being written, nor with something open over the page, selected, or beside it; in the same place, and once for each version. (It was offered once and
+       no more, so a phone and an iPad could each go on with a different version of the site for days: the owner, 1 Jan 2027, "phone and mobile don't seem to be entirely synced") */
+    const calm = () => !inWords() && !SPLIT.on && !copyMode && !document.body.classList.contains("copy-mode") && !document.querySelector("#app .dvar-edit, #app .sh-it.editing, .overlay:not([hidden]), .dt-pop, .cmp-pop, .cm-pop, .sh-pop, .dict-ov, .life-bar, #findBox:not([hidden])") && getSelection().isCollapsed;
+    const openNew = async (v) => {
+      const t0 = Date.now(), yet = () => !document.hidden && calm() && ((TOUCHED < CAME_BACK && away >= 60000 && Date.now() - CAME_BACK < 15000) || (!TOUCHED && performance.now() < 15000)); let done = v; try { done = sessionStorage.getItem("tanach:newv"); } catch {}
+      if (done === v || !yet()) return false; const R = window.TanachKept; if (R && (R.LIFE.dead || (!(await R.sure(null, 2500)) && !(await R.safe())))) return false;
+      if (!yet()) return false; try { sessionStorage.setItem("tanach:newv", v); } catch { return false; } savePlaceNow(); location.reload(); return true;
+    };
+    const tellV = async (v) => {
+        if (!v || v === SITE_V || PANE) return; newV = v; if (await openNew(v) || Date.now() - told < 18e5) return; told = Date.now();
         // (what is being written is saved and has reached the account before the page goes)
         toast("A new version of the site is ready", { label: "Reload", run: async () => {
           savePlaceNow(); try { if (DV_EDIT_SAVE) DV_EDIT_SAVE(); } catch (e) { console.error(e); }
@@ -18105,15 +18179,14 @@ ${d.text.slice(0, 16000)}`;
         } });
     };
     const checkV = () => {
-      if (told || !SITE_V || PANE) return; const sw = navigator.serviceWorker.controller; if (sw) { sw.postMessage({ type: "look" }); return; }
+      if (!SITE_V || PANE) return; const sw = navigator.serviceWorker.controller; if (sw) { sw.postMessage({ type: "look" }); return; }
       fetch(`version.json?t=${Date.now()}`, { cache: "no-store" }).then((r) => r.ok ? r.json() : null).then((j) => { if (j) tellV(j.v); }).catch(() => {});
     };
-    setTimeout(checkV, 6000);
+    setTimeout(checkV, 6000); setInterval(() => { if (!document.hidden) checkV(); }, 20 * 60 * 1000);
     // coming back to the site (an iPad keeps the page open for days): is there a newer version?
-    let hiddenAt = 0;
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) { hiddenAt = Date.now(); return; }
-      if (Date.now() - hiddenAt < 60000) return;
+      away = Date.now() - hiddenAt; if (away < 60000) return; if (newV && newV !== SITE_V) openNew(newV);
       navigator.serviceWorker.getRegistration().then((r) => r && r.update()).catch(() => {});
       checkV();
     });

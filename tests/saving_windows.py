@@ -5,7 +5,7 @@ from account import *
 from playwright.sync_api import sync_playwright
 U=sys.argv[1] if len(sys.argv)>1 else 'http://localhost:8765/'; only=sys.argv[2:]; now=int(time.time()*1000); R=[]
 def ok(n,v,x=''): R.append(bool(v)); print('OK ' if v else 'BAD',n,'|',str(x)[:300],flush=True)
-def watch(pg): pg.errs=[]; pg.on('pageerror',lambda e:pg.errs.append(str(e)[:200])); pg.on('console',lambda m:pg.errs.append('console '+m.text[:200]) if m.type=='error' and 'net::' not in m.text and 'Failed to load' not in m.text else None)
+def watch(pg): pg.errs=[]; pg.on('pageerror',lambda e:pg.errs.append(str(e)[:200])); pg.on('console',lambda m:pg.errs.append('console '+m.text[:200]) if m.type=='error' and 'net::' not in m.text and 'UNAVAILABLE' not in m.text and 'Failed to load' not in m.text else None)
 def dev(b,fs,w=1024,h=768,seed=None,signed=True,U=U):
     c=b.new_context(viewport={'width':w,'height':h},service_workers='block',has_touch=True); c.route('https://firestore.googleapis.com/**',fs.route); pg=c.new_page(); watch(pg)
     pg.goto(U+'favicon.svg'); pg.evaluate('o=>{for(const k in o)localStorage.setItem("tanach:"+k,JSON.stringify(o[k]));localStorage.setItem("tanach:rec-seen2","1")}',seed or {})

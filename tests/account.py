@@ -2,7 +2,8 @@
 # a pretend account: one Firestore for several devices, with its limit of 1 MiB a document and an hour of history
 import json,time,re,urllib.parse,calendar
 class FS:
-    def __init__(s,limit=1048487): s.d={}; s.limit=limit; s.log=[]; s.fail=None; s.lag=0
+    # (reads, writes: as they are counted — every document told of is a read; full: the day's share used up; old: a server that doesn't answer a query by name)
+    def __init__(s,limit=1048487): s.d={}; s.p={}; s.pt=0; s.limit=limit; s.log=[]; s.fail=None; s.lag=0; s.reads=0; s.writes=0; s.full=False; s.old=False; s.nopulse=False
     def now(s): return time.time()
     def put(s,k,payload,at=None): s.d.setdefault(k,[]).append((at or s.now(),json.dumps(payload,ensure_ascii=False)))
     def val(s,k): return json.loads(s.d[k][-1][1]) if k in s.d else None
@@ -11,14 +12,26 @@ class FS:
         rq=route.request; u=urllib.parse.urlparse(rq.url); q=urllib.parse.parse_qs(u.query); nm=urllib.parse.unquote(u.path.split('/')[-1])
         try:
             if s.fail and s.fail(rq): return route.fulfill(status=503,json={'error':{'message':'UNAVAILABLE'}})
+            if s.full and rq.method!='PATCH': return route.fulfill(status=429,json={'error':{'code':429,'message':'Quota exceeded.','status':'RESOURCE_EXHAUSTED'}})
+            if rq.method=='POST' and nm.endswith(':runQuery'):
+                if s.old: return route.fulfill(status=400,json={'error':{'code':400,'message':'no','status':'INVALID_ARGUMENT'}})
+                f=[x['fieldFilter'] for x in json.loads(rq.post_data)['structuredQuery']['where']['compositeFilter']['filters']]; lo,hi=[x['value']['referenceValue'].split('/')[-1] for x in f]
+                L=[k for k in sorted(s.d) if lo<=k<hi]; s.reads+=max(1,len(L)); return route.fulfill(status=200,json=[{'document':{'name':'x/'+k,'updateTime':s.iso(s.d[k][-1][0])},'readTime':s.iso(s.now())} for k in L] or [{'readTime':s.iso(s.now())}])
+            if nm=='pulse' and s.nopulse: return route.fulfill(status=403,json={'error':{'code':403,'message':'Missing or insufficient permissions.','status':'PERMISSION_DENIED'}})
+            if nm=='pulse':                                                  # (a document of many fields: each written by itself)
+                if rq.method=='PATCH':
+                    s.writes+=1; s.pt=s.now(); f=json.loads(rq.post_data)['fields']; only=q.get('updateMask.fieldPaths',[]); assert sorted(only)==sorted(f) and all(re.match(r'^[A-Za-z_][A-Za-z0-9_]*$',x) for x in only),only
+                    s.p.update({k:v['stringValue'] for k,v in f.items()}); return route.fulfill(status=200,json={'name':'x/pulse','updateTime':s.iso(s.pt)})
+                s.reads+=1; return route.fulfill(status=200,json={'name':'x/pulse','updateTime':s.iso(s.pt),'fields':{k:{'stringValue':v} for k,v in s.p.items()}}) if s.p else route.fulfill(status=404,json={'error':{'message':'none'}})
             if rq.method=='PATCH':
-                j=json.loads(rq.post_data)['fields']['json']['stringValue']; n=len(j.encode()); s.log.append((nm,n))
+                s.writes+=1; j=json.loads(rq.post_data)['fields']['json']['stringValue']; n=len(j.encode()); s.log.append((nm,n))
                 if n>s.limit: return route.fulfill(status=400,json={'error':{'code':400,'message':'The value of property "json" is longer than 1048487 bytes.','status':'INVALID_ARGUMENT'}})
-                s.d.setdefault(nm,[]).append((s.now(),j)); return route.fulfill(status=200,json={'name':nm,'updateTime':s.iso(s.now())})
+                t=s.now(); s.d.setdefault(nm,[]).append((t,j)); return route.fulfill(status=200,json={'name':nm,'updateTime':s.iso(t)})
             if nm=='tanach':
-                docs=[{'name':'x/'+k,'updateTime':s.iso(v[-1][0]),'fields':{'json':{'stringValue':v[-1][1]}}} for k,v in sorted(s.d.items())]; n=int(q.get('pageSize',['20'])[0]); a=int(q.get('pageToken',['0'])[0]); out={'documents':docs[a:a+n]}
+                docs=[{'name':'x/'+k,'updateTime':s.iso(v[-1][0]),'fields':{'json':{'stringValue':v[-1][1]}}} for k,v in sorted(s.d.items())]+([{'name':'x/pulse','updateTime':s.iso(s.pt),'fields':{k:{'stringValue':v} for k,v in s.p.items()}}] if s.p else []); docs.sort(key=lambda d:d['name']); n=int(q.get('pageSize',['20'])[0]); a=int(q.get('pageToken',['0'])[0]); out={'documents':docs[a:a+n]}; s.reads+=max(1,len(docs[a:a+n]))
                 if a+n<len(docs): out['nextPageToken']=str(a+n)
                 return route.fulfill(status=200,json=out)
+            s.reads+=1
             if nm not in s.d: return route.fulfill(status=404,json={'error':{'message':'none'}})
             v=s.d[nm]; rt=q.get('readTime',[None])[0]
             if rt:
