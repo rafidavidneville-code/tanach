@@ -244,7 +244,7 @@ onmessage=(e)=>{const m=e.data;line=line.then(()=>put(m)).catch((x)=>postMessage
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "aebd069cbbb9";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "23563df87525";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   // (the pane put away: some browsers say it has no size, others the size it had, with all that is in it at nought)
   const paneShut = () => { if (!PANE) return false; try { return innerHeight < 80 || !window.frameElement.getClientRects().length; } catch { return innerHeight < 80; } };
@@ -10073,7 +10073,7 @@ ${d.text.slice(0, 16000)}`;
   function placePop(host, by, kind, init, done) {
     const again = TPOP && TPOP.by === by; if (TPOP) TPOP.shut(); if (again) return;
     const T = kind === "b", pop = document.createElement("div"), ac = new AbortController(), st = { m: "", at: "" }, slug = (id) => id.replace(/^[bm]-/, ""); let X = null, lost = false, drawn = null;
-    pop.className = "tp"; pop.dir = "rtl"; pop.setAttribute("role", "dialog"); pop.setAttribute("aria-label", T ? "A place in the Talmud" : "A place in the Mishnah");
+    pop.className = "tpop"; pop.dir = "rtl"; pop.setAttribute("role", "dialog"); pop.setAttribute("aria-label", T ? "A place in the Talmud" : "A place in the Mishnah");
     pop.innerHTML = `<input type="text" class="tp-q" dir="rtl" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" placeholder="${T ? "חיפוש בתלמוד — ברכות ה:" : "חיפוש במשנה — אבות ד:א"}" aria-label="${T ? "Search the Talmud — Berachos 5b" : "Search the Mishnah — Avos 4:1"}">
       <div class="tp-s"><select data-x="m" aria-label="Masechet"></select><select data-x="at" aria-label="${T ? "Daf" : "Perek and mishnah"}"></select></div><div class="tp-h"></div><button type="button" class="tp-ok"></button>`;
     host.append(pop); by.classList.add("tp-by"); const q = $(".tp-q", pop), sm = $("[data-x=m]", pop), sa = $("[data-x=at]", pop), hits = $(".tp-h", pop), ok = $(".tp-ok", pop);

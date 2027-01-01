@@ -24,6 +24,9 @@ with sync_playwright() as p:
         for x in E[n:]: print('  ',h or 'Home',x)
     pg.goto(U); pg.evaluate(SEED)
     for h,sel in WANT.items(): go(h,sel)
+    # (nothing drawn over the words of a daf: on 1 Jan 2027 a class given to a new box was also that of the daf's empty places, and two white boxes lay over its first lines)
+    go('#gemara-berakhot-2a','.daf .dt-g'); pg.wait_for_timeout(900); over=pg.evaluate("()=>[...document.querySelectorAll('.daf .sp')].filter(x=>{const s=getComputedStyle(x);return s.boxShadow!=='none'||parseFloat(s.borderTopWidth)||!/rgba\\(0, 0, 0, 0\\)|transparent/.test(s.backgroundColor)||s.float==='none'}).map(x=>x.className)")
+    if over: E.append(f'boxes over the daf: {over[:4]}'); print('  ',E[-1])
     pg.evaluate("()=>localStorage.setItem('tanach:settings',JSON.stringify({view:'pages',sephHaft:true,sephOn:1,haftarah:true}))")
     for h in ('#exodus-1-5','#parsha-shemot-haftarah','#psalms-1-1'): go(h,'.pg-pasuk')
     # everything the site has can be downloaded

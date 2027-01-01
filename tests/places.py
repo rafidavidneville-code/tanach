@@ -20,15 +20,15 @@ with sync_playwright() as p:
         pg.evaluate('d=>{localStorage.setItem("tanach:divrei",JSON.stringify(d));localStorage.setItem("tanach:rec-seen2","1")}',L)
         D=lambda i: next(x for x in json.loads(pg.evaluate('localStorage.getItem("tanach:divrei")')) if x['id']==i)
         ROW=lambda k: pg.evaluate('k=>{const b=document.querySelector(`[data-sfk=${k}]`);return [b.classList.contains("mt"),[...b.querySelectorAll(".tag")].map(t=>t.innerText.replace(/\\s+/g," ").replace(/ ?×$/,"").trim())]}',k)
-        V=lambda: pg.evaluate('()=>{const g=x=>document.querySelector(`.tp [data-x=${x}]`);return document.querySelector(".tp")?[g("m").selectedOptions[0]?.text,g("at").value,document.querySelector(".tp-ok").textContent]:null}')
+        V=lambda: pg.evaluate('()=>{const g=x=>document.querySelector(`.tpop [data-x=${x}]`);return document.querySelector(".tpop")?[g("m").selectedOptions[0]?.text,g("at").value,document.querySelector(".tp-ok").textContent]:null}')
         def tap(sel):
             r=pg.evaluate('s=>{const e=document.querySelector(s);e.scrollIntoView({block:"center"});const r=e.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,t=document.elementFromPoint(x,y);return [x,y,t===e||e.contains(t)]}',sel); (pg.touchscreen.tap if w<500 else pg.mouse.click)(r[0],r[1]); pg.wait_for_timeout(250); return r[2]
         pg.goto(U+'#dvar-edit-t1'); pg.wait_for_selector('#app [contenteditable=true]'); pg.wait_for_timeout(1500)
         # the box: beneath the pill, nothing moves, it is all on the screen
         Y='()=>["#dvText",".tg .tm-open","#dvSf"].map(s=>Math.round(document.querySelector(s).getBoundingClientRect().top+document.querySelector("#app").scrollTop+scrollY))'
-        a=pg.evaluate(Y); hit=tap('[data-sfk=b] .tb-open'); pg.wait_for_timeout(600); z=pg.evaluate(Y); r=pg.evaluate('()=>{const r=document.querySelector(".tp").getBoundingClientRect();return [r.left,r.right,innerWidth,r.top,r.bottom,innerHeight].map(Math.round)}'); ok(f'{w} the box opens beneath it, nothing moves, all of it on the screen',hit and a==z and r[0]>=0 and r[1]<=r[2] and r[4]<=r[5],[a,z,r])
+        a=pg.evaluate(Y); hit=tap('[data-sfk=b] .tb-open'); pg.wait_for_timeout(600); z=pg.evaluate(Y); r=pg.evaluate('()=>{const r=document.querySelector(".tpop").getBoundingClientRect();return [r.left,r.right,innerWidth,r.top,r.bottom,innerHeight].map(Math.round)}'); ok(f'{w} the box opens beneath it, nothing moves, all of it on the screen',hit and a==z and r[0]>=0 and r[1]<=r[2] and r[4]<=r[5],[a,z,r])
         ok(f'{w} on the phone the keyboard waits; else the search is ready',pg.evaluate('document.activeElement.className==="tp-q"')==(w>=700),pg.evaluate('document.activeElement.className'))
-        g=pg.evaluate('()=>{const s=document.querySelector(".tp [data-x=m]");return [[...s.querySelectorAll("optgroup")].map(o=>o.label),s.options.length]}'); ok(f'{w} the masechtot, by seder',g[0][:3]==['זרעים','מועד','נשים'] and g[1]>=77,g)
+        g=pg.evaluate('()=>{const s=document.querySelector(".tpop [data-x=m]");return [[...s.querySelectorAll("optgroup")].map(o=>o.label),s.options.length]}'); ok(f'{w} the masechtot, by seder',g[0][:3]==['זרעים','מועד','נשים'] and g[1]>=77,g)
         bad=[]
         for t in (BAV+'|'+HEB).split('|'):
             l,he=t.split('=')
@@ -42,7 +42,7 @@ with sync_playwright() as p:
         ok(f'{w} a daf however it is written; only one that there is',not bad,bad[:6])
         pg.fill('.tp-q','ברכ'); a=V(); pg.fill('.tp-q','xyz'); z=V(); n=pg.evaluate('document.querySelector(".tp-h").innerText'); ok(f'{w} begun to be typed; and one that isn’t there',a[0]=='ברכות' and z[0]=='מסכת' and n=='לא נמצא' and pg.evaluate('document.querySelector(".tp-ok").disabled'),[a,z,n])
         # from the dropdowns
-        pg.select_option('.tp [data-x=m]','shabbat'); g=pg.evaluate('()=>{const s=document.querySelector(".tp [data-x=at]");return [[...s.querySelectorAll("optgroup")].map(o=>o.label).slice(0,2),s.options.length,document.querySelector(".tp-q").value]}'); pg.select_option('.tp [data-x=at]','לא.'); v=V(); tap('.tp-ok'); ok(f'{w} from the dropdowns',g[0][0].startswith('פרק א׳ · יציאות השבת') and g[1]>300 and g[2]=='' and v[2]=='הוספה: שבת לא.' and ROW('b')==[False,['שבת לא.']] and pg.evaluate('!document.querySelector(".tp")'),[g,v,ROW('b')])
+        pg.select_option('.tpop [data-x=m]','shabbat'); g=pg.evaluate('()=>{const s=document.querySelector(".tpop [data-x=at]");return [[...s.querySelectorAll("optgroup")].map(o=>o.label).slice(0,2),s.options.length,document.querySelector(".tp-q").value]}'); pg.select_option('.tpop [data-x=at]','לא.'); v=V(); tap('.tp-ok'); ok(f'{w} from the dropdowns',g[0][0].startswith('פרק א׳ · יציאות השבת') and g[1]>300 and g[2]=='' and v[2]=='הוספה: שבת לא.' and ROW('b')==[False,['שבת לא.']] and pg.evaluate('!document.querySelector(".tpop")'),[g,v,ROW('b')])
         # typed, and Enter; the same one twice is one
         for _ in (1,2): tap('[data-sfk=b] .tb-open'); pg.wait_for_timeout(300); pg.fill('.tp-q','Berachos 5b'); pg.focus('.tp-q'); pg.keyboard.press('Enter'); pg.wait_for_timeout(200)
         ok(f'{w} typed, with Enter; twice is once',ROW('b')[1]==['שבת לא.','ברכות ה:'],ROW('b'))
@@ -58,7 +58,7 @@ with sync_playwright() as p:
             if v[1]!=e or v[0]=='מסכת': bad.append([t,v])
         ok(f'{w} the Mishnah: every spelling, a mishnah however it is written',not bad,bad[:6]); pg.fill('.tp-q','אבות ד:א'); tap('.tp-ok'); ok(f'{w} a mishnah',ROW('m')==[False,['אבות ד:א']],ROW('m'))
         # another place, from the one that is there; closing without a change: a tap outside, Escape, the same tap again
-        tap('[data-tpe="0"]'); pg.wait_for_timeout(400); v=V(); pg.select_option('.tp [data-x=at]','פרק א׳'); u=V(); tap('.tp-ok'); ok(f'{w} changed',v[0]=='שבת' and v[1]=='לא.' and v[2].startswith('שינוי') and u[2]=='שינוי: שבת פרק א׳' and ROW('b')[1]==['שבת פרק א׳','ברכות ה:'],[v,u,ROW('b')])
+        tap('[data-tpe="0"]'); pg.wait_for_timeout(400); v=V(); pg.select_option('.tpop [data-x=at]','פרק א׳'); u=V(); tap('.tp-ok'); ok(f'{w} changed',v[0]=='שבת' and v[1]=='לא.' and v[2].startswith('שינוי') and u[2]=='שינוי: שבת פרק א׳' and ROW('b')[1]==['שבת פרק א׳','ברכות ה:'],[v,u,ROW('b')])
         n=[]
         tap('[data-tpe="1"]'); n.append(bool(V())); tap('[data-tpe="1"]'); n.append(bool(V())); tap('[data-tpe="1"]'); pg.keyboard.press('Escape'); pg.wait_for_timeout(150); n.append(bool(V())); tap('[data-sfk=m] .tb-open'); n.append(bool(V())); tap('.dv-docend .dv-endmark'); n.append(bool(V())); ok(f'{w} closed by the same tap, Escape, or a tap elsewhere; still in the editor',n==[True,False,False,True,False] and '#dvar-edit-t1' in pg.url and ROW('b')[1]==['שבת פרק א׳','ברכות ה:'],n)
         pg.wait_for_timeout(3200); d=D('t1'); ok(f'{w} saved',d['on'].get('sf')==[{'id':'b-shabbat','at':'פרק א׳'},{'id':'b-berakhot','at':'ה:'},{'id':'m-avot','at':'ד:א'}],d['on'])
