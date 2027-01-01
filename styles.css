@@ -1274,7 +1274,14 @@ body.home-view .copybar { display: none !important; }
 :is(.dvar-body, .dv-rich) .al-l { text-align: left; }
 :is(.dvar-body, .dv-rich) .al-c { text-align: center; }
 :is(.dvar-body, .dv-rich) .al-r { text-align: right; }
-.dvar-body ul, .dvar-body ol, .dv-rich ul, .dv-rich ol { margin: 0 0 1em; padding-inline-start: 1.6em; }
+.dvar-body ul, .dvar-body ol, .dv-rich ul, .dv-rich ol { --li: 1.8rem; margin: 0 0 1em; padding-inline-start: var(--li); }
+/* the numbers (and dots) of a list have their room at the side that line begins at: a list is laid out from the left, and the number of a line in Hebrew stood outside its right edge —
+   half off the screen of a phone, and not seen at all while writing (the owner, 1 Jan 2027: "Numbers seem to muck up formatting on phone"). Ten and more: room for two digits */
+:is(.dvar-body, .dv-rich) ol:has(> li:nth-child(10)) { --li: 2.35rem; } :is(.dvar-body, .dv-rich) ol:has(> li:nth-child(100)) { --li: 2.95rem; }
+/* (and its words beside it: Safari puts them at the side the LIST begins at, so a Hebrew line lay at the left with its number far away at the right) */
+:is(.dvar-body, .dv-rich) li:not(:is(.al-l, .al-c, .al-r), :is(.al-l, .al-c, .al-r) *) { text-align: start; }
+@supports selector(:dir(rtl)) { :is(.dvar-body, .dv-rich) :is(ul, ol):dir(ltr) > li:dir(rtl), :is(.dvar-body, .dv-rich) :is(ul, ol):dir(rtl) > li:dir(ltr) { margin-inline: var(--li) calc(-1 * var(--li)); } }
+@supports not selector(:dir(rtl)) { :is(.dvar-body, .dv-rich) :is(ul, ol):not([dir="rtl"]) > li[dir="rtl"], :is(.dvar-body, .dv-rich) :is(ul, ol)[dir="rtl"] > li[dir="ltr"] { margin-inline: var(--li) calc(-1 * var(--li)); } }
 /* nested lists (from the editor's ⇥, Word, Google Docs, GoodNotes): a step in, another bullet or numbering */
 :is(.dvar-body, .dv-rich) :is(li, ul, ol) > :is(ul, ol) { margin: .25em 0 .35em; }
 :is(.dvar-body, .dv-rich) ul ul { list-style-type: circle; }

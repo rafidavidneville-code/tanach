@@ -244,7 +244,7 @@ onmessage=(e)=>{const m=e.data;line=line.then(()=>put(m)).catch((x)=>postMessage
   /* this page inside the split pane of another page of the site (see "Beside" further on): the Tanach beside a dvar
      Torah or a sheet — its own view and place (kept in memory, never written over the main page's), the same
      favourites, translations and sheets (written as always, and the main page told) */
-  const SITE_V = "d5cf6b987983";                                   // (written by tools/build_manifest.py)
+  const SITE_V = "9b0073e8f826";                                   // (written by tools/build_manifest.py)
   const PANE = (() => { try { return window.parent !== window && /[?&]pane=1(?:&|$)/.test(location.search) && window.parent.location.origin === location.origin; } catch { return false; } })();
   // (the pane put away: some browsers say it has no size, others the size it had, with all that is in it at nought)
   const paneShut = () => { if (!PANE) return false; try { return innerHeight < 80 || !window.frameElement.getClientRects().length; } catch { return innerHeight < 80; } };
@@ -5797,7 +5797,11 @@ onmessage=(e)=>{const m=e.data;line=line.then(()=>put(m)).catch((x)=>postMessage
     .sheet-doc .note { background: #f5ecd7; border-right: 3pt solid #a5813b; border-radius: 6pt; padding: 6pt 10pt; margin: 0 0 10pt; }
     .sheet-doc table { border-collapse: collapse; margin: 0 0 8pt; }
     .sheet-doc td, .sheet-doc th { border: 0.5pt solid #ddd2bd; padding: 3pt 6pt; vertical-align: top; }
-    .sheet-doc ul, .sheet-doc ol { margin: 0 0 6pt; padding-inline-start: 18pt; }
+    .sheet-doc ul, .sheet-doc ol { --li: 18pt; margin: 0 0 6pt; padding-inline-start: var(--li); }
+    .sheet-doc ol:has(> li:nth-child(10)) { --li: 24pt; } .sheet-doc ol:has(> li:nth-child(100)) { --li: 30pt; }
+    /* (a line in Hebrew has its number on the right, within the page: as on the screen — .dvar-body ol, styles.css) */
+    .sheet-doc li:not(:is(.al-l, .al-c, .al-r), :is(.al-l, .al-c, .al-r) *) { text-align: start; }
+    @supports selector(:dir(rtl)) { .sheet-doc :is(ul, ol):dir(ltr) > li:dir(rtl), .sheet-doc :is(ul, ol):dir(rtl) > li:dir(ltr) { margin-inline: var(--li) calc(-1 * var(--li)); } }
     .sheet-doc .fs-s { font-size: 10.5pt; } .sheet-doc .fs-n { font-size: 12pt; } .sheet-doc .fs-l { font-size: 15pt; } .sheet-doc .fs-xl { font-size: 18pt; } .sheet-doc .fs-xxl { font-size: 22pt; }
     .sheet-doc blockquote { margin: 0 0 6pt; padding-inline-start: 10pt; border-inline-start: 2pt solid #ddd2bd; }
     /* eco print (the owner, 13 Dec 2026: "same format minus all colours and the boxes in the background"): black only,
@@ -5860,7 +5864,7 @@ onmessage=(e)=>{const m=e.data;line=line.then(()=>put(m)).catch((x)=>postMessage
   }
   const keptHtml = (html) => { const d = document.createElement("div"); d.innerHTML = html; return keepHeads(d).innerHTML; };
   function sheetHtmlFile(doc) {
-    return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(doc.title)}</title>
+    return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="format-detection" content="telephone=no"><title>${esc(doc.title)}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,600;1,400&family=Frank+Ruhl+Libre:wght@400;700&family=Noto+Rashi+Hebrew:wght@400;600&family=Noto+Serif+Hebrew:wght@400;600&display=swap" rel="stylesheet">
 <style>body { margin: 0; background: #f6f1e6; } main { max-width: 780px; margin: 0 auto; padding: 28px 22px 60px; } @page { size: A4; margin: 16mm; } @media print { body { background: none; } main { padding: 0; max-width: none; } }${SHEET_CSS}</style></head>
 <body style="background:#fff"><main class="sheet-doc${doc.eco ? " eco" : ""}">${keptHtml(doc.html)}</main></body></html>`;
@@ -7180,6 +7184,7 @@ ${style("ListParagraph", "List Paragraph", '<w:spacing w:after="40"/><w:contextu
     return pd === "ltr" || p.getAttribute("dir") === "ltr" && (pd === "auto" || p.hasAttribute("data-ltrc"));
   };
   function setLineDir(el, t) {
+    if (el.tagName === "LI" && el.querySelector("ul, ol")) t = [...el.childNodes].map((n) => (/^[UO]L$/.test(n.nodeName) ? " " : n.textContent)).join("");   // (its own line, not the list inside it)
     let d = lineDir(t);
     if (d === "rtl" && lineAfterEn(el)) { d = "ltr"; if (!el.hasAttribute("data-ltrc")) el.setAttribute("data-ltrc", ""); }
     else if (el.hasAttribute("data-ltrc")) el.removeAttribute("data-ltrc");

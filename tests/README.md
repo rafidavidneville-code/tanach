@@ -21,6 +21,7 @@ python3 tests/saving_asleep.py         # any of them can be given another addres
 | `undoing.py` | Replace whatever stands round a word; one word undone, or all the words like it: back to English letters, links, what is to be linked |
 | `places.py` | the Talmud and the Mishnah as tags: every spelling of the masechtot, the dropdowns, the filters, on the daf itself |
 | `pop_ups.py` | Replace and Transliterations say what is in the dictionary already; what is to be linked can be left as it is |
+| `lists.py` | lists on a phone, in Hebrew and English: the number of every line on the page, its words beside it |
 | `copying.py` | what is copied, and where it says it is from |
 | `scrolling.py`, `scrolling_up.py` | a sefer in Scroll, up and down, with `scrollTo` made deaf while in motion as on an iPad |
 
